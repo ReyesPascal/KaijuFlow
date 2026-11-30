@@ -137,14 +137,23 @@ const searchLog = (ctx: SearchContext) => (fields: Record<string, unknown>) => l
 /** The index manager a query to several indexers at once went to. */
 const managerName = () => (config.indexManager === 'prowlarr' ? 'Prowlarr' : config.indexManager === 'nzbhydra' ? 'NZBHydra' : 'Newznab');
 
-/** True when KaijuFlow asks its Newznab indexers itself (no Prowlarr or NZBHydra set up to ask them). */
-const asksNewznab = () => !(config.indexManager === 'prowlarr' && config.prowlarrUrl && config.prowlarrApiKey)
-  && !(config.indexManager === 'nzbhydra' && config.nzbhydraUrl && config.nzbhydraApiKey);
+/** Which index manager a search goes through: Prowlarr or NZBHydra (with its address and key) when chosen and set up,
+ *  else KaijuFlow asks its Newznab indexers itself. */
+type AskedThrough = { manager: 'prowlarr' | 'nzbhydra'; url: string; apiKey: string } | { manager: 'newznab' };
+function askedThrough(): AskedThrough {
+  if (config.indexManager === 'prowlarr' && config.prowlarrUrl && config.prowlarrApiKey) {
+    return { manager: 'prowlarr', url: config.prowlarrUrl, apiKey: config.prowlarrApiKey };
+  }
+  if (config.indexManager === 'nzbhydra' && config.nzbhydraUrl && config.nzbhydraApiKey) {
+    return { manager: 'nzbhydra', url: config.nzbhydraUrl, apiKey: config.nzbhydraApiKey };
+  }
+  return { manager: 'newznab' };
+}
 
 /** At startup: fetches the caps of each enabled Newznab indexer that has none saved (#297), so the first search can
  *  already ask by every ID they list (a search never waits on a fetch). */
 export function prefetchIndexerCaps(): Promise<void> {
-  return asksNewznab() ? keepIndexerCaps(config.indexers.filter(i => i.enabled)) : Promise.resolve();
+  return askedThrough().manager === 'newznab' ? keepIndexerCaps(config.indexers.filter(i => i.enabled)) : Promise.resolve();
 }
 
 /** The ID ways an indexer is asked this time: those its caps list that the title has (IMDb needs a tt id). */
@@ -158,7 +167,8 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
   const kind = ctx.type === 'movie' ? 'movie' as const : 'tv' as const;
   const { type, imdbId, title, year, country, season, episode, episodesInSeason, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount, additionalTitles, isAnime, titleYear, searchAliases, episodeAired, animeResolvedIds, tvdbIdFromRequest } = ctx;
 
-  if (config.indexManager === 'prowlarr' && config.prowlarrUrl && config.prowlarrApiKey) {
+  const through = askedThrough();
+  if (through.manager === 'prowlarr') {
     // === PROWLARR MODE ===
     const enabledSynced = (config.syncedIndexers || []).filter(i => i.enabledForSearch);
     if (enabledSynced.length === 0) {
@@ -194,7 +204,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const timeoutEnabled = config.searchTimeoutOverride !== undefined ? true : config.prowlarrTimeoutEnabled;
     const timeoutSeconds = config.searchTimeoutOverride ?? config.prowlarrTimeout;
     const searcher = new ProwlarrSearcher(
-      config.prowlarrUrl, config.prowlarrApiKey, enabledSynced,
+      through.url, through.apiKey, enabledSynced,
       timeoutEnabled, timeoutSeconds,
     );
 
@@ -226,7 +236,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       return [];
     }
 
-  } else if (config.indexManager === 'nzbhydra' && config.nzbhydraUrl && config.nzbhydraApiKey) {
+  } else if (through.manager === 'nzbhydra') {
     // === NZBHYDRA MODE ===
     const enabledSynced = (config.syncedIndexers || []).filter(i => i.enabledForSearch);
     if (enabledSynced.length === 0) {
@@ -262,7 +272,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const nzbhydraTimeoutEnabled = config.searchTimeoutOverride !== undefined ? true : config.nzbhydraTimeoutEnabled;
     const nzbhydraTimeoutSeconds = config.searchTimeoutOverride ?? config.nzbhydraTimeout;
     const searcher = new NzbhydraSearcher(
-      config.nzbhydraUrl, config.nzbhydraApiKey, enabledSynced,
+      through.url, through.apiKey, enabledSynced,
       config.nzbhydraUsername, config.nzbhydraPassword,
       nzbhydraTimeoutEnabled, nzbhydraTimeoutSeconds,
     );

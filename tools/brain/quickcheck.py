@@ -566,7 +566,7 @@ def checked_text(o):
 
 def check_name(check):
     """`Quick check`, `Full check` (#271) or `Drill-down` (#272), as the report and its tickets name the check."""
-    return {'drill-down': 'Drill-down', 'full check': 'Full check'}.get(check.get('kind'), 'Quick check')
+    return {'drill-down': 'Drill-down', fullcheck.FULL_CHECK: 'Full check'}.get(check.get('kind'), 'Quick check')
 
 
 def ticket_texts(check, outcomes):
@@ -638,7 +638,7 @@ def typical_line(outcomes):
     """The typical title to video of a check in one line: the median of the fresh plays with the right video (a
     full check's next-episode plays left out)."""
     times = [o['title_to_video'] for o in outcomes if o['outcome'] == PLAYED and o['title_to_video'] is not None
-             and o.get('role') != 'next episode']  # a next-episode play starts part warm: its own line (fullcheck)
+             and o.get('role') != fullcheck.NEXT_EPISODE]  # a next-episode play starts part warm: its own line (fullcheck)
     if not times:
         return 'None: no play gave the right video.'
     return (f"{_s(statistics.median(times))} (median of {br.plural(len(times), 'play')} with the right video; the list plus "
@@ -662,7 +662,7 @@ def render_report(check, outcomes):
     lines += [f"- {o['label']}: video {_s(o['start_s'])} after the press." for o in slow] or ['None.']
     misses = [(o, m) for o in outcomes for m in o['check_misses']]
     lines += ['', '## Check misses (a Source the health check passed that AltMount refused'
-              + (' or that froze' if check.get('kind') == 'full check' else '') + ')', '']
+              + (' or that froze' if check.get('kind') == fullcheck.FULL_CHECK else '') + ')', '']
     lines += [f"- {o['label']}: {m['release']}: {m['reason'] or 'no reason given'}." for o, m in misses] or ['None.']
     fell = [o for o in outcomes if o['fallbacks']]
     lines += ['', '## Fallbacks', '', fallbacks_line(outcomes)]
@@ -676,7 +676,7 @@ def render_report(check, outcomes):
         lines.append('None.')
     lines += ['', '## Typical title to video', '', typical_line(outcomes)]
     lines += played_line(check)
-    if check.get('kind') == 'full check':
+    if check.get('kind') == fullcheck.FULL_CHECK:
         lines += [''] + fullcheck.report_lines(check, outcomes)
     lines += ['', '## Indexers', ''] + indexer_lines(check, outcomes)
     lines += ['', '## Allowed words offered', ''] + (allowed_word_lines(outcomes) or ['None.'])

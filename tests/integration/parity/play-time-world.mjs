@@ -94,8 +94,8 @@ export async function createPlayTimeWorld({ root, listen }) {
   // request limit). Each joins the settings only in the scenarios that use it.
   const refusing = await createFakeIndexer(listen, { refuseGrabs: { status: 429 } });
   const limited = await createFakeIndexer(listen, { refuseGrabs: { status: 200, body: '<?xml version="1.0" encoding="UTF-8"?>\n<error code="500" description="Request limit reached"/>' } });
-  // Caps unknown: Kaiju Search asks each by IMDb and by name (#285); the fake answers a name query with nothing.
-  // Caps saved as read, IMDb only: the fake answers searches, so KaijuFlow does not ask it for caps (#297).
+  // Caps saved as read, IMDb only: Kaiju Search asks each by IMDb and by name (#285), and KaijuFlow does not ask the
+  // fake for caps (#297), which answers searches only; it answers a name query with nothing.
   const caps = { version: 2, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid'] };
   const indexerEntry = (name, url) => ({ name, url, apiKey: 'synthetic-indexer-key', enabled: true, caps });
   // A second indexer that serves its own links as the suite's does (Releases, #299: the same upload on two indexers).

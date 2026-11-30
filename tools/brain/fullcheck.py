@@ -98,6 +98,8 @@ NEXT_EPISODES = 3  # TV plays followed by a play of their next episode
 BROWSED, SEARCHED, STOPPED = 2, 1, 2  # extra titles whose list is opened and left, found by name, or played and stopped
 EXTRA_KINDS = {'popular-film': 3, 'popular-episode': 2}  # the extra titles' kinds: BROWSED + SEARCHED + STOPPED
 WATCHED, STOPPED_EARLY = 'watched', 'stopped early'  # how a play is watched: in full with a skip, or stopped early
+FULL_CHECK = 'full check'  # the check's kind (meta.json, the report's name)
+NEXT_EPISODE = 'next episode'  # a next-episode play's role (GLOSSARY "Next-episode play"), apart from fresh plays
 # The titles a full check may ask the indexers for at most, for the allowance (quickcheck.need): the 20, the extras,
 # the next episodes and every replacement it may draw.
 ALLOWANCE_TITLES = (sum(FULL_KINDS.values()) + sum(EXTRA_KINDS.values()) + NEXT_EPISODES
@@ -171,14 +173,15 @@ def found_by_name(get, title):
     it is the drawn title)}, or None when the name finds nothing with an IMDb ID."""
     name, what = name_of(title), 'movie' if title[0] == 'movie' else 'tv'
     status, found = get(f'/search/{what}?' + urllib.parse.urlencode({'query': name}))
-    for hit in ((found or {}).get('results') or [])[:1] if status == 200 else []:
-        status, ids = get(f"/{what}/{hit['id']}/external_ids")
-        imdb = (ids or {}).get('imdb_id') if status == 200 else None
-        if not imdb or not re.fullmatch(r'tt\d+', imdb):
-            return None
-        tid = imdb + (title[1][len(title[1].split(':')[0]):] if title[0] == 'series' else '')
-        return {'name': name, 'title': [title[0], tid, title[2], title[3], title[4]], 'same': tid == title[1]}
-    return None
+    hits = (found or {}).get('results') if status == 200 else None
+    if not hits:
+        return None
+    status, ids = get(f"/{what}/{hits[0]['id']}/external_ids")
+    imdb = (ids or {}).get('imdb_id') if status == 200 else None
+    if not imdb or not re.fullmatch(r'tt\d+', imdb):
+        return None
+    tid = imdb + (title[1][len(title[1].split(':')[0]):] if title[0] == 'series' else '')
+    return {'name': name, 'title': [title[0], tid, title[2], title[3], title[4]], 'same': tid == title[1]}
 
 
 WATCH_MODES = {WATCHED: {}, STOPPED_EARLY: {'watch_s': STOP_AFTER_S, 'after_skip_s': 0}}
@@ -264,7 +267,7 @@ def report_lines(check, outcomes):
 
 def next_episode_line(outcomes):
     """The next-episode plays' title to video in one line (GLOSSARY "Next-episode play"), apart from fresh plays."""
-    mine = [o for o in outcomes if o.get('role') == 'next episode']
+    mine = [o for o in outcomes if o.get('role') == NEXT_EPISODE]
     times = [o['title_to_video'] for o in mine if o['outcome'] == quickcheck.PLAYED and o['title_to_video'] is not None]
     if not mine:
         return 'None played.'

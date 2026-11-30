@@ -15,8 +15,8 @@ export const CAPS_RETRY_MS = 60 * 60 * 1000;
 
 export interface CapsKeeperDeps {
   fetchCaps: (indexer: UsenetIndexer) => Promise<IndexerCaps>;
-  /** Keeps an indexer's fetched caps (the default saves them in the config file). */
-  keep: (name: string, caps: IndexerCaps) => void;
+  /** Keeps an indexer's fetched caps; without it they are saved in the config file (keepInConfig). */
+  keep?: (name: string, caps: IndexerCaps) => void;
   now: () => number;
 }
 
@@ -41,13 +41,12 @@ function keepInConfig(asked: UsenetIndexer) {
 
 const defaults: CapsKeeperDeps = {
   fetchCaps: i => fetchIndexerCaps(i.url, i.apiKey, i.name, i.zyclops),
-  keep: () => { throw new Error('replaced per indexer'); },
   now: () => Date.now(),
 };
 
 function createCapsKeeper(deps: Partial<CapsKeeperDeps>) {
   const d = { ...defaults, ...deps };
-  const keep = (i: UsenetIndexer) => deps.keep ?? keepInConfig(i);
+  const keep = (i: UsenetIndexer) => d.keep ?? keepInConfig(i);
   const tried = new Map<string, number>(); // indexer (name, address, key) -> when its last fetch ended
   const inFlight = new Map<string, Promise<void>>();
 

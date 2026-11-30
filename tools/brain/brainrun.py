@@ -1395,8 +1395,8 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
             'limit': br.limit_event(kf_text + '\n' + be_text, cfg['indexers'])}
 
 
-FULL_CHECK = 'full check'
-STEP_ROLES = {'next': 'next episode', 'stop': fullcheck.STOPPED_EARLY}  # a play's role in the report, by its step
+FULL_CHECK = fullcheck.FULL_CHECK
+STEP_ROLES = {'next': fullcheck.NEXT_EPISODE, 'stop': fullcheck.STOPPED_EARLY}  # a play's role in the report, by its step
 
 
 def plays(titles, watch=None):
@@ -1515,22 +1515,8 @@ def play_check(cfg, io, kind, steps):
                 v = play(title, step.get('watch'), STEP_ROLES.get(step['do']))
                 head_starts_after(io, left)
                 left = []
-                tries = 0
-                while kind == FULL_CHECK and step['do'] == 'play':
-                    instead = fullcheck.replacement(quickcheck.judge(v, indexers=check['indexers']), tries)
-                    if not instead:
-                        break
-                    tries += 1
-                    try:
-                        new = [list(t) for t in io.draw_titles(f"{kind} {check['folder']}", {instead: 1})][0]
-                    except (draw.Refused, pool.TmdbError) as e:  # no title of the kind: its nothing to play stands
-                        check['replaced'].append({'label': v['label'], 'kind': instead, 'by': None, 'why': str(e)})
-                        break
-                    check['replaced'].append({'label': v['label'], 'kind': instead, 'by': new[2]})
-                    check['titles'].append(new)
-                    _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
-                    check['planned'] += 1
-                    v = play(new, step.get('watch'), None)
+                if kind == FULL_CHECK and step['do'] == 'play':
+                    replace_hard_case(io, check, run_dir, v, lambda new: play(new, step.get('watch'), None))
             _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
         except CapReached as e:
             check['status'], check['null'] = 'null', {'indexer': e.indexer, 'time': e.time, 'where': e.where}
@@ -1568,6 +1554,26 @@ def play_check(cfg, io, kind, steps):
     if failure:
         raise failure
     return check
+
+
+def replace_hard_case(io, check, run_dir, v, play):
+    """A full check's drawn title played (`v`, its visit): while it is a hard case with nothing to play, another title
+    of its kind is drawn and played in its place (`play(title)` -> its visit), REPLACE_TRIES times at most
+    (fullcheck.replacement). Each replacement goes into the check's titles, titles.json, its plays planned and its
+    `replaced`; a kind with no new title left keeps its nothing to play, with why."""
+    tries = 0
+    while instead := fullcheck.replacement(quickcheck.judge(v, indexers=check['indexers']), tries):
+        tries += 1
+        try:
+            new = [list(t) for t in io.draw_titles(f"{check['kind']} {check['folder']}", {instead: 1})][0]
+        except (draw.Refused, pool.TmdbError) as e:  # no title of the kind: its nothing to play stands
+            check['replaced'].append({'label': v['label'], 'kind': instead, 'by': None, 'why': str(e)})
+            return
+        check['replaced'].append({'label': v['label'], 'kind': instead, 'by': new[2]})
+        check['titles'].append(new)
+        _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
+        check['planned'] += 1
+        v = play(new)
 
 
 def run_viewer_step(io, step):
