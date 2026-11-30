@@ -114,10 +114,10 @@ A full check plays 20 titles (5 popular films, 5 popular episodes, 3 rare or old
 
 ### How a full check browses
 
-Between its plays a full check opens 2 other titles' lists and leaves them, finds 1 title by its name on TMDB and opens the top hit's list, plays 2 other titles and stops each 15 s into its video to play the next, and plays the next episode after 3 of its TV plays, each reported apart, and a hard-case title (foreign, anime, remake, daily) with nothing to play is replaced by a new one of its kind, twice at most.
+Between its plays a full check opens 2 other titles' lists and leaves them, finds 1 title by its name on TMDB and opens the top hit's list, plays 2 other titles and stops each 15 s into its video to play the next, and plays the next episode after 3 of its TV plays, each reported apart, reports whether each list it left had its Head start stopped by the next list (one left running is a finding, not a fail), and a hard-case title (foreign, anime, remake, daily) with nothing to play is replaced by a new one of its kind, twice at most.
 
 - **Why:** a check browses, searches, picks the next episode and changes its mind as a viewer does, so the Head start is started and stopped as in real use, and hard cases are never set up to fail (#268 stories 5, 12 and 14); the 2 browsed, 1 by name, 2 stopped at 15 s, 3 next episodes and 2 replacement tries, and a full check of about 75–90 min, are the owner's picks (2026-11-30), as #271 built them.
-- **Enforced by:** `fullcheck.viewer_plan`, `replacement`, `REPLACE_TRIES`; `brainrun.full_check_all`, `play_check`, `run_viewer_step` (`test_fullcheck.py`).
+- **Enforced by:** `fullcheck.viewer_plan`, `replacement`, `REPLACE_TRIES`, `head_start`; `brainrun.full_check_all`, `play_check`, `run_viewer_step`, `head_starts_after` (`test_fullcheck.py`).
 
 ### What is a fail
 

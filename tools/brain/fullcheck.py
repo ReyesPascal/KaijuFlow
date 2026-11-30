@@ -184,6 +184,22 @@ def found_by_name(get, title):
 WATCH_MODES = {WATCHED: {}, STOPPED_EARLY: {'watch_s': STOP_AFTER_S, 'after_skip_s': 0}}
 
 
+# What KaijuFlow's log says of a browsed title's Head start once the next list was asked for (src/play/ultimateFallback.ts:
+# headStart writes `[<session key>] Head start: ...`, listAsked `[<session key>] Head start stopped: ...`).
+HEAD_STOPPED, HEAD_LEFT_RUNNING, HEAD_NOT_BEGUN = 'stopped', 'left running', 'not begun'
+HEAD_LINE = re.compile(r'\[([^\]\s]*)\] Head start( stopped)?:')
+
+
+def head_start(kf_text, kind, vid):
+    """A browsed title's Head start in KaijuFlow's log (`kf_text`, from its list request on, read after the next list
+    request): HEAD_STOPPED, HEAD_LEFT_RUNNING (begun, never stopped: a finding) or HEAD_NOT_BEGUN. Its session key ends
+    with the title's `:<type>:<imdb id>:<season>:<episode>` (src/play/playContext.ts, sessionKeyOf)."""
+    imdb, season, episode = (vid.split(':') + ['', ''])[:3]
+    tail = f':{kind}:{imdb}:{season}:{episode}'
+    seen = {bool(m.group(2)) for m in HEAD_LINE.finditer(kf_text) if m.group(1).endswith(tail)}
+    return HEAD_STOPPED if True in seen else HEAD_LEFT_RUNNING if seen else HEAD_NOT_BEGUN
+
+
 def watched_press(play, stream, title_type, mode, read=url_reader, clock=None, sleep=None):
     """A press of Best (`play`, common.play_stream's result for `stream`) then watched as `mode` says (WATCHED: the
     whole watch with its skip; STOPPED_EARLY: STOP_AFTER_S seconds, no skip), when it gave video: the press's result
@@ -207,10 +223,16 @@ def viewer_text(step):
         return f"searched for {step['label']} by name: " + (step.get('error') or 'TMDB found nothing')
     listed = (f"its list had {step.get('sources')} Sources in {step.get('list_s')} s" if step.get('list_status') == 200
               else f"its list did not come ({step.get('note') or 'HTTP %s' % step.get('list_status')})")
+    listed += HEAD_TEXT.get(step.get('head_start'), '')
     if step['do'] == 'search':
         hit = '' if step.get('same') else f" (the top hit was {step['found']}, not {step['id']})"
         return f"searched for \"{step['name']}\" by name and opened the top hit{hit}: {listed}"
     return f"opened {step['label']} and left it: {listed}"
+
+
+HEAD_TEXT = {HEAD_STOPPED: '; its Head start stopped at the next list',
+             HEAD_LEFT_RUNNING: '; its Head start began and the next list did not stop it',
+             HEAD_NOT_BEGUN: '; no Head start began'}
 
 
 def report_lines(check, outcomes):
@@ -229,6 +251,10 @@ def report_lines(check, outcomes):
     lines += ['', '## Next-episode plays (part warm: apart from the typical title to video)', '', next_episode_line(outcomes)]
     lines += ['', '## The viewer between plays', '']
     lines += [f"- {viewer_text(step)}." for step in check.get('viewer') or []] or ['None.']
+    lines += ['', "## Head starts left running (a browsed title's, not stopped by the next list)", '']
+    lines += [f"- {step['label']}: its Head start began and the next list did not stop it."
+              for step in check.get('viewer') or [] if step.get('head_start') == HEAD_LEFT_RUNNING] or [
+        "None: every browsed title's Head start stopped at the next list."]
     lines += ['', '## Hard cases replaced (nothing to play, another title of the kind drawn)', '']
     lines += [f"- {r['label']} ({r['kind']}): nothing to play; " + (f"replaced by {r['by']}." if r.get('by') else
                                                                      f"no other title of the kind: {r['why']}")

@@ -39,7 +39,7 @@ timeout 2h python3 -I tools/brain/brainrun.py check --full --rebuild-image > che
 grep -E 'no video|froze|broke|Error|limit|^Pass|^Fail|^No verdict|^EXIT ' check.log
 ```
 
-About an hour and a half: the preflight for a full check (it waits for an idle machine; `--standing-go` when a standing go names the full check), then the 20 new titles, each watched with a skip, and the viewer's browsing between them ([How a title is watched](docs/rules.md#how-a-title-is-watched), [How a full check browses](docs/rules.md#how-a-full-check-browses)). Its report adds the watch and its freezes, the next-episode plays, the viewer's steps and the hard cases replaced. After it, the same four steps as a quick check.
+About an hour and a half: the preflight for a full check (it waits for an idle machine; `--standing-go` when a standing go names the full check), then the 20 new titles, each watched with a skip, and the viewer's browsing between them ([How a title is watched](docs/rules.md#how-a-title-is-watched), [How a full check browses](docs/rules.md#how-a-full-check-browses)). Its report adds the watch and its freezes, the next-episode plays, the viewer's steps, the Head starts left running and the hard cases replaced. After it, the same four steps as a quick check.
 
 ## A drill-down
 

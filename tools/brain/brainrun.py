@@ -1490,10 +1490,15 @@ def play_check(cfg, io, kind, steps):
                 _check_cap(io, {'limit': v['limit'], 'side': 'KaijuFlow', 'title': title[2], 't_end': v['t_end']}, since=started)
                 return v
 
+            left = []  # the lists a viewer's step left, judged once the next list was asked for
             for step in plan:
                 if step['do'] in ('browse', 'search'):
-                    check['viewer'].append(run_viewer_step(io, step))
-                    print(f"{line_prefix(io, len(check['visits']), check['planned'])} {fullcheck.viewer_text(check['viewer'][-1])}", flush=True)
+                    seen, opened = run_viewer_step(io, step)
+                    if 'list_status' in seen:  # it asked for a list (a search that found nothing asked for none)
+                        head_starts_after(io, left)
+                        left = [(seen, opened)] if opened else []
+                    check['viewer'].append(seen)
+                    print(f"{line_prefix(io, len(check['visits']), check['planned'])} {fullcheck.viewer_text(seen)}", flush=True)
                     continue
                 title = step.get('title')
                 if step['do'] == 'next':
@@ -1508,6 +1513,8 @@ def play_check(cfg, io, kind, steps):
                         continue
                     check['titles'].append(list(title))
                 v = play(title, step.get('watch'), STEP_ROLES.get(step['do']))
+                head_starts_after(io, left)
+                left = []
                 tries = 0
                 while kind == FULL_CHECK and step['do'] == 'play':
                     instead = fullcheck.replacement(quickcheck.judge(v, indexers=check['indexers']), tries)
@@ -1566,20 +1573,34 @@ def play_check(cfg, io, kind, steps):
 def run_viewer_step(io, step):
     """A full check's step between plays (fullcheck.viewer_plan), never a play: `browse` asks for a title's list and
     leaves it (its Head start begins, and the next list stops it); `search` finds a title by its name on TMDB first, as
-    a viewer searches, then asks for the top hit's list the same way. What it saw: {'do', 'label', 'id', 'list_status',
-    'list_s', 'sources'}, a search's with 'name', 'found' (the hit's id, None when the name found nothing) and 'same'."""
+    a viewer searches, then asks for the top hit's list the same way. (what it saw, the list it left or None): what it
+    saw is {'do', 'label', 'id', 'list_status', 'list_s', 'sources'}, a search's with 'name', 'found' (the hit's id, None
+    when the name found nothing) and 'same'; the list left is (type, id, since: KaijuFlow's log of its Head start starts
+    then), for head_starts_after once the next list was asked for."""
     title = step['title']
     out = {'do': step['do'], 'label': title[2], 'id': title[1]}
     if step['do'] == 'search':
         try:
             found = io.search_by_name(title)
         except pool.TmdbError as e:  # TMDB down: the search is said not done, the check goes on
-            return {**out, 'name': None, 'found': None, 'error': str(e)}
+            return {**out, 'name': None, 'found': None, 'error': str(e)}, None
         if not found:
-            return {**out, 'name': fullcheck.name_of(title), 'found': None}
+            return {**out, 'name': fullcheck.name_of(title), 'found': None}, None
         out.update(name=found['name'], found=found['title'][1], same=found['same'])
         title = found['title']
-    return {**out, **io.browse(title[0], title[1])}
+    since = br.iso(io.now() - datetime.timedelta(seconds=1))
+    out.update(io.browse(title[0], title[1]))
+    return out, (title[0], title[1], since) if out.get('list_status') == 200 else None
+
+
+def head_starts_after(io, left):
+    """Each list left by a viewer's step (`left`: [(what it saw, (type, id, since))]), once the next list was asked
+    for: whether KaijuFlow stopped its Head start (fullcheck.head_start), written into what the step saw. A Head start
+    left running is a finding in the report, never a fail of a play."""
+    for seen, (kind, vid, since) in left:
+        seen['head_start'] = fullcheck.head_start(io.logs(KF_CONTAINER, since), kind, vid)
+        if seen['head_start'] == fullcheck.HEAD_LEFT_RUNNING:
+            print(f"{seen['label']}: its Head start began and the next list did not stop it", flush=True)
 
 
 def watched_line(watched):

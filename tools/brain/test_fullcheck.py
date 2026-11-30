@@ -12,6 +12,7 @@ import unittest
 
 from unittest import mock
 
+import brainreport as br
 import brainrun
 import common
 import pool
@@ -320,6 +321,25 @@ class RealNextEpisodeTest(unittest.TestCase):
         self.assertFalse(os.path.exists(ledger))
 
 
+class HeadStartTest(unittest.TestCase):
+    """fullcheck.head_start on KaijuFlow's own lines (src/play/ultimateFallback.ts), as `docker logs --timestamps` gives them."""
+    BEGAN = "2026-11-30T10:00:00.1Z 👑 Ultimate-Fallback [{}] Head start: checking Best's Sources before a press"
+    STOPPED = "2026-11-30T10:00:03.2Z 👑 Ultimate-Fallback [{}] Head start stopped: a newer list request [k:movie:tt9::] has it"
+
+    def test_a_head_start_begun_and_stopped_by_the_next_list(self):
+        key = 'abc123:series:tt0903747:1:6'
+        text = '\n'.join([self.BEGAN.format(key), self.STOPPED.format(key)])
+        self.assertEqual(fc.head_start(text, 'series', 'tt0903747:1:6'), fc.HEAD_STOPPED)
+
+    def test_one_begun_and_never_stopped_is_left_running(self):
+        text = '\n'.join([self.BEGAN.format('abc123:movie:tt0113277::'), self.STOPPED.format('abc123:movie:tt01132770::')])
+        self.assertEqual(fc.head_start(text, 'movie', 'tt0113277'), fc.HEAD_LEFT_RUNNING)  # another title's stop
+
+    def test_none_begun(self):
+        self.assertEqual(fc.head_start(self.BEGAN.format('abc123:series:tt0903747:1:7'), 'series', 'tt0903747:1:6'),
+                         fc.HEAD_NOT_BEGUN)
+
+
 class SearchByNameTest(unittest.TestCase):
     def test_a_film_is_found_by_its_name_and_the_top_hits_id_is_opened(self):
         get = tmdb({'/search/movie?query=Heat': {'results': [{'id': 949, 'title': 'Heat'}, {'id': 5, 'title': 'Heat'}]},
@@ -350,11 +370,24 @@ class FullWorld(CheckWorld):
     gave video (`watches` maps a title's id to the watch it gives; by default the whole watch, no freeze), a list opened
     and left, a search by name, the next episode and replacement draws (`replacements`: {kind: [titles]})."""
 
-    def __init__(self, plays=None, watches=None, replacements=None, seed=7):
+    def __init__(self, plays=None, watches=None, replacements=None, seed=7, left_running=()):
         self.replacements = {k: [list(t) for t in v] for k, v in (replacements or {}).items()}
         spare = [t for ts in self.replacements.values() for t in ts]
         super().__init__(plays=plays, drawn=TITLES + EXTRAS + spare)
         self.watches, self.seed = watches or {}, seed
+        # KaijuFlow's Head start of a list asked for and left: begun by the list, stopped by the next list request
+        # (src/play/ultimateFallback.ts, headStart and listAsked), unless its title is in `left_running`
+        self.heads, self.left_running = [], set(left_running)
+
+    def list_asked(self, kind, vid, browsed=False):
+        imdb, season, episode = (vid.split(':') + ['', ''])[:3]
+        key = f'mk:{kind}:{imdb}:{season}:{episode}'
+        t = br.iso(self.clock)
+        for vid_, key_ in self.heads:
+            if vid_ not in self.left_running:
+                self.log.append(f"{t} 👑 Ultimate-Fallback [{key_}] Head start stopped: a newer list request [{key}] has it")
+        self.heads = [(vid, key)] if browsed else []  # a played title's session is a play (claimSession): not a Head start's
+        self.log.append(f"{t} 👑 Ultimate-Fallback [{key}] Head start: checking Best's Sources before a press")
 
     def draw_titles(self, check, kinds):
         self.calls.append(('draw', check.split(' ')[0], dict(kinds)))
@@ -366,6 +399,7 @@ class FullWorld(CheckWorld):
         return [self.replacements[kind].pop(0)]
 
     def check_visit(self, kind, vid, pause_s, watch=None):
+        self.list_asked(kind, vid)
         got = super().check_visit(kind, vid, pause_s)
         if watch and (got.get('play') or {}).get('plays'):
             self.calls.append(('watch', vid, watch))
@@ -378,6 +412,7 @@ class FullWorld(CheckWorld):
 
     def browse(self, kind, vid):
         self.calls.append(('browse', vid))
+        self.list_asked(kind, vid, browsed=True)
         self.takes(1)
         return {'list_status': 200, 'list_s': 1.0, 'sources': 2, 'note': None}
 
@@ -449,6 +484,31 @@ class FullCheckRunTest(unittest.TestCase):
         self.assertIn('5.00 s (median of 22 plays with the right video', report)  # 20 fresh plays and the 2 stopped early
         self.assertIn('## The viewer between plays', report)
         self.assertIn('| full-check | pass |', read(cfg['runs_root'], 'INDEX.md'))
+
+    def test_a_browsed_titles_head_start_is_seen_to_stop_at_the_next_list(self):
+        cfg = full_cfg(self)
+        code, out = run_full(cfg, FullWorld())
+        self.assertEqual(code, 0, out)
+        folder = os.path.join(cfg['runs_root'], FOLDER)
+        viewer = json.loads(read(folder, 'raw.json'))['viewer']
+        self.assertEqual([s.get('head_start') for s in viewer], [fc.HEAD_STOPPED] * (fc.BROWSED + fc.SEARCHED))
+        report = read(folder, 'report.md')
+        self.assertIn('its Head start stopped at the next list', report)
+        self.assertIn('## Head starts left running', report)
+        self.assertIn('None: every browsed title\'s Head start stopped at the next list.', report)
+
+    def test_a_head_start_the_next_list_did_not_stop_is_a_finding_not_a_fail(self):
+        browsed = [s['title'] for s in fc.viewer_plan([list(t) for t in TITLES], [list(t) for t in EXTRAS], random.Random(7))
+                   if s['do'] == 'browse'][0]
+        cfg = full_cfg(self)
+        code, out = run_full(cfg, FullWorld(left_running={browsed[1]}))
+        self.assertEqual(code, 0, out)  # no play failed
+        folder = os.path.join(cfg['runs_root'], FOLDER)
+        self.assertEqual(json.loads(read(folder, 'meta.json'))['verdict'], 'pass')
+        viewer = json.loads(read(folder, 'raw.json'))['viewer']
+        self.assertEqual([s['head_start'] for s in viewer if s['id'] == browsed[1]], [fc.HEAD_LEFT_RUNNING])
+        report = read(folder, 'report.md')
+        self.assertIn(f'- {browsed[2]}: its Head start began and the next list did not stop it.', report)
 
     def test_video_that_froze_fails_the_check_and_its_source_is_a_check_miss_with_a_ticket(self):
         frozen = TITLES[0]
