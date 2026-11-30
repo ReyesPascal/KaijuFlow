@@ -19,7 +19,10 @@ export interface ParsedAnimeId {
 // Result of resolving an anime ID through the offline databases
 export interface ResolvedAnimeIds {
   imdbId?: string;
+  /** A film's TMDB id (Fribb, Anitrakt's film entry, Anime-Lists `tmdbid`): a film search's. */
   tmdbId?: string;
+  /** The show's TV TMDB id (Anime-Lists `tmdbtv`, Anitrakt's TV entry): the only TMDB id an episode is asked by. */
+  tmdbTvId?: string;
   tvdbId?: string;
   tvmazeId?: string;
   title?: string;

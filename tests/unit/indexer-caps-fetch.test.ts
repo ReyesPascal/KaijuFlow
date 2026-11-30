@@ -21,7 +21,7 @@ const NINJA_CAPS = capsFixture('ninjacentral-caps.xml');
 const WRONG_KEY = capsFixture('drunkenslug-error-wrong-key.xml');
 const EMPTY = `<?xml version="1.0"?><rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response offset="0" total="0"/></channel></rss>`;
 
-interface Asked { t: string; ids: Record<string, string> }
+interface Asked { t: string; ids: Record<string, string>; episode?: string }
 
 /** A fake Newznab indexer: `t=caps` gets `capsReply` (or no answer at all with 'down': the connection is dropped),
  *  once `capsHeld` settles when given; every search an empty answer at once. `asked` lists every request. */
@@ -29,7 +29,8 @@ function fakeIndexer(capsReply: string | 'down', asked: Asked[], capsHeld?: Prom
   return http.createServer(async (req, res) => {
     const p = new URL(req.url ?? '', 'http://x').searchParams;
     const t = p.get('t') ?? '';
-    asked.push({ t, ids: Object.fromEntries([...p].filter(([k]) => /^(imdb|tmdb|tvdb|tvmaze)id$/.test(k))) });
+    asked.push({ t, ids: Object.fromEntries([...p].filter(([k]) => /^(imdb|tmdb|tvdb|tvmaze)id$/.test(k))),
+      ...(p.get('season') ? { episode: `S${p.get('season')}E${p.get('ep')}` } : {}) });
     if (t === 'caps' && capsHeld) await capsHeld;
     if (t === 'caps' && capsReply === 'down') { req.socket.destroy(); return; }
     res.writeHead(200, { 'Content-Type': 'text/xml;charset=UTF-8' });
@@ -61,6 +62,7 @@ const keepInMemory = (name: string, caps: IndexerCaps) => {
   kept.push(name);
   const i = configData.indexers.find(x => x.name === name);
   if (i) i.caps = caps;
+  return true;
 };
 const saved = { indexManager: configData.indexManager, indexers: configData.indexers, searchConfig: configData.searchConfig, devDiagnostics: configData.devDiagnostics };
 after(() => Object.assign(configData, saved));
@@ -129,9 +131,9 @@ test("an episode is asked by TMDB when the indexer's TV caps list tmdbid: the sh
   configData.indexers = [indexer('DrunkenSlug', await listen(fakeIndexer(DS_CAPS, asked)),
     { version: CAPS_VERSION, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid', 'tmdbid', 'season', 'ep'] })];
   await quiet(() => indexManagerSearch({ type: 'series', imdbId: 'tt0903747', title: 'Breaking Bad', year: '2008', season: 1,
-    episode: 6, isAnime: false, additionalTitles: [], animeResolvedIds: { tmdbId: '1396' } }));
-  assert.deepEqual(asked.filter(a => a.t === 'tvsearch' && Object.keys(a.ids).length).map(a => a.ids)
-    .sort((a, b) => Object.keys(a)[0].localeCompare(Object.keys(b)[0])), [{ imdbid: '0903747' }, { tmdbid: '1396' }]);
+    episode: 6, isAnime: false, additionalTitles: [], animeResolvedIds: { tmdbTvId: '1396' } }));
+  assert.deepEqual(asked.filter(a => a.t === 'tvsearch' && Object.keys(a.ids).length).map(a => [a.ids, a.episode] as const)
+    .sort((a, b) => Object.keys(a[0])[0].localeCompare(Object.keys(b[0])[0])), [[{ imdbid: '0903747' }, 'S1E6'], [{ tmdbid: '1396' }, 'S1E6']]);
 });
 
 test("through Prowlarr and NZBHydra too, an episode is asked by TMDB when a synced indexer's TV caps list tmdbid", async () => {
@@ -145,7 +147,7 @@ test("through Prowlarr and NZBHydra too, an episode is asked by TMDB when a sync
   const synced = [{ id: '1', name: 'DrunkenSlug', enabledForSearch: true,
     capabilities: { version: CAPS_VERSION, movieSearchParams: ['q'], tvSearchParams: ['q', 'tmdbid', 'season', 'ep'] } }];
   const episode: SearchContext = { type: 'series', imdbId: 'tt0903747', title: 'Breaking Bad', year: '2008', season: 1, episode: 6,
-    isAnime: false, additionalTitles: [], animeResolvedIds: { tmdbId: '1396' } };
+    isAnime: false, additionalTitles: [], animeResolvedIds: { tmdbTvId: '1396' } };
   const was = { ...configData };
   try {
     for (const manage of [{ indexManager: 'prowlarr', prowlarrUrl: manager.replace(/\/api$/, ''), prowlarrApiKey: 'k' },
@@ -158,6 +160,43 @@ test("through Prowlarr and NZBHydra too, an episode is asked by TMDB when a sync
   } finally {
     Object.assign(configData, was);
   }
+});
+
+/** The TMDB ids each index manager sends with an episode's tvsearch, by manager: the indexer's TV caps list tmdbid. */
+async function tmdbIdsAskedFor(episode: SearchContext): Promise<Record<string, string[]>> {
+  const seen: string[] = [];
+  const answer = (req: http.IncomingMessage, res: http.ServerResponse) => {
+    const p = new URL(req.url ?? '', 'http://x').searchParams;
+    if (p.get('t') === 'tvsearch' && p.get('tmdbid')) seen.push(p.get('tmdbid')!);
+    res.writeHead(200, { 'Content-Type': 'text/xml;charset=UTF-8' });
+    res.end(EMPTY);
+  };
+  const url = await listen(http.createServer(answer));
+  const tvCaps = { version: CAPS_VERSION, movieSearchParams: ['q'], tvSearchParams: ['q', 'tmdbid', 'season', 'ep'] };
+  const out: Record<string, string[]> = {};
+  const was = { ...configData };
+  try {
+    for (const manage of [{ indexManager: 'newznab', indexers: [indexer('DrunkenSlug', url, tvCaps)] },
+                          { indexManager: 'prowlarr', prowlarrUrl: url.replace(/\/api$/, ''), prowlarrApiKey: 'k' },
+                          { indexManager: 'nzbhydra', nzbhydraUrl: url.replace(/\/api$/, ''), nzbhydraApiKey: 'k' }]) {
+      seen.length = 0;
+      Object.assign(configData, manage, { syncedIndexers: [{ id: '1', name: 'DrunkenSlug', enabledForSearch: true, capabilities: tvCaps }] });
+      await quiet(() => indexManagerSearch(episode));
+      out[manage.indexManager] = [...seen];
+    }
+  } finally {
+    Object.assign(configData, was);
+  }
+  return out;
+}
+
+test("an anime episode is asked by TMDB only with the show's TV TMDB id, never with a film's (Newznab, Prowlarr, NZBHydra)", async () => {
+  const episode: SearchContext = { type: 'series', imdbId: 'tt0388629', title: 'One Piece', year: '1999', season: 1, episode: 6,
+    isAnime: true, additionalTitles: [] };
+  assert.deepEqual(await tmdbIdsAskedFor({ ...episode, animeResolvedIds: { tmdbId: '12345' } }),
+    { newznab: [], prowlarr: [], nzbhydra: [] }, 'a film TMDB id alone: not asked by TMDB');
+  assert.deepEqual(await tmdbIdsAskedFor({ ...episode, animeResolvedIds: { tmdbId: '12345', tmdbTvId: '37854' } }),
+    { newznab: ['37854'], prowlarr: ['37854'], nzbhydra: ['37854'] }, 'asked by the TV id');
 });
 
 /** The config file's saves, faked: what was written to config.json (parsed), with nothing written to the repo's file. */
@@ -194,11 +233,13 @@ test("caps fetched for an address or key that changed while they were fetched ar
     let answerCaps = () => {};
     const held = new Promise<void>(r => { answerCaps = r; });
     configData.indexers = [indexer('NinjaCentral', await listen(fakeIndexer(NINJA_CAPS, [], held)))];
-    const fetching = quiet(() => prefetchIndexerCaps());
+    const fetching = captureLogs(() => prefetchIndexerCaps());
     configData.indexers = [{ ...configData.indexers[0], ...change }]; // the user edits the indexer meanwhile
     answerCaps();
-    await fetching;
+    const log = await fetching;
     assert.equal(configData.indexers[0].caps, undefined, `not kept after ${Object.keys(change)[0]} changed`);
+    assert.doesNotMatch(log, /fetched and kept/);
+    assert.match(log, /Caps of NinjaCentral fetched but not kept: its address or key changed meanwhile/);
   }
   assert.deepEqual(saves, []);
 });
@@ -218,7 +259,33 @@ test("caps saved as unknown (legacy empty lists, or lines that could not be read
   assert.equal(asked.filter(a => a.t === 'caps').length, 2);
 });
 
-test("a failed caps fetch keeps IMDb only, nothing is kept, and it is tried again only after a while", async () => {
+/** A loopback address nothing listens on (the connection is refused), and a way to start the indexer there later. */
+async function notYetUp(): Promise<{ url: string; comeUp: (server: http.Server) => Promise<void> }> {
+  const probe = http.createServer();
+  await new Promise<void>(r => probe.listen(0, '127.0.0.1', () => r()));
+  const port = (probe.address() as { port: number }).port;
+  await new Promise<void>(r => probe.close(() => r()));
+  return {
+    url: `http://127.0.0.1:${port}/api`,
+    comeUp: async server => { servers.push(server); await new Promise<void>(r => server.listen(port, '127.0.0.1', () => r())); },
+  };
+}
+
+test("a caps fetch that gets no answer (nothing listens yet) is tried again by the next search, which keeps the caps once the indexer is up", async () => {
+  const asked: Asked[] = [];
+  const later = await notYetUp();
+  configData.indexers = [indexer('Later', later.url)];
+  await quiet(() => prefetchIndexerCaps()); // KaijuFlow starts while nothing listens on the indexer's address
+  assert.deepEqual(kept, []);
+
+  await later.comeUp(fakeIndexer(NINJA_CAPS, asked));
+  await quiet(() => indexManagerSearch(matrix)); // no time has passed: a refused connection starts no wait
+  await fetched();
+  assert.equal(asked.filter(a => a.t === 'caps').length, 1, 'the search fetched the caps');
+  assert.deepEqual(kept, ['Later']);
+});
+
+test("a failed caps fetch keeps IMDb only and nothing is kept; one the indexer answered is tried again only after a while, one it never answered at once", async () => {
   const asked: Asked[] = [];
   const downAsked: Asked[] = [];
   configData.indexers = [
@@ -235,13 +302,31 @@ test("a failed caps fetch keeps IMDb only, nothing is kept, and it is tried agai
   assert.deepEqual(kept, []);
   assert.equal(configData.indexers[0].caps, undefined);
 
+  const downCaps = () => downAsked.filter(a => a.t === 'caps').length;
+  const downBefore = downCaps();
   await quiet(() => indexManagerSearch(matrix));
   await fetched();
   assert.equal(asked.filter(a => a.t === 'caps').length, 1, 'not asked again at once');
+  assert.ok(downCaps() > downBefore, 'a dropped connection is no answer: asked again at once');
   clock += CAPS_RETRY_MS;
   await quiet(() => indexManagerSearch(matrix));
   await fetched();
   assert.equal(asked.filter(a => a.t === 'caps').length, 2, 'asked again once the while is over');
+});
+
+test("a caps fetch that throws before it returns a promise does not stop that indexer's later fetches", async () => {
+  let calls = 0;
+  setCapsKeeper({ keep: keepInMemory, now: () => clock, fetchCaps: () => {
+    calls++;
+    if (calls === 1) throw new Error('thrown at once');
+    return Promise.resolve({ version: CAPS_VERSION, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] });
+  } });
+  configData.indexers = [indexer('Thrower', 'http://127.0.0.1:9/api')];
+  await quiet(() => prefetchIndexerCaps());
+  clock += CAPS_RETRY_MS;
+  await quiet(() => prefetchIndexerCaps());
+  assert.equal(calls, 2);
+  assert.deepEqual(kept, ['Thrower']);
 });
 
 test("searches that start at once share one caps fetch; a switched-off indexer's caps are not fetched", async () => {
