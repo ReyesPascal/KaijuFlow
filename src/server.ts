@@ -19,6 +19,7 @@ import { fetchLatestVersions, getLatestVersions } from './versionFetcher.js';
 import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
 import { proxyFetch, testProxyConnection } from './proxy.js';
 import { fetchIndexerCaps } from './parsers/newznabClient.js';
+import { prefetchIndexerCaps } from './addon/searchOrchestrator.js';
 import { hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById, getManifests, createManifest, updateManifest, regenerateManifest, deleteManifest } from './auth/auth.js';
 import { createManifestRoutes } from './routes/manifests.js';
 import { requireAuth, validateManifestKey } from './auth/authMiddleware.js';
@@ -247,6 +248,9 @@ process.on('SIGINT', () => {
   runStaleIndexerStatsCleanup().catch(err =>
     console.error('Stale indexer stats cleanup error:', err)
   );
+
+  // Each enabled Newznab indexer with no caps saved has them fetched now (#297), so the first search need not wait.
+  prefetchIndexerCaps().catch(err => console.error('Indexer caps fetch error:', err));
 
   app.listen(PORT, () => {
     console.log(`\n\u{1F680} Usenet Ultimate is running!\n`);

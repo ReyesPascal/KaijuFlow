@@ -17,6 +17,7 @@ import { UsenetIndexer, type IndexerCaps } from '../types.js';
 import { waysOf, idWaysOf, foundBy, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay } from './kaijuSearch.js';
 import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
+import { keepIndexerCaps } from './indexerCaps.js';
 
 // When SEARCH_TIMEOUT env is set, force it onto every Newznab indexer for this search cycle.
 // Returns the original reference when no override is active — no allocation cost in the common path.
@@ -135,6 +136,16 @@ const searchLog = (ctx: SearchContext) => (fields: Record<string, unknown>) => l
 
 /** The index manager a query to several indexers at once went to. */
 const managerName = () => (config.indexManager === 'prowlarr' ? 'Prowlarr' : config.indexManager === 'nzbhydra' ? 'NZBHydra' : 'Newznab');
+
+/** True when KaijuFlow asks its Newznab indexers itself (no Prowlarr or NZBHydra set up to ask them). */
+const asksNewznab = () => !(config.indexManager === 'prowlarr' && config.prowlarrUrl && config.prowlarrApiKey)
+  && !(config.indexManager === 'nzbhydra' && config.nzbhydraUrl && config.nzbhydraApiKey);
+
+/** At startup: fetches the caps of each enabled Newznab indexer that has none saved (#297), so the first search need
+ *  not wait for them. */
+export function prefetchIndexerCaps(): Promise<void> {
+  return asksNewznab() ? keepIndexerCaps(config.indexers.filter(i => i.enabled)) : Promise.resolve();
+}
 
 /** The ID ways an indexer is asked this time: those its caps list that the title has (IMDb needs a tt id). */
 function idsAsked(kind: 'movie' | 'tv', caps: IndexerCaps | undefined, imdbId: string, resolvedIds: Map<string, unknown>): SearchWay[] {
@@ -286,6 +297,8 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
 
   } else {
     // === NEWZNAB MODE ===
+    // An indexer with no caps saved has them fetched first (#297), so it is asked by every ID it supports.
+    await keepIndexerCaps(config.indexers.filter(i => i.enabled));
     const enabledIndexers = config.indexers.filter(i => i.enabled);
     const waysFor = (i: typeof enabledIndexers[number]) => waysOf(kind, i.caps);
 
