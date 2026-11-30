@@ -151,7 +151,7 @@ A real-use check of 5 new titles, cold, ended as soon as each video starts: a fa
 _Avoid_: smoke test, short run (a short run replays a Recording)
 
 **Full check**:
-A real-use check of 20 new titles (half popular, half rare or older, about half TV episodes with some next-episode plays), each watched for a few minutes with a skip into the middle, with a viewer's browsing between plays: the one that shows KaijuFlow really works.
+A real-use check of 20 new titles (half popular, half rare or older, about half TV episodes with some next-episode plays), each watched for a few minutes with a skip into the middle, with a viewer's browsing between plays: the one that shows KaijuFlow really works. Run with `brainrun.py check --full`; its rules are in `tools/brain/docs/rules.md` ("How a title is watched", "How a full check browses").
 _Avoid_: long run, soak test
 
 **Drill-down**:

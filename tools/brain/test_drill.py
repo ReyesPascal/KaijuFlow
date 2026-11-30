@@ -104,6 +104,23 @@ class ProvedFixedTest(unittest.TestCase):
 
 
 
+class WatchedDrillTest(unittest.TestCase):
+    def test_a_full_drill_down_watches_its_play_and_a_freeze_reopens_the_cause(self):
+        from test_fullcheck import FullWorld  # the full check's world: its watch, the freeze it is given
+        import fullcheck
+        book = casebook_copy(self)
+        root = earlier_check(self, book)
+        world = FullWorld(watches={WITCHER[1]: {'watched_s': 30, 'after_skip_s': None, 'freeze': {
+            'phase': 'watch', 'at_s': 30, 'offset': 1, 'why': 'no bytes in 10 s'}}})
+        world.plays[WITCHER[1]] = 'The.Witcher.S01E01.1080p.WEB'
+        code, out = run_drill(drill_cfg(self, root, book, drill_full=True), world)
+        self.assertEqual(code, brainrun.EXIT_FAILS, out)
+        self.assertIn(('watch', WITCHER[1], fullcheck.WATCHED), world.calls)
+        report = read(root, '2026-11-25T100000Z-drill-down', 'report.md')
+        self.assertIn('- The Witcher S01E01: the video froze 30 s into the watch: no bytes in 10 s.', report)
+        self.assertIn('unscramble-read-error: reopened', report)
+
+
 class ReopenedTest(unittest.TestCase):
     def setUp(self):
         self.book = casebook_copy(self)
@@ -282,8 +299,9 @@ class CommandTest(unittest.TestCase):
         self.assertIn('--title must be an IMDb id', self.bad(['--title', '5180504']))
         self.assertIn('--episode must be written S01E02', self.bad(['--title', 'tt5180504', '--episode', '1x01']))
 
-    def test_full_waits_for_the_full_checks_watch(self):
-        self.assertIn("the full check's watch (#271)", self.bad(['--title', 'tt5180504', '--full']))
+    def test_full_watches_the_play_as_the_full_check_does(self):
+        self.assertTrue(self.parsed(['--title', 'tt5180504', '--full'])['drill_full'])
+        self.assertFalse(self.parsed(['--title', 'tt5180504'])['drill_full'])
 
 
 
