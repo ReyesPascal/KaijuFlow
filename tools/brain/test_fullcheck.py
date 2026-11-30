@@ -14,6 +14,7 @@ from unittest import mock
 
 import brainrun
 import common
+import pool
 import fullcheck as fc
 import quickcheck as qc
 from test_quickcheck import CheckWorld, check_cfg, read, visit
@@ -419,6 +420,24 @@ class FullCheckRunTest(unittest.TestCase):
         self.assertIn(f'### Full check fail: {frozen[2]}', report)
         self.assertIn('### Check miss: Film.1.2020.1080p.WEB', report)
         self.assertIn('and its video then froze 60 s into the watch: no bytes in 10 s', report)
+
+    def test_a_tmdb_error_on_a_next_episode_step_skips_that_step_and_the_check_goes_on(self):
+        class Blip(FullWorld):
+            def next_episode(self, title):
+                raise pool.TmdbError('TMDB did not answer (URLError)')
+        cfg = full_cfg(self)
+        code, out = run_full(cfg, Blip())
+        self.assertEqual(code, 0, out)
+        folder = os.path.join(cfg['runs_root'], FOLDER)
+        self.assertEqual(json.loads(read(folder, 'meta.json'))['verdict'], 'pass')
+        raw = json.loads(read(folder, 'raw.json'))
+        self.assertEqual(len([o for o in raw['outcomes'] if o.get('role') == 'next episode']), 0)
+        self.assertEqual(len(raw['outcomes']), 20 + fc.STOPPED)  # every other play still played
+        skipped = [s for s in raw['viewer'] if s['do'] == 'next']
+        self.assertEqual(len(skipped), fc.NEXT_EPISODES)
+        report = read(folder, 'report.md')
+        self.assertIn(f"- no next episode after {skipped[0]['label']} was looked up: TMDB did not answer (URLError).", report)
+        self.assertIn('Pass: 0 fails in 22 titles.', report)
 
     def test_a_hard_case_with_nothing_to_play_is_replaced_by_another_of_its_kind(self):
         spare = ['series', 'tt0000500:3:120', 'Late Show S03E120', 'daily', '2020-02-02']

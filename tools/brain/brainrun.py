@@ -1491,9 +1491,13 @@ def play_check(cfg, io, kind, steps):
                     continue
                 title = step.get('title')
                 if step['do'] == 'next':
-                    title = io.next_episode(step['after'])
+                    try:
+                        title, error = io.next_episode(step['after']), None
+                    except pool.TmdbError as e:  # TMDB down: the step is said not done, the check goes on
+                        title, error = None, str(e)
                     if not title:
-                        check['viewer'].append({'do': 'next', 'label': step['after'][2], 'found': None})
+                        check['viewer'].append({'do': 'next', 'label': step['after'][2], 'found': None,
+                                                **({'error': error} if error else {})})
                         check['planned'] -= 1
                         continue
                     check['titles'].append(list(title))

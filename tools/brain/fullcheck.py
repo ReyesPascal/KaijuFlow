@@ -200,6 +200,8 @@ def watched_press(play, stream, title_type, mode, read=url_reader, clock=None, s
 def viewer_text(step):
     """One viewer step in words, for the log line and the report."""
     if step['do'] == 'next':
+        if step.get('error'):
+            return f"no next episode after {step['label']} was looked up: {step['error']}"
         return f"no next episode after {step['label']} has aired"
     if step['do'] == 'search' and not step.get('found'):
         return f"searched for {step['label']} by name: " + (step.get('error') or 'TMDB found nothing')
