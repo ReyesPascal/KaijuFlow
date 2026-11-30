@@ -17,6 +17,7 @@ import allowance  # noqa: E402
 import brainreport as br  # noqa: E402
 import diagnosis  # noqa: E402
 import drill  # noqa: E402
+import fixing  # noqa: E402
 import fullcheck  # noqa: E402  (it imports this module too; each uses the other only in its functions)
 import pool  # noqa: E402
 
@@ -576,20 +577,24 @@ def ticket_texts(check, outcomes):
     out = []
     for o in outcomes:
         tid, kind = o['id'], o['kind']
+        froze = bool((o.get('watch') or {}).get('freeze'))
+        proven = ('The fix is proven by a Drill-down that watches this title, as the full check does: '
+                  f"`{fixing.drill_command({'title': [None, tid], 'outcome': o})}`." if froze
+                  else 'The fix is proven by a drill-down on this title.')
         if o['outcome'] == FAIL:
             out.append((f"{name} fail: {o['label']}",
                         f"{where}: pressing Best on **{o['label']}** (`{tid}`, {kind}) failed: {o['why']}.\n\n"
                         f"Release played: {o['release'] or 'none'}. Sources in the list: {o['sources']}; checked: "
                         f"{checked_text(o)}.\n\n"
-                        'A fail is no video, or the wrong title or episode (tools/brain/docs/rules.md, "What is a fail"). '
-                        'The fix is proven by a drill-down on this title.'))
+                        'A fail is no video, the wrong title or episode, or video that froze while watched '
+                        '(tools/brain/docs/rules.md, "What is a fail"). ' + proven))
         for m in o['check_misses']:
             if m.get('froze'):  # a full check's watch: the Source played, then froze
                 out.append((f"Check miss: {m['release']}",
                             f"{where}: the health check passed **{m['release']}** for {o['label']} (`{tid}`), and its video "
                             f"then {m['froze']}. The play is a fail.\n\n"
                             'A check miss is a Source the health check passed that AltMount refused or that froze '
-                            '(GLOSSARY.md "Check miss"). The fix is proven by a drill-down on this title.'))
+                            '(GLOSSARY.md "Check miss"). ' + proven))
                 continue
             out.append((f"Check miss: {m['release']}",
                         f"{where}: the health check passed **{m['release']}** for {o['label']} (`{tid}`), and AltMount then "
@@ -661,8 +666,9 @@ def render_report(check, outcomes):
     lines += [f'## Slow plays (video later than {SLOW_PLAY_S} s after the press)', '']
     lines += [f"- {o['label']}: video {_s(o['start_s'])} after the press." for o in slow] or ['None.']
     misses = [(o, m) for o in outcomes for m in o['check_misses']]
+    watched = check.get('kind') == fullcheck.FULL_CHECK or any(o.get('watch') for o in outcomes)  # drill --full watches too
     lines += ['', '## Check misses (a Source the health check passed that AltMount refused'
-              + (' or that froze' if check.get('kind') == fullcheck.FULL_CHECK else '') + ')', '']
+              + (' or that froze' if watched else '') + ')', '']
     lines += [f"- {o['label']}: {m['release']}: {m['reason'] or 'no reason given'}." for o, m in misses] or ['None.']
     fell = [o for o in outcomes if o['fallbacks']]
     lines += ['', '## Fallbacks', '', fallbacks_line(outcomes)]

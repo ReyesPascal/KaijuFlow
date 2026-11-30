@@ -93,7 +93,7 @@ A quick check runs after any change to playing, health checks or search before i
 
 ### New titles every time
 
-Every check draws new titles from TMDB by kind, never by hand and never from a fixed pool, skips every title in the ledger and writes them to it before they are played, and a full check's next episode is written to it too before it is played.
+Every check draws new titles from TMDB by kind, never by hand and never from a fixed pool, skips every title in the ledger and writes them to it before they are played; a full check's next episode is of a show the ledger already holds (its drawn episode put it there before it played), so it adds no new entry.
 
 - **Why:** "they wont be doing tests over and over and playing the same file over and over" (owner, 2026-11-24, ADR 0010).
 - **Enforced by:** `draw.py titles` (`test_draw.py`); `brainrun.RealIO.next_episode` (`test_fullcheck.py`).
@@ -107,14 +107,14 @@ A quick check plays 5 titles (2 popular films, 1 rare or older film, 1 popular e
 
 ### How a title is watched
 
-A full check plays 20 titles (5 popular films, 5 popular episodes, 3 rare or older films, 3 rare or older episodes, and one each of a foreign or alternate name, an anime, a remake's namesake and a daily show) as a quick check plays a title, then reads its video 120 s from the start at about its bitrate (its size over 110 minutes for a film, 45 for an episode) in 5 s reads, skips into the middle and reads 30 s more, and a read that brings no bytes for 10 s, errors, is short or is the failure video is a freeze (a steady stream slower than the bitrate is not).
+A full check plays 20 titles (5 popular films, 5 popular episodes, 3 rare or older films, 3 rare or older episodes, and one each of a foreign or alternate name, an anime, a remake's namesake and a daily show) as a quick check plays a title, then reads its video 120 s from the start at about its bitrate (its size over 110 minutes for a film, 45 for an episode) in 5 s reads, skips into the middle and reads 30 s more, and a read that brings no bytes for 10 s, errors, is short or is the failure video is a freeze (a steady stream slower than the bitrate is not); each watch records its wall time, one that takes more than 2× its planned time is slow watching, reported in its own section and not a fail, and a watch is stopped at 3× its planned time and marked so.
 
-- **Why:** "a play can pass the check and freeze later", since the health check samples only 3 or 7 pieces of a file (ADR 0010; #268, "the exact stall limit is set in the rules"); the 120 s, 30 s, 10 s and 5 s reads are the owner's picks (2026-11-30), as #271 built them.
-- **Enforced by:** `fullcheck.FULL_KINDS`, `watch`, `WATCH_S`, `AFTER_SKIP_S`, `STALL_LIMIT_S`, `url_reader` (`test_fullcheck.py`); `brainrun.py drill --full` watches the same way.
+- **Why:** "a play can pass the check and freeze later", since the health check samples only 3 or 7 pieces of a file (ADR 0010; #268, "the exact stall limit is set in the rules"); the 120 s, 30 s, 10 s and 5 s reads are the owner's picks (2026-11-30), as #271 built them; a slow stream is no freeze, yet a viewer sits through its buffering and a watch with no bound could run a full check past its 2 h, so slow watching is reported and a watch is stopped at 3× (owner's pick, 2026-11-30).
+- **Enforced by:** `fullcheck.FULL_KINDS`, `watch`, `WATCH_S`, `AFTER_SKIP_S`, `STALL_LIMIT_S`, `SLOW_WATCH`, `LATE_STOP`, `slow_watching`, `report_lines`, `url_reader` (`test_fullcheck.py`); `brainrun.py drill --full` watches the same way.
 
 ### How a full check browses
 
-Between its plays a full check opens 2 other titles' lists and leaves them, finds 1 title by its name on TMDB and opens the top hit's list, plays 2 other titles and stops each 15 s into its video to play the next, and plays the next episode after 3 of its TV plays, each reported apart, reports whether each list it left had its Head start stopped by the next list (one left running is a finding, not a fail), and a hard-case title (foreign, anime, remake, daily) with nothing to play is replaced by a new one of its kind, twice at most.
+Between its plays a full check opens 2 other titles' lists and leaves them, finds 1 title by its name on TMDB and opens the top hit's list, plays 2 other titles and stops each 15 s into its video to play the next, and plays the next episode after 3 of its TV plays (none after one that had nothing to play or failed, as a viewer would not watch on), each reported apart, reports whether each list it left had its Head start stopped by the next list (one left running is a finding, not a fail; one whose Walk ended on its own before it is not left running), and a hard-case title (foreign, anime, remake, daily) with nothing to play is replaced by a new one of its kind, twice at most.
 
 - **Why:** a check browses, searches, picks the next episode and changes its mind as a viewer does, so the Head start is started and stopped as in real use, and hard cases are never set up to fail (#268 stories 5, 12 and 14); the 2 browsed, 1 by name, 2 stopped at 15 s, 3 next episodes and 2 replacement tries, and a full check of about 75–90 min, are the owner's picks (2026-11-30), as #271 built them.
 - **Enforced by:** `fullcheck.viewer_plan`, `replacement`, `REPLACE_TRIES`, `head_start`; `brainrun.full_check_all`, `play_check`, `run_viewer_step`, `head_starts_after` (`test_fullcheck.py`).
@@ -149,10 +149,10 @@ After a check, its ticket texts are filed (one per fail and per check miss), `di
 
 ### A fix is proved by a drill-down
 
-A fix is proved by `brainrun.py drill` on that one title, live, once the fix is merged, which marks each suspected cause proved fixed (no failure at all), reopened (any failure) or not marked.
+A fix is proved by `brainrun.py drill` on that one title, live, once the fix is merged, which marks each suspected cause proved fixed (no failure at all), reopened (any failure) or not marked, and a cause proved on a play that froze is proved fixed only by a drill that watched (`--full`), the command its tickets give.
 
 - **Why:** "Its fix is proven by drilling down on that title alone, played again live, not by a new full check" (ADR 0010); a fix that moves the problem does not count.
-- **Enforced by:** `brainrun.drill_all`, `drill.py`, `diagnosis.py` (`test_drill.py`).
+- **Enforced by:** `brainrun.drill_all`, `drill.py`, `diagnosis.py` (`test_drill.py`); `fixing.drill_command`, `quickcheck.ticket_texts` (`test_fixing.py`, `test_fullcheck.py`).
 
 ### Diagnosis keeps its records only through its tools
 

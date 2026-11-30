@@ -117,6 +117,27 @@ class WatchTest(unittest.TestCase):
         self.assertIsNone(got['freeze'])
         self.assertTrue(all(off + n <= 10 * MB for off, n, _ in read.reads))
 
+    def test_a_watch_records_its_wall_time_and_its_planned_time(self):
+        clock = Clock()
+        got = fc.watch(reader(clock), 4000 * MB, 1 * MB, clock, clock.sleep)
+        self.assertEqual((got['planned_s'], got['stopped_late']), (fc.WATCH_S + fc.AFTER_SKIP_S, False))
+        self.assertAlmostEqual(got['wall_s'], fc.WATCH_S + fc.AFTER_SKIP_S, delta=1)
+        stopped = fc.watch(reader(clock), 4000 * MB, 1 * MB, clock, clock.sleep, watch_s=fc.STOP_AFTER_S, after_skip_s=0)
+        self.assertEqual(stopped['planned_s'], fc.STOP_AFTER_S)
+
+    def test_a_watch_is_stopped_at_three_times_its_planned_time_and_marked_so_and_no_freeze(self):
+        # bytes come all along (no stall), 5 s of video every 25 s: a fifth of the bitrate
+        clock = Clock()
+
+        def read(offset, length, timeout):
+            clock.t += 25
+            return True, None
+        got = fc.watch(read, 4000 * MB, 1 * MB, clock, clock.sleep)
+        planned = fc.WATCH_S + fc.AFTER_SKIP_S
+        self.assertEqual((got['stopped_late'], got['freeze'], got['after_skip_s']), (True, None, None))
+        self.assertEqual(got['wall_s'], fc.LATE_STOP * planned)  # stopped at the first read that would start past it
+        self.assertEqual(got['watched_s'], fc.LATE_STOP * planned // 25 * fc.CHUNK_S)
+
     def test_the_bitrate_is_the_size_over_a_typical_runtime_of_its_type(self):
         self.assertEqual(fc.bitrate(6600 * MB, 'movie'), 6600 * MB // (fc.RUNTIME_MIN['movie'] * 60))
         self.assertEqual(fc.bitrate(2700 * MB, 'series'), 2700 * MB // (fc.RUNTIME_MIN['series'] * 60))
@@ -313,6 +334,16 @@ class RealNextEpisodeTest(unittest.TestCase):
         self.assertEqual([(e['id'], e['check']) for e in draw.read_ledger(ledger)],
                          [('tt0903747:1:7', 'full check 2026-11-25T100000Z-full-check')])
 
+    def test_in_a_check_the_show_is_already_in_the_ledger_so_its_next_episode_adds_no_entry(self):
+        import draw
+        ledger = os.path.join(tempdir(self), 'titles-played.json')
+        draw.add_to_ledger(ledger, [SHOW], 'full check x', '2026-11-25T10:00:00')  # the drawn episode, before it played
+        real = brainrun.RealIO(dict(test_dir=tempdir(self), user_id='u', ledger=ledger))
+        get = tmdb({**NextEpisodeTest.FIND, '/tv/1396/season/1/episode/7': {'air_date': '2008-03-09'}})
+        with mock.patch.object(pool, 'tmdb_getter', return_value=get):
+            self.assertEqual(real.next_episode(SHOW, 'full check x')[1], 'tt0903747:1:7')
+        self.assertEqual([e['id'] for e in draw.read_ledger(ledger)], [SHOW[1]])
+
     def test_no_episode_writes_nothing(self):
         ledger = os.path.join(tempdir(self), 'titles-played.json')
         real = brainrun.RealIO(dict(test_dir=tempdir(self), user_id='u', ledger=ledger))
@@ -334,6 +365,16 @@ class HeadStartTest(unittest.TestCase):
     def test_one_begun_and_never_stopped_is_left_running(self):
         text = '\n'.join([self.BEGAN.format('abc123:movie:tt0113277::'), self.STOPPED.format('abc123:movie:tt01132770::')])
         self.assertEqual(fc.head_start(text, 'movie', 'tt0113277'), fc.HEAD_LEFT_RUNNING)  # another title's stop
+
+    def test_one_whose_walk_ended_on_its_own_before_the_next_list_is_not_left_running(self):
+        key = 'abc123:movie:tt0113277::'
+        for ended in ('2026-11-30T10:00:02.0Z 👑 Ultimate-Fallback [{}]   3 checked · 1 healthy · 2 dead · 0 skipped · '
+                      '1 grabbed · 1.9s', '2026-11-30T10:00:02.0Z 👑 Ultimate-Fallback [{}] No eligible candidates'):
+            text = '\n'.join([self.BEGAN.format(key), ended.format(key)])
+            self.assertEqual(fc.head_start(text, 'movie', 'tt0113277'), fc.HEAD_ENDED)
+        # a Walk the next list stopped writes its summary too: stopped it is
+        text = '\n'.join([self.BEGAN.format(key), self.STOPPED.format(key), ended.format(key)])
+        self.assertEqual(fc.head_start(text, 'movie', 'tt0113277'), fc.HEAD_STOPPED)
 
     def test_none_begun(self):
         self.assertEqual(fc.head_start(self.BEGAN.format('abc123:series:tt0903747:1:7'), 'series', 'tt0903747:1:6'),
@@ -495,7 +536,7 @@ class FullCheckRunTest(unittest.TestCase):
         report = read(folder, 'report.md')
         self.assertIn('its Head start stopped at the next list', report)
         self.assertIn('## Head starts left running', report)
-        self.assertIn('None: every browsed title\'s Head start stopped at the next list.', report)
+        self.assertIn('None: every browsed title\'s Head start stopped at the next list, or ended on its own before it.', report)
 
     def test_a_head_start_the_next_list_did_not_stop_is_a_finding_not_a_fail(self):
         browsed = [s['title'] for s in fc.viewer_plan([list(t) for t in TITLES], [list(t) for t in EXTRAS], random.Random(7))
@@ -523,6 +564,52 @@ class FullCheckRunTest(unittest.TestCase):
         self.assertIn(f'### Full check fail: {frozen[2]}', report)
         self.assertIn('### Check miss: Film.1.2020.1080p.WEB', report)
         self.assertIn('and its video then froze 60 s into the watch: no bytes in 10 s', report)
+        fail_ticket = report[report.index(f'### Full check fail: {frozen[2]}'):].split('\n### ')[0]
+        self.assertIn('A fail is no video, the wrong title or episode, or video that froze while watched', fail_ticket)
+        self.assertIn(f'`python3 -I tools/brain/brainrun.py drill --title {frozen[1]} --full`', fail_ticket)
+        miss_ticket = report[report.index('### Check miss: Film.1.2020.1080p.WEB'):].split('\n### ')[0]
+        self.assertIn(f'`python3 -I tools/brain/brainrun.py drill --title {frozen[1]} --full`', miss_ticket)
+
+    def test_slow_watching_is_a_finding_in_its_own_section_not_a_fail(self):
+        slow, late = TITLES[0], TITLES[1]
+        planned = fc.WATCH_S + fc.AFTER_SKIP_S
+        world = FullWorld(watches={
+            slow[1]: {'watched_s': fc.WATCH_S, 'after_skip_s': fc.AFTER_SKIP_S, 'freeze': None, 'wall_s': 2 * planned + 1,
+                      'planned_s': planned, 'stopped_late': False},
+            late[1]: {'watched_s': 90, 'after_skip_s': None, 'freeze': None, 'wall_s': 3 * planned, 'planned_s': planned,
+                      'stopped_late': True}})
+        cfg = full_cfg(self)
+        code, out = run_full(cfg, world)
+        self.assertEqual(code, 0, out)
+        report = read(cfg['runs_root'], FOLDER, 'report.md')
+        self.assertIn('Pass: 0 fails in 25 titles.', report)
+        section = report[report.index('## Slow watching'):].split('\n## ')[0]
+        self.assertIn(f'more than {fc.SLOW_WATCH} times its planned time', section)
+        self.assertIn(f'- {slow[2]}: watched in {2 * planned + 1} s, {planned} s planned.', section)
+        self.assertIn(f'- {late[2]}: watched in {3 * planned} s, {planned} s planned; stopped at {fc.LATE_STOP} times its '
+                      'planned time, after 90 s of video.', section)
+        self.assertEqual(section.count('\n- '), 2)
+
+    def test_no_slow_watching_says_none(self):
+        cfg = full_cfg(self)
+        run_full(cfg, FullWorld())
+        self.assertIn('None: every watch kept about its planned time.', read(cfg['runs_root'], FOLDER, 'report.md'))
+
+    def test_a_next_episode_step_after_a_title_that_had_nothing_to_play_or_failed_is_skipped_and_said(self):
+        afters = [s['after'] for s in fc.viewer_plan([list(t) for t in TITLES], [list(t) for t in EXTRAS], random.Random(7))
+                  if s['do'] == 'next']
+        empty, failed = afters[0], afters[1]
+        world = FullWorld(plays={empty[1]: None, failed[1]: 'Wrong.Show.S01E01.1080p'})
+        cfg = full_cfg(self)
+        code, out = run_full(cfg, world)
+        self.assertEqual(code, brainrun.EXIT_FAILS, out)
+        self.assertEqual([c[1] for c in world.calls if c[0] == 'next'], [afters[2][1]])  # only the third is looked up
+        folder = os.path.join(cfg['runs_root'], FOLDER)
+        raw = json.loads(read(folder, 'raw.json'))
+        self.assertEqual(len([o for o in raw['outcomes'] if o.get('role') == 'next episode']), 1)
+        report = read(folder, 'report.md')
+        self.assertIn(f'- no next episode after {empty[2]} was played: it had nothing to play.', report)
+        self.assertIn(f'- no next episode after {failed[2]} was played: it failed.', report)
 
     def test_a_tmdb_error_on_a_next_episode_step_skips_that_step_and_the_check_goes_on(self):
         class Blip(FullWorld):
@@ -616,7 +703,8 @@ class RealWatchTest(unittest.TestCase):
         real.sleep = lambda s: None
         with mock.patch.object(common, 'get', side_effect=get), mock.patch.object(brainrun.time, 'sleep'):
             out = real.check_visit('movie', 'tt0000001', 0, fc.STOPPED_EARLY)
-        self.assertEqual(out['play']['watch'], {'watched_s': fc.STOP_AFTER_S, 'after_skip_s': None, 'freeze': None})
+        self.assertEqual(out['play']['watch'], {'watched_s': fc.STOP_AFTER_S, 'after_skip_s': None, 'freeze': None,
+                                                'wall_s': 0.0, 'planned_s': fc.STOP_AFTER_S, 'stopped_late': False})
         self.assertTrue(all(url == best['url'] for url, _ in ranges))
         chunk = fc.bitrate(size, 'movie') * fc.CHUNK_S
         self.assertEqual(ranges[1:], [(best['url'], f'{i * chunk}-{(i + 1) * chunk - 1}') for i in range(fc.STOP_AFTER_S // fc.CHUNK_S)])

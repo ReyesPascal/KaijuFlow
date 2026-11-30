@@ -25,6 +25,8 @@ AFTER_SKIP_S = 30  # seconds read after the skip into the middle
 STALL_LIMIT_S = 10  # a read that brings nothing for this long is a freeze (rules.md, "How a title is watched")
 CHUNK_S = 5  # seconds of video one read asks for
 STOP_AFTER_S = 15  # a play the viewer stops early: seconds watched before another title is picked
+SLOW_WATCH = 2  # a watch that takes more than this many times its planned time is slow watching: a finding, no fail
+LATE_STOP = 3  # a watch is stopped once it has taken this many times its planned time (rules.md, "How a title is watched")
 RUNTIME_MIN = {'movie': 110, 'series': 45}  # a typical runtime: a file's size over it is about its bitrate
 
 
@@ -40,13 +42,20 @@ def watch(read, size, rate, clock, sleep, watch_s=WATCH_S, after_skip_s=AFTER_SK
     there (none when 0). `read(offset, length, timeout)` -> (ok, why) reads one range, not ok when it brought nothing for
     `stall_s` seconds (url_reader: the timeout bounds each wait for bytes, not the whole read) or went wrong; `clock()`
     gives seconds. A read that is not ok is a freeze, and the watch ends there; a steady stream slower than the bitrate
-    is not (the watch only runs late): {'watched_s', 'after_skip_s' (None without a skip, or a freeze before it), 'freeze': None or
-    {'phase': 'watch' | 'skip', 'at_s' (seconds into the phase), 'offset', 'why'}}."""
+    is not (the watch only runs late), but a watch is stopped before a read that would start LATE_STOP times its planned
+    time (`watch_s` + `after_skip_s`) after it began: {'watched_s', 'after_skip_s' (None without a skip, or a freeze or
+    a stop before it), 'freeze': None or {'phase': 'watch' | 'skip', 'at_s' (seconds into the phase), 'offset', 'why'},
+    'wall_s' (the watch's own time), 'planned_s', 'stopped_late'}."""
     chunk = max(1, rate * CHUNK_S)
+    planned, began_watch = watch_s + after_skip_s, clock()
+    late = []
 
     def phase(name, start, seconds):
         began, at, offset = clock(), 0, start
         while at < seconds and offset < size:
+            if clock() - began_watch >= LATE_STOP * planned:
+                late.append(True)
+                return at, None
             n = min(chunk, size - offset)
             ok, why = read(offset, n, stall_s)
             if not ok:
@@ -58,12 +67,17 @@ def watch(read, size, rate, clock, sleep, watch_s=WATCH_S, after_skip_s=AFTER_SK
                 sleep(ahead)
         return at, None
 
+    def ended(out):
+        return dict(out, wall_s=round(clock() - began_watch, 1), planned_s=planned, stopped_late=bool(late))
+
     watched, freeze = phase('watch', 0, watch_s)
     out = {'watched_s': watched, 'after_skip_s': None, 'freeze': freeze}
-    if freeze or not after_skip_s:
-        return out
+    if freeze or late or not after_skip_s:
+        return ended(out)
     out['after_skip_s'], out['freeze'] = phase('skip', size // 2, after_skip_s)
-    return out
+    if late:
+        out['after_skip_s'] = out['after_skip_s'] or None  # stopped before a read after the skip: no skip watched
+    return ended(out)
 
 
 def url_reader(url, get=None):
@@ -188,19 +202,25 @@ WATCH_MODES = {WATCHED: {}, STOPPED_EARLY: {'watch_s': STOP_AFTER_S, 'after_skip
 
 
 # What KaijuFlow's log says of a browsed title's Head start once the next list was asked for (src/play/ultimateFallback.ts:
-# headStart writes `[<session key>] Head start: ...`, listAsked `[<session key>] Head start stopped: ...`).
-HEAD_STOPPED, HEAD_LEFT_RUNNING, HEAD_NOT_BEGUN = 'stopped', 'left running', 'not begun'
-HEAD_LINE = re.compile(r'\[([^\]\s]*)\] Head start( stopped)?:')
+# headStart writes `[<session key>] Head start: ...`, listAsked `[<session key>] Head start stopped: ...`, and a Walk
+# that ends, on its own or stopped, its summary `[<session key>]   3 checked · ...`, or `No eligible candidates`, or
+# `Error:`).
+HEAD_STOPPED, HEAD_LEFT_RUNNING, HEAD_NOT_BEGUN, HEAD_ENDED = 'stopped', 'left running', 'not begun', 'ended on its own'
+HEAD_LINE = re.compile(r'\[([^\]\s]*)\] (?:(Head start)( stopped)?:|\s*\d+ checked · |No eligible candidates|Error:)')
 
 
 def head_start(kf_text, kind, vid):
     """A browsed title's Head start in KaijuFlow's log (`kf_text`, from its list request on, read after the next list
-    request): HEAD_STOPPED, HEAD_LEFT_RUNNING (begun, never stopped: a finding) or HEAD_NOT_BEGUN. Its session key ends
-    with the title's `:<type>:<imdb id>:<season>:<episode>` (src/play/playContext.ts, sessionKeyOf)."""
+    request): HEAD_STOPPED, HEAD_ENDED (its Walk ended before the next list: no stop needed), HEAD_LEFT_RUNNING (begun,
+    and neither stopped nor ended: a finding) or HEAD_NOT_BEGUN. Its session key ends with the title's
+    `:<type>:<imdb id>:<season>:<episode>` (src/play/playContext.ts, sessionKeyOf)."""
     imdb, season, episode = (vid.split(':') + ['', ''])[:3]
     tail = f':{kind}:{imdb}:{season}:{episode}'
-    seen = {bool(m.group(2)) for m in HEAD_LINE.finditer(kf_text) if m.group(1).endswith(tail)}
-    return HEAD_STOPPED if True in seen else HEAD_LEFT_RUNNING if seen else HEAD_NOT_BEGUN
+    seen = {'stopped' if m.group(3) else 'begun' if m.group(2) else 'ended'
+            for m in HEAD_LINE.finditer(kf_text) if m.group(1).endswith(tail)}
+    if 'begun' not in seen:
+        return HEAD_NOT_BEGUN
+    return HEAD_STOPPED if 'stopped' in seen else HEAD_ENDED if 'ended' in seen else HEAD_LEFT_RUNNING
 
 
 def watched_press(play, stream, title_type, mode, read=url_reader, clock=None, sleep=None):
@@ -219,6 +239,8 @@ def watched_press(play, stream, title_type, mode, read=url_reader, clock=None, s
 def viewer_text(step):
     """One viewer step in words, for the log line and the report."""
     if step['do'] == 'next':
+        if step.get('skipped'):
+            return f"no next episode after {step['label']} was played: {step['skipped']}"
         if step.get('error'):
             return f"no next episode after {step['label']} was looked up: {step['error']}"
         return f"no next episode after {step['label']} has aired"
@@ -235,6 +257,7 @@ def viewer_text(step):
 
 HEAD_TEXT = {HEAD_STOPPED: '; its Head start stopped at the next list',
              HEAD_LEFT_RUNNING: '; its Head start began and the next list did not stop it',
+             HEAD_ENDED: '; its Head start ended on its own before the next list',
              HEAD_NOT_BEGUN: '; no Head start began'}
 
 
@@ -251,18 +274,35 @@ def report_lines(check, outcomes):
              'who picks another title.']
     lines += [f"- {o['label']}: {quickcheck.freeze_text(o['watch']['freeze'])}." for o in frozen] or [
         'None: no video froze or broke on the skip.']
+    lines += ['', f'## Slow watching (a watch that took more than {SLOW_WATCH} times its planned time: a viewer would have '
+              f'sat through buffering; stopped at {LATE_STOP} times; not a fail)', '']
+    lines += [slow_watching_text(o) for o in watched if slow_watching(o['watch'])] or [
+        'None: every watch kept about its planned time.']
     lines += ['', '## Next-episode plays (part warm: apart from the typical title to video)', '', next_episode_line(outcomes)]
     lines += ['', '## The viewer between plays', '']
     lines += [f"- {viewer_text(step)}." for step in check.get('viewer') or []] or ['None.']
     lines += ['', "## Head starts left running (a browsed title's, not stopped by the next list)", '']
     lines += [f"- {step['label']}: its Head start began and the next list did not stop it."
               for step in check.get('viewer') or [] if step.get('head_start') == HEAD_LEFT_RUNNING] or [
-        "None: every browsed title's Head start stopped at the next list."]
+        "None: every browsed title's Head start stopped at the next list, or ended on its own before it."]
     lines += ['', '## Hard cases replaced (nothing to play, another title of the kind drawn)', '']
     lines += [f"- {r['label']} ({r['kind']}): nothing to play; " + (f"replaced by {r['by']}." if r.get('by') else
                                                                      f"no other title of the kind: {r['why']}")
               for r in check.get('replaced') or []] or ['None.']
     return lines
+
+
+def slow_watching(watched):
+    """True when a watch (`watch`'s) took more than SLOW_WATCH times its planned time, or was stopped at LATE_STOP."""
+    return bool(watched.get('stopped_late')) or (watched.get('wall_s') or 0) > SLOW_WATCH * (watched.get('planned_s') or 0) > 0
+
+
+def slow_watching_text(o):
+    """One slow watch in the report: its time against its plan, and its stop."""
+    w = o['watch']
+    stop = (f"; stopped at {LATE_STOP} times its planned time, after {w['watched_s']} s of video" if w.get('stopped_late')
+            else '')
+    return f"- {o['label']}: watched in {w['wall_s']:g} s, {w['planned_s']} s planned{stop}."
 
 
 def next_episode_line(outcomes):

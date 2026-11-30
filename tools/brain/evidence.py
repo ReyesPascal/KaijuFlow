@@ -28,6 +28,12 @@ MIN_SECRET = 6  # a secret value shorter than this is not scrubbed by value (it 
 MOVED_FAILED = re.compile(r'msg="Moved failed NZB to failed directory".*?\bnew_path=(?:"((?:[^"\\]|\\.)*)"|(\S+))')
 
 
+def froze(meta):
+    """True when the play of an evidence folder's `meta` froze while watched (its outcome's watch: a full check's, or a
+    Drill-down's with --full): only a watched Drill-down can prove its cause fixed (#271)."""
+    return bool(((meta.get('outcome') or {}).get('watch') or {}).get('freeze'))
+
+
 def kept_because(outcome):
     """Why a judged play gets an evidence folder: 'fail', 'nothing to play', 'fallback', 'slow play', or None for a play
     that went fine (played, on time, with no fallback)."""

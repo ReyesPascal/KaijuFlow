@@ -863,8 +863,10 @@ def setting_differences(expected, settings, file=None, apply=None):
 # answer `t=caps` without a key (spec #298's review, P3).
 PING_REQUEST = 't=search&limit=1'
 PING_SEARCHES = 1  # what the search costs each indexer, as the allowance counts it (an "api" request is a search)
-# KaijuFlow's own caps fetch (#297): the test copy has no caps saved, so KaijuFlow asks each switched-on indexer
-# `t=caps` once a check, through the stand-in, which counts it as a search (owner's pick, 2026-11-30).
+# KaijuFlow's own caps fetch (#297): a test copy with no caps saved for an indexer (a new one, or one whose fetch has
+# not yet been answered) has KaijuFlow ask it `t=caps` at its first search, through the stand-in, which counts it as a
+# search. The reset leaves config.json alone, so once kept the caps stay and later checks make no caps request; the one
+# search budgeted is harmless (owner's pick, 2026-11-30).
 CAPS_SEARCHES = 1
 PING_LOG = allowance.PING_LOG  # in the runs root: the stand-in's RECORD and ERROR lines of every preflight search
 PING_TIMEOUT_S = 70  # the stand-in waits up to 60 s for the indexer (indexer_standin.fetch_real)
@@ -1491,6 +1493,7 @@ def play_check(cfg, io, kind, steps):
                 return v
 
             left = []  # the lists a viewer's step left, judged once the next list was asked for
+            not_watched_on = {}  # a drawn title a viewer would not watch on from: its id -> why (nothing to play, a fail)
             for step in plan:
                 if step['do'] in ('browse', 'search'):
                     seen, opened = run_viewer_step(io, step)
@@ -1501,6 +1504,11 @@ def play_check(cfg, io, kind, steps):
                     print(f"{line_prefix(io, len(check['visits']), check['planned'])} {fullcheck.viewer_text(seen)}", flush=True)
                     continue
                 title = step.get('title')
+                if step['do'] == 'next' and step['after'][1] in not_watched_on:  # a viewer would not pick its next episode
+                    check['viewer'].append({'do': 'next', 'label': step['after'][2], 'found': None,
+                                            'skipped': not_watched_on[step['after'][1]]})
+                    check['planned'] -= 1
+                    continue
                 if step['do'] == 'next':
                     try:
                         title, error = io.next_episode(step['after'], f"{kind} {check['folder']}"), None
@@ -1516,7 +1524,12 @@ def play_check(cfg, io, kind, steps):
                 head_starts_after(io, left)
                 left = []
                 if kind == FULL_CHECK and step['do'] == 'play':
+                    replaced = len(check['replaced'])
                     replace_hard_case(io, check, run_dir, v, lambda new: play(new, step.get('watch'), None))
+                    judged = quickcheck.judge(v, indexers=check['indexers'])['outcome']
+                    if judged != quickcheck.PLAYED:
+                        not_watched_on[title[1]] = ('it failed' if judged == quickcheck.FAIL else 'it had nothing to play'
+                                                    + (' and was replaced' if len(check['replaced']) > replaced else ''))
             _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
         except CapReached as e:
             check['status'], check['null'] = 'null', {'indexer': e.indexer, 'time': e.time, 'where': e.where}
@@ -1614,7 +1627,9 @@ def watched_line(watched):
     if watched.get('freeze'):
         return 'the video ' + quickcheck.freeze_text(watched['freeze'])
     skip = f", {watched['after_skip_s']} s after the skip" if watched.get('after_skip_s') else ''
-    return f"watched {watched['watched_s']} s{skip}"
+    slow = (f" in {watched['wall_s']:g} s, {watched['planned_s']} s planned"
+            + (' (stopped late)' if watched.get('stopped_late') else '') if fullcheck.slow_watching(watched) else '')
+    return f"watched {watched['watched_s']} s{skip}{slow}"
 
 
 def write_check_ending(cfg, io, check, started, logbuf):

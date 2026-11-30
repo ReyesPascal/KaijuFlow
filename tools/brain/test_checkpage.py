@@ -125,6 +125,30 @@ class CheckPageTest(unittest.TestCase):
         self.assertEqual(reported[1], ['NinjaCentral', '5', '5', '0.30 s typical, 0.30 s slowest', '0 of 5', '5'])
         self.assertEqual(table_rows(self.page(folder), '<h2>Indexers</h2>'), reported)
 
+    def test_a_full_check_is_shown_with_its_watch_its_freezes_and_the_viewer_between_plays(self):
+        import random
+        import fullcheck as fc
+        import test_fullcheck as tf
+        frozen = tf.TITLES[0]
+        browsed = [s['title'] for s in fc.viewer_plan([list(t) for t in tf.TITLES], [list(t) for t in tf.EXTRAS],
+                                                       random.Random(7)) if s['do'] == 'browse'][0]
+        world = tf.FullWorld(left_running={browsed[1]}, watches={frozen[1]: {'watched_s': 60, 'after_skip_s': None,
+            'freeze': {'phase': 'watch', 'at_s': 60, 'offset': 1, 'why': 'no bytes in 10 s'}}})
+        cfg = tf.full_cfg(self)
+        tf.run_full(cfg, world)
+        html = self.page(os.path.join(cfg['runs_root'], tf.FOLDER))
+        lead = html[:html.index('Every check so far')]
+        self.assertIn('Full check', lead)
+        self.assertIn(f'Fail: 1 of 25 titles failed ({frozen[2]}).', lead)
+        watching = lead[lead.index('<h2>Watching</h2>'):]
+        self.assertIn(f'{frozen[2]}</b>: the video froze 60 s into the watch: no bytes in 10 s', watching)
+        self.assertIn('Plays watched', lead)
+        self.assertIn('Slow watching', lead)
+        self.assertIn('next-episode plays with the right video', lead)
+        viewer = lead[lead.index('<h2>The viewer between plays</h2>'):]
+        self.assertIn(f'{browsed[2]}</b>: its Head start began and the next list did not stop it', viewer)
+        self.assertIn('Full check', html[html.index('Every check so far'):])
+
     def test_a_folder_that_is_not_a_real_use_check_is_refused_in_one_sentence(self):
         run = os.path.join(self.root, '2026-11-23T100000Z-baseline')
         os.makedirs(run)
