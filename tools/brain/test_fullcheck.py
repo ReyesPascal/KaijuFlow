@@ -280,6 +280,29 @@ class NextEpisodeTest(unittest.TestCase):
         self.assertIsNone(fc.next_episode(tmdb({}), SHOW, '2026-11-30'))
 
 
+class RealNextEpisodeTest(unittest.TestCase):
+    """RealIO's next episode, with TMDB faked: the episode found is written to the ledger before it is played, as a
+    drawn title is (rules.md, "New titles every time")."""
+
+    def test_the_next_episode_is_written_to_the_ledger_with_its_check(self):
+        import draw
+        ledger = os.path.join(tempdir(self), 'titles-played.json')
+        real = brainrun.RealIO(dict(test_dir=tempdir(self), user_id='u', ledger=ledger))
+        get = tmdb({**NextEpisodeTest.FIND, '/tv/1396/season/1/episode/7': {'air_date': '2008-03-09'}})
+        with mock.patch.object(pool, 'tmdb_getter', return_value=get):
+            got = real.next_episode(SHOW, 'full check 2026-11-25T100000Z-full-check')
+        self.assertEqual(got[1], 'tt0903747:1:7')
+        self.assertEqual([(e['id'], e['check']) for e in draw.read_ledger(ledger)],
+                         [('tt0903747:1:7', 'full check 2026-11-25T100000Z-full-check')])
+
+    def test_no_episode_writes_nothing(self):
+        ledger = os.path.join(tempdir(self), 'titles-played.json')
+        real = brainrun.RealIO(dict(test_dir=tempdir(self), user_id='u', ledger=ledger))
+        with mock.patch.object(pool, 'tmdb_getter', return_value=tmdb({})):
+            self.assertIsNone(real.next_episode(SHOW, 'full check x'))
+        self.assertFalse(os.path.exists(ledger))
+
+
 class SearchByNameTest(unittest.TestCase):
     def test_a_film_is_found_by_its_name_and_the_top_hits_id_is_opened(self):
         get = tmdb({'/search/movie?query=Heat': {'results': [{'id': 949, 'title': 'Heat'}, {'id': 5, 'title': 'Heat'}]},
@@ -345,7 +368,8 @@ class FullWorld(CheckWorld):
         self.calls.append(('search', title[1]))
         return {'name': title[2], 'title': list(title), 'same': True}
 
-    def next_episode(self, title):
+    def next_episode(self, title, check):
+        self.calls.append(('next', title[1], check.split(' ')[0]))
         show, season, episode = title[1].split(':')
         name = title[2].rsplit(' ', 1)[0]
         nxt = ['series', f'{show}:{season}:{int(episode) + 1}', f'{name} S{int(season):02d}E{int(episode) + 1:02d}', title[3],
@@ -383,6 +407,8 @@ class FullCheckRunTest(unittest.TestCase):
         self.assertEqual(sorted(t[1] for t in TITLES), sorted(v for v in watched if v in {t[1] for t in TITLES}))
         self.assertEqual(len(watched), 20 + fc.NEXT_EPISODES)  # the next episodes are watched too
         self.assertEqual(len(stopped), fc.STOPPED)
+        # each next episode is looked up for this check, which writes it to the ledger (RealIO.next_episode)
+        self.assertEqual([c[2] for c in world.calls if c[0] == 'next'], ['full'] * fc.NEXT_EPISODES)
         self.assertEqual(len([c for c in world.calls if c[0] == 'browse']), fc.BROWSED + fc.SEARCHED)
         self.assertEqual(len([c for c in world.calls if c[0] == 'search']), fc.SEARCHED)
         extra_ids = {t[1] for t in EXTRAS}
@@ -423,7 +449,7 @@ class FullCheckRunTest(unittest.TestCase):
 
     def test_a_tmdb_error_on_a_next_episode_step_skips_that_step_and_the_check_goes_on(self):
         class Blip(FullWorld):
-            def next_episode(self, title):
+            def next_episode(self, title, check):
                 raise pool.TmdbError('TMDB did not answer (URLError)')
         cfg = full_cfg(self)
         code, out = run_full(cfg, Blip())

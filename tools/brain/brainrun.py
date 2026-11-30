@@ -317,8 +317,14 @@ class RealIO:
     def search_by_name(self, title):
         return fullcheck.found_by_name(pool.tmdb_getter(self.cfg['test_dir']), title)
 
-    def next_episode(self, title):
-        return fullcheck.next_episode(pool.tmdb_getter(self.cfg['test_dir']), title, self.now().date().isoformat())
+    def next_episode(self, title, check):
+        """The episode after a TV title (fullcheck.next_episode), written to the ledger for `check` before it is played,
+        as a drawn title is; None when there is none."""
+        today = self.now()
+        got = fullcheck.next_episode(pool.tmdb_getter(self.cfg['test_dir']), title, today.date().isoformat())
+        if got:
+            draw.add_to_ledger(self.cfg['ledger'], [got], check, today.isoformat(timespec='seconds'))
+        return got
 
     def rng(self):
         return random.Random()
@@ -1492,7 +1498,7 @@ def play_check(cfg, io, kind, steps):
                 title = step.get('title')
                 if step['do'] == 'next':
                     try:
-                        title, error = io.next_episode(step['after']), None
+                        title, error = io.next_episode(step['after'], f"{kind} {check['folder']}"), None
                     except pool.TmdbError as e:  # TMDB down: the step is said not done, the check goes on
                         title, error = None, str(e)
                     if not title:

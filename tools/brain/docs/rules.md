@@ -93,10 +93,10 @@ A quick check runs after any change to playing, health checks or search before i
 
 ### New titles every time
 
-Every check draws new titles from TMDB by kind, never by hand and never from a fixed pool, skips every title in the ledger and writes them to it before they are played.
+Every check draws new titles from TMDB by kind, never by hand and never from a fixed pool, skips every title in the ledger and writes them to it before they are played, and a full check's next episode is written to it too before it is played.
 
 - **Why:** "they wont be doing tests over and over and playing the same file over and over" (owner, 2026-11-24, ADR 0010).
-- **Enforced by:** `draw.py titles` (`test_draw.py`).
+- **Enforced by:** `draw.py titles` (`test_draw.py`); `brainrun.RealIO.next_episode` (`test_fullcheck.py`).
 
 ### How a title is played
 
