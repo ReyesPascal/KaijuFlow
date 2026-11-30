@@ -102,6 +102,9 @@ WATCHED, STOPPED_EARLY = 'watched', 'stopped early'  # how a play is watched: in
 # the next episodes and every replacement it may draw.
 ALLOWANCE_TITLES = (sum(FULL_KINDS.values()) + sum(EXTRA_KINDS.values()) + NEXT_EPISODES
                     + len(HARD_KINDS) * REPLACE_TRIES)
+# A full check's downloads, charged per title (owner's pick, 2026-11-30): the Walk grabs about 2.3 NZBs a play (#250:
+# 182 over 80 plays), so 36 titles at 10 is 360, under the 450 + 100 a day; the quick check and a Drill-down keep 30.
+DOWNLOAD_PER_TITLE = 10
 
 
 def viewer_plan(titles, extras, rng):

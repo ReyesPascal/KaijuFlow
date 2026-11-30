@@ -854,9 +854,12 @@ def setting_differences(expected, settings, file=None, apply=None):
 
 # The check's search (#303): one one-result search per switched-on indexer through the stand-in, so a wrong key, an
 # expired account or a down indexer refuses the check before titles are drawn. A search, not a caps request: indexers
-# answer `t=caps` without a key (spec #298's review, P3). Test tools only: KaijuFlow sends none of its own.
+# answer `t=caps` without a key (spec #298's review, P3).
 PING_REQUEST = 't=search&limit=1'
 PING_SEARCHES = 1  # what the search costs each indexer, as the allowance counts it (an "api" request is a search)
+# KaijuFlow's own caps fetch (#297): the test copy has no caps saved, so KaijuFlow asks each switched-on indexer
+# `t=caps` once a check, through the stand-in, which counts it as a search (owner's pick, 2026-11-30).
+CAPS_SEARCHES = 1
 PING_LOG = allowance.PING_LOG  # in the runs root: the stand-in's RECORD and ERROR lines of every preflight search
 PING_TIMEOUT_S = 70  # the stand-in waits up to 60 s for the indexer (indexer_standin.fetch_real)
 NOT_REACHED = (502, b'indexer not reachable')  # the stand-in's answer when the indexer could not be reached
@@ -1219,8 +1222,11 @@ def allowance_problems(cfg, io, rep, readable):
     """11. (#270) Every switched-on indexer has what the check may ask of it left in its daily allowance."""
     problems = []
     left, problem = io.allowance_left()
-    want = quickcheck.need(cfg.get('check_titles') or sum(quickcheck.QUICK_KINDS.values()))
-    want['search'] += PING_SEARCHES  # check 12's search
+    if cfg.get('full_check'):  # its titles are every title it may ask for, its downloads charged at 10 each
+        want = quickcheck.need(cfg.get('check_titles') or fullcheck.ALLOWANCE_TITLES, fullcheck.DOWNLOAD_PER_TITLE)
+    else:
+        want = quickcheck.need(cfg.get('check_titles') or sum(quickcheck.QUICK_KINDS.values()))
+    want['search'] += PING_SEARCHES + CAPS_SEARCHES  # check 12's search, and KaijuFlow's caps fetch
     if problem:
         problems.append(problem)  # the key file's limits are missing or wrong: the sentence names the command
     else:

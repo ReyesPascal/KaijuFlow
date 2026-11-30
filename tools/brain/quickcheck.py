@@ -33,9 +33,10 @@ KEPT_STEPS = ('indexer_page', 'list_filter', 'list', 'play_check', 'played', 'pl
 PLAYED, FAIL, NOTHING = 'played', 'fail', 'nothing to play'
 
 
-def need(titles):
-    """What a check of `titles` titles may ask of each indexer at most: {'search': n, 'download': n}."""
-    return {kind: n * titles for kind, n in NEED_PER_TITLE.items()}
+def need(titles, download_per_title=NEED_PER_TITLE['download']):
+    """What a check of `titles` titles may ask of each indexer at most: {'search': n, 'download': n}, downloads charged
+    at `download_per_title` (a full check's are fullcheck.DOWNLOAD_PER_TITLE)."""
+    return {'search': NEED_PER_TITLE['search'] * titles, 'download': download_per_title * titles}
 
 
 # --------------------------------------------------------------------------- the right title

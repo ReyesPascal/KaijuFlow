@@ -45,10 +45,10 @@ Every indexer address in KaijuFlow's test copy is the stand-in's, and the stand-
 
 ### The allowance
 
-The preflight refuses a check unless every switched-on indexer has the check's searches left today (12 per title, plus one for its preflight search) and together they have its downloads (30 per title), counted against the daily limits in the key file, a full check's titles being every title it may ask for (its 20, the extra titles, the next episodes and the replacements it may draw).
+The preflight refuses a check unless every switched-on indexer has the check's searches left today (12 per title, plus one for its preflight search and one for KaijuFlow's caps fetch) and together they have its downloads (30 per title for a quick check or a Drill-down, 10 per title for a full check), counted against the daily limits in the key file, a full check's titles being every title it may ask for (its 20, the extra titles, the next episodes and the replacements it may draw: 36).
 
-- **Why:** every title is searched on every indexer, while the Walk's 30 grabs are shared, taken from whichever indexer has the Source (owner's pick on #286, 2026-11-24, when an indexer with 100 downloads a day joined one with 450).
-- **Enforced by:** `brainrun.preflight` check 11 (`allowance.left`, `quickcheck.NEED_PER_TITLE`, `fullcheck.ALLOWANCE_TITLES`; `test_allowance.py`, `test_preflight.py`, `test_fullcheck.py`); `brainrun.py usage` shows Used, Limit and Left.
+- **Why:** every title is searched on every indexer, while the Walk's 30 grabs are shared, taken from whichever indexer has the Source (owner's pick on #286, 2026-11-24, when an indexer with 100 downloads a day joined one with 450); a full check's 36 titles at 30 would need 1080, and the Walk grabs about 2.3 NZBs a play (#250: 182 over 80 plays), so 10 per title (360) fits the 450 + 100 a day, and the first "limit reached" stops a check with no verdict, so a rare overrun costs one check, not a ban; KaijuFlow asks each indexer `t=caps` once (#297), which the stand-in counts as a search (owner's picks, 2026-11-30).
+- **Enforced by:** `brainrun.preflight` check 11 (`allowance.left`, `quickcheck.NEED_PER_TITLE`, `brainrun.CAPS_SEARCHES`, `fullcheck.ALLOWANCE_TITLES`, `fullcheck.DOWNLOAD_PER_TITLE`; `test_allowance.py`, `test_preflight.py`, `test_quickcheck.py`, `test_search_ping.py`, `test_fullcheck.py`); `brainrun.py usage` shows Used, Limit and Left.
 
 ## The preflight
 
@@ -109,14 +109,14 @@ A quick check plays 5 titles (2 popular films, 1 rare or older film, 1 popular e
 
 A full check plays 20 titles (5 popular films, 5 popular episodes, 3 rare or older films, 3 rare or older episodes, and one each of a foreign or alternate name, an anime, a remake's namesake and a daily show) as a quick check plays a title, then reads its video 120 s from the start at about its bitrate (its size over 110 minutes for a film, 45 for an episode) in 5 s reads, skips into the middle and reads 30 s more, and a read that brings nothing for 10 s, errors, is short or is the failure video is a freeze.
 
-- **Why:** "a play can pass the check and freeze later", since the health check samples only 3 or 7 pieces of a file (ADR 0010; #268, "the exact stall limit is set in the rules"); the 120 s, 30 s and 10 s were set when #271 built the watch, for the owner to change.
+- **Why:** "a play can pass the check and freeze later", since the health check samples only 3 or 7 pieces of a file (ADR 0010; #268, "the exact stall limit is set in the rules"); the 120 s, 30 s, 10 s and 5 s reads are the owner's picks (2026-11-30), as #271 built them.
 - **Enforced by:** `fullcheck.FULL_KINDS`, `watch`, `WATCH_S`, `AFTER_SKIP_S`, `STALL_LIMIT_S`, `url_reader` (`test_fullcheck.py`); `brainrun.py drill --full` watches the same way.
 
 ### How a full check browses
 
 Between its plays a full check opens 2 other titles' lists and leaves them, finds 1 title by its name on TMDB and opens the top hit's list, plays 2 other titles and stops each 15 s into its video to play the next, and plays the next episode after 3 of its TV plays, each reported apart, and a hard-case title (foreign, anime, remake, daily) with nothing to play is replaced by a new one of its kind, twice at most.
 
-- **Why:** a check browses, searches, picks the next episode and changes its mind as a viewer does, so the Head start is started and stopped as in real use, and hard cases are never set up to fail (#268 stories 5, 12 and 14).
+- **Why:** a check browses, searches, picks the next episode and changes its mind as a viewer does, so the Head start is started and stopped as in real use, and hard cases are never set up to fail (#268 stories 5, 12 and 14); the 2 browsed, 1 by name, 2 stopped at 15 s, 3 next episodes and 2 replacement tries, and a full check of about 75–90 min, are the owner's picks (2026-11-30), as #271 built them.
 - **Enforced by:** `fullcheck.viewer_plan`, `replacement`, `REPLACE_TRIES`; `brainrun.full_check_all`, `play_check`, `run_viewer_step` (`test_fullcheck.py`).
 
 ### What is a fail
