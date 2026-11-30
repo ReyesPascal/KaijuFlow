@@ -3,7 +3,7 @@
  * answers are merged so each Source is listed once.
  *
  * - **By ID**: with every ID the indexer's caps list for the kind of title (a film: IMDb, TMDB, TVDB; a show: IMDb,
- *   TVDB, TVmaze), one query per ID. KaijuFlow fetches a Newznab indexer's caps itself when it has none saved and
+ *   TMDB (the show's id, with the season and episode), TVDB, TVmaze), one query per ID. KaijuFlow fetches a Newznab indexer's caps itself when it has none saved and
  *   keeps them (`indexerCaps.ts`, #297); an indexer whose caps are still unknown (the fetch failed) is asked by IMDb,
  *   the ID every Newznab indexer has answered by default; one whose caps list no ID for the kind is asked by name only (caps marked
  *   read, `src/config/capsMigration.ts`: an empty list saved before then meant unknown, so it is still asked by IMDb).
@@ -25,7 +25,7 @@ export type FoundBy = 'id' | 'name';
 
 const ID_PARAMS: Record<'movie' | 'tv', [string, SearchWay][]> = {
   movie: [['imdbid', 'imdb'], ['tmdbid', 'tmdb'], ['tvdbid', 'tvdb']],
-  tv: [['imdbid', 'imdb'], ['tvdbid', 'tvdb'], ['tvmazeid', 'tvmaze']],
+  tv: [['imdbid', 'imdb'], ['tmdbid', 'tmdb'], ['tvdbid', 'tvdb'], ['tvmazeid', 'tvmaze']],
 };
 
 /** The ID ways an indexer is asked for a kind of title, from its caps: IMDb when its caps are unknown (never fetched);

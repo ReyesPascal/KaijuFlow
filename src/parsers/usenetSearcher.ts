@@ -543,7 +543,7 @@ export class UsenetSearcher {
         return [];
       }
 
-      // ID-based search (IMDB, TVDB, TVmaze)
+      // ID-based search (IMDB, TMDB, TVDB, TVmaze)
       const { url: effectiveUrl, extraParams, isZyclops } = this.getEffectiveEndpoint();
 
       const params: any = {

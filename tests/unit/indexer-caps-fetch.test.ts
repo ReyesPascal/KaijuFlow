@@ -118,9 +118,46 @@ test("the captured caps of both indexers are kept as sent, and give the ID ways 
   assert.deepEqual(ninja.caps, { version: CAPS_VERSION, movieSearchParams: ['q', 'imdbid', 'genre'],
     tvSearchParams: ['q', 'rid', 'tvdbid', 'imdbid', 'tvmazeid', 'season', 'ep'] });
   assert.deepEqual(waysOf('movie', ds.caps), ['imdb', 'text']);
-  assert.deepEqual(waysOf('tv', ds.caps), ['imdb', 'tvdb', 'tvmaze', 'text']);
+  assert.deepEqual(waysOf('tv', ds.caps), ['imdb', 'tmdb', 'tvdb', 'tvmaze', 'text']);
   assert.deepEqual(waysOf('movie', ninja.caps), ['imdb', 'text']);
   assert.deepEqual(waysOf('tv', ninja.caps), ['imdb', 'tvdb', 'tvmaze', 'text']);
+});
+
+test("an episode is asked by TMDB when the indexer's TV caps list tmdbid: the show's TMDB id with its season and episode", async () => {
+  const asked: Asked[] = [];
+  // TV caps with IMDb and TMDB only, so no other ID is looked up (TVDB and TVmaze would ask the internet)
+  configData.indexers = [indexer('DrunkenSlug', await listen(fakeIndexer(DS_CAPS, asked)),
+    { version: CAPS_VERSION, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid', 'tmdbid', 'season', 'ep'] })];
+  await quiet(() => indexManagerSearch({ type: 'series', imdbId: 'tt0903747', title: 'Breaking Bad', year: '2008', season: 1,
+    episode: 6, isAnime: false, additionalTitles: [], animeResolvedIds: { tmdbId: '1396' } }));
+  assert.deepEqual(asked.filter(a => a.t === 'tvsearch' && Object.keys(a.ids).length).map(a => a.ids)
+    .sort((a, b) => Object.keys(a)[0].localeCompare(Object.keys(b)[0])), [{ imdbid: '0903747' }, { tmdbid: '1396' }]);
+});
+
+test("through Prowlarr and NZBHydra too, an episode is asked by TMDB when a synced indexer's TV caps list tmdbid", async () => {
+  const seen: string[] = [];
+  const manager = await listen(http.createServer((req, res) => {
+    const p = new URL(req.url ?? '', 'http://x').searchParams;
+    if (p.get('t') === 'tvsearch' && p.get('tmdbid')) seen.push(`${p.get('tmdbid')} S${p.get('season')}E${p.get('ep')}`);
+    res.writeHead(200, { 'Content-Type': 'text/xml;charset=UTF-8' });
+    res.end(EMPTY);
+  }));
+  const synced = [{ id: '1', name: 'DrunkenSlug', enabledForSearch: true,
+    capabilities: { version: CAPS_VERSION, movieSearchParams: ['q'], tvSearchParams: ['q', 'tmdbid', 'season', 'ep'] } }];
+  const episode: SearchContext = { type: 'series', imdbId: 'tt0903747', title: 'Breaking Bad', year: '2008', season: 1, episode: 6,
+    isAnime: false, additionalTitles: [], animeResolvedIds: { tmdbId: '1396' } };
+  const was = { ...configData };
+  try {
+    for (const manage of [{ indexManager: 'prowlarr', prowlarrUrl: manager.replace(/\/api$/, ''), prowlarrApiKey: 'k' },
+                          { indexManager: 'nzbhydra', nzbhydraUrl: manager.replace(/\/api$/, ''), nzbhydraApiKey: 'k' }]) {
+      seen.length = 0;
+      Object.assign(configData, manage, { syncedIndexers: synced });
+      await quiet(() => indexManagerSearch(episode));
+      assert.deepEqual(seen, ['1396 S1E6'], `${manage.indexManager} asks by the show's TMDB id`);
+    }
+  } finally {
+    Object.assign(configData, was);
+  }
 });
 
 test("caps saved as unknown (legacy empty lists, or lines that could not be read) are fetched; caps saved as read are not", async () => {
