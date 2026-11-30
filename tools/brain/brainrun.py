@@ -1315,6 +1315,22 @@ def check_visit_answer(got, play, pause_s=0, sleep=time.sleep):
     return out
 
 
+PLAYED_WAIT_S, PLAYED_POLL_S = 5.0, 0.25  # how long a visit whose press brought video waits for its played line (#295)
+
+
+def played_log(io, vid, since, wait):
+    """KaijuFlow's log from `since`. After a press that brought video (`wait`), it is read again every PLAYED_POLL_S
+    until it holds that press's `played` line, for at most PLAYED_WAIT_S; then it is what is there. KaijuFlow writes the
+    line before serving, but Docker can store it a few ms after the visit ends (#295: Girlfriends S04E04, 17 ms)."""
+    text, waited = io.logs(KF_CONTAINER, since), 0.0
+    while wait and waited < PLAYED_WAIT_S and not any(
+            s['step'] == 'played' for s in quickcheck.visit_steps(br.parse_step_lines(text), vid, since)):
+        io.sleep(PLAYED_POLL_S)
+        waited += PLAYED_POLL_S
+        text = io.logs(KF_CONTAINER, since)
+    return text
+
+
 def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None):
     """One title of a check: its list, the Browse pause, one press of Best; then KaijuFlow's play step lines for it
     (quickcheck.visit_steps) and the Releases each indexer's search found (quickcheck.found_by_indexer), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
@@ -1322,7 +1338,8 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     folder of a play that fails (write_check_ending).
 
     Its lines are read from 1 s before it started, but never from before `after` (the previous title's end, an ISO time):
-    a `played` line names no title, and the next title starts as soon as one ends, with no pause between them."""
+    a `played` line names no title, and the next title starts as soon as one ends, with no pause between them. After a
+    press that brought video, KaijuFlow's log is read once it holds the press's `played` line (played_log, #295)."""
     kind, vid, label = title[:3]
     t0 = io.now()
     http = io.check_visit(kind, vid, cfg['browse_pause'])
@@ -1331,7 +1348,8 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     if after:
         lo = max(lo, br.parse_ts(after) + datetime.timedelta(milliseconds=1))
     since = br.iso(lo)
-    kf_text, be_text = io.logs(KF_CONTAINER, since), io.logs(ALTMOUNT_CONTAINER, since)
+    kf_text = played_log(io, vid, since, wait=bool((http.get('play') or {}).get('plays')))
+    be_text = io.logs(ALTMOUNT_CONTAINER, since)
     for c, text in ((KF_CONTAINER, kf_text), (ALTMOUNT_CONTAINER, be_text)):
         logbuf.setdefault(c, []).append(f'--- {label} {br.iso(t0)}\n{evidence.scrub(text, secrets)}')
     if plays is not None:
