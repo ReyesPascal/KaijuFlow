@@ -3,8 +3,9 @@
  * answers are merged so each Source is listed once.
  *
  * - **By ID**: with every ID the indexer's caps list for the kind of title (a film: IMDb, TMDB, TVDB; a show: IMDb,
- *   TVDB, TVmaze), one query per ID. An indexer whose caps are unknown (never fetched) is asked by IMDb, the ID every
- *   Newznab indexer has answered by default; one whose caps list no ID for the kind is asked by name only (caps marked
+ *   TVDB, TVmaze), one query per ID. KaijuFlow fetches a Newznab indexer's caps itself when it has none saved and
+ *   keeps them (`indexerCaps.ts`, #297); an indexer whose caps are still unknown (the fetch failed) is asked by IMDb,
+ *   the ID every Newznab indexer has answered by default; one whose caps list no ID for the kind is asked by name only (caps marked
  *   read, `src/config/capsMigration.ts`: an empty list saved before then meant unknown, so it is still asked by IMDb).
  * - **By name**: the title's name and its other names (the searchers' name queries, packs and fallbacks).
  *
