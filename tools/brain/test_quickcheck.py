@@ -666,6 +666,8 @@ class CheckWorld:
         self.plays.update(plays or {})
         self.log, self.up, self.store, self.marker_ = [], True, None, None
         self.refuse_draw, self.other_names, self.marker_on_stop = refuse_draw, other_names or {}, None
+        # a press whose played line Docker stores only after the visit ends, a press with no played line (#295)
+        self.late_played, self.no_played, self.stored_at = set(), set(), {}
 
     def takes(self, s):
         self.clock += datetime.timedelta(seconds=s)
@@ -797,14 +799,20 @@ class CheckWorld:
                 return {'plays': False, 'first_byte_s': 3.0, 'note': 'failure video'}
             self.log.append(f'{t} [KF-STEP] ' + json.dumps({'step': 'play_check', 'ref': vid, 'title': release, 'ok': True,
                                                             'status': 'verified', 't': t_list}))
-            self.log.append(f'{t} [KF-STEP] ' + json.dumps({'step': 'played', 'title': release, 't': t}))
+            if vid in self.no_played:  # video came, and KaijuFlow's log never holds a played line for it
+                return {'plays': True, 'first_byte_s': 3.0, 'note': None}
+            line = f'{t} [KF-STEP] ' + json.dumps({'step': 'played', 'title': release, 't': t})
+            if vid in self.late_played:  # Docker stores the line 17 ms after the press ends (#295, Girlfriends S04E04)
+                self.stored_at[line] = self.clock + datetime.timedelta(milliseconds=17)
+            self.log.append(line)
             return {'plays': True, 'first_byte_s': 3.0, 'note': None}
         return brainrun.check_visit_answer(got, press, pause_s, self.sleep)
 
     def logs(self, container, since):
         if container not in testbed.TEST_CONTAINERS:
             raise ValueError('not a test container: ' + container)
-        return '\n'.join(line for line in self.log if line[:24] >= since[:24]) if container == brainrun.KF_CONTAINER else ''
+        stored = [line for line in self.log if self.stored_at.get(line, self.clock) <= self.clock]
+        return '\n'.join(line for line in stored if line[:24] >= since[:24]) if container == brainrun.KF_CONTAINER else ''
 
     def secret_values(self):
         return []
@@ -873,6 +881,28 @@ class QuickCheckRunTest(unittest.TestCase):
         self.assertIn('- Old Film: every Source KaijuFlow looked at failed its check (2 of 2).\n  - A: blocked\n  - B: blocked', report)
         self.assertIn('### Quick check fail: Second Film', report)
         self.assertIn('| quick-check | FAIL |', read(os.path.join(cfg['runs_root'], 'INDEX.md')))
+
+    def test_a_played_line_stored_after_the_visit_ends_still_names_the_release(self):
+        # Girlfriends S04E04 (#295): KaijuFlow wrote its played line before serving, Docker stored it 17 ms later
+        cfg, world = check_cfg(self), CheckWorld()
+        world.late_played.add('tt0000004:1:2')
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        raw = json.loads(read(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'raw.json')))
+        self.assertEqual(raw['outcomes'][3]['outcome'], 'played')
+        self.assertEqual(raw['outcomes'][3]['release'], 'New.Show.S01E02.1080p.WEB')
+
+    def test_a_press_with_no_played_line_ends_after_the_wait_with_todays_fail(self):
+        cfg, world = check_cfg(self), CheckWorld()
+        world.no_played.add('tt0000004:1:2')
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, brainrun.EXIT_FAILS, out)
+        raw = json.loads(read(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'raw.json')))
+        self.assertEqual(raw['outcomes'][3]['why'],
+                         "video came, but KaijuFlow's log names no release played, so the right title cannot be told")
+        waits = [c[1] for c in world.calls if c[0] == 'sleep' and c[1] != 5]
+        self.assertAlmostEqual(sum(waits), brainrun.PLAYED_WAIT_S)  # the wait is bounded, then the log is read as it is
+        self.assertEqual([c[1] for c in world.calls if c[0] == 'visit'], [t[1] for t in DRAWN])  # the check goes on
 
     def test_the_first_limit_reached_stops_the_check_with_no_verdict(self):
         world = CheckWorld()
