@@ -107,7 +107,7 @@ A quick check plays 5 titles (2 popular films, 1 rare or older film, 1 popular e
 
 ### How a title is watched
 
-A full check plays 20 titles (5 popular films, 5 popular episodes, 3 rare or older films, 3 rare or older episodes, and one each of a foreign or alternate name, an anime, a remake's namesake and a daily show) as a quick check plays a title, then reads its video 120 s from the start at about its bitrate (its size over 110 minutes for a film, 45 for an episode) in 5 s reads, skips into the middle and reads 30 s more, and a read that brings nothing for 10 s, errors, is short or is the failure video is a freeze.
+A full check plays 20 titles (5 popular films, 5 popular episodes, 3 rare or older films, 3 rare or older episodes, and one each of a foreign or alternate name, an anime, a remake's namesake and a daily show) as a quick check plays a title, then reads its video 120 s from the start at about its bitrate (its size over 110 minutes for a film, 45 for an episode) in 5 s reads, skips into the middle and reads 30 s more, and a read that brings no bytes for 10 s, errors, is short or is the failure video is a freeze (a steady stream slower than the bitrate is not).
 
 - **Why:** "a play can pass the check and freeze later", since the health check samples only 3 or 7 pieces of a file (ADR 0010; #268, "the exact stall limit is set in the rules"); the 120 s, 30 s, 10 s and 5 s reads are the owner's picks (2026-11-30), as #271 built them.
 - **Enforced by:** `fullcheck.FULL_KINDS`, `watch`, `WATCH_S`, `AFTER_SKIP_S`, `STALL_LIMIT_S`, `url_reader` (`test_fullcheck.py`); `brainrun.py drill --full` watches the same way.

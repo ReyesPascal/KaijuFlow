@@ -37,9 +37,10 @@ def bitrate(size, title_type):
 def watch(read, size, rate, clock, sleep, watch_s=WATCH_S, after_skip_s=AFTER_SKIP_S, stall_s=STALL_LIMIT_S):
     """A viewer watching a video: `watch_s` seconds from the start, read CHUNK_S seconds at a time at about `rate` bytes
     a second (paced by `sleep`, as a player keeps pace), then one skip into the middle and `after_skip_s` seconds from
-    there (none when 0). `read(offset, length, timeout)` -> (ok, why) reads one range, given at most `stall_s` seconds;
-    `clock()` gives seconds. A read that errors, or brings nothing for longer than `stall_s`, is a freeze, and the watch
-    ends there: {'watched_s', 'after_skip_s' (None without a skip, or a freeze before it), 'freeze': None or
+    there (none when 0). `read(offset, length, timeout)` -> (ok, why) reads one range, not ok when it brought nothing for
+    `stall_s` seconds (url_reader: the timeout bounds each wait for bytes, not the whole read) or went wrong; `clock()`
+    gives seconds. A read that is not ok is a freeze, and the watch ends there; a steady stream slower than the bitrate
+    is not (the watch only runs late): {'watched_s', 'after_skip_s' (None without a skip, or a freeze before it), 'freeze': None or
     {'phase': 'watch' | 'skip', 'at_s' (seconds into the phase), 'offset', 'why'}}."""
     chunk = max(1, rate * CHUNK_S)
 
@@ -47,12 +48,9 @@ def watch(read, size, rate, clock, sleep, watch_s=WATCH_S, after_skip_s=AFTER_SK
         began, at, offset = clock(), 0, start
         while at < seconds and offset < size:
             n = min(chunk, size - offset)
-            t = clock()
             ok, why = read(offset, n, stall_s)
-            took = clock() - t
-            if not ok or took > stall_s:
-                return at, {'phase': name, 'at_s': at, 'offset': offset,
-                            'why': why or f'no bytes in {stall_s} s'}
+            if not ok:
+                return at, {'phase': name, 'at_s': at, 'offset': offset, 'why': why}
             offset += n
             at += CHUNK_S
             ahead = at - (clock() - began)
@@ -70,12 +68,14 @@ def watch(read, size, rate, clock, sleep, watch_s=WATCH_S, after_skip_s=AFTER_SK
 
 def url_reader(url, get=None):
     """The watch's `read` of a played video's address: one ranged read of the whole range (`get`, common.get by
-    default, waited on for the timeout given). Not ok on an error, a read shorter than asked, or KaijuFlow's failure
-    video, with why."""
+    default, whose timeout bounds each wait for bytes: urlopen's socket timeout). Not ok, with why, when it brought no
+    bytes for the timeout (`no bytes in 10 s`), on another error, a read shorter than asked, or KaijuFlow's failure
+    video."""
     def read(offset, length, timeout):
         st, h, body, _ = (get or common.get)(url, f'{offset}-{offset + length - 1}', timeout=timeout, limit=0)
         if st is None:
-            return False, (h.get('error') or 'network error')[:120]
+            error = h.get('error') or 'network error'
+            return False, f'no bytes in {timeout} s' if 'timed out' in error else error[:120]
         if st not in (200, 206):
             return False, f'HTTP {st}'
         if common.total_size(st, h) == common.FAILURE_SIZE:

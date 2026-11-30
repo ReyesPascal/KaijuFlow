@@ -84,6 +84,17 @@ class WatchTest(unittest.TestCase):
         read = reader(clock, bad=lambda off: (fc.STALL_LIMIT_S - 1, None) if off == 0 else None)
         self.assertIsNone(fc.watch(read, 4000 * MB, 1 * MB, clock, clock.sleep)['freeze'])
 
+    def test_a_steady_but_slow_stream_is_no_freeze(self):
+        # every read brings bytes all along but takes longer than the limit in all: below the bitrate, never stalled
+        clock = Clock()
+
+        def read(offset, length, timeout):
+            clock.t += timeout + 5
+            return True, None
+        got = fc.watch(read, 4000 * MB, 1 * MB, clock, clock.sleep)
+        self.assertIsNone(got['freeze'])
+        self.assertEqual((got['watched_s'], got['after_skip_s']), (fc.WATCH_S, fc.AFTER_SKIP_S))
+
     def test_a_read_that_errors_after_the_skip_is_a_freeze_on_the_skip(self):
         clock = Clock()
         read = reader(clock, bad=lambda off: (0.1, 'HTTP 500') if off >= 2000 * MB else None)
@@ -126,9 +137,15 @@ class UrlReaderTest(unittest.TestCase):
         self.assertEqual(read(100, 100, 10), (True, None))
         self.assertEqual(asked, [('http://kf/play/x', '100-199', 10, 0)])
 
+    def test_a_read_that_brought_nothing_for_the_timeout_is_said_so(self):
+        # urlopen's timeout bounds each wait for bytes, so a timeout is a read that brought nothing for that long
+        for error in ('timed out', '<urlopen error timed out>'):
+            read, _ = self.read_with((None, {'error': error}, b'', {'ready': 10}))
+            self.assertEqual(read(100, 100, 10), (False, 'no bytes in 10 s'))
+
     def test_an_error_a_short_read_or_the_failure_video_is_not(self):
         for answer, why in (((500, {}, b'', {'ready': 0.1}), 'HTTP 500'),
-                            ((None, {'error': 'timed out'}, b'', {'ready': 10}), 'timed out'),
+                            ((None, {'error': 'Connection refused'}, b'', {'ready': 0.1}), 'Connection refused'),
                             ((206, {'Content-Range': 'bytes 100-199/4000'}, b'x' * 40, {'ready': 0.1}), '40 of 100 bytes'),
                             ((206, {'Content-Range': f'bytes 100-199/{common.FAILURE_SIZE}'}, b'x' * 100, {'ready': 0.1}),
                              'failure video')):
