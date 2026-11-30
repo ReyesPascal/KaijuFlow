@@ -3,11 +3,11 @@
 // then, or after a failed fetch, it is asked by IMDb (GLOSSARY: Kaiju Search).
 // The caps replies are the captured ones (tests/fixtures/indexer-caps/README.md).
 // Run: npm run test:unit
-import { test, after, beforeEach } from 'node:test';
+import { test, after, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
-import { configData } from '../../src/config/index.ts';
+import { configData, CONFIG_FILE } from '../../src/config/index.ts';
 import { indexManagerSearch, prefetchIndexerCaps, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
 import { waysOf } from '../../src/addon/kaijuSearch.ts';
 import { setCapsKeeper, CAPS_RETRY_MS } from '../../src/addon/indexerCaps.ts';
@@ -158,6 +158,49 @@ test("through Prowlarr and NZBHydra too, an episode is asked by TMDB when a sync
   } finally {
     Object.assign(configData, was);
   }
+});
+
+/** The config file's saves, faked: what was written to config.json (parsed), with nothing written to the repo's file. */
+function fakeConfigSaves(): { indexers: UsenetIndexer[] }[] {
+  const saves: { indexers: UsenetIndexer[] }[] = [];
+  const write = fs.writeFileSync, rename = fs.renameSync;
+  mock.method(fs, 'writeFileSync', (p: fs.PathOrFileDescriptor, data: string, ...rest: unknown[]) => {
+    if (String(p).startsWith(CONFIG_FILE)) { saves.push(JSON.parse(data)); return; }
+    return (write as (...a: unknown[]) => void)(p, data, ...rest);
+  });
+  mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
+    if (String(to) !== CONFIG_FILE) rename(from, to);
+  });
+  return saves;
+}
+
+test("the default keep saves the fetched caps in the config file", async (t) => {
+  t.after(() => mock.restoreAll());
+  setCapsKeeper({ now: () => clock }); // the real keep: keepInConfig
+  const saves = fakeConfigSaves();
+  configData.indexers = [indexer('NinjaCentral', await listen(fakeIndexer(NINJA_CAPS, [])))];
+  await fetched();
+  assert.equal(saves.length, 1);
+  assert.deepEqual(saves[0].indexers.map(i => [i.name, i.caps]), [['NinjaCentral', { version: CAPS_VERSION,
+    movieSearchParams: ['q', 'imdbid', 'genre'], tvSearchParams: ['q', 'rid', 'tvdbid', 'imdbid', 'tvmazeid', 'season', 'ep'] }]]);
+  assert.deepEqual(configData.indexers[0].caps, saves[0].indexers[0].caps);
+});
+
+test("caps fetched for an address or key that changed while they were fetched are not kept", async (t) => {
+  t.after(() => mock.restoreAll());
+  setCapsKeeper({ now: () => clock });
+  const saves = fakeConfigSaves();
+  for (const change of [{ apiKey: 'a new key' }, { url: 'http://127.0.0.1:9/api' }]) {
+    let answerCaps = () => {};
+    const held = new Promise<void>(r => { answerCaps = r; });
+    configData.indexers = [indexer('NinjaCentral', await listen(fakeIndexer(NINJA_CAPS, [], held)))];
+    const fetching = quiet(() => prefetchIndexerCaps());
+    configData.indexers = [{ ...configData.indexers[0], ...change }]; // the user edits the indexer meanwhile
+    answerCaps();
+    await fetching;
+    assert.equal(configData.indexers[0].caps, undefined, `not kept after ${Object.keys(change)[0]} changed`);
+  }
+  assert.deepEqual(saves, []);
 });
 
 test("caps saved as unknown (legacy empty lists, or lines that could not be read) are fetched; caps saved as read are not", async () => {
