@@ -1,10 +1,13 @@
-"""Real-use checks on the test copies (spec #268, ADR 0010): the quick check, the Drill-down, their preflight and the allowance.
+"""Real-use checks on the test copies (spec #268, ADR 0010): the quick check, the full check, the Drill-down, their preflight and the allowance.
 
     python3 -I tools/brain/brainrun.py check --quick [--name quick-check] [--runs-root DIR] [--ledger FILE] [--key-file PATH]
            [--cases DIR] [--rebuild-image] [--fix]   (the quick check, #270: 5 new titles, live, one cold press of Best each; exit 0 pass, 4 fail)
+    python3 -I tools/brain/brainrun.py check --full [--standing-go] [same options]   (the full check, #271: 20 new titles,
+           each watched with a skip into the middle, with a viewer's browsing between plays; the owner's go each time)
     python3 -I tools/brain/brainrun.py drill --title <imdb id> [--episode S01E02] [--entry ID ...] [--casebook DIR]
-           [--cases DIR] [--tickets-dry-run] [--rebuild-image] [--fix]   (the Drill-down, #272: one failed title again, as a quick
-           check plays it; its suspected causes marked proved fixed or reopened, drill.py)
+           [--cases DIR] [--tickets-dry-run] [--rebuild-image] [--fix] [--full]   (the Drill-down, #272: one failed title again, as a
+           quick check plays it, watched as a full check watches with --full; its suspected causes marked proved fixed or
+           reopened, drill.py)
     python3 -I tools/brain/brainrun.py preflight [--for check [--full [--standing-go]]] [--rebuild-image] [--fix]
            [--provider-limit 100] [--key-file PATH]   (the setup check alone; a check starts with it; every refusal names its
            fix, --fix runs the safe ones and the preflight again, #303)
@@ -52,6 +55,7 @@ import drill  # noqa: E402
 import caselog  # noqa: E402
 import diagnosis  # noqa: E402
 import evidence  # noqa: E402
+import fullcheck  # noqa: E402
 import fixing  # noqa: E402
 import indexer_standin  # noqa: E402
 import nntp  # noqa: E402
@@ -299,9 +303,25 @@ class RealIO:
         self._compose('stop')
 
 
-    def check_visit(self, kind, vid, browse_pause_s):
+    def check_visit(self, kind, vid, browse_pause_s, watch=None):
+        """One title's list and press of Best (check_visit_answer), the press watched when `watch` (a full check's,
+        fullcheck.watched_press)."""
         got = common.get(f'{list_base(self.cfg)}/stream/{kind}/{vid}.json', timeout=180, limit=0)
-        return check_visit_answer(got, lambda s: common.play_stream(s, timeout=quickcheck.PLAY_TIMEOUT_S), browse_pause_s, self.sleep)
+        return check_visit_answer(got, lambda s: fullcheck.watched_press(
+            common.play_stream(s, timeout=quickcheck.PLAY_TIMEOUT_S), s, kind, watch), browse_pause_s, self.sleep)
+
+    def browse(self, kind, vid):
+        """A title's list asked for and left (a full check's viewer, run_viewer_step): read_list's answer."""
+        return read_list(common.get(f'{list_base(self.cfg)}/stream/{kind}/{vid}.json', timeout=180, limit=0))[0]
+
+    def search_by_name(self, title):
+        return fullcheck.found_by_name(pool.tmdb_getter(self.cfg['test_dir']), title)
+
+    def next_episode(self, title):
+        return fullcheck.next_episode(pool.tmdb_getter(self.cfg['test_dir']), title, self.now().date().isoformat())
+
+    def rng(self):
+        return random.Random()
 
     def draw_titles(self, check, kinds):
         """New titles of the kinds from TMDB (draw.draw), written to the ledger before they are played."""
@@ -1331,7 +1351,7 @@ def played_log(io, vid, since, wait):
     return text
 
 
-def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None):
+def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None):
     """One title of a check: its list, the Browse pause, one press of Best; then KaijuFlow's play step lines for it
     (quickcheck.visit_steps) and the Releases each indexer's search found (quickcheck.found_by_indexer), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
     to `logbuf` scrubbed (evidence.scrub, with the test copies' `secrets`) and, unscrubbed, to `plays` for the evidence
@@ -1339,10 +1359,11 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
 
     Its lines are read from 1 s before it started, but never from before `after` (the previous title's end, an ISO time):
     a `played` line names no title, and the next title starts as soon as one ends, with no pause between them. After a
-    press that brought video, KaijuFlow's log is read once it holds the press's `played` line (played_log, #295)."""
+    press that brought video, KaijuFlow's log is read once it holds the press's `played` line (played_log, #295). A full
+    check's play is then watched (`watch`, fullcheck.WATCHED or STOPPED_EARLY: RealIO.check_visit)."""
     kind, vid, label = title[:3]
     t0 = io.now()
-    http = io.check_visit(kind, vid, cfg['browse_pause'])
+    http = io.check_visit(kind, vid, cfg['browse_pause'], *([watch] if watch else []))
     t1 = io.now()
     lo = t0 - datetime.timedelta(seconds=1)
     if after:
@@ -1362,10 +1383,31 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
             'limit': br.limit_event(kf_text + '\n' + be_text, cfg['indexers'])}
 
 
+FULL_CHECK = 'full check'
+STEP_ROLES = {'next': 'next episode', 'stop': fullcheck.STOPPED_EARLY}  # a play's role in the report, by its step
+
+
+def plays(titles, watch=None):
+    """The steps that play each title once, in order (a quick check's, a Drill-down's), watched when `watch`."""
+    return [{'do': 'play', 'title': list(t), 'watch': watch} for t in titles]
+
+
 def quick_check_all(cfg, io):
     """The quick check (#270): play_check on 5 new titles drawn (and written to the ledger first)."""
-    return play_check(cfg, io, 'quick check', lambda check: io.draw_titles(f"quick check {check['folder']}",
-                                                                           quickcheck.QUICK_KINDS))
+    return play_check(cfg, io, 'quick check', lambda check: plays(io.draw_titles(f"quick check {check['folder']}",
+                                                                                 quickcheck.QUICK_KINDS)))
+
+
+def full_check_all(cfg, io):
+    """The full check (#271): play_check on 20 new titles (fullcheck.FULL_KINDS), each watched with a skip, and the
+    extra titles a viewer opens, searches for or stops early (EXTRA_KINDS), all drawn and written to the ledger first,
+    in a viewer's order (fullcheck.viewer_plan)."""
+    def steps(check):
+        name = f"{FULL_CHECK} {check['folder']}"
+        titles = io.draw_titles(name, fullcheck.FULL_KINDS)
+        extras = io.draw_titles(name, fullcheck.EXTRA_KINDS)
+        return fullcheck.viewer_plan([list(t) for t in titles], [list(t) for t in extras], io.rng())
+    return play_check(cfg, io, FULL_CHECK, steps)
 
 
 def drill_all(cfg, io):
@@ -1375,15 +1417,17 @@ def drill_all(cfg, io):
         t, check['drill_suspects'] = drill.prepare(cfg['runs_root'], cfg['drill_title'], cfg.get('drill_episode'),
                                                    cfg.get('drill_entries') or (),
                                                    lambda imdb, episode: io.drill_title(imdb, episode))
-        return [t]
+        return plays([t], fullcheck.WATCHED if cfg.get('drill_full') else None)  # --full: watched as a full check watches
     return play_check(cfg, io, drill.KIND, title)
 
 
-def play_check(cfg, io, kind, titles):
-    """A real-use check of `kind` (the quick check, a Drill-down): the preflight for a check, a run folder, its titles
-    (`titles(check)`), the test copies reset, the stand-in in record mode on the check's own empty store (so every answer
+def play_check(cfg, io, kind, steps):
+    """A real-use check of `kind` (the quick check, the full check, a Drill-down): the preflight for a check, a run
+    folder, its steps (`steps(check)`, plays() or fullcheck.viewer_plan; its titles are the steps'), the test copies reset, the stand-in in record mode on the check's own empty store (so every answer
     comes from the live indexer, and its LIMIT_REACHED marker and RECORD lines work as in a record: the cap rule and the
-    allowance count it), then each title once: its list, the Browse pause, one press of Best, stopped at the first video.
+    allowance count it), then each step: a play is a title's list, the Browse pause, one press of Best, stopped at the
+    first video or watched (a full check's), and a viewer's step between plays is run_viewer_step's. In a full check, a
+    hard-case title with nothing to play is replaced by another of its kind (fullcheck.replacement).
     The first "limit reached" stops the check with no verdict. Ctrl-C or SIGTERM stops it as it stops a run. The ending is
     written however it ends (write_check_ending)."""
     seen = {}
@@ -1397,7 +1441,7 @@ def play_check(cfg, io, kind, titles):
              'folder': os.path.basename(run_dir), 'titles': [], 'visits': [], 'null': None, 'stopped': None, 'error': None,
              'indexers': list(cfg['indexers']), 'browse_pause_s': cfg['browse_pause'], 'settings': {}, 'commit': None,
              'head': None, 'dirty': None, 'altmount': None, 'start_load': round(seen['load'], 2) if 'load' in seen else None,
-             'machine': seen.get('machine'), 'stage': 'the draw', 'playing': None}
+             'machine': seen.get('machine'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
     logbuf, handle, failure, restore_signals = {}, None, None, lambda: None
     check['plays'] = []  # both containers' lines per visit, for the evidence folders (never in raw.json)
     try:
@@ -1407,32 +1451,72 @@ def play_check(cfg, io, kind, titles):
             check['head'], check['dirty'] = io.git_info()
             check['commit'] = io.image_label()
             _write(os.path.join(run_dir, 'settings.json'), json.dumps(check['settings'], indent=1, sort_keys=True))
-            check['titles'] = [list(t) for t in titles(check)]
+            plan = steps(check)
+            check['titles'] = [list(s['title']) for s in plan if s.get('title')]
             _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
-            planned = len(check['titles'])
+            check['planned'] = sum(1 for s in plan if s['do'] in ('play', 'stop', 'next'))  # the plays, a viewer's steps left out
             check['stage'] = 'the reset'
-            io.reset(ALL_TESTBED, progress_log(io, 0, planned))
+            io.reset(ALL_TESTBED, progress_log(io, 0, check['planned']))
             check['altmount'] = io.altmount_image()  # after the reset, which starts the copy (#287: what changed)
             io.open_check_store(run_dir)
             handle = io.start_standin(os.path.join(run_dir, 'logs', 'standin.log'), mode='record')
             check['stage'] = 'the plays'
-            for title in check['titles']:
+
+            def play(title, watch, role):
                 check['playing'] = {'side': 'kaijuflow', 'phase': 'cold', 'round': None, 'title': title[2]}  # stop_note's shape
                 v = collect_check_visit(cfg, io, title, logbuf, check['plays'], secrets,
-                                        after=check['visits'][-1]['t_end'] if check['visits'] else None)
+                                        after=check['visits'][-1]['t_end'] if check['visits'] else None, watch=watch)
+                if role:
+                    v['role'] = role
                 check['visits'].append(v)
                 check['playing'] = None
-                play = v['play'] or {}
-                print(f"{line_prefix(io, len(check['visits']), planned)} {title[2]}: "
-                      f"{'video' if play.get('plays') else 'no video'} list {v['list_s']} s start {play.get('first_byte_s')} s", flush=True)
+                got = v['play'] or {}
+                watched = got.get('watch')
+                print(f"{line_prefix(io, len(check['visits']), check['planned'])} {title[2]}: "
+                      f"{'video' if got.get('plays') else 'no video'} list {v['list_s']} s start {got.get('first_byte_s')} s"
+                      + (f"; {watched_line(watched)}" if watched else '') + (f' ({role})' if role else ''), flush=True)
                 _check_cap(io, {'limit': v['limit'], 'side': 'KaijuFlow', 'title': title[2], 't_end': v['t_end']}, since=started)
+                return v
+
+            for step in plan:
+                if step['do'] in ('browse', 'search'):
+                    check['viewer'].append(run_viewer_step(io, step))
+                    print(f"{line_prefix(io, len(check['visits']), check['planned'])} {fullcheck.viewer_text(check['viewer'][-1])}", flush=True)
+                    continue
+                title = step.get('title')
+                if step['do'] == 'next':
+                    title = io.next_episode(step['after'])
+                    if not title:
+                        check['viewer'].append({'do': 'next', 'label': step['after'][2], 'found': None})
+                        check['planned'] -= 1
+                        continue
+                    check['titles'].append(list(title))
+                v = play(title, step.get('watch'), STEP_ROLES.get(step['do']))
+                tries = 0
+                while kind == FULL_CHECK and step['do'] == 'play':
+                    instead = fullcheck.replacement(quickcheck.judge(v, indexers=check['indexers']), tries)
+                    if not instead:
+                        break
+                    tries += 1
+                    try:
+                        new = [list(t) for t in io.draw_titles(f"{kind} {check['folder']}", {instead: 1})][0]
+                    except (draw.Refused, pool.TmdbError) as e:  # no title of the kind: its nothing to play stands
+                        check['replaced'].append({'label': v['label'], 'kind': instead, 'by': None, 'why': str(e)})
+                        break
+                    check['replaced'].append({'label': v['label'], 'kind': instead, 'by': new[2]})
+                    check['titles'].append(new)
+                    _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
+                    check['planned'] += 1
+                    v = play(new, step.get('watch'), None)
+            _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
         except CapReached as e:
             check['status'], check['null'] = 'null', {'indexer': e.indexer, 'time': e.time, 'where': e.where}
             if check['visits']:  # the play the limit cut says nothing of KaijuFlow: kept in raw.json, not judged
                 check['visits'][-1]['cut_by_limit'] = True
         except KeyboardInterrupt as e:  # Ctrl-C or SIGTERM: the titles that finished are kept and judged, no verdict
             check['status'] = 'stopped'
-            check['stopped'] = stop_note(io, e, check['stage'], len(check['visits']), len(check['titles']), check['playing'])
+            check['stopped'] = stop_note(io, e, check['stage'], len(check['visits']), check.get('planned', len(check['titles'])),
+                                         check['playing'])
             check['stopped_text'] = br.stopped_text(check['stopped'])
             restore_signals = finish_after_stop(check['stopped'], 'check', 'report.md, raw.json, meta.json and the INDEX.md row')
         finally:
@@ -1461,6 +1545,33 @@ def play_check(cfg, io, kind, titles):
     if failure:
         raise failure
     return check
+
+
+def run_viewer_step(io, step):
+    """A full check's step between plays (fullcheck.viewer_plan), never a play: `browse` asks for a title's list and
+    leaves it (its Head start begins, and the next list stops it); `search` finds a title by its name on TMDB first, as
+    a viewer searches, then asks for the top hit's list the same way. What it saw: {'do', 'label', 'id', 'list_status',
+    'list_s', 'sources'}, a search's with 'name', 'found' (the hit's id, None when the name found nothing) and 'same'."""
+    title = step['title']
+    out = {'do': step['do'], 'label': title[2], 'id': title[1]}
+    if step['do'] == 'search':
+        try:
+            found = io.search_by_name(title)
+        except pool.TmdbError as e:  # TMDB down: the search is said not done, the check goes on
+            return {**out, 'name': None, 'found': None, 'error': str(e)}
+        if not found:
+            return {**out, 'name': fullcheck.name_of(title), 'found': None}
+        out.update(name=found['name'], found=found['title'][1], same=found['same'])
+        title = found['title']
+    return {**out, **io.browse(title[0], title[1])}
+
+
+def watched_line(watched):
+    """A watch (fullcheck.watch) in a few words for the play's log line."""
+    if watched.get('freeze'):
+        return 'the video ' + quickcheck.freeze_text(watched['freeze'])
+    skip = f", {watched['after_skip_s']} s after the skip" if watched.get('after_skip_s') else ''
+    return f"watched {watched['watched_s']} s{skip}"
 
 
 def write_check_ending(cfg, io, check, started, logbuf):
@@ -1504,7 +1615,8 @@ def write_check_ending(cfg, io, check, started, logbuf):
     check['headline'] = quickcheck.headline(check, check['outcomes'])
     _write(os.path.join(run_dir, 'report.md'), quickcheck.render_report(check, check['outcomes']))
     _write(os.path.join(run_dir, 'raw.json'), json.dumps({'status': check['status'], 'visits': check['visits'],
-                                                          'outcomes': check['outcomes']}, indent=1))
+                                                          'outcomes': check['outcomes'], 'viewer': check.get('viewer') or [],
+                                                          'replaced': check.get('replaced') or []}, indent=1))
     meta = {k: check.get(k) for k in ('kind', 'name', 'status', 'verdict', 'headline', 'started', 'finished', 'seconds', 'commit',
                                       'head', 'dirty', 'altmount', 'titles', 'indexers', 'null', 'stopped', 'error', 'browse_pause_s',
                                       'start_load', 'machine')}
@@ -1576,12 +1688,13 @@ def build_parser():
     ap.add_argument('--episode', help='drill only: the episode of a show, written S01E02')
     ap.add_argument('--entry', action='append', default=[],
                     help='drill only: a Casebook entry to mark besides the ones proved on the title before (repeatable)')
-    ap.add_argument('--full', action='store_true', help="drill: watch the play as the full check does (#271); preflight: "
-                    "the full check's preflight, which waits for an idle machine (#303)")
+    ap.add_argument('--full', action='store_true', help="check: the full check, 20 new titles played live and watched, with a "
+                    "viewer's browsing (#271; the owner's go each time); drill: watch the play as the full check does; "
+                    "preflight: the full check's preflight, which waits for an idle machine (#303)")
     ap.add_argument('--fix', action='store_true', help='preflight, check --quick and drill: run the safe fixes first (the expected '
                     'settings, the image rebuild, the key file made private, an indexer switched on or off to match the key '
                     'file), then the preflight again (#303); never power, addresses, DNS or the allowance')
-    ap.add_argument('--standing-go', action='store_true', help="preflight --full: the full check runs under a standing go the "
+    ap.add_argument('--standing-go', action='store_true', help="check --full and preflight --full: the full check runs under a standing go the "
                     'lead passes, so it does not wait for an idle machine (the load is still kept, #303)')
     ap.add_argument('--casebook', help="check --quick and drill: the Casebook folder Diagnosis reads (default the repo's)")
     ap.add_argument('--cases', default=caselog.CASES,
@@ -1620,14 +1733,12 @@ def main(argv):
         return retired.gate('brainrun', command, argv)
     ap = build_parser()
     a = ap.parse_args(argv)
-    if a.cmd == 'check' and not a.quick:
-        ap.error('--quick is needed: the quick check is the one check built (the full check comes with #271)')
+    if a.cmd == 'check' and a.quick == a.full:
+        ap.error('--quick or --full is needed, one of them: the quick check (5 titles) or the full check (20 titles, '
+                 "watched; the owner's go each time)")
     if a.cmd == 'drill':
         if not a.drill_title:
             ap.error('--title is needed: the IMDb id of the title to drill down on')
-        if a.full:
-            ap.error("--full watches the play as the full check does, and the full check's watch (#271) is not built yet; "
-                     'it wires --full in here')
         try:
             drill.title_id(a.drill_title, a.episode)
         except ValueError as e:
@@ -1639,7 +1750,7 @@ def main(argv):
                browse_pause=BROWSE_PAUSE_S, rebuild_image=a.rebuild_image, limit=a.provider_limit,
                key_file=a.key_file, standin_port=testbed.STANDIN_PORT, cases=a.cases, tickets_dry_run=a.tickets_dry_run,
                casebook=a.casebook, ledger=a.ledger or os.path.join(a.runs_root, 'titles-played.json'), fix=a.fix,
-               standing_go=a.standing_go, full_check=a.cmd == 'preflight' and a.full)
+               standing_go=a.standing_go, full_check=a.cmd in ('preflight', 'check') and a.full)
     if a.cmd == 'usage':
         print('\n'.join(allowance.usage_lines(cfg)))
         return 0
@@ -1648,8 +1759,11 @@ def main(argv):
         return preflight_command(cfg, RealIO(cfg))
     if a.cmd == 'drill':  # one title, not drawn: the preflight's allowance is one title's (#272)
         cfg.update(name=a.name or 'drill-down', drill_title=a.drill_title, drill_episode=a.episode, drill_entries=a.entry,
-                   check_titles=1)
+                   check_titles=1, drill_full=a.full)
         return drill_command(cfg, RealIO(cfg))
+    if a.full:  # the owner's go each time, or a standing go that names it (rules.md, "When to check, and who says go")
+        cfg.update(name=a.name or 'full-check', check_titles=fullcheck.ALLOWANCE_TITLES)
+        return quick_check_command(cfg, RealIO(cfg), full_check_all)
     return quick_check_command(cfg, RealIO(cfg))
 
 

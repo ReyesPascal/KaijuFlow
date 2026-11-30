@@ -17,7 +17,7 @@ import allowance  # noqa: E402
 import brainreport as br  # noqa: E402
 import diagnosis  # noqa: E402
 import drill  # noqa: E402
-import fullcheck  # noqa: E402
+import fullcheck  # noqa: E402  (it imports this module too; each uses the other only in its functions)
 import pool  # noqa: E402
 
 QUICK_KINDS = {'popular-film': 2, 'rare-film': 1, 'popular-episode': 1, 'rare-episode': 1}  # the 5 titles' kinds (draw.KINDS)
@@ -314,7 +314,7 @@ def judge(visit, names=lambda: (), indexers=()):
            'fallbacks': len(failed),
            'check_misses': [{'release': f.get('title'), 'reason': f.get('reason') or ''} for f in failed if f.get('title') in passed],
            'start_s': play.get('first_byte_s') if video else None, 'title_to_video': None, 'slow': False,
-           'allowed_word': None}
+           'allowed_word': None, 'role': visit.get('role')}
 
     def end(outcome, why):
         return {**out, 'outcome': outcome, 'why': why}
@@ -354,9 +354,9 @@ def judge(visit, names=lambda: (), indexers=()):
         if watched:
             out['watch'] = watched
             if watched.get('freeze'):
-                froze = fullcheck.freeze_text(watched['freeze'])
+                froze = freeze_text(watched['freeze'])
                 if played['title'] in passed:  # the health check passed a Source that froze: a check miss too
-                    out['check_misses'].append({'release': played['title'], 'reason': f'its video {froze}', 'froze': True})
+                    out['check_misses'].append({'release': played['title'], 'reason': f'its video {froze}', 'froze': froze})
                 return end(FAIL, f'the video {froze}')
         return end(PLAYED, '')
     no_video = f"no video ({play.get('note') or 'no answer'})"
@@ -367,6 +367,13 @@ def judge(visit, names=lambda: (), indexers=()):
     if looked >= visit['sources']:
         return end(NOTHING, f"every Source KaijuFlow looked at failed its check ({looked} of {visit['sources']})")
     return end(FAIL, f"{no_video}, and only {looked} of {visit['sources']} Sources were checked")
+
+
+def freeze_text(freeze):
+    """A full check's freeze (fullcheck.watch) in words: `froze 40 s into the watch: HTTP 500`, `broke on the skip into the middle: ...`."""
+    where = ('broke on the skip into the middle' if freeze['phase'] == 'skip' and not freeze['at_s']
+             else f"froze {freeze['at_s']} s {'after the skip' if freeze['phase'] == 'skip' else 'into the watch'}")
+    return f"{where}: {freeze['why']}"
 
 
 # --------------------------------------------------------------------------- what each indexer is worth
@@ -557,8 +564,8 @@ def checked_text(o):
 
 
 def check_name(check):
-    """`Quick check` or `Drill-down` (#272), as the report and its tickets name the check."""
-    return {'drill-down': 'Drill-down'}.get(check.get('kind'), 'Quick check')
+    """`Quick check`, `Full check` (#271) or `Drill-down` (#272), as the report and its tickets name the check."""
+    return {'drill-down': 'Drill-down', 'full check': 'Full check'}.get(check.get('kind'), 'Quick check')
 
 
 def ticket_texts(check, outcomes):
@@ -576,6 +583,13 @@ def ticket_texts(check, outcomes):
                         'A fail is no video, or the wrong title or episode (tools/brain/docs/rules.md, "What is a fail"). '
                         'The fix is proven by a drill-down on this title.'))
         for m in o['check_misses']:
+            if m.get('froze'):  # a full check's watch: the Source played, then froze
+                out.append((f"Check miss: {m['release']}",
+                            f"{where}: the health check passed **{m['release']}** for {o['label']} (`{tid}`), and its video "
+                            f"then {m['froze']}. The play is a fail.\n\n"
+                            'A check miss is a Source the health check passed that AltMount refused or that froze '
+                            '(GLOSSARY.md "Check miss"). The fix is proven by a drill-down on this title.'))
+                continue
             out.append((f"Check miss: {m['release']}",
                         f"{where}: the health check passed **{m['release']}** for {o['label']} (`{tid}`), and AltMount then "
                         f"refused it: {m['reason'] or 'no reason given'}. The play {'still came, after a fallback' if o['video'] else 'gave no video'}.\n\n"
@@ -587,7 +601,8 @@ def ticket_texts(check, outcomes):
 def played_line(check):
     """The report's line for a check that did not play every title: how many it played, and the play the cap rule cut,
     which is played but not judged. [] when every title was played and judged."""
-    visits, drawn = check.get('visits') or [], len(check.get('titles') or [])
+    visits = check.get('visits') or []
+    drawn = check.get('planned') or len(check.get('titles') or [])  # the plays planned: a full check's browsing left out
     cut = sum(1 for v in visits if v.get('cut_by_limit'))
     if len(visits) >= drawn and not cut:
         return []
@@ -619,8 +634,10 @@ def fallbacks_line(outcomes):
 
 
 def typical_line(outcomes):
-    """The typical title to video of a check in one line: the median of the plays with the right video."""
-    times = [o['title_to_video'] for o in outcomes if o['outcome'] == PLAYED and o['title_to_video'] is not None]
+    """The typical title to video of a check in one line: the median of the fresh plays with the right video (a
+    full check's next-episode plays left out)."""
+    times = [o['title_to_video'] for o in outcomes if o['outcome'] == PLAYED and o['title_to_video'] is not None
+             and o.get('role') != 'next episode']  # a next-episode play starts part warm: its own line (fullcheck)
     if not times:
         return 'None: no play gave the right video.'
     return (f"{_s(statistics.median(times))} (median of {br.plural(len(times), 'play')} with the right video; the list plus "
@@ -643,7 +660,8 @@ def render_report(check, outcomes):
     lines += [f'## Slow plays (video later than {SLOW_PLAY_S} s after the press)', '']
     lines += [f"- {o['label']}: video {_s(o['start_s'])} after the press." for o in slow] or ['None.']
     misses = [(o, m) for o in outcomes for m in o['check_misses']]
-    lines += ['', '## Check misses (a Source the health check passed that AltMount refused)', '']
+    lines += ['', '## Check misses (a Source the health check passed that AltMount refused'
+              + (' or that froze' if check.get('kind') == 'full check' else '') + ')', '']
     lines += [f"- {o['label']}: {m['release']}: {m['reason'] or 'no reason given'}." for o, m in misses] or ['None.']
     fell = [o for o in outcomes if o['fallbacks']]
     lines += ['', '## Fallbacks', '', fallbacks_line(outcomes)]
@@ -657,6 +675,8 @@ def render_report(check, outcomes):
         lines.append('None.')
     lines += ['', '## Typical title to video', '', typical_line(outcomes)]
     lines += played_line(check)
+    if check.get('kind') == 'full check':
+        lines += [''] + fullcheck.report_lines(check, outcomes)
     lines += ['', '## Indexers', ''] + indexer_lines(check, outcomes)
     lines += ['', '## Allowed words offered', ''] + (allowed_word_lines(outcomes) or ['None.'])
     lines += [''] + diagnosis.report_section(check.get('diagnosis'), check.get('diagnosis_error'))

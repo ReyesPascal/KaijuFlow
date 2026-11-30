@@ -45,10 +45,10 @@ Every indexer address in KaijuFlow's test copy is the stand-in's, and the stand-
 
 ### The allowance
 
-The preflight refuses a check unless every switched-on indexer has the check's searches left today (12 per title, plus one for its preflight search) and together they have its downloads (30 per title), counted against the daily limits in the key file.
+The preflight refuses a check unless every switched-on indexer has the check's searches left today (12 per title, plus one for its preflight search) and together they have its downloads (30 per title), counted against the daily limits in the key file, a full check's titles being every title it may ask for (its 20, the extra titles, the next episodes and the replacements it may draw).
 
 - **Why:** every title is searched on every indexer, while the Walk's 30 grabs are shared, taken from whichever indexer has the Source (owner's pick on #286, 2026-11-24, when an indexer with 100 downloads a day joined one with 450).
-- **Enforced by:** `brainrun.preflight` check 11 (`allowance.left`, `quickcheck.NEED_PER_TITLE`; `test_allowance.py`, `test_preflight.py`); `brainrun.py usage` shows Used, Limit and Left.
+- **Enforced by:** `brainrun.preflight` check 11 (`allowance.left`, `quickcheck.NEED_PER_TITLE`, `fullcheck.ALLOWANCE_TITLES`; `test_allowance.py`, `test_preflight.py`, `test_fullcheck.py`); `brainrun.py usage` shows Used, Limit and Left.
 
 ## The preflight
 
@@ -80,16 +80,16 @@ A test copy is never edited by hand: its expected settings go in with `testbed.p
 A check resets the two test copies once, after drawing its titles and before its first play.
 
 - **Why:** each title is new, so each play is cold (#268).
-- **Enforced by:** `brainrun.quick_check_all`, `brainrun.drill_all` (`test_quickcheck.py`, `test_drill.py`).
+- **Enforced by:** `brainrun.play_check` (`test_quickcheck.py`, `test_fullcheck.py`, `test_drill.py`).
 
 ## Checks and verdicts
 
 ### When to check, and who says go
 
-A quick check runs after any change to playing, health checks or search before it merges, and a full check (once #271 builds it) before work is called done, after an indexer is added or when the owner asks; quick checks and drill-downs have a standing go, a full check needs the owner's go each time or a standing go that names it (`--standing-go`), and any other live step needs the owner's go.
+A quick check runs after any change to playing, health checks or search before it merges, and a full check before work is called done, after an indexer is added or when the owner asks; quick checks and drill-downs have a standing go, a full check needs the owner's go each time or a standing go that names it (`--standing-go`), and any other live step needs the owner's go.
 
 - **Why:** ADR 0010 (owner, 2026-11-24); the owner's "yes" to the standing go (#268); a check spends real indexer requests.
-- **Enforced by:** by hand (`--full` is refused until #271).
+- **Enforced by:** by hand (`brainrun.py check --full` asks for no go itself; without `--standing-go` its preflight waits for an idle machine).
 
 ### New titles every time
 
@@ -105,26 +105,40 @@ A quick check plays 5 titles (2 popular films, 1 rare or older film, 1 popular e
 - **Why:** ADR 0010: "one cold play per title"; the pause stands for a viewer reading the page (owner, 2026-11-20, #205: "yes to all").
 - **Enforced by:** `quickcheck.QUICK_KINDS`, `PLAY_TIMEOUT_S`; `brainrun.BROWSE_PAUSE_S`, `check_visit_answer` (`test_quickcheck.py`).
 
+### How a title is watched
+
+A full check plays 20 titles (5 popular films, 5 popular episodes, 3 rare or older films, 3 rare or older episodes, and one each of a foreign or alternate name, an anime, a remake's namesake and a daily show) as a quick check plays a title, then reads its video 120 s from the start at about its bitrate (its size over 110 minutes for a film, 45 for an episode) in 5 s reads, skips into the middle and reads 30 s more, and a read that brings nothing for 10 s, errors, is short or is the failure video is a freeze.
+
+- **Why:** "a play can pass the check and freeze later", since the health check samples only 3 or 7 pieces of a file (ADR 0010; #268, "the exact stall limit is set in the rules"); the 120 s, 30 s and 10 s were set when #271 built the watch, for the owner to change.
+- **Enforced by:** `fullcheck.FULL_KINDS`, `watch`, `WATCH_S`, `AFTER_SKIP_S`, `STALL_LIMIT_S`, `url_reader` (`test_fullcheck.py`); `brainrun.py drill --full` watches the same way.
+
+### How a full check browses
+
+Between its plays a full check opens 2 other titles' lists and leaves them, finds 1 title by its name on TMDB and opens the top hit's list, plays 2 other titles and stops each 15 s into its video to play the next, and plays the next episode after 3 of its TV plays, each reported apart, and a hard-case title (foreign, anime, remake, daily) with nothing to play is replaced by a new one of its kind, twice at most.
+
+- **Why:** a check browses, searches, picks the next episode and changes its mind as a viewer does, so the Head start is started and stopped as in real use, and hard cases are never set up to fail (#268 stories 5, 12 and 14).
+- **Enforced by:** `fullcheck.viewer_plan`, `replacement`, `REPLACE_TRIES`; `brainrun.full_check_all`, `play_check`, `run_viewer_step` (`test_fullcheck.py`).
+
 ### What is a fail
 
-A title fails when no video came while some Source passed, was tried or was left unchecked, when no list or no Best entry came, when the video is the wrong title or episode or its release is not named, and a new allowed word joins the match only once a release a check played shows it, through review, in both copies of the rule and the shared table.
+A title fails when no video came while some Source passed, was tried or was left unchecked, when no list or no Best entry came, when the video is the wrong title or episode or its release is not named, or in a full check when it froze or broke on the skip, and a new allowed word joins the match only once a release a check played shows it, through review, in both copies of the rule and the shared table.
 
 - **Why:** "a fail is a fail" (owner, 2026-11-24); a wrong title tests KaijuFlow's name search, Kaiju Search (ADR 0010, #285).
-- **Enforced by:** `quickcheck.judge`, `right_title`, `FILM_TAGS`, `SHOW_TAGS`, `odd_word` (`test_quickcheck.py`, the shared table `tests/fixtures/release-names/table.tsv`); allowed words by review.
+- **Enforced by:** `quickcheck.judge`, `right_title`, `FILM_TAGS`, `SHOW_TAGS`, `odd_word`, `freeze_text` (`test_quickcheck.py`, `test_fullcheck.py`, the shared table `tests/fixtures/release-names/table.tsv`); allowed words by review.
 
 ### What is reported but is not a fail
 
-A slow play (right video after 60 s), a check miss, a fallback and nothing to play (every Source checked said no, or every switched-on indexer down) are reported and never fail a title, a title one indexer missed is judged on the list the others gave, and no extra test second-guesses a Source's reason.
+A slow play (right video after 60 s), a check miss (a Source the health check passed that AltMount refused, or that froze while watched), a fallback, a next-episode play's speed (on its own line, apart from the typical title to video) and nothing to play (every Source checked said no, or every switched-on indexer down) are reported and never fail a title, a title one indexer missed is judged on the list the others gave, and no extra test second-guesses a Source's reason.
 
 - **Why:** "a slow play is not a fail intnernallty but externally to a user it is a given up" (owner, 2026-11-24); "really no Source" is shown, not assumed (#268 story 13); one indexer's outage is not blamed on a title that had Sources (spec #298, #304).
-- **Enforced by:** `quickcheck.judge`, `_empty_list`, `SLOW_PLAY_S` (`test_quickcheck.py`).
+- **Enforced by:** `quickcheck.judge`, `_empty_list`, `SLOW_PLAY_S`, `typical_line`; `fullcheck.next_episode_line` (`test_quickcheck.py`, `test_fullcheck.py`).
 
 ### The verdict and the report
 
 A check passes on zero fails, one stopped by the cap rule, by hand or by a failure has no verdict, and its `report.md` gives verdict and fails first, then totals and the indexer table, with no per-title table and no comparison with an earlier check.
 
 - **Why:** "the top prioirty is zero failed plays because thats the whole point of the health checking systems" (owner, 2026-11-24); titles differ from check to check, so speed differences are noise (ADR 0010).
-- **Enforced by:** `quickcheck.verdict`, `render_report`; `brainrun.quick_check_command` (exit codes; `test_quickcheck.py`).
+- **Enforced by:** `quickcheck.verdict`, `render_report`, `fullcheck.report_lines`; `brainrun.quick_check_command` (exit codes; `test_quickcheck.py`, `test_fullcheck.py`).
 
 ### After a check
 

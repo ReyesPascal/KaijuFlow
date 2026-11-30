@@ -3,13 +3,21 @@ replacement draw of a hard-case title with nothing to play, the next episode and
 run through brainrun.quick_check_command in a fake world (test_quickcheck.CheckWorld, with a watch and a viewer).
     python3 -I -m unittest discover -s tools/brain -p 'test_fullcheck.py'
 """
+import contextlib
+import io
+import json
+import os
 import random
 import unittest
 
+from unittest import mock
+
+import brainrun
 import common
 import fullcheck as fc
 import quickcheck as qc
-from test_quickcheck import visit
+from test_quickcheck import CheckWorld, check_cfg, read, visit
+from test_settings import make_copies, tempdir
 
 MB = 1_000_000
 
@@ -144,7 +152,7 @@ class FrozenPlayTest(unittest.TestCase):
         self.assertEqual(o['outcome'], qc.FAIL)
         self.assertEqual(o['why'], 'the video froze 40 s into the watch: HTTP 500')
         self.assertEqual(o['check_misses'], [{'release': 'A.Film.2020.1080p', 'reason': 'its video froze 40 s into the watch: HTTP 500',
-                                              'froze': True}])
+                                              'froze': 'froze 40 s into the watch: HTTP 500'}])
 
     def test_a_break_on_the_skip_is_said_so(self):
         o = self.judged({**FROZEN, 'after_skip_s': 0, 'freeze': {**FROZEN['freeze'], 'phase': 'skip', 'at_s': 0}})
@@ -218,6 +226,278 @@ class ViewerPlanTest(unittest.TestCase):
     def test_the_plan_is_drawn_at_random(self):
         self.assertNotEqual([s['title'][1] for s in self.plan(1) if 'title' in s],
                             [s['title'][1] for s in self.plan(2) if 'title' in s])
+
+
+class ReplacementTest(unittest.TestCase):
+    def outcome(self, kind, outcome=qc.NOTHING):
+        return {'kind': kind, 'outcome': outcome}
+
+    def test_a_hard_case_with_nothing_to_play_is_replaced_by_one_of_its_kind_a_few_times_at_most(self):
+        for kind in fc.HARD_KINDS:
+            self.assertEqual(fc.replacement(self.outcome(kind), 0), kind)
+        self.assertEqual(fc.replacement(self.outcome('anime'), fc.REPLACE_TRIES - 1), 'anime')
+        self.assertIsNone(fc.replacement(self.outcome('anime'), fc.REPLACE_TRIES))
+
+    def test_a_fail_or_a_play_or_a_title_of_another_kind_is_never_replaced(self):
+        self.assertIsNone(fc.replacement(self.outcome('anime', qc.FAIL), 0))  # never set up to fail, nor hidden
+        self.assertIsNone(fc.replacement(self.outcome('anime', qc.PLAYED), 0))
+        self.assertIsNone(fc.replacement(self.outcome('rare-film'), 0))
+
+
+def tmdb(answers):
+    """get(path) -> (status, JSON) from {path without its query, or with it: JSON}; 404 for any other."""
+    asked = []
+
+    def get(path):
+        asked.append(path)
+        for key in (path, path.split('?')[0]):
+            if key in answers:
+                return 200, answers[key]
+        return 404, None
+    get.asked = asked
+    return get
+
+
+SHOW = ['series', 'tt0903747:1:6', 'Breaking Bad S01E06', 'rare-episode', '2008-03-02']
+
+
+class NextEpisodeTest(unittest.TestCase):
+    FIND = {'/find/tt0903747': {'tv_results': [{'id': 1396, 'name': 'Breaking Bad'}]}}
+
+    def test_the_next_episode_of_the_season(self):
+        get = tmdb({**self.FIND, '/tv/1396/season/1/episode/7': {'air_date': '2008-03-09'}})
+        self.assertEqual(fc.next_episode(get, SHOW, '2026-11-30'),
+                         ['series', 'tt0903747:1:7', 'Breaking Bad S01E07', 'rare-episode', '2008-03-09'])
+
+    def test_after_a_seasons_last_episode_the_next_seasons_first(self):
+        get = tmdb({**self.FIND, '/tv/1396/season/2/episode/1': {'air_date': '2009-03-08'}})
+        self.assertEqual(fc.next_episode(get, SHOW, '2026-11-30')[1:3], ['tt0903747:2:1', 'Breaking Bad S02E01'])
+
+    def test_none_when_the_next_has_not_aired_or_tmdb_does_not_know_the_show(self):
+        get = tmdb({**self.FIND, '/tv/1396/season/1/episode/7': {'air_date': '2027-01-01'}})
+        self.assertIsNone(fc.next_episode(get, SHOW, '2026-11-30'))
+        self.assertIsNone(fc.next_episode(tmdb({}), SHOW, '2026-11-30'))
+
+
+class SearchByNameTest(unittest.TestCase):
+    def test_a_film_is_found_by_its_name_and_the_top_hits_id_is_opened(self):
+        get = tmdb({'/search/movie?query=Heat': {'results': [{'id': 949, 'title': 'Heat'}, {'id': 5, 'title': 'Heat'}]},
+                    '/movie/949/external_ids': {'imdb_id': 'tt0113277'}})
+        got = fc.found_by_name(get, ['movie', 'tt0113277', 'Heat', 'popular-film', '1995-12-15'])
+        self.assertEqual(got, {'name': 'Heat', 'title': ['movie', 'tt0113277', 'Heat', 'popular-film', '1995-12-15'],
+                               'same': True})
+
+    def test_an_episode_is_found_by_its_shows_name_and_another_top_hit_is_said(self):
+        get = tmdb({'/search/tv?query=Breaking+Bad': {'results': [{'id': 7, 'name': 'Breaking Bad'}]},
+                    '/tv/7/external_ids': {'imdb_id': 'tt9999999'}})
+        got = fc.found_by_name(get, SHOW)
+        self.assertEqual((got['name'], got['title'][1], got['same']), ('Breaking Bad', 'tt9999999:1:6', False))
+
+    def test_none_when_the_name_finds_nothing(self):
+        self.assertIsNone(fc.found_by_name(tmdb({'/search/movie?query=Heat': {'results': []}}),
+                                           ['movie', 'tt0113277', 'Heat', 'popular-film', '1995-12-15']))
+
+
+# --------------------------------------------------------------------------- the check's run, in a fake world
+
+TITLES, EXTRAS = drawn(fc.FULL_KINDS), drawn(fc.EXTRA_KINDS, start=100)
+DAILY = next(t for t in TITLES if t[3] == 'daily')
+
+
+class FullWorld(CheckWorld):
+    """The quick check's fake world (test_quickcheck.CheckWorld) with what a full check adds: a watch after a press that
+    gave video (`watches` maps a title's id to the watch it gives; by default the whole watch, no freeze), a list opened
+    and left, a search by name, the next episode and replacement draws (`replacements`: {kind: [titles]})."""
+
+    def __init__(self, plays=None, watches=None, replacements=None, seed=7):
+        self.replacements = {k: [list(t) for t in v] for k, v in (replacements or {}).items()}
+        spare = [t for ts in self.replacements.values() for t in ts]
+        super().__init__(plays=plays, drawn=TITLES + EXTRAS + spare)
+        self.watches, self.seed = watches or {}, seed
+
+    def draw_titles(self, check, kinds):
+        self.calls.append(('draw', check.split(' ')[0], dict(kinds)))
+        if kinds == fc.FULL_KINDS:
+            return [list(t) for t in TITLES]
+        if kinds == fc.EXTRA_KINDS:
+            return [list(t) for t in EXTRAS]
+        (kind, _), = kinds.items()
+        return [self.replacements[kind].pop(0)]
+
+    def check_visit(self, kind, vid, pause_s, watch=None):
+        got = super().check_visit(kind, vid, pause_s)
+        if watch and (got.get('play') or {}).get('plays'):
+            self.calls.append(('watch', vid, watch))
+            full = watch == fc.WATCHED
+            self.takes(fc.WATCH_S + fc.AFTER_SKIP_S if full else fc.STOP_AFTER_S)
+            got['play']['watch'] = self.watches.get(vid) or {
+                'watched_s': fc.WATCH_S if full else fc.STOP_AFTER_S, 'after_skip_s': fc.AFTER_SKIP_S if full else None,
+                'freeze': None}
+        return got
+
+    def browse(self, kind, vid):
+        self.calls.append(('browse', vid))
+        self.takes(1)
+        return {'list_status': 200, 'list_s': 1.0, 'sources': 2, 'note': None}
+
+    def search_by_name(self, title):
+        self.calls.append(('search', title[1]))
+        return {'name': title[2], 'title': list(title), 'same': True}
+
+    def next_episode(self, title):
+        show, season, episode = title[1].split(':')
+        name = title[2].rsplit(' ', 1)[0]
+        nxt = ['series', f'{show}:{season}:{int(episode) + 1}', f'{name} S{int(season):02d}E{int(episode) + 1:02d}', title[3],
+               '2020-01-15']
+        self.plays.setdefault(nxt[1], nxt[2].replace(' ', '.') + '.1080p.WEB')
+        return nxt
+
+    def rng(self):
+        return random.Random(self.seed)
+
+
+def full_cfg(case):
+    return dict(check_cfg(case), name='full-check')
+
+
+def run_full(cfg, world):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = brainrun.quick_check_command(cfg, world, brainrun.full_check_all)
+    return code, out.getvalue()
+
+
+FOLDER = '2026-11-25T100000Z-full-check'
+
+
+class FullCheckRunTest(unittest.TestCase):
+    def test_a_full_check_draws_twenty_titles_and_the_extras_watches_each_play_and_browses_between_them(self):
+        cfg, world = full_cfg(self), FullWorld()
+        code, out = run_full(cfg, world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(world.calls[:4], [('preflight',), ('draw', 'full', fc.FULL_KINDS), ('draw', 'full', fc.EXTRA_KINDS),
+                                           ('reset', tuple(brainrun.ALL_TESTBED))])
+        watched = [c[1] for c in world.calls if c[0] == 'watch' and c[2] == fc.WATCHED]
+        stopped = [c[1] for c in world.calls if c[0] == 'watch' and c[2] == fc.STOPPED_EARLY]
+        self.assertEqual(sorted(t[1] for t in TITLES), sorted(v for v in watched if v in {t[1] for t in TITLES}))
+        self.assertEqual(len(watched), 20 + fc.NEXT_EPISODES)  # the next episodes are watched too
+        self.assertEqual(len(stopped), fc.STOPPED)
+        self.assertEqual(len([c for c in world.calls if c[0] == 'browse']), fc.BROWSED + fc.SEARCHED)
+        self.assertEqual(len([c for c in world.calls if c[0] == 'search']), fc.SEARCHED)
+        extra_ids = {t[1] for t in EXTRAS}
+        played = {c[1] for c in world.calls if c[0] == 'visit'}
+        self.assertEqual(len(played & extra_ids), fc.STOPPED)  # browsed and searched titles are never played
+        folder = os.path.join(cfg['runs_root'], FOLDER)
+        meta = json.loads(read(folder, 'meta.json'))
+        self.assertEqual((meta['kind'], meta['verdict']), ('full check', 'pass'))
+        raw = json.loads(read(folder, 'raw.json'))
+        roles = [o.get('role') for o in raw['outcomes']]
+        self.assertEqual((roles.count('next episode'), roles.count('stopped early')), (fc.NEXT_EPISODES, fc.STOPPED))
+        self.assertEqual(len(raw['viewer']), fc.BROWSED + fc.SEARCHED)
+        report = read(folder, 'report.md')
+        self.assertTrue(report.startswith('# Full check '))
+        self.assertIn('Pass: 0 fails in 25 titles.', report)
+        self.assertIn('## Watching', report)
+        self.assertIn('None: no video froze or broke on the skip.', report)
+        # the next-episode plays on their own line, apart from fresh plays' typical speed
+        self.assertIn('## Next-episode plays', report)
+        self.assertIn(f'5.00 s (median of {fc.NEXT_EPISODES} next-episode plays with the right video', report)
+        self.assertIn('5.00 s (median of 22 plays with the right video', report)  # 20 fresh plays and the 2 stopped early
+        self.assertIn('## The viewer between plays', report)
+        self.assertIn('| full-check | pass |', read(cfg['runs_root'], 'INDEX.md'))
+
+    def test_video_that_froze_fails_the_check_and_its_source_is_a_check_miss_with_a_ticket(self):
+        frozen = TITLES[0]
+        world = FullWorld(watches={frozen[1]: {'watched_s': 60, 'after_skip_s': None,
+                                               'freeze': {'phase': 'watch', 'at_s': 60, 'offset': 1, 'why': 'no bytes in 10 s'}}})
+        cfg = full_cfg(self)
+        code, out = run_full(cfg, world)
+        self.assertEqual(code, brainrun.EXIT_FAILS, out)
+        self.assertIn(f'Fail: 1 of 25 titles failed ({frozen[2]}).', out)
+        report = read(cfg['runs_root'], FOLDER, 'report.md')
+        self.assertIn(f'- {frozen[2]}: the video froze 60 s into the watch: no bytes in 10 s.', report)
+        self.assertIn(f'### Full check fail: {frozen[2]}', report)
+        self.assertIn('### Check miss: Film.1.2020.1080p.WEB', report)
+        self.assertIn('and its video then froze 60 s into the watch: no bytes in 10 s', report)
+
+    def test_a_hard_case_with_nothing_to_play_is_replaced_by_another_of_its_kind(self):
+        spare = ['series', 'tt0000500:3:120', 'Late Show S03E120', 'daily', '2020-02-02']
+        world = FullWorld(plays={DAILY[1]: None}, replacements={'daily': [spare]})
+        cfg = full_cfg(self)
+        code, out = run_full(cfg, world)
+        self.assertEqual(code, 0, out)
+        self.assertIn(('draw', 'full', {'daily': 1}), world.calls)
+        self.assertIn(('watch', spare[1], fc.WATCHED), world.calls)
+        folder = os.path.join(cfg['runs_root'], FOLDER)
+        self.assertIn(spare, json.loads(read(folder, 'titles.json')))
+        report = read(folder, 'report.md')
+        self.assertIn(f'- {DAILY[2]} (daily): nothing to play; replaced by {spare[2]}.', report)
+        self.assertIn(f'- {DAILY[2]}: every Source KaijuFlow looked at failed its check', report)
+
+    def test_a_replacement_with_nothing_to_play_is_replaced_again_a_few_times_at_most(self):
+        spares = [['series', f'tt000050{i}:3:120', f'Late Show {i} S03E120', 'daily', '2020-02-02'] for i in range(3)]
+        world = FullWorld(plays={DAILY[1]: None, **{s[1]: None for s in spares}}, replacements={'daily': spares})
+        code, out = run_full(full_cfg(self), world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len([c for c in world.calls if c == ('draw', 'full', {'daily': 1})]), fc.REPLACE_TRIES)
+
+    def test_a_fail_of_a_hard_case_is_never_replaced(self):
+        world = FullWorld(plays={DAILY[1]: 'Wrong.Show.S01E01.1080p'})
+        code, out = run_full(full_cfg(self), world)
+        self.assertEqual(code, brainrun.EXIT_FAILS, out)
+        self.assertNotIn(('draw', 'full', {'daily': 1}), world.calls)
+
+
+class FullCommandTest(unittest.TestCase):
+    def parsed(self, argv, cmd='check'):
+        seen = {}
+        root = tempdir(self)
+        with mock.patch.object(brainrun, 'quick_check_command', side_effect=lambda cfg, world, run=None: seen.update(cfg, run=run) or 0):
+            brainrun.main([cmd, '--test-dir', make_copies(self), '--runs-root', root] + argv)
+        return seen
+
+    def test_check_full_runs_the_full_check_with_the_full_checks_preflight_and_allowance(self):
+        cfg = self.parsed(['--full'])
+        self.assertEqual((cfg['name'], cfg['run'], cfg['full_check'], cfg['standing_go'], cfg['check_titles']),
+                         ('full-check', brainrun.full_check_all, True, False, fc.ALLOWANCE_TITLES))
+        self.assertTrue(self.parsed(['--full', '--standing-go'])['standing_go'])
+
+    def test_a_check_needs_quick_or_full_and_not_both(self):
+        for argv in ([], ['--quick', '--full']):
+            err = io.StringIO()
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(err):
+                self.parsed(argv)
+            self.assertIn('--quick or --full', err.getvalue())
+
+    def test_drill_full_watches_its_play_as_the_full_check_does(self):
+        cfg = self.parsed(['--title', 'tt5180504', '--full'], cmd='drill')
+        self.assertTrue(cfg['drill_full'])
+        self.assertFalse(self.parsed(['--title', 'tt5180504'], cmd='drill')['drill_full'])
+
+
+class RealWatchTest(unittest.TestCase):
+    """RealIO's watched press, with HTTP faked: the watch reads the Best entry's address after its first video."""
+
+    def test_a_watched_press_reads_the_best_entrys_address_after_the_video_starts(self):
+        best = {'name': 'KaijuFlow', 'title': 'Best', 'url': 'http://localhost:1338/u/play/stream/ultimate-fallback?x=1'}
+        body = json.dumps({'streams': [best, {'name': 'KaijuFlow', 'title': 'A'}]}).encode()
+        size = 6600 * 1_000_000
+        ranges = []
+
+        def get(url, rng=None, timeout=None, limit=None):
+            if '/stream/' in url and rng is None:
+                return 200, {}, body, {'ready': 1.0, 'total': 1.2}
+            ranges.append((url, rng))
+            start, end = (int(x) for x in rng.split('-'))
+            return 206, {'Content-Range': f'bytes {rng}/{size}'}, b'x' * min(end - start + 1, 65536 if limit else end - start + 1), {'ready': 0.1, 'first_byte': 0.1}
+        real = brainrun.RealIO(dict(test_dir=tempdir(self), user_id='u'))
+        real.sleep = lambda s: None
+        with mock.patch.object(common, 'get', side_effect=get), mock.patch.object(brainrun.time, 'sleep'):
+            out = real.check_visit('movie', 'tt0000001', 0, fc.STOPPED_EARLY)
+        self.assertEqual(out['play']['watch'], {'watched_s': fc.STOP_AFTER_S, 'after_skip_s': None, 'freeze': None})
+        self.assertTrue(all(url == best['url'] for url, _ in ranges))
+        chunk = fc.bitrate(size, 'movie') * fc.CHUNK_S
+        self.assertEqual(ranges[1:], [(best['url'], f'{i * chunk}-{(i + 1) * chunk - 1}') for i in range(fc.STOP_AFTER_S // fc.CHUNK_S)])
 
 
 if __name__ == '__main__':

@@ -9,12 +9,14 @@ watched" and "How a full check browses".
 """
 import os
 import re
+import statistics
 import sys
+import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import common  # noqa: E402
-import pool  # noqa: E402
+import quickcheck  # noqa: E402
 
 # --------------------------------------------------------------------------- the watch
 
@@ -66,11 +68,12 @@ def watch(read, size, rate, clock, sleep, watch_s=WATCH_S, after_skip_s=AFTER_SK
     return out
 
 
-def url_reader(url, get=common.get):
-    """The watch's `read` of a played video's address: one ranged read of the whole range (common.get, waited on for
-    the timeout given). Not ok on an error, a read shorter than asked, or KaijuFlow's failure video, with why."""
+def url_reader(url, get=None):
+    """The watch's `read` of a played video's address: one ranged read of the whole range (`get`, common.get by
+    default, waited on for the timeout given). Not ok on an error, a read shorter than asked, or KaijuFlow's failure
+    video, with why."""
     def read(offset, length, timeout):
-        st, h, body, _ = get(url, f'{offset}-{offset + length - 1}', timeout=timeout, limit=0)
+        st, h, body, _ = (get or common.get)(url, f'{offset}-{offset + length - 1}', timeout=timeout, limit=0)
         if st is None:
             return False, (h.get('error') or 'network error')[:120]
         if st not in (200, 206):
@@ -83,8 +86,158 @@ def url_reader(url, get=common.get):
     return read
 
 
-def freeze_text(freeze):
-    """A freeze in words: `froze 40 s into the watch: HTTP 500`, `broke on the skip into the middle: ...`."""
-    where = ('broke on the skip into the middle' if freeze['phase'] == 'skip' and not freeze['at_s']
-             else f"froze {freeze['at_s']} s {'after the skip' if freeze['phase'] == 'skip' else 'into the watch'}")
-    return f"{where}: {freeze['why']}"
+
+# --------------------------------------------------------------------------- the titles and the viewer's steps
+
+# The 20 titles' kinds (draw.KINDS): 10 popular, 10 rare or older with one of each hard search kind, 10 of them episodes.
+FULL_KINDS = {'popular-film': 5, 'popular-episode': 5, 'rare-film': 3, 'rare-episode': 3,
+              'foreign': 1, 'anime': 1, 'remake': 1, 'daily': 1}
+HARD_KINDS = ('foreign', 'anime', 'remake', 'daily')  # a hard case with nothing to play is replaced by one of its kind
+REPLACE_TRIES = 2  # replacements drawn for one hard-case title at most, before its nothing to play stands
+NEXT_EPISODES = 3  # TV plays followed by a play of their next episode
+BROWSED, SEARCHED, STOPPED = 2, 1, 2  # extra titles whose list is opened and left, found by name, or played and stopped
+EXTRA_KINDS = {'popular-film': 3, 'popular-episode': 2}  # the extra titles' kinds: BROWSED + SEARCHED + STOPPED
+WATCHED, STOPPED_EARLY = 'watched', 'stopped early'  # how a play is watched: in full with a skip, or stopped early
+# The titles a full check may ask the indexers for at most, for the allowance (quickcheck.need): the 20, the extras,
+# the next episodes and every replacement it may draw.
+ALLOWANCE_TITLES = (sum(FULL_KINDS.values()) + sum(EXTRA_KINDS.values()) + NEXT_EPISODES
+                    + len(HARD_KINDS) * REPLACE_TRIES)
+
+
+def viewer_plan(titles, extras, rng):
+    """The full check's steps, a viewer's evening: each drawn title played once and watched (`play`, in a random order),
+    NEXT_EPISODES of the TV plays followed by their next episode (`next`, `after` the title), and the extra titles:
+    BROWSED whose list is opened and left (`browse`, its Head start begun and stopped by the next list), SEARCHED found
+    by name first (`search`), and STOPPED played and stopped early (`stop`), each just before a play, so another title
+    is picked right after a stop. Steps are dicts: {'do', 'title' or 'after', 'watch' for a play}."""
+    order = list(titles)
+    rng.shuffle(order)
+    tv = [t for t in order if t[0] == 'series']
+    nexts = {t[1] for t in rng.sample(tv, min(NEXT_EPISODES, len(tv)))}
+    extras = list(extras)
+    rng.shuffle(extras)
+    roles = ['stop'] * STOPPED + ['browse'] * BROWSED + ['search'] * SEARCHED
+    before = dict(zip(rng.sample(range(len(order)), min(len(extras), len(order))), zip(roles, extras)))
+    steps = []
+    for i, title in enumerate(order):
+        if i in before:
+            do, extra = before[i]
+            steps.append({'do': do, 'title': extra, **({'watch': STOPPED_EARLY} if do == 'stop' else {})})
+        steps.append({'do': 'play', 'title': title, 'watch': WATCHED})
+        if title[1] in nexts:
+            steps.append({'do': 'next', 'after': title, 'watch': WATCHED})
+    return steps
+
+
+def replacement(outcome, tries):
+    """The kind of title to draw in place of a played title (`outcome`, quickcheck.judge's), or None: a hard case
+    (HARD_KINDS) with nothing to play is replaced by another of its kind, REPLACE_TRIES times at most (`tries` drawn
+    already). A fail is never replaced: hard cases are never set up to fail, and never hidden either."""
+    if outcome.get('outcome') == quickcheck.NOTHING and outcome.get('kind') in HARD_KINDS and tries < REPLACE_TRIES:
+        return outcome['kind']
+    return None
+
+
+def name_of(title):
+    """The name a viewer types for a title: a film's label, an episode's show."""
+    m = quickcheck.EPISODE_LABEL.match(title[2]) if title[0] == 'series' else None
+    return m.group(1) if m else title[2]
+
+
+def next_episode(get, title, today):
+    """The episode after a TV title ([type, id, label, kind, date]), as a viewer watching on picks it: the next of its
+    season, else the next season's first, once aired by `today`; None when there is none or TMDB does not know the
+    show. `get(path)` -> (status, JSON), as pool.tmdb_getter gives it."""
+    show, season, episode = title[1].split(':')
+    status, found = get(f'/find/{show}?external_source=imdb_id')
+    hits = (found or {}).get('tv_results') or [] if status == 200 else []
+    if not hits:
+        return None
+    for s, e in ((int(season), int(episode) + 1), (int(season) + 1, 1)):
+        status, ep = get(f"/tv/{hits[0]['id']}/season/{s}/episode/{e}")
+        if status == 200 and ep and ep.get('air_date'):
+            if ep['air_date'] > today:
+                return None
+            return ['series', f'{show}:{s}:{e}', f'{name_of(title)} S{s:02d}E{e:02d}', title[3], ep['air_date']]
+    return None
+
+
+def found_by_name(get, title):
+    """A viewer's search by name: TMDB's search for the title's name (an episode's show), and the top hit opened, as a
+    viewer opens the first result. {'name', 'title' (the hit's, an episode's same season and episode), 'same' (whether
+    it is the drawn title)}, or None when the name finds nothing with an IMDb ID."""
+    name, what = name_of(title), 'movie' if title[0] == 'movie' else 'tv'
+    status, found = get(f'/search/{what}?' + urllib.parse.urlencode({'query': name}))
+    for hit in ((found or {}).get('results') or [])[:1] if status == 200 else []:
+        status, ids = get(f"/{what}/{hit['id']}/external_ids")
+        imdb = (ids or {}).get('imdb_id') if status == 200 else None
+        if not imdb or not re.fullmatch(r'tt\d+', imdb):
+            return None
+        tid = imdb + (title[1][len(title[1].split(':')[0]):] if title[0] == 'series' else '')
+        return {'name': name, 'title': [title[0], tid, title[2], title[3], title[4]], 'same': tid == title[1]}
+    return None
+
+
+WATCH_MODES = {WATCHED: {}, STOPPED_EARLY: {'watch_s': STOP_AFTER_S, 'after_skip_s': 0}}
+
+
+def watched_press(play, stream, title_type, mode, read=url_reader, clock=None, sleep=None):
+    """A press of Best (`play`, common.play_stream's result for `stream`) then watched as `mode` says (WATCHED: the
+    whole watch with its skip; STOPPED_EARLY: STOP_AFTER_S seconds, no skip), when it gave video: the press's result
+    with the watch's in 'watch'. A press with no video is not watched."""
+    if not mode or not play.get('plays') or not play.get('size'):
+        return play
+    got = watch(read(stream['url']), play['size'], bitrate(play['size'], title_type), clock or time.monotonic,
+                sleep or time.sleep, **WATCH_MODES[mode])
+    return {**play, 'watch': got}
+
+
+# --------------------------------------------------------------------------- the report
+
+def viewer_text(step):
+    """One viewer step in words, for the log line and the report."""
+    if step['do'] == 'next':
+        return f"no next episode after {step['label']} has aired"
+    if step['do'] == 'search' and not step.get('found'):
+        return f"searched for {step['label']} by name: " + (step.get('error') or 'TMDB found nothing')
+    listed = (f"its list had {step.get('sources')} Sources in {step.get('list_s')} s" if step.get('list_status') == 200
+              else f"its list did not come ({step.get('note') or 'HTTP %s' % step.get('list_status')})")
+    if step['do'] == 'search':
+        hit = '' if step.get('same') else f" (the top hit was {step['found']}, not {step['id']})"
+        return f"searched for \"{step['name']}\" by name and opened the top hit{hit}: {listed}"
+    return f"opened {step['label']} and left it: {listed}"
+
+
+def report_lines(check, outcomes):
+    """The full check's sections of report.md (quickcheck.render_report adds them): the watch and its freezes, the
+    next-episode plays on their own line, apart from fresh plays' typical speed, the viewer between plays and the
+    hard-case titles replaced."""
+    watched = [o for o in outcomes if o.get('watch')]
+    frozen = [o for o in watched if o['watch'].get('freeze')]
+    stopped = [o for o in watched if o.get('role') == STOPPED_EARLY]
+    lines = [f'## Watching ({WATCH_S} s from the start at about the bitrate, then a skip into the middle and {AFTER_SKIP_S} s '
+             f'more; a read with nothing for {STALL_LIMIT_S} s is a freeze)', '',
+             f"{len(watched) - len(stopped)} plays watched; {len(stopped)} stopped early after {STOP_AFTER_S} s, as a viewer "
+             'who picks another title.']
+    lines += [f"- {o['label']}: {quickcheck.freeze_text(o['watch']['freeze'])}." for o in frozen] or [
+        'None: no video froze or broke on the skip.']
+    lines += ['', '## Next-episode plays (part warm: apart from the typical title to video)', '', next_episode_line(outcomes)]
+    lines += ['', '## The viewer between plays', '']
+    lines += [f"- {viewer_text(step)}." for step in check.get('viewer') or []] or ['None.']
+    lines += ['', '## Hard cases replaced (nothing to play, another title of the kind drawn)', '']
+    lines += [f"- {r['label']} ({r['kind']}): nothing to play; " + (f"replaced by {r['by']}." if r.get('by') else
+                                                                     f"no other title of the kind: {r['why']}")
+              for r in check.get('replaced') or []] or ['None.']
+    return lines
+
+
+def next_episode_line(outcomes):
+    """The next-episode plays' title to video in one line (GLOSSARY "Next-episode play"), apart from fresh plays."""
+    mine = [o for o in outcomes if o.get('role') == 'next episode']
+    times = [o['title_to_video'] for o in mine if o['outcome'] == quickcheck.PLAYED and o['title_to_video'] is not None]
+    if not mine:
+        return 'None played.'
+    if not times:
+        return f"None of {len(mine)} gave the right video."
+    return (f"{statistics.median(times):.2f} s (median of {len(times)} next-episode plays with the right video, of "
+            f"{len(mine)}).")
