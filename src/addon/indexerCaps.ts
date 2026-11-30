@@ -1,8 +1,9 @@
 /**
  * An indexer's caps fetched by KaijuFlow itself (#297): a Newznab indexer with no caps saved, or caps saved as unknown,
  * is asked `t=caps` once and its caps are kept in the config, so Kaiju Search asks it by every ID they list
- * (`idWaysOf`). A failed fetch keeps nothing (the indexer stays asked by IMDb) and is tried again only after
- * CAPS_RETRY_MS, so a down indexer does not make every search wait for it. Fetches of the same indexer share one request.
+ * (`idWaysOf`). A search never waits on the fetch: it asks the indexer by IMDb until the caps are kept. A failed fetch
+ * keeps nothing (the indexer stays asked by IMDb) and is tried again only after CAPS_RETRY_MS. Fetches of the same
+ * indexer share one request.
  */
 import type { IndexerCaps, UsenetIndexer } from '../types.js';
 import { asRead } from '../config/capsMigration.js';

@@ -141,8 +141,8 @@ const managerName = () => (config.indexManager === 'prowlarr' ? 'Prowlarr' : con
 const asksNewznab = () => !(config.indexManager === 'prowlarr' && config.prowlarrUrl && config.prowlarrApiKey)
   && !(config.indexManager === 'nzbhydra' && config.nzbhydraUrl && config.nzbhydraApiKey);
 
-/** At startup: fetches the caps of each enabled Newznab indexer that has none saved (#297), so the first search need
- *  not wait for them. */
+/** At startup: fetches the caps of each enabled Newznab indexer that has none saved (#297), so the first search can
+ *  already ask by every ID they list (a search never waits on a fetch). */
 export function prefetchIndexerCaps(): Promise<void> {
   return asksNewznab() ? keepIndexerCaps(config.indexers.filter(i => i.enabled)) : Promise.resolve();
 }
@@ -297,9 +297,10 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
 
   } else {
     // === NEWZNAB MODE ===
-    // An indexer with no caps saved has them fetched first (#297), so it is asked by every ID it supports.
-    await keepIndexerCaps(config.indexers.filter(i => i.enabled));
     const enabledIndexers = config.indexers.filter(i => i.enabled);
+    // An indexer with unknown caps has them fetched in the background (#297) and never waited on: this search asks it
+    // by IMDb, and the searches after the fetch by every ID its kept caps list.
+    void keepIndexerCaps(enabledIndexers);
     const waysFor = (i: typeof enabledIndexers[number]) => waysOf(kind, i.caps);
 
     // The ways needed across all enabled indexers: the IDs their caps list, and by name.
