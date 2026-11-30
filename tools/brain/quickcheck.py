@@ -17,6 +17,7 @@ import allowance  # noqa: E402
 import brainreport as br  # noqa: E402
 import diagnosis  # noqa: E402
 import drill  # noqa: E402
+import fullcheck  # noqa: E402
 import pool  # noqa: E402
 
 QUICK_KINDS = {'popular-film': 2, 'rare-film': 1, 'popular-episode': 1, 'rare-episode': 1}  # the 5 titles' kinds (draw.KINDS)
@@ -349,6 +350,14 @@ def judge(visit, names=lambda: (), indexers=()):
         if not ok:
             return end(FAIL, f"the wrong title played: {played['title']} ({why})")
         out['slow'] = play['first_byte_s'] > SLOW_PLAY_S  # a slow play is the right video, late
+        watched = play.get('watch')  # a full check's watch (fullcheck.watch): video that froze is a fail
+        if watched:
+            out['watch'] = watched
+            if watched.get('freeze'):
+                froze = fullcheck.freeze_text(watched['freeze'])
+                if played['title'] in passed:  # the health check passed a Source that froze: a check miss too
+                    out['check_misses'].append({'release': played['title'], 'reason': f'its video {froze}', 'froze': True})
+                return end(FAIL, f'the video {froze}')
         return end(PLAYED, '')
     no_video = f"no video ({play.get('note') or 'no answer'})"
     if passed or failed:
