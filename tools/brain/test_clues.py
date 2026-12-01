@@ -709,7 +709,7 @@ class YearlessMatchTest(unittest.TestCase):
     def test_no_missed_release_in_a_whole_answer_is_no_and_in_part_of_one_cant_tell(self):
         q = 'cat=2000&extended=1&q=Film Name 2023&t=search'
         other = 'Film.Name.S01E01.1080p.WEB-DL-GRP'
-        for total, want in ((1, 'no'), (100, 'no'), (101, "can't tell")):
+        for total, want in ((1, 'no'), (101, "can't tell")):  # the answer gives 1 hit: read whole only when that is all
             with self.subTest(total=total):
                 ev, f = made_play(self, 'Film Name', [record('nc', q)], [('nc', 'api ' + q, rss())])
                 got = asked(ev, f, {'nc': rss(other, total=total)})

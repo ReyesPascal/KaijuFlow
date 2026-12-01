@@ -835,8 +835,9 @@ def search_missed_yearless_release(evidence, failure, search):
     """One `t=search&q=<main name>` (no year, no category, up to SEARCH_LIMIT results) of each indexer the play's own
     searches asked: one search per indexer, two with two switched on. Yes when a hit is a release of the film
     (release_of) that none of the play's kept answers holds, with which of its searches missed it and why; no when no
-    hit is; can't tell when an indexer answered with an error or its limit, or a play's answer was not kept and a hit
-    might be in it. A series' episode is not asked about: its matching is another question."""
+    hit is in answers read whole (an indexer's total no larger than the hits it gave); can't tell when an indexer answered
+    with an error or its limit, when an answer was read only in part (its first SEARCH_LIMIT of a larger total) and held
+    none (owner's pick, 2026-11-30), or when a play's answer was not kept and a hit might be in it. A series' episode is not asked about: its matching is another question."""
     if failure.get('release') or failure.get('kind') != NOTHING:
         return CANT, [f"the failure is a {failure.get('kind')}, not a play with nothing to play"]
     meta = evidence.meta
@@ -865,7 +866,7 @@ def search_missed_yearless_release(evidence, failure, search):
     facts = [f"searched {', '.join(slugs)}: t=search&q={main} (no year, no category, up to {SEARCH_LIMIT} hits)",
              f'a hit counts when its name, after any [group] tag, begins with {main}, adds only words of the title\'s '
              f"names (or movie, film) before its tags, and holds no episode or season marker and no year but {year or 'none'}"]
-    found, trouble, other = [], [], {}
+    found, trouble, other, partial = [], [], {}, []
     for slug in slugs:
         got = search(slug, {'t': 'search', 'q': main, 'extended': '1', 'limit': str(SEARCH_LIMIT)})
         if got is None:
@@ -891,6 +892,9 @@ def search_missed_yearless_release(evidence, failure, search):
             if (slug, h['title']) not in kept and (slug, h['title']) not in [(s, x['title']) for s, x in found]:
                 found.append((slug, h))
         of = f' of {int(total.group(1))}' if total and int(total.group(1)) > len(items) else ''
+        if of:  # only part of the answer was read: the rest may hold a release of the film (owner's pick, 2026-11-30)
+            partial.append(f'{slug}: {len(items)} of its {int(total.group(1))} hits were read, so a missed release may be '
+                           'among the rest')
         facts.append(f'{slug}: {len(items)} hits{of}, {mine} of them a release of the film')
     if other:
         facts.append('not counted: ' + ', '.join(f'{n} with {why}' for why, n in sorted(other.items(), key=lambda x: -x[1])))
@@ -913,6 +917,6 @@ def search_missed_yearless_release(evidence, failure, search):
                              'answers did not hold' + (f' (the first {HITS_SHOWN} below)' if len(found) > HITS_SHOWN else '')] + shown
     if found:
         return CANT, facts + shown + [f"the play's answer to {u} was not kept, so it may hold them" for u in unkept[:3]]
-    if trouble:
-        return CANT, facts + trouble
+    if trouble or partial:
+        return CANT, facts + partial + trouble
     return NO, facts + ['no hit is a release of the film the play\'s answers did not hold']
