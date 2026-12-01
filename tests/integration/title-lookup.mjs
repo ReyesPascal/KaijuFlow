@@ -206,6 +206,58 @@ const scenarios = [
     })),
   },
   {
+    // r2-5, story 15: a late answer is kept for the title's next request, a replay of the same episode too. With TVDB
+    // held past its 2 s the list is asked by Cinemeta's name and finds nothing; once TVDB's answer is in, the same
+    // episode asked again is searched again, by TVDB's name, and lists its Source (not the empty list, cached 2.5 h).
+    name: 'a replay after a late answer is searched again with it',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0382103', id = `${show}:1:1`;
+      w.cinemeta.addShow(show, { name: 'KaijuFlow Replay Harbor', year: '2026', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
+      w.tvdb.addShow(show, 'KaijuFlow Replay Harbor Lights', [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-05-0${e}` })));
+      w.indexer.offerByName('KaijuFlow Replay Harbor Lights S01E01', [episodeRelease(w, 'KaijuFlow Replay Harbor Lights', 1, 'KFRP1', 1250)]);
+      const listAsked = async () => {
+        const names = w.indexer.names.length;
+        const streams = await w.list('series', id);
+        return { names: w.indexer.names.slice(names).map(n => n.q), streams: streams.length };
+      };
+      w.tvdb.source.hold(4000);
+      let first;
+      try { first = await listAsked(); } finally { w.tvdb.source.hold(0); }
+      assert.equal(first.names[0], 'KaijuFlow Replay Harbor S01E01', 'asked by Cinemeta\'s name, TVDB\'s left out');
+      assert.equal(first.streams, 0, 'nothing found by Cinemeta\'s name');
+      await w.tvdb.source.answered();
+      await new Promise(r => setTimeout(r, 500)); // TVDB's requests after its login, answered at once
+      const replay = await listAsked();
+      assert.ok(replay.names.includes('KaijuFlow Replay Harbor Lights S01E01'), `the replay is searched again, by TVDB's late name: ${JSON.stringify(replay.names)}`);
+      assert.equal(replay.streams, 1, 'the replay lists the Source TVDB\'s name finds');
+      return { first, replay };
+    }),
+  },
+  {
+    // r2-4: remake detection (TVDB's search by the show's name, #336) has its own limit once the name is known, not what
+    // is left of the lookup's 2 s, which is nothing once a source answered late. With Cinemeta answering after its 2 s,
+    // a cold list of a remade show ("KaijuFlow Remake Harbor", 2026, beside a namesake of 1994) still leaves out the
+    // other version's episode.
+    name: 'a remade show\'s cold list leaves out the other version even when a source answered late',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0382301', name = 'KaijuFlow Remake Harbor';
+      w.cinemeta.addShow(show, { name, year: '2026', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
+      w.tvdb.addShow(show, name, [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-06-0${e}` })));
+      w.tvdb.addNamesake(name, '1994');
+      const ours = 'KaijuFlow.Remake.Harbor.2026.S01E01.1080p.WEB.H264-KFRM1', theirs = 'KaijuFlow.Remake.Harbor.1994.S01E01.1080p.WEB.H264-KFRM2';
+      offerNamed(w, `${name} S01E01`, [ours, theirs]);
+      w.cinemeta.source.hold(2500);
+      let streams, ms;
+      const at = Date.now();
+      try { streams = await w.list('series', `${show}:1:1`); ms = Date.now() - at; } finally { w.cinemeta.source.hold(0); }
+      const listed = streams.map(s => JSON.stringify(s));
+      assert.ok(listed.some(s => s.includes('KFRM1')), `this version's episode is listed: ${JSON.stringify(listed)}`);
+      assert.ok(!listed.some(s => s.includes('KFRM2')), `the 1994 version's episode is left out: ${JSON.stringify(listed)}`);
+      assert.ok(ms < 2 * LIMIT_MS + SEARCH_MS, `the list took ${ms} ms`);
+      return { ms, streams: streams.length };
+    }),
+  },
+  {
     // #382: each fact from the best source that answered. A film: TMDB before Cinemeta. A show: TVDB, then TMDB, then
     // Cinemeta. Cinemeta's names here are its own fake ones, so the name asked by says which source gave it.
     name: 'each fact comes from the best source that answered, for a show and for a film',

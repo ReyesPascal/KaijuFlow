@@ -1,13 +1,15 @@
 // Fake TVDB (API v4) for the Parity play-time suite: the episodes of the shows a scenario adds, so a daily show's
 // aired date reaches the list as it does from real TVDB. It answers only the calls the title resolver makes for an
-// IMDB id (login, /search/remoteid, /series/:id/episodes/default) and refuses what real TVDB refuses: a wrong API
-// key at login and any other call without the token (401), an unknown series (404). Its replies keep the layout of
-// real TVDB's, captured in tests/fixtures/tvdb/ (tests/unit/fake-tvdb-shape.test.ts holds it to them).
+// IMDB id (login, /search/remoteid, /series/:id/episodes/default) and its search by a show's name (remake detection),
+// and refuses what real TVDB refuses: a wrong API key at login and any other call without the token (401), an unknown
+// series (404). Its replies keep the layout of real TVDB's, captured in tests/fixtures/tvdb/
+// (tests/unit/fake-tvdb-shape.test.ts holds it to them).
 // Given `captures` (tests/fixtures/tvdb/proof-titles.json, `{ path: { status, body } }`, spec #369's 15 proof titles), it
 // also answers those as captured: search by IMDb id, a show's or film's extended record and translations, a show's
 // episodes pages; a show a scenario adds under the same IMDb id comes first. A request the captures do not hold for a
 // captured show or film answers 500 naming it: capture it.
-// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired, absolute? }], native?), hide(imdbId) (TVDB finds no show
+// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired, absolute? }], native?), addNamesake(name, year)
+// (TVDB's search by name finds another show of that name), hide(imdbId) (TVDB finds no show
 // under it, captured or added, until the returned undo), asked[], logins[] (each login's body) }. TVDB_SUBSCRIBER is a subscriber key that logs in only with its PIN (#327).
 
 const TOKEN = 'synthetic-tvdb-token';
@@ -29,6 +31,16 @@ function seriesRecord(show) {
   };
 }
 
+/** A show as TVDB's search by name lists it (its SearchResult), synthetic values. */
+function searchRecord({ id, name, year }) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return {
+    objectID: `series-${id}`, aliases: [], country: 'usa', id: `series-${id}`, image_url: '', name, first_air_time: `${year}-01-01`,
+    overview: `${name}, a synthetic show.`, primary_language: 'eng', primary_type: 'series', status: 'Ended', type: 'series',
+    tvdb_id: String(id), year, slug, overviews: { eng: `${name}, a synthetic show.` }, translations: { eng: name }, remote_ids: [], thumbnail: '',
+  };
+}
+
 /** An episode as real TVDB writes it in a series' episodes page, synthetic values. */
 function episodeRecord(show, e, i) {
   return {
@@ -44,6 +56,7 @@ export async function createFakeTvdb(listen, captures = {}) {
   const captured = new Set(Object.keys(captures).map(p => /^\/v4\/(series|movies)\/(\d+)\//.exec(p)).filter(Boolean).map(m => `${m[1]}/${m[2]}`));
   const shows = new Map(); // imdb id (with "tt") -> { id, name, episodes }
   const hidden = new Set(); // imdb ids TVDB finds nothing under (hide)
+  const namesakes = []; // { id, name, year }: other shows a search by name finds (addNamesake)
   const byId = new Map();
   const asked = [];
   const logins = []; // each login's body, as sent
@@ -77,6 +90,17 @@ export async function createFakeTvdb(listen, captures = {}) {
     if (remote) {
       const show = shows.get(decodeURIComponent(remote[1]));
       return json(200, { status: 'success', data: show ? [{ series: seriesRecord(show) }] : [] });
+    }
+    // A search by name (KaijuFlow's remake detection, #336): the added shows of that name and their namesakes, as TVDB's
+    // SearchResult (its documented layout: no capture holds one, as the key is the owner's); none for any other name.
+    if (path === '/v4/search') {
+      const query = (u.searchParams.get('query') ?? '').toLowerCase();
+      const found = [...shows.values()].filter(s => s.name.toLowerCase() === query).map(s => ({ id: s.id, name: s.name, year: '2026' }))
+        .concat(namesakes.filter(n => n.name.toLowerCase() === query));
+      return json(200, {
+        status: 'success', data: found.map(searchRecord),
+        links: { prev: null, self: `${url}${path}${u.search}`, next: null, total_items: found.length, page_size: 50 },
+      });
     }
     // An added show in another language: its English name, as TVDB translates it.
     const english = /^\/v4\/series\/(\d+)\/translations\/eng$/.exec(path);
@@ -112,5 +136,8 @@ export async function createFakeTvdb(listen, captures = {}) {
       shows.set(imdbId, show);
       byId.set(show.id, show);
     },
+    /** Another show of this name from `year`, which TVDB's search by name finds beside an added one (a remake's
+     *  namesake). An added show is from 2026. */
+    addNamesake(name, year) { namesakes.push({ id: nextId++, name, year }); },
   };
 }
