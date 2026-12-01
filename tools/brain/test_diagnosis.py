@@ -36,6 +36,7 @@ BLOOM = 'Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM'
 YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
 HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to play; a yearless search found the film (#287)
 GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
+BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
 
 
 def answers(folder):
@@ -183,6 +184,7 @@ CLUE_CAPTURES = [
     ('log-cut-at-press', LOG_CUT, None, READ_ERROR, HHWEB),  # the play's own failure (no Source failed); the log goes on
     ('altmount-episode-name-unread', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
     ('pack-lacks-episode', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),  # The Wire's S0407 is episode 7, unread by AltMount
+    ('sources-counted-by-name', BY_NAME, None, SOUL_MATE, BLOOM),  # the same two Sources; that fail claims no short count
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
