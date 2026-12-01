@@ -157,11 +157,11 @@ class CheckPreflightSearchTest(unittest.TestCase):
         self.assertEqual(world.pinged, [])
 
     def test_the_allowance_check_counts_the_preflight_search_as_one_more(self):
-        put_limits(os.path.join(self.td, 'indexers.json'), {'ninjacentral': (2000, 450), 'drunkenslug': (96, 300)})
+        put_limits(os.path.join(self.td, 'indexers.json'), {'ninjacentral': (2000, 450), 'drunkenslug': (126, 300)})
         world = FakeWorld(self.cfg)
         code, text = run_command(self.cfg, world)
         self.assertEqual(code, 1, text)
-        self.assertIn('drunkenslug has 96 searches left today, and the check may need 97', text)  # and the caps fetch's
+        self.assertIn('drunkenslug has 126 searches left today, and the check may need 127', text)  # and the caps fetch's
         self.assertEqual(world.pinged, [])
 
 
