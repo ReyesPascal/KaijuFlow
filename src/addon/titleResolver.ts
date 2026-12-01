@@ -75,11 +75,15 @@ const lateAnswers = new NodeCache({ stdTTL: 86400, useClones: false });
 /** The asks still running, so a request that comes meanwhile joins one rather than asking again. */
 const running = new Map<string, { answer: Promise<unknown>; late: boolean }>();
 
+/** The sources of one title lookup that missed their limit (#382). */
+interface Missed { sources: Set<string> }
+
 /**
  * Ask one source for a title, waiting no later than `deadline` (ms since the epoch). A source that misses it keeps
- * running and its answer is kept for the title's next request, never waited for; a failure or no answer is undefined.
+ * running and its answer is kept for the title's next request, never waited for (`missed` names it); a failure or no
+ * answer is undefined.
  */
-async function askSource<T>(source: string, key: string, deadline: number, ask: () => Promise<T | null | undefined>): Promise<T | undefined> {
+async function askSource<T>(source: string, key: string, deadline: number, ask: () => Promise<T | null | undefined>, missed?: Missed): Promise<T | undefined> {
   const id = `${source}:${key}`;
   const kept = lateAnswers.get<T>(id);
   if (kept !== undefined) {
@@ -110,6 +114,7 @@ async function askSource<T>(source: string, key: string, deadline: number, ask: 
   const limit = new Promise<undefined>(resolve => {
     timer = setTimeout(() => {
       entry.late = true;
+      missed?.sources.add(source);
       console.warn(`⏱️  Title lookup: ${source} missed its ${LOOKUP_LIMIT_MS / 1000} s for ${key}; its facts are left out`);
       resolve(undefined);
     }, Math.max(0, deadline - Date.now()));
@@ -201,6 +206,7 @@ export async function resolveTitle(
   tvdbIdHint?: number,
 ): Promise<ResolvedTitleInfo> {
   const deadline = Date.now() + LOOKUP_LIMIT_MS;
+  const missed: Missed = { sources: new Set() };
   // When tvdbIdHint is set the request arrived via the `tvdb:` Stremio prefix.
   // Skip Cinemeta + TMDB entirely (neither is reachable without an IMDB id) and
   // drive title/episode resolution directly from TVDB. Anime detection mirrors
@@ -246,9 +252,9 @@ export async function resolveTitle(
   if (tvdbIdHint !== undefined) {
     const kind = type === 'series' ? 'series' : 'movie';
     const [record, epData] = await Promise.all([
-      askSource('TVDB', `tvdb:${kind}:${tvdbIdHint}`, deadline, () => fetchTvdbRecordById(tvdbIdHint, kind)),
+      askSource('TVDB', `tvdb:${kind}:${tvdbIdHint}`, deadline, () => fetchTvdbRecordById(tvdbIdHint, kind), missed),
       type === 'series' && season !== undefined
-        ? askSource('TVDB episodes', `tvdb:${tvdbIdHint}:${season}:${episode}`, deadline, () => resolveEpisodeCountFromTvdbId(tvdbIdHint, season, episode))
+        ? askSource('TVDB episodes', `tvdb:${tvdbIdHint}:${season}:${episode}`, deadline, () => resolveEpisodeCountFromTvdbId(tvdbIdHint, season, episode), missed)
         : Promise.resolve(undefined),
     ]);
     if (!record) {
@@ -290,8 +296,8 @@ export async function resolveTitle(
   } else {
     // Every source at once, each within the limit.
     const series = type === 'series';
-    const cinemetaAsk = askSource('Cinemeta', `${type}:${imdbId}`, deadline, () => fetchCinemetaMeta(type, imdbId));
-    const tmdbAsk = askSource('TMDB', `${type}:${imdbId}`, deadline, () => askTmdb(type, imdbId));
+    const cinemetaAsk = askSource('Cinemeta', `${type}:${imdbId}`, deadline, () => fetchCinemetaMeta(type, imdbId), missed);
+    const tmdbAsk = askSource('TMDB', `${type}:${imdbId}`, deadline, () => askTmdb(type, imdbId), missed);
     // AniList, for an anime, as soon as TMDB names its original title (#385), within the same limit: an anime the
     // offline lists know is asked at once, another once Cinemeta says it is one.
     anilistAt = series ? seasonEntry(lookupByImdbId(imdbId)?.tvdbId, season ?? 1, episode ?? 1) : { before: 0, episode: 1 };
@@ -300,13 +306,13 @@ export async function resolveTitle(
       ? tmdbAsk
       : Promise.all([cinemetaAsk, tmdbAsk]).then(([m, t]) => (isAnimeMeta(m) ? t : undefined));
     const anilistAsk = animeTmdb.then(t => (t?.original?.title
-      ? askSource('AniList', `${imdbId}#${at.before}`, deadline, () => anilistSeason(imdbId, t.original!.title, t.year, series ? 'TV' : 'MOVIE', at.before))
+      ? askSource('AniList', `${imdbId}#${at.before}`, deadline, () => anilistSeason(imdbId, t.original!.title, t.year, series ? 'TV' : 'MOVIE', at.before), missed)
       : undefined));
     const [meta, tvdbTitle, tvdbEpisodes, tmdbFacts, anilistEntry] = await Promise.all([
       cinemetaAsk,
-      series ? askSource('TVDB', `series:${imdbId}`, deadline, () => resolveTitleFromTvdb(imdbId, 'series')) : Promise.resolve(undefined),
+      series ? askSource('TVDB', `series:${imdbId}`, deadline, () => resolveTitleFromTvdb(imdbId, 'series'), missed) : Promise.resolve(undefined),
       series && season !== undefined
-        ? askSource('TVDB episodes', `${imdbId}:${season}:${episode}`, deadline, () => resolveEpisodeCountFromTvdb(imdbId, season, episode))
+        ? askSource('TVDB episodes', `${imdbId}:${season}:${episode}`, deadline, () => resolveEpisodeCountFromTvdb(imdbId, season, episode), missed)
         : Promise.resolve(undefined),
       tmdbAsk,
       anilistAsk,
@@ -430,14 +436,17 @@ export async function resolveTitle(
     year = premiereYear;
   }
 
-  // Detect remakes — check if another show shares the same title (for text search filtering), within what is left
-  // of the lookup's limit (its late answer is kept by detectRemake's own cache).
+  // Detect remakes — check if another show shares the same title (for text search filtering). TVDB's search by the
+  // name is asked once the name is known, within a limit of its own (r2-4): what is left of the lookup's 2 s is
+  // nothing once a source answered late. Not waited for when TVDB itself missed its limit in this lookup, so a slow
+  // TVDB costs its 2 s once; its late answer is kept for the title's next request, as every source's.
   // Empty/whitespace title can happen when both Cinemeta and TVDB fail to
   // resolve; without the trim guard, detectRemake('') hits TMDB with an empty
   // query and returns a 400.
   // Remake detection is always on (fixed, #336).
+  const tvdbMissed = missed.sources.has('TVDB') || missed.sources.has('TVDB episodes');
   const hasRemake = (type === 'series' && title?.trim())
-    ? await askSource('TVDB remakes', title.toLowerCase(), deadline, () => detectRemake(title))
+    ? await askSource('TVDB remakes', title.toLowerCase(), tvdbMissed ? deadline : Date.now() + LOOKUP_LIMIT_MS, () => detectRemake(title), missed)
     : undefined;
 
   // Step 7: Substring-shortcut alias filter for the zero-result UTS fallback.
