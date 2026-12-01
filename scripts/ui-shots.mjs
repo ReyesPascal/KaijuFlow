@@ -47,7 +47,7 @@ try {
     await page.goto(world.base + '/status');
     await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
   };
-  const before = { '/setup/connect': signIn, '/results': signIn };
+  const before = { '/setup/connect': signIn, '/results': signIn, '/setup/try': signIn, '/install': signIn };
   // A page's extra states, each shot after the page itself as `<page>-<state>-<theme>-<width>`.
   const states = {
     '/results': { draft: async (page) => {
