@@ -1,0 +1,63 @@
+---
+id: yearless-pack-of-another-show
+title: KaijuFlow's name search keeps a yearless season pack of a same-named other show, which does not hold the episode
+kind: fail
+step: search
+whose: KaijuFlow
+status: open
+match:
+  - rules: 2
+    sign: "* | import_wait not ok | AltMount returned no ready file for this Source"
+confirm:
+  - clue: pack-lacks-episode
+    answer: yes
+fix: none yet
+seen:
+  - check: 2026-12-01T004045Z-quick-check
+    title: Soul Mate S01E71
+    play: evidence/05-soul-mate-s01e71
+    date: 2026-12-01
+    rules: 2
+  - check: 2026-12-01T021104Z-drill-down
+    title: Soul Mate S01E71
+    play: evidence/01-soul-mate-s01e71
+    date: 2026-12-01
+    rules: 2
+---
+
+## What the viewer saw
+
+The failure video: KaijuFlow offered the BLOOM Soul Mate S01 pack (twice) for the 2005 telenovela's S01E71; AltMount imported it and found no episode 71, and nothing else was on the list.
+
+## Signs
+
+The sign: `* | import_wait not ok | AltMount returned no ready file for this Source`, any kind: whether another Source then played (check miss, fallback) or not (fail) says nothing of the cause, so this recipe and its sibling's (altmount-ssee-episode-names, yearless-pack-of-another-show) decide
+
+- Clue pack-lacks-episode, 2026-12-01T004045Z-quick-check: "none of AltMount's 8 files names S01E71; they name S01E01 to S01E08"
+- `steps.jsonl`, 2026-12-01T004045Z-quick-check: ""why": "the name and season fit (a season pack)""
+- `logs/kaijuflow-test.log`, 2026-12-01T004045Z-quick-check: "Title: "Soul Mate" (2005) [Brazil] — 227 eps in season"
+- `logs/altmount-kf-test.log`, 2026-12-01T004045Z-quick-check: "Soul.Mate.S01E07.Because.of.Love.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM.mkv"
+- `logs/altmount-kf-test.log`, 2026-12-01T004045Z-quick-check: "Successfully processed 7zip archive files" files_processed=8"
+- `steps.jsonl`, 2026-12-01T004045Z-quick-check: "Soul.Mate.2026.S01E07.2160p.WEB.h265-EDITH"
+
+## Cause
+
+No indexer had the 2005 title by id, so the name search ran; it dropped the 2026 Netflix Soul Mate's year-tagged episodes but kept two yearless S01 packs as sure because 'the name and season fit', and the remake filter only moves yearless packs to the end. The pack is the 2026 show's 8 episodes, so episode 71 of a 227-episode season is not in it.
+
+## How it was proved
+
+The confirming test is a recipe of Clues: pack-lacks-episode answers yes. It passed on 2026-12-01T004045Z-quick-check (check), 2026-12-01T021104Z-drill-down (repeat). Proved: it was repeated at will (2026-12-01T021104Z-drill-down).
+Written up from Case log `fail-import-wait-fb131b04` (the notes repo, `diagnosis/cases/fail-import-wait-fb131b04/`).
+
+## Ruled out
+
+- The pack holds episode 71 under a name AltMount v0.4.0's matcher cannot read (as in the Wire's S0407 case, check-miss-import-wait-f98e6990), so AltMount's matcher is at fault.: refuted (Every one of the 8 files carries a plain S01Eyy marker for episodes 1 to 8 (S01E01 The Gravity of Fate ... S01E08 Soul Mate), which AltMount's matcher reads; none is episode 71.; Case log `fail-import-wait-fb131b04`, hypothesis 2).
+- The 7z import failed part way (missing or bad articles), leaving the file for episode 71 out.: refuted (The archive analysis listed 8 files with no error, all 8 got metadata; articles-missing and segment-crc-bad answered no.; Case log `fail-import-wait-fb131b04`, hypothesis 3).
+
+## Fix
+
+None yet.
+
+## History
+
+- 2026-12-01: written up from Case log `fail-import-wait-fb131b04` (proved) by the diagnosing agent (#287).
