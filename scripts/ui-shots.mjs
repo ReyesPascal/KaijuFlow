@@ -47,9 +47,27 @@ try {
     await page.goto(world.base + '/status');
     await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
   };
-  const before = { '/setup/connect': signIn, '/results': signIn };
+  const before = { '/setup/connect': signIn, '/results': signIn, '/indexers': signIn };
   // A page's extra states, each shot after the page itself as `<page>-<state>-<theme>-<width>`.
+  // Indexers (#330): a second indexer that refuses its key (the world's key-checking indexer), added once.
+  let refusing = false;
   const states = {
+    '/indexers': {
+      failing: async (page) => {
+        if (!refusing) {
+          refusing = true;
+          await fetch(world.base + '/api/indexers', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${login.token}` },
+            body: JSON.stringify({ name: 'Digital Carnage Usenet Indexer Community Edition', url: world.keyedIndexer.url + '/api', apiKey: 'synthetic-wrong-key' }) });
+        }
+        await page.reload();
+        await page.getByRole('button', { name: /Update API key/ }).waitFor();
+        await page.getByRole('button', { name: /Indexer proxy/ }).click();
+      },
+      edit: async (page) => {
+        await page.getByRole('button', { name: /Update API key/ }).click();
+        await page.getByRole('dialog').waitFor();
+      },
+    },
     '/results': { draft: async (page) => {
       await page.getByRole('checkbox', { name: '720p' }).uncheck();
       await page.getByText('Unsaved changes').waitFor();
