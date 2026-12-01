@@ -150,8 +150,8 @@ export async function useFakeNews(configData, config) {
  * Start a fake news server. `articles`: Map<messageId, Buffer> (a missing id
  * answers 430). `delayMs` slows every BODY reply; `slow(prefix, ms)` slows every
  * reply for ids starting with prefix. Records `reads` (message ids whose bodies
- * were asked for), `stats` (ids asked for with STAT), `asks` ({ id, asked,
- * answered, closed } times in ms, per BODY or STAT; `closed`: when the asking
+ * were asked for), `stats` (ids asked for with STAT), `asks` ({ id, kind,
+ * asked, answered, closed }: `kind` 'BODY' or 'STAT', the rest times in ms, per BODY or STAT; `closed`: when the asking
  * connection closed before the answer went out), `drops` ({ id, at } of BODY
  * asks answered by closing the connection, see `drop`), `connections`
  * ({ opened, closed, held, asked } per connection: `held`, its greeting held
@@ -204,7 +204,7 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
           }
           conn.asked++;
           if (isBody) state.reads.push(id); else state.stats.push(id);
-          const ask = { id, asked: Date.now(), answered: null };
+          const ask = { id, kind: isBody ? 'BODY' : 'STAT', asked: Date.now(), answered: null };
           state.asks.push(ask);
           mine.push(ask);
           const reply = () => {

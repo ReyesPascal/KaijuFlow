@@ -292,7 +292,7 @@ const failureScenarios = [
       const media = mediaFor('cantfinish');
       const title = 'KaijuFlow.Parity.CantFinish.2026.2160p.WEB-DL.H265';
       // Two parts claim volume 1 (duplicate-volume): Unscramble can't put the set in order, so the original goes up
-      // and the Backend decides (ADR 0005). A missing first article no longer does (#403: the check blocks it).
+      // and the Backend decides (ADR 0005). A missing first article no longer does (#403: Unscramble refuses the set).
       const set = scrambledRarSet({ base: '7d2e9c4b1a6f', parts: 8, startAt: 10, tag: 'cantfinish', firstArticle: v => rar5VideoFirstArticle(v === 2 ? 1 : v) });
       for (const [id, bytes] of set.articles) news.articles.set(id, bytes);
       const nzb = backend.addScrambled('cantfinish', title, media, set);
