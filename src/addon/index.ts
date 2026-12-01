@@ -186,14 +186,15 @@ async function resolveTitleAndBuildSearchCtx(args: {
     ? animeNumbers({ season, episode, absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber, tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount, priorSeasonsEpisodeCount: titleInfo.priorSeasonsEpisodeCount, tvdbId: showTvdbId })
     : undefined;
 
-  // Search memory (#387): the way that found the show's last played Source. Its name takes one of an anime's 3 name
-  // slots, the last one's, even when outside this episode's top 3 (the name it pushes out stays Search Flow's proof).
+  // Search memory (#387): the way that found the show's last played Source. Its name takes one of the 3 name slots of
+  // a title asked by its other names (an anime, a foreign title, #386), the last one's, even when outside this
+  // episode's top 3 (the name it pushes out stays Search Flow's proof).
   const show = type === 'series' ? showOf(imdbId, showTvdbId) : undefined;
   const way = rememberedWay(show);
   let { additionalTitles, knownNames } = titleInfo;
   const nameOrigins = { ...(titleInfo.nameOrigins ?? {}) };
   if (way && way.name !== titleInfo.title) {
-    if (titleInfo.isAnime && !(additionalTitles ?? []).includes(way.name)) {
+    if ((titleInfo.isAnime || titleInfo.askOtherNames) && !(additionalTitles ?? []).includes(way.name)) {
       const kept = (additionalTitles ?? []).slice(0, ASKED_OTHER_NAMES - 1);
       const pushedOut = (additionalTitles ?? []).slice(ASKED_OTHER_NAMES - 1);
       additionalTitles = [...kept, way.name];
@@ -215,6 +216,7 @@ async function resolveTitleAndBuildSearchCtx(args: {
     additionalTitles,
     ...(Object.keys(nameOrigins).length > 0 ? { nameOrigins } : {}),
     isAnime: titleInfo.isAnime,
+    askOtherNames: titleInfo.askOtherNames,
     titleYear: titleInfo.titleYear,
     searchAliases: titleInfo.searchAliases,
     episodeAired: titleInfo.episodeAired,

@@ -58,6 +58,8 @@ export interface SearchContext {
    *  names it (#380, Kaiju Search's FoundBy). A name not in it counts as the main name's. */
   nameOrigins?: Record<string, NameFrom>;
   isAnime: boolean;
+  /** Ask by the other names from the start, beside the main name (a foreign title's TMDB names, #386; an anime's always). */
+  askOtherNames?: boolean;
   titleYear?: string;
   /** English aliases from TVDB whose normalized form is a strict substring of the canonical title and substantially shorter. Used as a zero-result UTS fallback for shows whose release groups publish under a shortened name. */
   searchAliases?: string[];
@@ -86,14 +88,14 @@ export interface SearchContext {
 
 /**
  * The query Search memory adds (#387): the remembered name in the remembered numbering, when the search does not ask it
- * already (an anime's main name and other names in their season, and counted straight through or in its own cour when
- * it asks by its numbers from the start). Counted straight through, with the number the absolute fallback takes. None
+ * already: the main name and the other names of an anime or a foreign title (#386) in their season, and counted
+ * straight through or in its own cour when it asks by its numbers from the start. Counted straight through, with the number the absolute fallback takes. None
  * for a cour's own numbering the search does not know, or without a season and an episode.
  */
 function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numbering: 'season' | 'absolute'; absoluteEp?: number } | undefined {
   const way = ctx.remembered?.way;
   if (!way || ctx.type !== 'series' || ctx.season === undefined || ctx.episode === undefined) return undefined;
-  const named = way.name === ctx.title || (ctx.isAnime && (ctx.additionalTitles ?? []).includes(way.name));
+  const named = way.name === ctx.title || ((ctx.isAnime || !!ctx.askOtherNames) && (ctx.additionalTitles ?? []).includes(way.name));
   if (way.numbering === 'season') return named ? undefined : { name: way.name, numbering: 'season' };
   if (way.numbering !== 'absolute') return undefined;
   if (fromStart && ctx.animeNumbers?.absolute !== undefined && named) return undefined;
@@ -221,6 +223,8 @@ function idsAsked(kind: 'movie' | 'tv', caps: IndexerCaps | undefined, imdbId: s
 async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnswer?: OnAnswer): Promise<any[]> {
   const kind = ctx.type === 'movie' ? 'movie' as const : 'tv' as const;
   const { type, imdbId, title, year, country, season, episode, episodesInSeason, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount, additionalTitles, isAnime, titleYear, searchAliases, episodeAired, animeResolvedIds, tvdbIdFromRequest } = ctx;
+  // The other names asked from the start, beside the main name: an anime's, and a foreign title's (#386).
+  const askAll = isAnime || !!ctx.askOtherNames;
 
   const through = askedThrough();
   if (through.manager === 'prowlarr') {
@@ -261,9 +265,9 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     try {
       const { result: results, lines } = await withBuffer(async (): Promise<any[]> => {
         if (type === 'movie') {
-          return await searcher.searchMovie(imdbId, title, year, country, resolvedIds, additionalTitles, titleYear, isAnime, searchAliases);
+          return await searcher.searchMovie(imdbId, title, year, country, resolvedIds, additionalTitles, titleYear, askAll, searchAliases);
         } else if (type === 'series' && season !== undefined && episode !== undefined) {
-          return await searcher.searchTVShow(imdbId, title, season, episode, episodesInSeason, year, country, resolvedIds, additionalTitles, titleYear, isAnime, searchAliases, episodeAired, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount);
+          return await searcher.searchTVShow(imdbId, title, season, episode, episodesInSeason, year, country, resolvedIds, additionalTitles, titleYear, askAll, searchAliases, episodeAired, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount);
         }
         return [];
       });
@@ -325,9 +329,9 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     try {
       const { result: results, lines } = await withBuffer(async (): Promise<any[]> => {
         if (type === 'movie') {
-          return await searcher.searchMovie(imdbId, title, year, country, resolvedIds, additionalTitles, titleYear, isAnime, searchAliases);
+          return await searcher.searchMovie(imdbId, title, year, country, resolvedIds, additionalTitles, titleYear, askAll, searchAliases);
         } else if (type === 'series' && season !== undefined && episode !== undefined) {
-          return await searcher.searchTVShow(imdbId, title, season, episode, episodesInSeason, year, country, resolvedIds, additionalTitles, titleYear, isAnime, searchAliases, episodeAired, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount);
+          return await searcher.searchTVShow(imdbId, title, season, episode, episodesInSeason, year, country, resolvedIds, additionalTitles, titleYear, askAll, searchAliases, episodeAired, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount);
         }
         return [];
       });
@@ -365,8 +369,8 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     console.log('═══ Search Setup ' + '═'.repeat(46));
     console.log(`📋 Kaiju Search (Newznab): ${[...neededMethods].join(', ')} across ${enabledIndexers.length} indexer(s)`);
     for (const indexer of enabledIndexers) console.log(`   ${indexer.name}: ${waysFor(indexer).join(', ')}`);
-    if (isAnime && neededMethods.has('text') && additionalTitles?.length) {
-      console.log(`🎌 Anime dual-title search: "${title}" + ${additionalTitles.map(t => `"${t}"`).join(', ')}`);
+    if (askAll && neededMethods.has('text') && additionalTitles?.length) {
+      console.log(`🎌 Other-names search: "${title}" + ${additionalTitles.map(t => `"${t}"`).join(', ')}`);
     }
 
     // Resolve external IDs needed by indexers — seed from anime database if available
@@ -400,8 +404,8 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       indexerLines.set(name, existing);
     };
 
-    if (isAnime && !!additionalTitles?.length && enabledIndexers.length > 0) {
-      console.log(`🎌 Newznab anime dual-title fan-out: querying primary + ${additionalTitles!.length} alt(s)`);
+    if (askAll && !!additionalTitles?.length && enabledIndexers.length > 0) {
+      console.log(`🎌 Newznab other-names fan-out: querying primary + ${additionalTitles!.length} alt(s)`);
     }
 
     // An anime episode is asked by its numbers from the first search (#384), so its zero-result absolute fallback goes.
@@ -432,7 +436,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                 tasks.push(withSubBuffer(`TV ${method} search S${season}E${episode}`, () => searcher.searchTVShow(imdbId, title, season, episode, episodesInSeason, year, country, externalId || undefined, method, additionalTitles, titleYear, { includePacks: false })).then(r => foundBy(r, way)));
               }
 
-              if (method === 'text' && isAnime && additionalTitles?.length) {
+              if (method === 'text' && askAll && additionalTitles?.length) {
                 for (const altTitle of additionalTitles) {
                   if (type === 'movie') {
                     tasks.push(withSubBuffer(`movie text search [alt: "${altTitle}"]`, () => searcher.searchMovie(imdbId, altTitle, year, country, undefined, 'text', additionalTitles, titleYear)).then(r => foundByName(r, altTitle)));
@@ -505,7 +509,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     // Cinemeta in parallel via the per-indexer text path.
     const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch
       && !!additionalTitles?.length
-      && !isAnime;
+      && !askAll;
     if (parallelAltEnabled && enabledIndexers.length > 0) {
       slog(type === 'movie'
         ? `🔀 Newznab parallel alt-title movie search: querying primary + ${additionalTitles!.length} alt(s) concurrently`

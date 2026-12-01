@@ -58,7 +58,7 @@ export function forgetSearchWay(show: string, why: string): void {
   console.log(`🧠 Search memory: forgot "${entry.way.name}" (${entry.way.numbering}) for ${show}: ${why}`);
 }
 
-const WAY = /^(?:name|memory):([a-z]+):(season|absolute|own)(?: "(.*)")?$/;
+const WAY = /^(?:name|memory):([a-z-]+):(season|absolute|own)(?: "(.*)")?$/;
 
 /**
  * The way a played Source shows the next episode should ask: the first way that found it by a name other than the

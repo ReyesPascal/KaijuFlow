@@ -143,7 +143,9 @@ const scenarios = [
       const film = await asked(w, 'movie', 'tt6751668');
       assert.ok(film.tmdb.includes('GET /3/find/tt6751668?external_source=imdb_id'), JSON.stringify(film.tmdb));
       assert.ok(film.tmdb.includes('GET /3/movie/496243?append_to_response=release_dates%2Calternative_titles'), JSON.stringify(film.tmdb));
-      assert.deepEqual(film.names, ['Parasite 2019', 'Parasite'], 'the film asked by TMDB\'s name and year');
+      // Asked first by TMDB's name and year; a foreign film by its alternative titles too (#386).
+      assert.equal(film.names[0], 'Parasite 2019', 'the film asked by TMDB\'s name and year');
+      assert.ok(film.names.includes('Gisaengchung 2019'), JSON.stringify(film.names));
       return { anime, film };
     }),
   },
@@ -366,6 +368,48 @@ const scenarios = [
       assert.ok(!none.names.includes('KaijuFlow Absolute Harbor 05'), JSON.stringify(none.names));
       return { found, none };
     },
+  },
+  {
+    // #386: a foreign film (TMDB's original language not English) is asked by TMDB's original title from the start,
+    // beside its main name, and by its alternative titles within the cap of 3 other names; found-by names where each
+    // came from. Pan's Labyrinth: "El laberinto del fauno" (Spanish), then its alternatives in Latin letters, the most
+    // given first, the shortest first among as many ("Ha'mavokh shel Pan"; the Bulgarian one is not in Latin letters).
+    name: 'a foreign film is asked by TMDB\'s original title and alternative titles, and found-by names each',
+    run: async w => withTmdb(w, async () => {
+      const id = 'tt0457430';
+      const original = { title: 'El.Laberinto.Del.Fauno.2006.1080p.BluRay.x264-KFF1', link: w.indexer.nzbLink('KFF1'), size: 9100 * 1024 ** 2 };
+      w.indexer.offerByName('El laberinto del fauno 2006', [original]);
+      const { result, search } = await withSearchLines(w, () => asked(w, 'movie', id));
+      assert.equal(result.names[0], 'Pans Labyrinth 2006', JSON.stringify(result.names));
+      assert.ok(result.names.includes('El laberinto del fauno 2006'), `asked by the original title: ${JSON.stringify(result.names)}`);
+      assert.ok(result.names.includes('Hamavokh shel Pan 2006'), `asked by an alternative title: ${JSON.stringify(result.names)}`);
+      const marks = marksOf(search);
+      assert.deepEqual(marks[original.title]?.ways, ['name:tmdb-original "El laberinto del fauno"'], JSON.stringify(marks));
+      assert.equal(marks[original.title].flow, 'sure');
+      return { names: result.names, marks };
+    }),
+  },
+  {
+    // #386: a foreign show with no TVDB answer (no key here) is asked by TMDB's original title too, and found-by says
+    // so. Money Heist: "La casa de papel" (Spanish). A foreign show TVDB answers for is not.
+    name: 'a foreign show with TVDB off is asked by TMDB\'s original title, and found-by names it',
+    run: async w => withTmdb(w, async () => {
+      const id = 'tt6468322', episode = 2;
+      const original = episodeRelease(w, 'La casa de papel', episode, 'KFF2', 1800);
+      w.indexer.offerByName('La casa de papel S01E02', [original]);
+      const { result, search } = await withSearchLines(w, () => asked(w, 'series', `${id}:1:${episode}`));
+      const names = namesAsked(result.names);
+      assert.equal(names[0], 'Money Heist', JSON.stringify(result.names));
+      assert.ok(names.includes('La casa de papel'), `asked by the original title: ${JSON.stringify(result.names)}`);
+      const marks = marksOf(search);
+      assert.deepEqual(marks[original.title]?.ways, ['name:tmdb-original:season "La casa de papel"'], JSON.stringify({ marks, names: result.names, search }));
+      assert.equal(marks[original.title].flow, 'sure');
+      // With TVDB's answer (Squid Game, TVDB's name its own here, as the facts' scenario set it) TMDB's names are not asked by.
+      const squid = await withTvdb(w, () => asked(w, 'series', 'tt10919420:1:2'));
+      assert.equal(namesAsked(squid.names)[0], 'KaijuFlow TVDB Squid Game', JSON.stringify(squid.names));
+      assert.ok(!namesAsked(squid.names).includes('Ojingeo Geim'), `no TMDB alternative title with TVDB's answer: ${JSON.stringify(squid.names)}`);
+      return { names: result.names, marks, squid: squid.names };
+    }),
   },
 ];
 
