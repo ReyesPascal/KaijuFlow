@@ -84,8 +84,9 @@ test('the proof titles: every captured request answers as captured', async () =>
   }
   for (const path of paths) {
     const res = await fetch(`${proof.url}${path}`, { headers: { Authorization: `Bearer ${token}` } });
-    assert.equal(res.status, proofTitles[path].status, `${path}: TVDB's status`);
-    assert.deepEqual(await res.json(), proofTitles[path].body, path);
+    const { status, body: json } = proofTitles[path];
+    assert.equal(res.status, status, `${path}: TVDB's status`);
+    assert.deepEqual(await res.json(), json, path);
   }
 });
 
