@@ -25,9 +25,9 @@ export type SearchWay = 'imdb' | 'tmdb' | 'tvdb' | 'tvmaze' | 'text';
  *  (`kitsu`: the Kitsu title of the offline anime lists, when the stylized-title rule searched by another;
  *  `tmdb-original`, `tmdb-alternative`: a foreign title's original and alternative titles on TMDB, #386). */
 export type NameFrom = 'main' | 'cinemeta' | 'tvdb' | 'tmdb' | 'tmdb-original' | 'tmdb-alternative' | 'kitsu' | 'manami' | 'anilist' | 'native';
-/** How an episode was numbered in a name query: in its season (SxxEyy), counted straight through (absolute), or by
- *  its air date. */
-export type Numbering = 'season' | 'absolute' | 'date';
+/** How an episode was numbered in a name query: in its season (SxxEyy), counted straight through (absolute), by its
+ *  air date, or in an anime's own cour or season (`own`, the Anime-Lists offsets, #384). */
+export type Numbering = 'season' | 'absolute' | 'date' | 'own';
 /**
  * The exact way that found a Source (#380; spec #369 "Found-by gets finer"): `id:<kind>` (the ID it was asked by), or
  * `name:<from>` (a film by a name, with where that name came from), `name:<from>:<numbering>` (an episode). An other
