@@ -38,7 +38,7 @@ const interceptor = axios.interceptors.request.use(cfg => {
 });
 
 const savedSearchConfig = configData.searchConfig;
-configData.searchConfig = { ...savedSearchConfig, includeSeasonPacks: true, tvdbApiKey: 'test-key' };
+configData.searchConfig = { ...savedSearchConfig, tvdbApiKey: 'test-key' };
 
 let n = 0;
 beforeEach(() => clearTvdbToken());

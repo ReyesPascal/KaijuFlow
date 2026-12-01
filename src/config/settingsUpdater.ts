@@ -6,10 +6,9 @@
  */
 
 import type { UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer, StreamDisplayConfig } from '../types.js';
-import { DEFAULT_INDEXER_TIMEOUT_SECONDS, SERIES_PACK_KEYWORDS } from '../types.js';
+import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { configData, saveConfigFile } from './schema.js';
 import { dropDeletedSettings } from './deletedSettingsMigration.js';
-import { enforceZyclopsEnabled } from './indexerCrud.js';
 import { validateRulesBlock } from '../rules/importers.js';
 
 // Clamp a timeout value to the integer-seconds domain. Rejects non-finite/non-number input.
@@ -54,7 +53,6 @@ export function updateSettings(settings: {
   nzbhydraPassword?: string;
   nzbhydraTimeoutEnabled?: boolean;
   nzbhydraTimeout?: number;
-  zyclopsEndpoint?: string;
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
@@ -74,7 +72,6 @@ export function updateSettings(settings: {
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
   useTextSearch?: boolean;
-  includeSeasonPacks?: boolean;
   cardOrder?: string[];
   userAgents?: {
     indexerSearch?: string;
@@ -162,9 +159,6 @@ export function updateSettings(settings: {
     }
     logTimeoutChange('NZBHydra', prevEnabled, prevSeconds, configData.nzbhydraTimeoutEnabled, configData.nzbhydraTimeout);
   }
-  if (settings.zyclopsEndpoint !== undefined) {
-    configData.zyclopsEndpoint = settings.zyclopsEndpoint;
-  }
   if (settings.altmountUrl !== undefined) {
     configData.altmountUrl = settings.altmountUrl;
   }
@@ -249,38 +243,8 @@ export function updateSettings(settings: {
       console.log('🔗 TVDB API key changed, clearing cached token');
       import('../idResolver.js').then(m => m.clearTvdbToken?.()).catch(() => {});
     }
-    // Flush TVDB-derived title + translation caches when the English-title
-    // preference flips so the next search picks up the new setting instead
-    // of returning the previously-cached resolution.
-    const prevPreferEnglish = configData.searchConfig?.tvdbPreferEnglishTitle ?? true;
-    const nextPreferEnglish = settings.searchConfig.tvdbPreferEnglishTitle ?? true;
-    if (prevPreferEnglish !== nextPreferEnglish) {
-      console.log('🔗 TVDB English-title preference changed, clearing cached titles');
-      import('../idResolver.js').then(m => m.clearTvdbTitleCache?.()).catch(() => {});
-    }
-    if (settings.searchConfig.includeMultiSeasonPacks !== undefined) {
-      settings.searchConfig.includeMultiSeasonPacks = !!settings.searchConfig.includeMultiSeasonPacks;
-    }
-    if (settings.searchConfig.seriesPackKeywords !== undefined) {
-      // Whitelist canonical keywords on write so a malformed payload can't poison the field.
-      const KNOWN = new Set<string>(SERIES_PACK_KEYWORDS);
-      const raw = Array.isArray(settings.searchConfig.seriesPackKeywords) ? settings.searchConfig.seriesPackKeywords : [];
-      const seen = new Set<string>();
-      const cleaned: string[] = [];
-      for (const k of raw) {
-        if (typeof k !== 'string') continue;
-        if (!KNOWN.has(k)) continue;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        cleaned.push(k);
-      }
-      settings.searchConfig.seriesPackKeywords = cleaned;
-    }
+    // The search switches an old page still sends are dropped below (dropDeletedSettings, #335).
     configData.searchConfig = settings.searchConfig;
-    configData.includeSeasonPacks = settings.searchConfig.includeSeasonPacks;
-  }
-  if (settings.includeSeasonPacks !== undefined) {
-    configData.includeSeasonPacks = settings.includeSeasonPacks;
   }
   if (settings.cardOrder !== undefined) {
     configData.cardOrder = settings.cardOrder;
@@ -360,7 +324,7 @@ export function updateSettings(settings: {
   }
 
   // A page loaded before a setting was deleted may still send it (the list-time checks, Auto-queue, backups, the search
-  // methods, the old fallback group): it is not saved.
+  // methods; the search switches and Zyclops, #335; the old fallback group, #332): it is not saved.
   dropDeletedSettings({
     healthChecks: configData.healthChecks, ultimateFallback: configData.ultimateFallback, searchConfig: configData.searchConfig,
     indexers: configData.indexers, syncedIndexers: configData.syncedIndexers,
@@ -375,11 +339,6 @@ export function updateSettings(settings: {
   // Search cache only needs clearing when the set of vetting indexers changes.
   if (ufIndexersChanged) {
     import('../addon/index.js').then(m => m.clearSearchCache()).catch(() => {});
-  }
-
-  // Mutual exclusion: force enabled + disable proxy/health checks for Zyclops-enabled indexers
-  for (const indexer of configData.indexers) {
-    enforceZyclopsEnabled(indexer, 'settings save');
   }
 
   saveConfigFile(configData);

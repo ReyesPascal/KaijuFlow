@@ -96,3 +96,43 @@ test('fake AltMount files an .mkv-named upload as a folder, like the captured re
   assert.equal(asFile.status, file.status);
   await asFile.arrayBuffer();
 });
+
+// The setup fake (#325) answers KaijuFlow's first-start calls in the layout of the replies captured from a real
+// v0.4.0 in #325 (tests/fixtures/backends/altmount-v0.4.0-setup-*.json).
+test('fake AltMount setup replies have the real v0.4.0 layout', async () => {
+  const { createAltmountSetupFake } = await import('../integration/parity/fake-altmount-setup.mjs');
+  const fake = createAltmountSetupFake();
+  const base = await listen(fake.handler);
+  const call = async (method: string, path: string, init: { body?: unknown; headers?: Record<string, string> } = {}) => {
+    const r = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...init.headers }, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+    return { status: r.status, json: (await r.json()) as any, cookie: r.headers.get('set-cookie') ?? '' };
+  };
+  const same = (got: unknown, name: string) => assert.deepEqual(shapeOf(got), shapeOf(fixture(name)), name);
+  const login = { username: 'kaijuflow', password: 'synthetic-pass-123' };
+  same((await call('GET', '/api/auth/registration-status')).json, 'altmount-v0.4.0-setup-registration-status.json');
+  const off = await call('POST', '/api/nzb/streams');
+  assert.equal(off.status, 404);
+  same(off.json, 'altmount-v0.4.0-setup-streams-integration-off.json');
+  same((await call('POST', '/api/auth/register', { body: login })).json, 'altmount-v0.4.0-setup-register.json');
+  const closed = await call('POST', '/api/auth/register', { body: { ...login, username: 'other' } });
+  assert.equal(closed.status, 403);
+  same(closed.json, 'altmount-v0.4.0-setup-register-closed.json');
+  const loggedIn = await call('POST', '/api/auth/login', { body: login });
+  same(loggedIn.json, 'altmount-v0.4.0-setup-login.json');
+  const jwt = /JWT=([^;]+)/.exec(loggedIn.cookie)?.[1];
+  assert.ok(jwt, 'the token comes as a JWT cookie');
+  const headers = { Cookie: `JWT=${jwt}` };
+  assert.equal((await call('GET', '/api/config', { headers: { Authorization: `Bearer ${jwt}` } })).status, 401, 'a Bearer token is refused, as on the real one');
+  // A bare { enabled } changes nothing on the real one; the section must be wrapped.
+  await call('PATCH', '/api/config/stremio', { headers, body: { enabled: true } });
+  assert.equal(fake.state.stremio.enabled, false);
+  await call('PATCH', '/api/config/stremio', { headers, body: { stremio: { enabled: true } } });
+  assert.equal(fake.state.stremio.enabled, true);
+  const bad = await call('POST', '/api/nzb/streams', { headers: { 'X-Api-Key': 'wrong' } });
+  assert.equal(bad.status, 401);
+  same(bad.json, 'altmount-v0.4.0-setup-streams-bad-key.json');
+  const written = await call('POST', '/api/providers', { headers, body: { host: 'news.synthetic.invalid', port: 563, username: 'u', password: 'p',
+    max_connections: 20, tls: true, insecure_tls: false, enabled: true, is_backup_provider: false } });
+  same(written.json, 'altmount-v0.4.0-setup-provider.json');
+  assert.equal('password' in written.json.data, false, 'AltMount never returns the password');
+});

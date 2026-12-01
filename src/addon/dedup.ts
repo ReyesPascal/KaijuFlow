@@ -10,6 +10,7 @@
  */
 
 import { config } from '../config/index.js';
+import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { isBareArchivePart, matchedJunkKind, safeLogTitle, JUNK_EMOJI } from './junkFilter.js';
 
 /**
@@ -18,7 +19,7 @@ import { isBareArchivePart, matchedJunkKind, safeLogTitle, JUNK_EMOJI } from './
  * Runs before anything else so they don't reach parsing, dedup, or rules.
  */
 export function stripBareArchiveParts(allResults: any[]): any[] {
-  if (config.searchConfig?.junkFilter === false || allResults.length === 0) return allResults;
+  if (!SEARCH_SWITCHES.junkFilter || allResults.length === 0) return allResults;
   const dropped: { title: string; kind: string }[] = [];
   const kept = allResults.filter(r => {
     if (isBareArchivePart(r.title)) {
@@ -82,7 +83,7 @@ export function indexerContentKey(r: { indexerName?: string; title?: string; siz
  * First occurrence wins; subsequent duplicates are dropped.
  */
 export function deduplicateByUrl(allResults: any[]): any[] {
-  if (config.searchConfig?.urlDedup === false || allResults.length === 0) return allResults;
+  if (!SEARCH_SWITCHES.urlDedup || allResults.length === 0) return allResults;
 
   const seen = new Map<string, string>(); // link → indexerName of first occurrence
   const duplicates: { title: string; indexer: string }[] = [];

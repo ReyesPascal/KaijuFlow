@@ -12,7 +12,7 @@
 import type { Config, SearchConfig, HealthCheckConfig, AutoPlayConfig, StreamDisplayConfig, SyncedIndexer, UltimateFallbackConfig } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { getLatestVersions } from '../versionFetcher.js';
-import { configData, ZYCLOPS_DEFAULT_ENDPOINT } from './schema.js';
+import { configData } from './schema.js';
 import { UF_TIMEOUT_DEFAULTS } from '../play/timeoutDefaults.js';
 import { DEFAULT_HEALTH_CHECK_CONNECTION_CAP } from '../health/nntpConnection.js';
 
@@ -126,28 +126,9 @@ export const config: Config = {
   get proxyIndexers() {
     return configData.proxyIndexers;
   },
+  /** The TMDB and TVDB keys. The search switches are fixed (searchSwitches.ts). */
   get searchConfig(): SearchConfig {
-    const sc = configData.searchConfig || { includeSeasonPacks: true };
-    const urlDedupEnv = envBool('URL_DEDUP');
-    const absoluteEpFallbackEnv = envBool('ABSOLUTE_EPISODE_FALLBACK');
-    const parallelAltTitleEnv = envBool('PARALLEL_ALTERNATE_TITLE_SEARCH');
-    const junkFilterEnv = envBool('JUNK_FILTER');
-    const cacheEmptyResultsEnv = envBool('CACHE_EMPTY_RESULTS');
-    const tvdbEnglishEnv = envBool('TVDB_PREFER_ENGLISH_TITLE');
-    const aliasTitleFallbackEnv = envBool('ALIAS_TITLE_FALLBACK');
-    return {
-      ...sc,
-      absoluteEpisodeFallback: absoluteEpFallbackEnv ?? sc.absoluteEpisodeFallback ?? true,
-      parallelAlternateTitleSearch: parallelAltTitleEnv ?? sc.parallelAlternateTitleSearch ?? false,
-      tvdbPreferEnglishTitle: tvdbEnglishEnv ?? sc.tvdbPreferEnglishTitle ?? true,
-      aliasTitleFallback: aliasTitleFallbackEnv ?? sc.aliasTitleFallback ?? true,
-      ...(urlDedupEnv !== undefined && { urlDedup: urlDedupEnv }),
-      ...(junkFilterEnv !== undefined && { junkFilter: junkFilterEnv }),
-      ...(cacheEmptyResultsEnv !== undefined && { cacheEmptyResults: cacheEmptyResultsEnv }),
-    };
-  },
-  get includeSeasonPacks() {
-    return configData.searchConfig?.includeSeasonPacks ?? configData.includeSeasonPacks ?? true;
+    return configData.searchConfig || {};
   },
   get cardOrder() {
     return configData.cardOrder;
@@ -322,9 +303,6 @@ export const config: Config = {
   },
   get nzbhydraTimeout() {
     return configData.nzbhydraTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
-  },
-  get zyclopsEndpoint() {
-    return configData.zyclopsEndpoint || ZYCLOPS_DEFAULT_ENDPOINT;
   },
   get easynewsEnabled() {
     return envBool('EASYNEWS_ENABLED') ?? configData.easynewsEnabled ?? false;

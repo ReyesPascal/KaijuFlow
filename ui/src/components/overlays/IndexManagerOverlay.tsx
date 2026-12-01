@@ -26,7 +26,6 @@ import {
 import { useCallback, useState } from 'react';
 import clsx from 'clsx';
 import type { Config, Indexer, SyncedIndexer } from '../../types';
-import { SERIES_PACK_KEYWORDS } from '../../types';
 import { useHoldRepeat } from '../../hooks/useHoldRepeat';
 import { TimeoutStepper } from '../shared/TimeoutStepper';
 import { PagesStepper } from '../shared/PagesStepper';
@@ -55,38 +54,6 @@ interface IndexManagerOverlayProps {
   setTvdbKeyStatus: React.Dispatch<React.SetStateAction<'idle' | 'testing' | 'valid' | 'invalid'>>;
   testTmdbKey: () => void;
   testTvdbKey: () => void;
-
-  // Season packs
-  includeSeasonPacks: boolean;
-  setIncludeSeasonPacks: React.Dispatch<React.SetStateAction<boolean>>;
-  includeMultiSeasonPacks: boolean;
-  setIncludeMultiSeasonPacks: React.Dispatch<React.SetStateAction<boolean>>;
-
-  // Series-pack indexer search (advanced; keyword-only releases without Sxx tokens).
-  // Empty array means feature is off; selecting a chip enables that keyword's query.
-  seriesPackKeywords: string[];
-  setSeriesPackKeywords: React.Dispatch<React.SetStateAction<string[]>>;
-  seasonPackPagination: boolean;
-  setSeasonPackPagination: React.Dispatch<React.SetStateAction<boolean>>;
-  seasonPackAdditionalPages: number;
-  setSeasonPackAdditionalPages: React.Dispatch<React.SetStateAction<number>>;
-  seriesPackPagination: boolean;
-  setSeriesPackPagination: React.Dispatch<React.SetStateAction<boolean>>;
-  seriesPackAdditionalPages: number;
-  setSeriesPackAdditionalPages: React.Dispatch<React.SetStateAction<number>>;
-
-  // URL dedup
-  urlDedup: boolean;
-  setUrlDedup: React.Dispatch<React.SetStateAction<boolean>>;
-
-  absoluteEpisodeFallback: boolean;
-  setAbsoluteEpisodeFallback: React.Dispatch<React.SetStateAction<boolean>>;
-  parallelAlternateTitleSearch: boolean;
-  setParallelAlternateTitleSearch: React.Dispatch<React.SetStateAction<boolean>>;
-  aliasTitleFallback: boolean;
-  setAliasTitleFallback: React.Dispatch<React.SetStateAction<boolean>>;
-  tvdbPreferEnglishTitle: boolean;
-  setTvdbPreferEnglishTitle: React.Dispatch<React.SetStateAction<boolean>>;
 
   easynewsEnabled: boolean;
 
@@ -197,30 +164,6 @@ export function IndexManagerOverlay({
   setTvdbKeyStatus,
   testTmdbKey,
   testTvdbKey,
-  includeSeasonPacks,
-  setIncludeSeasonPacks,
-  includeMultiSeasonPacks,
-  setIncludeMultiSeasonPacks,
-  seriesPackKeywords,
-  setSeriesPackKeywords,
-  seasonPackPagination,
-  setSeasonPackPagination,
-  seasonPackAdditionalPages,
-  setSeasonPackAdditionalPages,
-  seriesPackPagination,
-  setSeriesPackPagination,
-  seriesPackAdditionalPages,
-  setSeriesPackAdditionalPages,
-  urlDedup,
-  setUrlDedup,
-  absoluteEpisodeFallback,
-  setAbsoluteEpisodeFallback,
-  parallelAlternateTitleSearch,
-  setParallelAlternateTitleSearch,
-  aliasTitleFallback,
-  setAliasTitleFallback,
-  tvdbPreferEnglishTitle,
-  setTvdbPreferEnglishTitle,
   easynewsEnabled,
   setEasynewsEnabled,
   easynewsUsername,
@@ -305,10 +248,6 @@ export function IndexManagerOverlay({
   const nzbhydraTimeoutInc = useHoldRepeat(useCallback(() => setNzbhydraTimeout(p => Math.min(45, p + 1)), [setNzbhydraTimeout]));
   const easynewsTimeoutDec = useHoldRepeat(useCallback(() => setEasynewsTimeout(p => Math.max(1, p - 1)), [setEasynewsTimeout]));
   const easynewsTimeoutInc = useHoldRepeat(useCallback(() => setEasynewsTimeout(p => Math.min(45, p + 1)), [setEasynewsTimeout]));
-  const seasonPackPagesDec = useHoldRepeat(useCallback(() => setSeasonPackAdditionalPages(p => Math.max(1, p - 1)), [setSeasonPackAdditionalPages]));
-  const seasonPackPagesInc = useHoldRepeat(useCallback(() => setSeasonPackAdditionalPages(p => Math.min(10, p + 1)), [setSeasonPackAdditionalPages]));
-  const seriesPackPagesDec = useHoldRepeat(useCallback(() => setSeriesPackAdditionalPages(p => Math.max(1, p - 1)), [setSeriesPackAdditionalPages]));
-  const seriesPackPagesInc = useHoldRepeat(useCallback(() => setSeriesPackAdditionalPages(p => Math.min(10, p + 1)), [setSeriesPackAdditionalPages]));
   const easynewsPagesDec = useHoldRepeat(useCallback(() => setEasynewsMaxPages(p => Math.max(1, p - 1)), [setEasynewsMaxPages]));
   const easynewsPagesInc = useHoldRepeat(useCallback(() => setEasynewsMaxPages(p => Math.min(10, p + 1)), [setEasynewsMaxPages]));
 
@@ -444,78 +383,6 @@ export function IndexManagerOverlay({
                   </div>
                 </div>
 
-                {/* Absolute episode fallback (Ultimate Text Search retry on zero-result series queries) */}
-                <div className="bg-slate-900/50 rounded-lg border border-slate-700/30 p-4 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="text-sm font-medium text-slate-300">Absolute Episode Fallback</div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        id="absolute-episode-fallback"
-                        checked={absoluteEpisodeFallback}
-                        onChange={(e) => setAbsoluteEpisodeFallback(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                    </label>
-                  </div>
-                  <div className="text-xs text-slate-500">When a series text-search returns zero results for a SxxExx query, retry with absolute episode numbering (Title E31 instead of S03E07). Applies to Ultimate Text Search only.</div>
-                </div>
-
-                {/* Alias Title Fallback (zero-result UTS retry with TVDB substring aliases) */}
-                <div className="bg-slate-900/50 rounded-lg border border-slate-700/30 p-4 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="text-sm font-medium text-slate-300">Alias Title Fallback</div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        id="alias-title-fallback"
-                        checked={aliasTitleFallback}
-                        onChange={(e) => setAliasTitleFallback(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                    </label>
-                  </div>
-                  <div className="text-xs text-slate-500">When a search returns zero results, retry once per English alias from TVDB whose normalized form is a strict substring of the canonical title and substantially shorter. Helps shows whose release groups publish under a shortened name rather than the full canonical title. Applies to Ultimate Text Search only.</div>
-                </div>
-
-                {/* TVDB English title preference (substitute non-English canonical names with the English translation) */}
-                <div className="bg-slate-900/50 rounded-lg border border-slate-700/30 p-4 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="text-sm font-medium text-slate-300">Always Resolve TVDB Title in English</div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        id="tvdb-prefer-english-title"
-                        checked={tvdbPreferEnglishTitle}
-                        onChange={(e) => setTvdbPreferEnglishTitle(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                    </label>
-                  </div>
-                  <div className="text-xs text-slate-500">When TVDB's canonical title is in a non-English language, substitute the English translation when one exists. Improves indexer match rates for English release groups. Toggling clears the TVDB title cache so the change applies on your next search. Applies to Ultimate Text Search only.</div>
-                </div>
-
-                {/* Parallel alternate-title search (Ultimate Text Search dual-title concurrency) */}
-                <div className="bg-slate-900/50 rounded-lg border border-slate-700/30 p-4 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="text-sm font-medium text-slate-300">Always Search Alternate Titles In Parallel</div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        id="parallel-alternate-title-search"
-                        checked={parallelAlternateTitleSearch}
-                        onChange={(e) => setParallelAlternateTitleSearch(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                    </label>
-                  </div>
-                  <div className="text-xs text-slate-500">When alternate titles are available (Cinemeta vs TVDB/TMDB mismatch, or TVDB's native title vs its English translation when "Always Resolve TVDB Title in English" is on), query them in parallel with the primary instead of as a zero-result fallback. Doubles indexer load for shows with title mismatches. Applies to Ultimate Text Search only.</div>
-                </div>
-
                 {/* TMDB API Key */}
                 <div>
                   <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 mb-1 hover:text-primary-400 transition-colors">
@@ -611,176 +478,6 @@ export function IndexManagerOverlay({
                   <div className="text-xs text-slate-500">Kitsu · MAL · AniList · AniDB</div>
                   <div className="text-xs text-slate-500 mt-1">Incoming anime IDs from metadata addons like AIOMetadata or Anime Kitsu are automatically resolved to the IDs Kaiju Search asks every indexer by.</div>
                 </div>
-              </div>
-
-              {/* Season Packs — own card, separate from Search Settings */}
-              <div className="bg-slate-900/50 rounded-lg border border-slate-700/30 p-4 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="text-sm font-medium text-slate-300">Season Packs</div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeSeasonPacks}
-                      onChange={(e) => setIncludeSeasonPacks(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                  </label>
-                </div>
-                <p className="text-xs text-slate-500">
-                  Requests an extra <code className="text-slate-400">Show Title Sxx</code> query (e.g., <code className="text-slate-400">Show Title S03</code>) per enabled indexer to catch full-season releases (size estimated per episode for sorting). Adds one query per indexer per search.
-                </p>
-
-                {includeSeasonPacks && (
-                  <div className="space-y-3 pt-2 border-t border-slate-700/30">
-                    <div className="flex items-center justify-between gap-3">
-                      <label htmlFor="season-pack-pagination" className="flex-1 cursor-pointer text-xs text-slate-400">
-                        Enable pagination for season pack searches
-                      </label>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          id="season-pack-pagination"
-                          checked={seasonPackPagination}
-                          onChange={(e) => setSeasonPackPagination(e.target.checked)}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                      </label>
-                    </div>
-                    {seasonPackPagination && (
-                      <div className="flex items-center gap-3">
-                        <TimeoutStepper
-                          value={seasonPackAdditionalPages}
-                          defaultValue={1}
-                          min={1}
-                          max={10}
-                          decProps={seasonPackPagesDec}
-                          incProps={seasonPackPagesInc}
-                          onChange={setSeasonPackAdditionalPages}
-                          unit="pages"
-                          ariaLabel="additional pages"
-                          compact
-                        />
-                        <span className="text-xs text-slate-500">Extra pages for season pack searches</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-              </div>
-
-              {/* Series Packs (own card) */}
-              <div className="bg-slate-900/50 rounded-lg border border-slate-700/30 p-4 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="text-sm font-medium text-slate-300">Series Packs</div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeMultiSeasonPacks}
-                      onChange={(e) => setIncludeMultiSeasonPacks(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                  </label>
-                </div>
-                <p className="text-xs text-slate-500">
-                  Requests an extra <code className="text-slate-400">Show Title S01</code> query for non-S01 searches to catch starts-at-S01 multi-season packs (S01-S06, etc.). Adds one query per indexer per search when season &gt; 1.
-                </p>
-                {includeMultiSeasonPacks && (
-                  <>
-                    <div className="pt-3 border-t border-slate-700/30 space-y-2">
-                      <div className="text-xs font-medium text-slate-300">Keyword queries</div>
-                      <p className="text-xs text-slate-500">
-                        Each selected keyword requests a <code className="text-slate-400">Show Title &lt;keyword&gt;</code> query. Adds value for keyword-only releases without Sxx tokens. Click a chip to enable; deselect all to disable the feature.
-                      </p>
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {SERIES_PACK_KEYWORDS.map((kw) => {
-                          const checked = seriesPackKeywords.includes(kw);
-                          return (
-                            <button
-                              key={kw}
-                              type="button"
-                              onClick={() => {
-                                if (checked) {
-                                  setSeriesPackKeywords(seriesPackKeywords.filter(k => k !== kw));
-                                } else {
-                                  setSeriesPackKeywords([...seriesPackKeywords, kw]);
-                                }
-                              }}
-                              className={clsx(
-                                "px-3 py-1 rounded-md text-xs font-medium border transition-colors",
-                                checked
-                                  ? "bg-primary-500/20 border-primary-500/50 text-primary-300"
-                                  : "bg-slate-700/50 border-slate-600 text-slate-400 hover:text-slate-300"
-                              )}
-                            >{kw}</button>
-                          );
-                        })}
-                      </div>
-                      <p className="text-xs text-slate-500">Each enabled keyword adds one query per indexer per search.</p>
-                    </div>
-
-                    <div className="pt-3 border-t border-slate-700/30 space-y-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <label htmlFor="series-pack-pagination" className="flex-1 cursor-pointer text-xs text-slate-400">
-                          Enable pagination for series pack searches
-                        </label>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input
-                            type="checkbox"
-                            id="series-pack-pagination"
-                            checked={seriesPackPagination}
-                            onChange={(e) => setSeriesPackPagination(e.target.checked)}
-                            className="sr-only peer"
-                          />
-                          <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                        </label>
-                      </div>
-                      {seriesPackPagination && (
-                        <div className="flex items-center gap-3">
-                          <TimeoutStepper
-                            value={seriesPackAdditionalPages}
-                            defaultValue={1}
-                            min={1}
-                            max={10}
-                            decProps={seriesPackPagesDec}
-                            incProps={seriesPackPagesInc}
-                            onChange={setSeriesPackAdditionalPages}
-                            unit="pages"
-                            ariaLabel="additional pages"
-                            compact
-                          />
-                          <span className="text-xs text-slate-500">Extra pages for series pack searches</span>
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Results Deduplication — own card */}
-              <div className="bg-slate-900/50 rounded-lg border border-slate-700/30 p-4 space-y-4">
-                <div className="text-sm font-medium text-slate-300">Results Deduplication</div>
-
-                {/* URL Deduplication */}
-                <div className="flex items-center justify-between gap-3">
-                  <label htmlFor="url-dedup" className="flex-1 cursor-pointer">
-                    <div className="text-sm font-medium text-slate-300">URL Deduplication</div>
-                    <div className="text-xs text-slate-500 mt-0.5">Remove duplicate results that share the same download URL. These NZBs always reference the same articles, so keeping only the first occurrence has no effect on results.</div>
-                  </label>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      id="url-dedup"
-                      checked={urlDedup}
-                      onChange={(e) => setUrlDedup(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                  </label>
-                </div>
-
               </div>
 
               {/* EasyNews — supplemental search source */}
@@ -1523,9 +1220,7 @@ export function IndexManagerOverlay({
                               <div className={clsx(
                                 'rounded-full transition-all',
                                 indexer.logo && !failedLogos.has(indexer.logo) ? 'absolute w-2 h-2 bottom-0 right-0' : 'w-3 h-3',
-                                indexer.zyclops?.enabled
-                                  ? 'bg-violet-400 shadow-lg shadow-violet-400/50 animate-pulse'
-                                  : indexer.enabled ? 'bg-green-400 shadow-lg shadow-green-400/50 animate-pulse' : 'bg-slate-600'
+                                indexer.enabled ? 'bg-green-400 shadow-lg shadow-green-400/50 animate-pulse' : 'bg-slate-600'
                               )} />
                             </div>
                             <div className="min-w-0 flex-1">
@@ -1535,7 +1230,6 @@ export function IndexManagerOverlay({
                           </div>
                           <div className="flex items-center gap-2">
                             <button
-                              disabled={!!indexer.zyclops?.enabled}
                               onClick={async (e) => {
                                 e.stopPropagation();
                                 try {
@@ -1551,16 +1245,13 @@ export function IndexManagerOverlay({
                               }}
                               className={clsx(
                                 'px-3 py-1 rounded-full text-xs font-medium flex-shrink-0 transition-colors',
-                                indexer.zyclops?.enabled
-                                  ? 'bg-violet-500/20 text-violet-400 border border-violet-500/30 cursor-not-allowed opacity-60'
-                                  : indexer.enabled
-                                    ? 'bg-green-500/20 text-green-400 border border-green-500/30 hover:bg-green-500/30 cursor-pointer'
-                                    : 'bg-slate-600/20 text-slate-400 border border-slate-600/30 hover:bg-slate-600/30 cursor-pointer'
+                                indexer.enabled
+                                  ? 'bg-green-500/20 text-green-400 border border-green-500/30 hover:bg-green-500/30 cursor-pointer'
+                                  : 'bg-slate-600/20 text-slate-400 border border-slate-600/30 hover:bg-slate-600/30 cursor-pointer'
                               )}
-                              title={indexer.zyclops?.enabled ? `${indexer.name} — managed by Zyclops 🤖` : undefined}
-                              aria-label={indexer.zyclops?.enabled ? `${indexer.name} is managed by Zyclops` : `Toggle ${indexer.name} ${indexer.enabled ? 'off' : 'on'}`}
+                              aria-label={`Toggle ${indexer.name} ${indexer.enabled ? 'off' : 'on'}`}
                             >
-                              {indexer.zyclops?.enabled ? 'Zyclops 🤖' : indexer.enabled ? 'Active' : 'Inactive'}
+                              {indexer.enabled ? 'Active' : 'Inactive'}
                             </button>
                             <div className="flex flex-col gap-1" onClick={(e) => e.stopPropagation()}>
                               <button

@@ -1,0 +1,58 @@
+/* KaijuFlow's role tokens (spec #323 "Tokens", from prototype K). The one file in the app that holds raw colours:
+   components use only these roles, through the Tailwind names app.css maps them to (`bg-surface`, `text-text-muted`…),
+   and `scripts/check-colours.mjs` refuses a palette class or a raw colour anywhere else.
+   Each value is a Radix Colors step (named beside it), some darkened for contrast as K measured them.
+   Light is the default; dark is its own block, rebuilt from the dark scales, not inverted, and follows the system.
+   A third theme later is one more block. */
+
+:root {
+  --bg: #f7f9f8;            /* sage-2 */
+  --surface: #fbfdfc;       /* sage-1 */
+  --raised: #eef1f0;        /* sage-3 */
+  --sunken: #e6e9e8;        /* sage-4 */
+  --text: #1a211e;          /* sage-12 */
+  --text-muted: #5f6563;    /* sage-11, 5.9:1 on surface */
+  --border: #d7dad9;        /* sage-6, decorative dividers */
+  --border-strong: #868e8b; /* sage-9, 3.3:1: control borders */
+  --accent: #f76b15;        /* orange-9 */
+  --accent-soft: #ffefd6;   /* orange-3 */
+  --accent-text: #b84300;   /* orange-11 darkened, 5.3:1 */
+  --on-accent: #1a211e;     /* ink on orange, 5.6:1 */
+  --ok: #1a7a5e;            /* jade-11 darkened, 5:1 */
+  --ok-soft: #e6f7ed;
+  --warn: #8f5300;          /* amber-11 darkened, 5:1 */
+  --warn-soft: #fff4d5;
+  --danger: #c62a2f;        /* red-11 */
+  --danger-soft: #feebec;
+  --focus: #b84300;
+  --pop-shadow: 0 12px 32px rgb(0 0 0 / 0.2);
+  --radius: 10px;
+  --radius-sm: 6px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101211;            /* sage-1 dark */
+    --surface: #171918;       /* sage-2 dark */
+    --raised: #202221;        /* sage-3 dark */
+    --sunken: #272a29;        /* sage-4 dark */
+    --text: #eceeed;          /* sage-12 dark */
+    --text-muted: #adb5b2;    /* sage-11 dark, 8.6:1 on surface */
+    --border: #2e3130;        /* sage-5 dark */
+    --border-strong: #6f7a76; /* between sage-9 and -10 dark, 3.6:1 */
+    --accent: #f76b15;        /* orange-9 */
+    --accent-soft: #331e0b;   /* orange-3 dark */
+    --accent-text: #ff9a52;
+    --on-accent: #101211;
+    --ok: #3fd4a3;
+    --ok-soft: #0f2722;
+    --warn: #f5c443;
+    --warn-soft: #2a1d07;
+    --danger: #ff9592;
+    --danger-soft: #3b1219;
+    --focus: #ff9a52;
+    --pop-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+    color-scheme: dark;
+  }
+}

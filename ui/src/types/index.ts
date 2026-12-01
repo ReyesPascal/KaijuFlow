@@ -14,18 +14,6 @@ export interface IndexerCaps {
   tvSearchParams?: string[];
 }
 
-export interface ZyclopsIndexerConfig {
-  enabled: boolean;
-  backbone?: string[];
-  providerHosts?: string;
-  showUnknown?: boolean;
-  singleIp?: boolean;
-  preZyclopsState?: {
-    enabled: boolean;
-    proxy: boolean;
-  };
-}
-
 export interface Indexer {
   name: string;
   url: string;
@@ -38,7 +26,6 @@ export interface Indexer {
   maxPages?: number;
   timeoutEnabled?: boolean;
   timeout?: number;
-  zyclops?: ZyclopsIndexerConfig;
 }
 
 export interface SyncedIndexer {
@@ -66,25 +53,7 @@ export interface UsenetProvider {
 export interface SearchConfig {
   tmdbApiKey?: string;
   tvdbApiKey?: string;
-  includeSeasonPacks?: boolean;
-  includeMultiSeasonPacks?: boolean;
-  seasonPackPagination?: boolean;
-  seasonPackAdditionalPages?: number;
-  skipAnimeTitleResolve?: boolean;
-  urlDedup?: boolean;
-  junkFilter?: boolean;
-  seriesPackKeywords?: string[];
-  seriesPackPagination?: boolean;
-  seriesPackAdditionalPages?: number;
-  absoluteEpisodeFallback?: boolean;
-  parallelAlternateTitleSearch?: boolean;
-  tvdbPreferEnglishTitle?: boolean;
-  aliasTitleFallback?: boolean;
-  cacheEmptyResults?: boolean;
 }
-
-// Mirrors backend SERIES_PACK_KEYWORDS. Keep alphabetical so chip order is stable.
-export const SERIES_PACK_KEYWORDS = ['All Seasons', 'Anthology', 'Boxset', 'Collection', 'Complete', 'Saga'] as const;
 
 export interface StreamDisplayElement {
   id: string;
@@ -119,7 +88,6 @@ export interface Config {
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
   useTextSearch?: boolean;
-  includeSeasonPacks?: boolean;
   cardOrder?: string[];
   userAgents?: {
     indexerSearch?: string;
@@ -159,7 +127,6 @@ export interface Config {
   easynewsMode?: 'ddl' | 'nzb';
   easynewsHealthCheck?: boolean;
   streamDisplayConfig?: StreamDisplayConfig;
-  zyclopsEndpoint?: string;
 }
 
 export interface IndexerPreset {
@@ -172,7 +139,7 @@ export interface IndexerPreset {
 export type Tab = 'dashboard' | 'install';
 
 
-export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'userAgent' | 'filters' | 'healthChecks' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | 'zyclops' | null;
+export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'userAgent' | 'filters' | 'healthChecks' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
 
 export interface LogEntry {
   timestamp: string;

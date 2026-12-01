@@ -44,13 +44,13 @@ test('the search method settings are dropped from every indexer and from the sea
   const caps = { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'tvdbid'] };
   const c: Record<string, unknown> = {
     useTextSearch: true,
-    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, includeSeasonPacks: true },
+    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'tmdb' },
     indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true, caps, ...methods }],
     syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: caps, ...methods }],
   };
   assert.equal(dropDeletedSettings(c), true);
   assert.deepEqual(c, {
-    searchConfig: { includeSeasonPacks: true },
+    searchConfig: { tmdbApiKey: 'tmdb' },
     indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true, caps }],
     syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: caps }],
   });
@@ -87,10 +87,33 @@ test('a legacy config\'s empty caps lists become unknown at load; caps marked as
 test('the priority dedup and its indexer order are dropped; the other search settings stay', () => {
   const c: Record<string, unknown> = {
     indexerPriority: ['NinjaCentral', 'DrunkenSlug'],
-    searchConfig: { indexerPriorityDedup: true, urlDedup: true },
+    searchConfig: { indexerPriorityDedup: true, tmdbApiKey: 'tmdb' },
   };
   assert.equal(dropDeletedSettings(c), true);
-  assert.deepEqual(c, { searchConfig: { urlDedup: true } });
+  assert.deepEqual(c, { searchConfig: { tmdbApiKey: 'tmdb' } });
+});
+
+// Search with nothing to set (#335): the search switches are fixed at today's defaults (the dead anime title switch
+// with them) and Zyclops is deleted, so an old config loses both; the TMDB and TVDB keys stay.
+test('the search switches and every Zyclops setting are dropped; the TMDB and TVDB keys and the indexer stay', () => {
+  const c: Record<string, unknown> = {
+    includeSeasonPacks: false,
+    zyclopsEndpoint: 'https://zyclops.example',
+    searchConfig: {
+      tmdbApiKey: 'tmdb', tvdbApiKey: 'tvdb', includeSeasonPacks: false, seasonPackPagination: false, seasonPackAdditionalPages: 3,
+      skipAnimeTitleResolve: true, urlDedup: false, junkFilter: false, cacheEmptyResults: false, absoluteEpisodeFallback: false,
+      parallelAlternateTitleSearch: true, tvdbPreferEnglishTitle: false, aliasTitleFallback: false, includeMultiSeasonPacks: false,
+      seriesPackKeywords: ['Complete'], seriesPackPagination: false, seriesPackAdditionalPages: 2,
+    },
+    indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true,
+      zyclops: { enabled: true, backbone: ['omicron'], providerHosts: 'news.example', showUnknown: true, singleIp: false, preZyclopsState: { enabled: true, proxy: true } } }],
+  };
+  assert.equal(dropDeletedSettings(c), true);
+  assert.deepEqual(c, {
+    searchConfig: { tmdbApiKey: 'tmdb', tvdbApiKey: 'tvdb' },
+    indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true }],
+  });
+  assert.equal(dropDeletedSettings(c), false, 'a second startup finds nothing to drop');
 });
 
 // The old Ultimate Fallback group (#332): the Play entry, the Head start and walking on are just how KaijuFlow plays.

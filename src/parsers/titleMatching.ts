@@ -6,7 +6,8 @@
  */
 
 import { parseYear } from './metadataParsers.js';
-import type { NZBSearchResult, SearchConfig } from '../types.js';
+import type { NZBSearchResult } from '../types.js';
+import type { SearchSwitches } from '../config/searchSwitches.js';
 import { slog } from './searchLogger.js';
 
 // --- Title normalization ---
@@ -396,9 +397,9 @@ export function tagSeasonPack<T extends NZBSearchResult>(
  * Returns undefined when pagination is disabled or no extra pages are
  * configured, so callers can pass it through directly.
  */
-export function buildSeriesPackPaginationMaxPages(cfg: SearchConfig | undefined): { enabled: true; maxPages: number } | undefined {
-  const enabled = cfg?.seriesPackPagination !== false;
-  const pages = cfg?.seriesPackAdditionalPages;
+export function buildSeriesPackPaginationMaxPages(cfg: SearchSwitches): { enabled: true; maxPages: number } | undefined {
+  const enabled = cfg.seriesPackPagination;
+  const pages = cfg.seriesPackAdditionalPages;
   return enabled && pages ? { enabled: true, maxPages: pages } : undefined;
 }
 
@@ -406,9 +407,9 @@ export function buildSeriesPackPaginationMaxPages(cfg: SearchConfig | undefined)
  * Variant of {@link buildSeriesPackPaginationMaxPages} that returns the
  * Prowlarr/NZBHydra `additionalPages` shape.
  */
-export function buildSeriesPackPaginationAdditionalPages(cfg: SearchConfig | undefined): { enabled: true; additionalPages: number } | undefined {
-  const enabled = cfg?.seriesPackPagination !== false;
-  const pages = cfg?.seriesPackAdditionalPages;
+export function buildSeriesPackPaginationAdditionalPages(cfg: SearchSwitches): { enabled: true; additionalPages: number } | undefined {
+  const enabled = cfg.seriesPackPagination;
+  const pages = cfg.seriesPackAdditionalPages;
   return enabled && pages ? { enabled: true, additionalPages: pages } : undefined;
 }
 
@@ -416,8 +417,8 @@ export function buildSeriesPackPaginationAdditionalPages(cfg: SearchConfig | und
  * Variant for callers (EasyNews) whose pagination override is just a number
  * of additional pages, not an object.
  */
-export function getSeriesPackAdditionalPages(cfg: SearchConfig | undefined): number | undefined {
-  return cfg?.seriesPackPagination === false ? undefined : cfg?.seriesPackAdditionalPages;
+export function getSeriesPackAdditionalPages(cfg: SearchSwitches): number | undefined {
+  return cfg.seriesPackPagination ? cfg.seriesPackAdditionalPages : undefined;
 }
 
 /**
@@ -426,9 +427,9 @@ export function getSeriesPackAdditionalPages(cfg: SearchConfig | undefined): num
  * pagination is disabled or no extra pages are configured, so callers can pass
  * it through directly.
  */
-export function buildSeasonPackPaginationMaxPages(cfg: SearchConfig | undefined): { enabled: true; maxPages: number } | undefined {
-  const enabled = cfg?.seasonPackPagination !== false;
-  const pages = cfg?.seasonPackAdditionalPages;
+export function buildSeasonPackPaginationMaxPages(cfg: SearchSwitches): { enabled: true; maxPages: number } | undefined {
+  const enabled = cfg.seasonPackPagination;
+  const pages = cfg.seasonPackAdditionalPages;
   return enabled && pages ? { enabled: true, maxPages: pages } : undefined;
 }
 
@@ -436,9 +437,9 @@ export function buildSeasonPackPaginationMaxPages(cfg: SearchConfig | undefined)
  * Variant of {@link buildSeasonPackPaginationMaxPages} that returns the
  * Prowlarr/NZBHydra `additionalPages` shape.
  */
-export function buildSeasonPackPaginationAdditionalPages(cfg: SearchConfig | undefined): { enabled: true; additionalPages: number } | undefined {
-  const enabled = cfg?.seasonPackPagination !== false;
-  const pages = cfg?.seasonPackAdditionalPages;
+export function buildSeasonPackPaginationAdditionalPages(cfg: SearchSwitches): { enabled: true; additionalPages: number } | undefined {
+  const enabled = cfg.seasonPackPagination;
+  const pages = cfg.seasonPackAdditionalPages;
   return enabled && pages ? { enabled: true, additionalPages: pages } : undefined;
 }
 
@@ -446,8 +447,8 @@ export function buildSeasonPackPaginationAdditionalPages(cfg: SearchConfig | und
  * Variant for callers (EasyNews) whose pagination override is just a number
  * of additional pages, not an object.
  */
-export function getSeasonPackAdditionalPages(cfg: SearchConfig | undefined): number | undefined {
-  return cfg?.seasonPackPagination === false ? undefined : cfg?.seasonPackAdditionalPages;
+export function getSeasonPackAdditionalPages(cfg: SearchSwitches): number | undefined {
+  return cfg.seasonPackPagination ? cfg.seasonPackAdditionalPages : undefined;
 }
 
 /**
@@ -467,15 +468,15 @@ export async function runSeriesPackQueries<T extends NZBSearchResult>(opts: {
   season: number,
   episodesInSeason: number | undefined,
   isTitleMatch: (resultTitle: string) => boolean,
-  searchConfig: SearchConfig | undefined,
+  searchConfig: SearchSwitches,
   logPrefix?: string,  // e.g. indexer name; tags log lines for parallel-search disambiguation
 }): Promise<T[]> {
   const cfg = opts.searchConfig;
   // Gated on the Series Packs master toggle (includeMultiSeasonPacks). When the
   // user disables Series Packs, all card features (fanout + keyword queries) go silent.
-  const seriesPacksEnabled = cfg?.includeMultiSeasonPacks ?? true;
+  const seriesPacksEnabled = cfg.includeMultiSeasonPacks ?? true;
   if (!seriesPacksEnabled) return [];
-  const keywords = cfg?.seriesPackKeywords ?? [];
+  const keywords = cfg.seriesPackKeywords ?? [];
   if (keywords.length === 0) {
     const tag = opts.logPrefix ? `[${opts.logPrefix}] ` : '';
     slog(`📦 ${tag}Series-pack: skipped (no keywords selected)`);

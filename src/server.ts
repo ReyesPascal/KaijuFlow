@@ -25,6 +25,7 @@ import { createManifestRoutes } from './routes/manifests.js';
 import { requireAuth, validateManifestKey } from './auth/authMiddleware.js';
 import { requestContext } from './requestContext.js';
 import { resolveBaseUrl } from './utils/urlHelpers.js';
+import { UI_PAGE_PATH, OLD_UI_PATH } from './uiPages.js';
 import { initAnimeDatabase, startDailyRefresh, stopDailyRefresh, getDatabaseStatus } from './anime/animeDatabase.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -41,6 +42,7 @@ import { createSettingsRoutes } from './routes/settings.js';
 import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
 import { createEasynewsProxyRoutes } from './routes/easynewsProxy.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
+import { ensureBuiltInAltmount, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
 import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
 import { createExternalApiRoutes } from './routes/externalApis.js';
 import { createStatsRoutes } from './routes/stats.js';
@@ -162,6 +164,7 @@ app.use('/api/health-check', createHealthCheckRoutes({
   updateProvider,
   deleteProvider,
   reorderProviders,
+  onProvidersChanged: ensureBuiltInAltmount,
 }));
 
 app.use('/api/search-config', createExternalApiRoutes());
@@ -179,6 +182,14 @@ app.use('/api/logs', createLogRoutes({
 }));
 
 app.use('/api/rules', createRulesRoutes());
+
+// --- The settings app's pages (#324): each page address answers with the app, ahead of the manifest-key routes ---
+const sendUiPage = (file: string) => (_req: express.Request, res: express.Response) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.sendFile(path.join(__dirname, '..', 'ui', 'dist', file));
+};
+app.get(UI_PAGE_PATH, sendUiPage('index.html'));
+app.get(OLD_UI_PATH, sendUiPage('old/index.html'));
 
 // --- Key-protected proxy routes (no JWT auth, validated by manifest key) ---
 // Mounted at both /:manifestKey/ (legacy) and /stremio/:manifestKey/ (recommended for reverse proxy setups)
@@ -248,6 +259,9 @@ process.on('SIGINT', () => {
   runStaleIndexerStatsCleanup().catch(err =>
     console.error('Stale indexer stats cleanup error:', err)
   );
+
+  // The built-in AltMount (#325, ADR 0011): set up through its API, tried again until it answers.
+  startBuiltInAltmountSetup();
 
   // Each enabled Newznab indexer with no caps saved has them fetched now (#297), so the first search need not wait.
   prefetchIndexerCaps().catch(err => console.error('Indexer caps fetch error:', err));

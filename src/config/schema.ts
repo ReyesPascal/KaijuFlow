@@ -14,7 +14,6 @@ import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const CONFIG_FILE = path.join(__dirname, '..', '..', 'config', 'config.json');
-export const ZYCLOPS_DEFAULT_ENDPOINT = process.env.ZYCLOPS_ENDPOINT || 'https://zyclops.elfhosted.com';
 
 export interface ConfigData {
   addonEnabled?: boolean;
@@ -44,6 +43,11 @@ export interface ConfigData {
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
+  /**
+   * The built-in AltMount's login KaijuFlow made on first start (#325, ADR 0011), the id of the provider it wrote
+   * there and a digest of what it wrote (AltMount never returns a provider's password). Never sent to the UI.
+   */
+  altmountBuiltIn?: { username: string; password: string; providerId?: string; providerSig?: string };
   healthyNzbDbMode?: 'time' | 'storage';
   healthyNzbDbTTL?: number;
   healthyNzbDbMaxSizeMB?: number;
@@ -60,12 +64,10 @@ export interface ConfigData {
   easynewsTimeout?: number;
   easynewsMode?: 'ddl' | 'nzb';
   easynewsHealthCheck?: boolean;
-  zyclopsEndpoint?: string;
   proxyMode?: 'disabled' | 'http';
   proxyUrl?: string;
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
-  includeSeasonPacks?: boolean;
   cardOrder?: string[];
   userAgents?: {
     indexerSearch?: string;
@@ -192,10 +194,9 @@ const ENV_OVERRIDES: readonly string[] = [
   'EASYNEWS_ENABLED', 'EASYNEWS_USERNAME', 'EASYNEWS_PASSWORD',
   'PROXY_MODE', 'PROXY_URL',
   'INCLUDE_TIMEOUTS_AS_DEAD_NZBS', 'FILTER_DEAD_NZBS',
-  'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES', 'URL_DEDUP', 'ABSOLUTE_EPISODE_FALLBACK', 'PARALLEL_ALTERNATE_TITLE_SEARCH',
+  'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',
-  'ZYCLOPS_ENDPOINT',
   'ULTIMATE_FALLBACK_CANDIDATE_COUNT', 'ULTIMATE_FALLBACK_WHEN_TO_RESOLVE',
   'ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_TV_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_SEASON_PACK_TIMEOUT',
   'ALTMOUNT_PREPARE_TIMEOUT',

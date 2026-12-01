@@ -10,8 +10,9 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
-    "./index.html",
+    "./old/index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
+    "!./src/app/**",
   ],
   future: {
     hoverOnlyWhenSupported: true,
