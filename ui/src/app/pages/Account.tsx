@@ -136,9 +136,9 @@ function Login() {
 /** The credits TMDB's API terms (§3, logo and notice) and TheTVDB's API page (a direct link to TheTVDB.com) require. */
 function Credits() {
   return (
-    <Block title="Credits">
+    <Block title="Credits" note="What TMDB and TheTVDB ask for">
       <div className="flex flex-col gap-4 px-4 py-4">
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           <a href="https://www.themoviedb.org" className="self-start rounded-sm">
             <img src={tmdbLogo} alt="TMDB" width={108} height={14} className="block h-[14px] w-auto" />
           </a>
