@@ -134,8 +134,8 @@ class EverySignCanMatchTest(unittest.TestCase):
                         self.assertTrue(any(diagnosis.sign_fits(m['sign'], fp) for fp in reachable), m['sign'])
 
     def test_nothing_to_play_with_the_dev_switch_on_is_where_the_search_failed(self):
-        folder = variant(self, LOG_CUT, {'outcome': 'nothing to play', 'why': 'the list was empty', 'sources': 0},
-                         keep='list')
+        why = "the list held no Source: KaijuFlow's search kept 0 Sources and its filters kept none"  # as #287's check wrote it
+        folder = variant(self, LOG_CUT, {'outcome': 'nothing to play', 'why': why, 'sources': 0}, keep='list')
         [f] = diagnosis.diagnose(folder)['failures']
         self.assertEqual((f['kind'], f['where']), ('nothing to play', 'indexer_page ok'))  # the search lines come after
         self.assertEqual({t['id'] for t in f['leads']}, signs_of('nothing to play'))
@@ -195,6 +195,14 @@ NO_ABSENT_CAPTURE_YET = [
 RECIPE_CAPTURES = [
     ('unscramble-read-error', READ_ERROR, HHWEB, DEAD_PACK, TWILIGHT),
     ('unchecked-dead-season-pack', DEAD_PACK, TWILIGHT, READ_ERROR, HHWEB),
+    ('altmount-ssee-episode-names', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
+    ('yearless-pack-of-another-show', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),
+]
+# A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
+# capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
+RECIPE_NO_ABSENT_CAPTURE_YET = [
+    ('film-posted-yearless-as-anime', HEAVENS, None, GHOST,
+     'its one Clue, search-missed-yearless-release, has no capture that answers no yet (NO_ABSENT_CAPTURE_YET)'),
 ]
 
 
@@ -239,10 +247,20 @@ class CluesOnRealCapturesTest(unittest.TestCase):
                     ev, f = failure_of(folder, release)
                     self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], want)
 
+    def test_a_recipe_with_no_absent_capture_yet_proves_its_cause_and_cannot_tell_on_the_other(self):
+        entries = {e['id']: e for e in diagnosis.load_index()}
+        for cause, yes_folder, yes_release, other, why in RECIPE_NO_ABSENT_CAPTURE_YET:
+            lead = dict(entries[cause], sign='*', sign_rules=1)
+            for folder, release, want in ((yes_folder, yes_release, 'proved'), (other, None, "can't tell")):
+                with self.subTest(recipe=cause, capture=os.path.basename(folder)):
+                    ev, f = failure_of(folder, release)
+                    self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], want)
+            self.assertTrue(why)
+
     def test_every_recipe_that_runs_is_tried_on_two_captures(self):
         runs = sorted(e['id'] for e in diagnosis.load_index()
                       if e['confirm'] != casebook.NO_EVIDENCE and all(c['clue'] in clues.CLUES for c in e['confirm']))
-        self.assertEqual(runs, sorted(r[0] for r in RECIPE_CAPTURES))
+        self.assertEqual(runs, sorted([r[0] for r in RECIPE_CAPTURES] + [r[0] for r in RECIPE_NO_ABSENT_CAPTURE_YET]))
 
 
 def stored_check(case, name='2026-11-24T070000Z-quick-check', plays=(READ_ERROR, DEAD_PACK)):
