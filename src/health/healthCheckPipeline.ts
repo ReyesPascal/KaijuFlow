@@ -18,8 +18,8 @@ import type { HealthCheckResult, HealthCheckOptions } from './types.js';
 import { downloadAndParseNzb, CircuitChangedError } from './nzbParser.js';
 import { extractFilename, isVideoFile, isCompressedArchive, getVideoContainerType, getContainerFromArchiveFiles } from './fileClassifier.js';
 import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments } from './archiveGrouper.js';
-import { NntpConnectionPool, healthCheckConnectionCap } from './nntpConnection.js';
-import { checkFirstArticles, noteFirstArticle } from '../archive/unscramble.js';
+import { NntpConnectionPool } from './nntpConnection.js';
+import { noteFirstArticle } from '../archive/unscramble.js';
 import { checkArticlesMultiProvider } from './articleChecker.js';
 import { whyAltMountCannotStream, whyAltMountCannotFindEpisode, altMountEpisodeNames, whyPackLacksEpisode, archiveVideoNames } from './altmountPassRule.js';
 import { seasonEpisodeOf } from '../backends/altmount.js';
@@ -181,7 +181,7 @@ async function checkNzb(
     // Try each enabled provider until one succeeds (pool providers first, then backups)
     // Always on for an archive, whatever options.archiveInspection says: the pass rule needs it (ADR 0009)
     let archiveInfo = null;
-    // The bytes the header was read from: the checked part's first article and the next ones (#403 reuses them).
+    // The bytes the header was read from: the checked part's first article and the next ones (Unscramble reuses them, #403).
     let inspectedHeader: Buffer | undefined;
     if (fileType === 'archive' && fileToCheck.segments.length > 0) {
       const inspectionProviders = [
@@ -305,22 +305,10 @@ async function checkNzb(
         log(`→ Blocked: ${lacks}`);
         return { status: 'blocked', message: lacks, playable: false, password, containerType, episodeOnly: true };
       }
-      // A Scrambled RAR set (#403, ADR 0005 amended 2026-12-01): the first article of every part, read as Unscramble
-      // reads them and kept for it. AltMount reads each volume's first article when it imports, and a STAT cannot see
-      // one whose body is gone: one missing or holding no data blocks the Source. A read that fails otherwise leaves the
-      // check as it was (the prepare's Unscramble reads what is left).
-      if (archiveInfo?.format === 'rar5') {
-        if (inspectedHeader) noteFirstArticle(fileToCheck.segments[0].messageId, inspectedHeader);
-        const firsts = await checkFirstArticles(
-          archiveFiles.filter(f => f.segments.length > 0).map(f => ({ name: extractFilename(f.subject).trim(), firstArticleId: f.segments[0].messageId })),
-          providers, { pool, connections: healthCheckConnectionCap() },
-        );
-        if (firsts.parts > 0) log(`Scrambled RAR set: first articles of ${firsts.read}/${firsts.parts} parts read (${firsts.ms} ms)`);
-        if (firsts.missing) {
-          log(`→ Blocked: first article missing (${firsts.missing})`);
-          return { status: 'blocked', message: `First article missing: ${firsts.missing}`, playable: false, password, containerType };
-        }
-      }
+      // The part's first article the header read took is remembered for Unscramble (#403), so the prepare does not read
+      // it again. The check reads no other part's first article (#411, ADR 0005 amended): a Scrambled RAR set's are read
+      // once, by Unscramble, for the Source being prepared, which refuses the set when one is missing.
+      if (archiveInfo?.format === 'rar5' && inspectedHeader) noteFirstArticle(fileToCheck.segments[0].messageId, inspectedHeader);
     }
 
     // Sample articles from the selected file
