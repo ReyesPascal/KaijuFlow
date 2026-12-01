@@ -280,9 +280,9 @@ const scenarios = [
     // its alternatives in Latin letters stand in).
     name: 'a foreign show with TVDB off is asked by TMDB\'s original title, and found-by names it',
     run: async w => withTmdb(w, async () => {
-      const id = 'tt6468322', episode = 3;
+      const id = 'tt6468322', episode = 2;
       const original = episodeRelease(w, 'La casa de papel', episode, 'KFF2', 1800);
-      w.indexer.offerByName('La casa de papel S01E03', [original]);
+      w.indexer.offerByName('La casa de papel S01E02', [original]);
       const { result, search } = await withSearchLines(w, () => asked(w, 'series', `${id}:1:${episode}`));
       const names = namesAsked(result.names);
       assert.equal(names[0], 'Money Heist', JSON.stringify(result.names));
