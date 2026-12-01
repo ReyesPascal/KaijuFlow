@@ -21,11 +21,14 @@ interface HealthCheckDeps {
   updateProvider: (id: string, updates: Partial<UsenetProvider>) => UsenetProvider;
   deleteProvider: (id: string) => void;
   reorderProviders: (orderedIds: string[]) => void;
+  /** After a provider is added, changed, removed or reordered: the built-in AltMount gets it (#325). Never throws. */
+  onProvidersChanged?: () => Promise<unknown>;
 }
 
 export function createHealthCheckRoutes(deps: HealthCheckDeps): Router {
   const router = Router();
   const { getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } = deps;
+  const providersChanged = () => deps.onProvidersChanged?.() ?? Promise.resolve();
 
   // Usenet provider connection test endpoint
   router.post('/test', async (req, res) => {
@@ -128,9 +131,9 @@ export function createHealthCheckRoutes(deps: HealthCheckDeps): Router {
     res.json(getProviders());
   });
 
-  router.post('/providers', (req, res) => {
+  router.post('/providers', async (req, res) => {
     try {
-      const { name, host, port, useTLS, username, password, enabled, type } = req.body;
+      const { name, host, port, useTLS, username, password, enabled, type, connections } = req.body;
 
       if (!name || !host) {
         return res.status(400).json({ error: 'Name and host are required' });
@@ -144,39 +147,44 @@ export function createHealthCheckRoutes(deps: HealthCheckDeps): Router {
         username: username || '',
         password: password || '',
         enabled: enabled ?? true,
-        type: type || 'pool'
+        type: type || 'pool',
+        ...(typeof connections === 'number' && connections > 0 ? { connections } : {}),
       });
+      await providersChanged();
       res.status(201).json(provider);
     } catch (error) {
       res.status(400).json({ error: (error as Error).message });
     }
   });
 
-  router.put('/providers/:id', (req, res) => {
+  router.put('/providers/:id', async (req, res) => {
     try {
       const provider = updateProvider(req.params.id, req.body);
+      await providersChanged();
       res.json(provider);
     } catch (error) {
       res.status(400).json({ error: (error as Error).message });
     }
   });
 
-  router.delete('/providers/:id', (req, res) => {
+  router.delete('/providers/:id', async (req, res) => {
     try {
       deleteProvider(req.params.id);
+      await providersChanged();
       res.status(204).send();
     } catch (error) {
       res.status(400).json({ error: (error as Error).message });
     }
   });
 
-  router.post('/providers/reorder', (req, res) => {
+  router.post('/providers/reorder', async (req, res) => {
     try {
       const { orderedIds } = req.body;
       if (!Array.isArray(orderedIds)) {
         return res.status(400).json({ error: 'orderedIds must be an array of provider IDs' });
       }
       reorderProviders(orderedIds);
+      await providersChanged();
       res.json({ success: true });
     } catch (error) {
       res.status(400).json({ error: (error as Error).message });

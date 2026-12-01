@@ -45,6 +45,11 @@ export interface ConfigData {
   altmountCategory?: string;
   /** Seconds AltMount may take to prepare a Source. */
   altmountPrepareTimeout?: number;
+  /**
+   * The built-in AltMount's login KaijuFlow made on first start (#325, ADR 0011), the id of the provider it wrote
+   * there and a digest of what it wrote (AltMount never returns a provider's password). Never sent to the UI.
+   */
+  altmountBuiltIn?: { username: string; password: string; providerId?: string; providerSig?: string };
   healthyNzbDbMode?: 'time' | 'storage';
   healthyNzbDbTTL?: number;
   healthyNzbDbMaxSizeMB?: number;

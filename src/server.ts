@@ -41,6 +41,7 @@ import { createSettingsRoutes } from './routes/settings.js';
 import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
 import { createEasynewsProxyRoutes } from './routes/easynewsProxy.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
+import { ensureBuiltInAltmount, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
 import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
 import { createExternalApiRoutes } from './routes/externalApis.js';
 import { createStatsRoutes } from './routes/stats.js';
@@ -162,6 +163,7 @@ app.use('/api/health-check', createHealthCheckRoutes({
   updateProvider,
   deleteProvider,
   reorderProviders,
+  onProvidersChanged: ensureBuiltInAltmount,
 }));
 
 app.use('/api/search-config', createExternalApiRoutes());
@@ -248,6 +250,9 @@ process.on('SIGINT', () => {
   runStaleIndexerStatsCleanup().catch(err =>
     console.error('Stale indexer stats cleanup error:', err)
   );
+
+  // The built-in AltMount (#325, ADR 0011): set up through its API, tried again until it answers.
+  startBuiltInAltmountSetup();
 
   // Each enabled Newznab indexer with no caps saved has them fetched now (#297), so the first search need not wait.
   prefetchIndexerCaps().catch(err => console.error('Indexer caps fetch error:', err));
