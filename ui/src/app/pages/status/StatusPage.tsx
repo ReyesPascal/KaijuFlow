@@ -108,7 +108,7 @@ function Two({ top, sub, tone }: { top: ReactNode; sub?: ReactNode; tone?: State
 
 const NAMES = ['AltMount', 'Usenet provider', 'Indexers', 'Title lookups'];
 
-function Connections({ data, now }: { data: StatusData | null; now: number }) {
+function Connections({ data, now, checking, onCheck }: { data: StatusData | null; now: number; checking: boolean; onCheck: () => void }) {
   const c = data?.connections;
   const rows: { name: string; tone: StateTone; state: string; detail?: string; to?: { label: string; path: string } }[] = c
     ? [
@@ -119,7 +119,20 @@ function Connections({ data, now }: { data: StatusData | null; now: number }) {
       ]
     : NAMES.map((name) => ({ name, tone: 'checking' as const, state: 'Checking…' }));
   return (
-    <Block title="Connections" note={c ? `Checked ${ago(c.checkedAt, now)}` : undefined} className="xl:col-start-1 xl:row-start-1">
+    <Block
+      title="Connections"
+      note={
+        c && (
+          <span className="inline-flex flex-wrap items-baseline gap-x-3">
+            <span>{checking ? 'Checking…' : `Checked ${ago(c.checkedAt, now)}`}</span>
+            <button type="button" className={cn(quiet, 'text-[13px]')} onClick={onCheck} disabled={checking}>
+              Check again
+            </button>
+          </span>
+        )
+      }
+      className="xl:col-start-1 xl:row-start-1"
+    >
       <ul className={list} aria-busy={!c}>
         {rows.map((r) => (
           <li key={r.name} className={mainRow}>
@@ -286,7 +299,7 @@ export function StatusPage() {
       <Strip verdict={verdict} checking={checking} onCheck={recheck} />
       {load.phase !== 'failed' && (
         <div className="grid grid-cols-1 gap-y-8 xl:grid-cols-[minmax(0,1fr)_320px] xl:grid-rows-[auto_auto] xl:gap-x-10">
-          <Connections data={data} now={now} />
+          <Connections data={data} now={now} checking={checking} onCheck={recheck} />
           <RecentPlays data={data} now={now} />
           <Today data={data} />
           <ThisKaijuFlow version={data?.version ?? null} />

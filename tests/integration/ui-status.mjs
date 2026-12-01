@@ -77,6 +77,25 @@ try {
     await ctx.close();
   });
 
+  await check('with AltMount down the verdict says nothing can play; when it is back, Check again says so', async () => {
+    const { ctx, page } = await open();
+    await page.goto(base + '/status');
+    await verdict(page).getByText('Everything plays. One indexer is failing.').waitFor({ timeout: 30_000 });
+    world.backend.setDown(true);
+    try {
+      await page.getByRole('button', { name: 'Check again' }).click();
+      const v = verdict(page);
+      await v.getByText('Nothing can play: AltMount is not answering.').waitFor({ timeout: 30_000 });
+      const connections = page.getByRole('region', { name: 'Connections' });
+      await connections.getByText('Not answering').waitFor();
+    } finally {
+      world.backend.setDown(false);
+    }
+    await verdict(page).getByRole('button', { name: 'Check again' }).click();
+    await verdict(page).getByText('Everything plays. One indexer is failing.').waitFor({ timeout: 30_000 });
+    await ctx.close();
+  });
+
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
 } catch (e) {
   Object.assign(report, { status: 'fail', error: String(e?.stack || e), server_output: world?.log().slice(-4000) });
