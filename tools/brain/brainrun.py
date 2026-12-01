@@ -254,6 +254,9 @@ class RealIO:
     def preflight(self, seen=None):
         return checked(self.cfg, self, seen)
 
+    def tvdb_state(self):
+        return testbed.tvdb_state(self.cfg['test_dir'])
+
     def marker(self):
         return br.read_json(os.path.join(self.cfg['store'], 'LIMIT_REACHED.json'))
 
@@ -1074,6 +1077,8 @@ def preflight(cfg, io, seen=None):
     if seen is not None:
         seen['load'] = load
         seen['machine'] = {'power': power, **io.cpu_policy(), 'cpu_probe_ms': probe}
+        # (#399) TVDB switched off by testbed.py tvdb off: a warning, never a refusal (a check may play without it on purpose)
+        seen['tvdb'] = io.tvdb_state()
     problems += allowance_problems(cfg, io, rep, readable)
     # 12. (#303) every switched-on indexer answers one one-result search through the stand-in; sent last, and only when
     # nothing else refused, so a refused check spends no request
@@ -1312,6 +1317,8 @@ def preflight_command(cfg, io):
     problems = checked(cfg, io, seen)
     for p in problems:
         print(p)
+    if seen.get('tvdb') == 'off':
+        print(testbed.TVDB_OFF_SENTENCE)
     if not problems:
         idle = f' and idle (1-minute load below {BUSY_LOAD:.2f})' if waits_for_idle(cfg) else ''
         machine = (f'; the machine is plugged in{idle}, HOST_IP and altmountUrl are its addresses, {NEWS_HOST} resolves outside 10.x'
@@ -1492,6 +1499,8 @@ def play_check(cfg, io, kind, steps):
     problems = io.preflight(seen)
     if problems:
         raise PreflightFailed(problems)
+    if seen.get('tvdb') == 'off':
+        print(testbed.TVDB_OFF_SENTENCE, flush=True)
     started = io.now()
     run_dir = br.create_run_dir(cfg['runs_root'], cfg['name'], started)
     os.makedirs(os.path.join(run_dir, 'logs'))
@@ -1499,7 +1508,7 @@ def play_check(cfg, io, kind, steps):
              'folder': os.path.basename(run_dir), 'titles': [], 'visits': [], 'null': None, 'stopped': None, 'error': None,
              'indexers': list(cfg['indexers']), 'browse_pause_s': cfg['browse_pause'], 'settings': {}, 'commit': None,
              'head': None, 'dirty': None, 'altmount': None, 'start_load': round(seen['load'], 2) if 'load' in seen else None,
-             'machine': seen.get('machine'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
+             'machine': seen.get('machine'), 'tvdb': seen.get('tvdb'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
     logbuf, handle, failure, restore_signals = {}, None, None, lambda: None
     check['plays'] = []  # both containers' lines per visit, for the evidence folders (never in raw.json)
     try:
@@ -1727,7 +1736,7 @@ def write_check_ending(cfg, io, check, started, logbuf):
                                                           'replaced': check.get('replaced') or []}, indent=1))
     meta = {k: check.get(k) for k in ('kind', 'name', 'status', 'verdict', 'headline', 'started', 'finished', 'seconds', 'commit',
                                       'head', 'dirty', 'altmount', 'titles', 'indexers', 'null', 'stopped', 'error', 'browse_pause_s',
-                                      'start_load', 'machine')}
+                                      'start_load', 'machine', 'tvdb')}
     _write(os.path.join(run_dir, 'meta.json'), json.dumps(meta, indent=1, sort_keys=True))
     result = {'pass': 'pass', 'fail': 'FAIL'}.get(check['verdict']) or {'null': 'NULL'}.get(check['status'], check['status'])
     br.append_index_row(os.path.join(cfg['runs_root'], 'INDEX.md'), {
