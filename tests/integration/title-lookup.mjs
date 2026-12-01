@@ -78,12 +78,12 @@ const scenarios = [
       let held;
       try { held = await timed(w, 'movie', 'tt0457430'); } finally { w.tmdb.source.hold(0); }
       assert.ok(held.ms < LIMIT_MS + SEARCH_MS, `the list took ${held.ms} ms with TMDB held 4 s`);
-      assert.deepEqual(held.names, ["Pan's Labyrinth 2007", "Pan's Labyrinth"], 'asked by Cinemeta\'s name and year, TMDB\'s left out');
+      assert.deepEqual(held.names, ['Pans Labyrinth 2007', 'Pans Labyrinth'], 'asked by Cinemeta\'s name and year, TMDB\'s left out');
       await w.tmdb.source.answered();
       const next = await timed(w, 'movie', 'tt0457430');
       assert.ok(next.ms < SEARCH_MS, `the next list took ${next.ms} ms`);
       assert.deepEqual(next.tmdb, [], 'TMDB is not asked again: its late answer was kept');
-      assert.deepEqual(next.names, ["Pan's Labyrinth 2006", "Pan's Labyrinth"], 'asked by TMDB\'s year');
+      assert.deepEqual(next.names, ['Pans Labyrinth 2006', 'Pans Labyrinth'], 'asked by TMDB\'s year');
       return { held, next };
     }),
   },
