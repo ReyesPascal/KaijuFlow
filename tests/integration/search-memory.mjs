@@ -155,7 +155,8 @@ const scenarios = [
     // search does not ask by; its next episode is asked by that alias, and what it finds is sure by Search memory.
     name: 'a show that is not anime is asked the remembered way too, and what it finds is sure',
     run: async w => withKeys(w, async () => {
-      const show = 'tt6468322', alias = 'Papírový dům';
+      // The searcher asks by a name without its accents ("Papirovy dum"); found-by names it as TVDB writes it.
+      const show = 'tt6468322', alias = 'Papírový dům', query = 'Papirovy dum';
       const source = (episode, tag, gb) => {
         const title = `Papirovy.dum.S01E${pad(episode)}.1080p.WEB.H264-${tag}`, media = mediaFor(tag);
         return { tag, title, media, link: w.backend.addSeries(tag, title, [{ season: 1, episode, media }]), size: gb * GB };
@@ -169,12 +170,12 @@ const scenarios = [
         return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
       });
       assertBytes(played.body, first.media, 'episode 3 plays its Source named by the alias');
-      assert.ok(!w.indexer.names.slice(names).some(n => n.q.startsWith(alias)), 'not asked by the alias before it played');
+      assert.ok(!w.indexer.names.slice(names).some(n => n.q.startsWith(query)), 'not asked by the alias before it played');
       const next = source(4, 'KFSMH4', 2);
       w.indexer.offer(show, []);
-      w.indexer.offerByName(`${alias} S01E04`, [next]);
+      w.indexer.offerByName(`${query} S01E04`, [next]);
       const seen = await listAndPlay(w, 4, show);
-      assert.ok(seen.queries.includes(`${alias} S01E04`), `asked by the remembered alias: ${JSON.stringify(seen.queries)}`);
+      assert.ok(seen.queries.includes(`${query} S01E04`), `asked by the remembered alias: ${JSON.stringify(seen.queries)}`);
       assert.deepEqual(seen.ways[`memory:tvdb:season "${alias}"`], [[next.title, 'sure', 'search memory']], JSON.stringify(seen.ways));
       assertBytes(seen.answer.body, next.media, 'its find plays');
       return seen;
