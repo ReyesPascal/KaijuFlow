@@ -28,9 +28,22 @@ import testbed  # noqa: E402
 QUICK_KINDS = {'popular-film': 2, 'rare-film': 1, 'popular-episode': 1, 'rare-episode': 1}  # the 5 titles' kinds (draw.KINDS)
 SLOW_PLAY_S = 60  # video later than this after the press is a slow play (GLOSSARY "Slow play")
 PLAY_TIMEOUT_S = 300  # how long the press is waited on: a slow play still shows, a play that never starts ends as a fail
-# What one title can ask of an indexer at most, for the allowance check: a few searches (pages, title variants) and the
-# Walk's 30 grabs (#228).
-NEED_PER_TITLE = {'search': 12, 'download': 30}
+# The searches one title can ask of each indexer (#388): those of the title that asks most, an anime episode past its
+# first season with 3 other names and a cour of its own that nothing is found for (KaijuFlow's searchOrchestrator; the
+# integration world counts its 20 name queries, tests/integration/title-lookup.mjs), one request per query. A foreign
+# show asks 24 at most (its other names not counted straight through, no own cour, but the absolute fallback by every
+# name), a film 11 (3 IDs, 4 names, the 3 other names again, the yearless search).
+SEARCHES_OF_A_TITLE = {
+    'by ID': 4,  # IMDb, TMDB, TVDB and TVmaze, as many as the indexer's caps list (Kaiju Search, #285)
+    'by name in its season': 4,  # its main name and its 3 other names (#383, #386)
+    'by number counted straight through': 4,  # one per name (#384)
+    "by its own cour's name": 1,  # name:anilist:own or name:manami:own (#384, #385)
+    "by Search memory's way": 1,  # when the queries above do not ask it (#387)
+    'packs': 2,  # its season pack and the series pack from season 1
+    'its other names again': 9,  # the alt-title retry when nothing was found: each of the 3 with its 2 packs (#386)
+}
+# What one title can ask of an indexer at most, for the allowance check: its searches and the Walk's 30 grabs (#228).
+NEED_PER_TITLE = {'search': sum(SEARCHES_OF_A_TITLE.values()), 'download': 30}
 # the step lines a check keeps per visit (KaijuFlow's [KF-STEP]): each indexer page's answer, the search's filter count, the
 # list going out, the Play-time check's, the play's
 KEPT_STEPS = ('indexer_page', 'list_filter', 'list', 'play_check', 'played', 'play_failed')

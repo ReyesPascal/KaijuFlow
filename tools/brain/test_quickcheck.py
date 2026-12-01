@@ -1315,24 +1315,38 @@ class CheckPreflightTest(unittest.TestCase):
 
     def test_searches_still_count_per_indexer(self):
         # every title is searched on every indexer, so each needs the check's searches itself
-        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (59, 100)})
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (126, 100)})
         code, text = run_command(self.cfg, FakeWorld(self.cfg))
         self.assertEqual(code, 1, text)
-        # 60 for the titles, 1 for the preflight's search (#303), 1 for KaijuFlow's caps fetch (#297)
-        self.assertIn('drunkenslug has 59 searches left today, and the check may need 62', text)
+        # 5 titles at 25 (#388), 1 for the preflight's search (#303), 1 for KaijuFlow's caps fetch (#297)
+        self.assertIn('drunkenslug has 126 searches left today, and the check may need 127', text)
+
+    def test_a_title_is_charged_the_searches_its_other_names_and_numbers_ask(self):
+        # #388: an anime episode past its first season asks each indexer by 4 IDs, by its name and 3 other names in its
+        # season and counted straight through, by its own cour's name, by Search memory's way, for 2 packs, and when
+        # nothing is found its 3 other names again, each with its 2 packs: 25 searches, so one title with the preflight's
+        # and the caps fetch's is 27 (the integration world counts the 20 name queries, title-lookup.mjs)
+        drill = dict(self.cfg, check_titles=1)
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (26, 100)})
+        code, text = run_command(drill, FakeWorld(drill))
+        self.assertEqual(code, 1, text)
+        self.assertIn('drunkenslug has 26 searches left today, and the check may need 27', text)
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (27, 100)})
+        code, text = run_command(drill, FakeWorld(drill))
+        self.assertEqual(code, 0, text)
 
     def test_the_caps_fetch_counts_one_more_search_on_each_indexer(self):
         # owner's pick, 2026-11-30: KaijuFlow asks each indexer for its caps once (#297), and the stand-in counts it
-        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (61, 100)})
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (126, 100)})
         code, text = run_command(self.cfg, FakeWorld(self.cfg))
         self.assertEqual(code, 1, text)
-        self.assertIn('drunkenslug has 61 searches left today, and the check may need 62', text)
-        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (62, 100)})
+        self.assertIn('drunkenslug has 126 searches left today, and the check may need 127', text)
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (127, 100)})
         code, text = run_command(self.cfg, FakeWorld(self.cfg))
         self.assertEqual(code, 0, text)
 
     def test_a_full_check_charges_ten_downloads_a_title(self):
-        # owner's pick, 2026-11-30: 36 titles at 10 each is 360, under the 450 + 100 a day; searches stay 12 a title
+        # owner's pick, 2026-11-30: 36 titles at 10 each is 360, under the 450 + 100 a day; searches stay 25 a title (#388)
         self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 100)})
         full = dict(self.cfg, full_check=True, check_titles=36)
         code, text = run_command(full, FakeWorld(full))
@@ -1344,11 +1358,14 @@ class CheckPreflightTest(unittest.TestCase):
                       'and the check may need 360', text)
 
     def test_the_full_checks_preflight_alone_asks_for_the_full_checks_allowance(self):
-        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (433, 100)})  # 36 titles x 12 + 2 = 434 searches
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (901, 100)})  # 36 titles x 25 + 2 = 902 searches (#388)
         full = dict(self.cfg, full_check=True)
         code, text = run_command(full, FakeWorld(full))
         self.assertEqual(code, 1, text)
-        self.assertIn('drunkenslug has 433 searches left today, and the check may need 434', text)
+        self.assertIn('drunkenslug has 901 searches left today, and the check may need 902', text)
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (902, 100)})
+        code, text = run_command(full, FakeWorld(full))
+        self.assertEqual(code, 0, text)
 
     def test_a_drill_down_asks_for_one_titles_allowance(self):
         self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 0)})
