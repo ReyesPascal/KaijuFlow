@@ -367,6 +367,26 @@ const scenarios = [
       return { found, none };
     },
   },
+  {
+    // #385: AniList is asked for every anime title: TMDB's original title against AniList's native title, the year (±1)
+    // and TV agreeing, for the show's first season; the requested season's entry reached by SEQUEL links over TV entries
+    // (Frieren's season 2: one link, to "Sousou no Frieren 2nd Season", AniList 182255, past the mini-anime ONAs). That
+    // entry's romaji is an other name, and it is asked in the entry's own numbering ("Sousou no Frieren 2nd Season 05",
+    // as fansubs name it); found-by names AniList as the origin.
+    name: 'a later season of an anime is asked by its AniList season name, and found-by names AniList',
+    run: async w => withTmdb(w, async () => {
+      const fansub = '[SubsPlease] Sousou no Frieren 2nd Season - 05 (1080p) [E5F6A7B8].mkv';
+      offerNamed(w, 'Sousou no Frieren 2nd Season 05', [fansub]);
+      const anilist = w.anilist.asked.length;
+      const seen = await searched(w, 'series', 'tt22248376:2:5');
+      const askedAnilist = w.anilist.asked.slice(anilist);
+      assert.ok(seen.names.includes('Sousou no Frieren 2nd Season S02E05'), `asked by the season's AniList name: ${JSON.stringify(seen.names)}`);
+      assert.ok(seen.names.includes('Sousou no Frieren 2nd Season 05'), `in the season's own numbering: ${JSON.stringify(seen.names)}`);
+      assert.ok(askedAnilist.some(a => a.variables?.id === 182255), `the season's entry asked by its id: ${JSON.stringify(askedAnilist)}`);
+      assert.deepEqual(seen.ways['name:anilist:own "Sousou no Frieren 2nd Season"'], [[fansub, 'sure', 'episode number']], JSON.stringify(seen.ways));
+      return { seen, askedAnilist };
+    }),
+  },
 ];
 
 try {
