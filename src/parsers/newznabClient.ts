@@ -40,10 +40,24 @@ function apiLimitsOf(channel: any): ApiLimits | undefined {
   return Object.values(limits).some((v) => v !== undefined) ? limits : undefined;
 }
 
+/**
+ * A Newznab error reply, `<error code="100" description="Incorrect user credentials"/>`. Indexers send one with HTTP 200
+ * for a wrong or reset key, a reached limit and the like, so it is a failed request, never "no results" (spec #323's
+ * second review, item 4).
+ */
+export class NewznabErrorReply extends Error {
+  constructor(readonly code: string, readonly description: string) {
+    super(`the indexer answered error ${code}: ${description}`);
+    this.name = 'NewznabErrorReply';
+  }
+}
+
 // Shared Newznab XML parser with pagination metadata
-// Extracts NZBSearchResult[] plus total/offset from <newznab:response>
+// Extracts NZBSearchResult[] plus total/offset from <newznab:response>; throws NewznabErrorReply for an error reply.
 export async function parseNewznabXmlWithMeta(xmlData: string): Promise<NewznabParsedResponse> {
   const parsed = await parseStringPromise(xmlData);
+  const error = parsed?.error?.$;
+  if (error) throw new NewznabErrorReply(String(error.code ?? ''), String(error.description ?? ''));
 
   // Extract pagination from <newznab:response offset="0" total="500" />
   let total: number | undefined;
@@ -150,7 +164,7 @@ export async function fetchIndexerCaps(
   const caps = capsOfReply(parsed);
   if (!caps) {
     const e = parsed?.error?.$;
-    throw new Error(e ? `the indexer answered error ${e.code}: ${e.description}` : 'no <searching> block in the caps reply');
+    throw e ? new NewznabErrorReply(String(e.code), String(e.description)) : new Error('no <searching> block in the caps reply');
   }
 
   const shown = (ps?: string[]) => (ps ? `[${ps.join(', ')}]` : 'unknown');

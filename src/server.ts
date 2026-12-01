@@ -22,6 +22,7 @@ import * as login from './auth/auth.js';
 import { createRecovery } from './auth/recovery.js';
 import { requireAuth, validateManifestKey } from './auth/authMiddleware.js';
 import { requestContext } from './requestContext.js';
+import { answerRouteErrors } from './routeErrors.js';
 import { resolveBaseUrl } from './utils/urlHelpers.js';
 import { UI_PAGE_PATH, OLD_UI_PATH } from './uiPages.js';
 import { initAnimeDatabase, startDailyRefresh, stopDailyRefresh, getDatabaseStatus } from './anime/animeDatabase.js';
@@ -248,6 +249,9 @@ app.get('*', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(__dirname, '..', 'ui', 'dist', 'index.html'));
 });
+
+// Last: any route's failure, an async one's too, is answered in words instead of ending KaijuFlow.
+answerRouteErrors(app);
 
 // Start server
 // Clean up orphaned segment cache file from previous versions

@@ -174,8 +174,11 @@ export function restoreIndexer(token: string): Reply {
   return { ok: true, message: `${indexer.name} is back.` };
 }
 
-/** Change an indexer's address or key after a passing test search (the caller runs it); the key is never sent back. */
-export function saveTestedIndexer(name: string, updates: Pick<UsenetIndexer, 'url' | 'apiKey'> & { caps?: UsenetIndexer['caps'] }): void {
+/** Change an indexer's address or key after a passing test search (the caller runs it); the key is never sent back.
+ *  The indexer may have been removed while its test search ran. */
+export function saveTestedIndexer(name: string, updates: Pick<UsenetIndexer, 'url' | 'apiKey'> & { caps?: UsenetIndexer['caps'] }): Reply {
+  if (!find(name)) return notFound(name);
   updateIndexer(name, { url: updates.url, apiKey: updates.apiKey, ...(updates.caps ? { caps: updates.caps } : {}) });
   changed(name);
+  return { ok: true, message: 'Saved' };
 }

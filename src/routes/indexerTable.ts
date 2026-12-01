@@ -14,6 +14,7 @@ import { getIndexers, updateSettings } from '../config/index.js';
 import { fetchIndexerCaps } from '../parsers/newznabClient.js';
 import { runTestSearch, type FetchLike } from '../parsers/indexerTestSearch.js';
 import { userAgent } from '../userAgent.js';
+import { trackQuery } from '../statsTracker.js';
 import { normalizeNewznabUrl } from './indexers.js';
 import { getIndexerTable, proxyView, removeIndexer, restoreIndexer, saveTestedIndexer, switchIndexer, type Reply } from '../indexers/indexerTable.js';
 
@@ -92,10 +93,14 @@ export function createIndexerTableRoutes(deps: { proxyFetch: FetchLike }): Route
     if (url === ix.url && apiKey === ix.apiKey && !text(req.body?.apiKey)) {
       return res.status(400).json({ ok: false, message: 'Paste the new API key from the indexer.' });
     }
+    const started = Date.now();
     const tested = await runTestSearch(deps.proxyFetch, url, apiKey, ix.name, userAgent());
     if (!tested.ok) return res.status(422).json({ ok: false, message: tested.message });
     const caps = url !== ix.url || !ix.caps ? await fetchIndexerCaps(url, apiKey, ix.name).catch(() => undefined) : undefined;
-    saveTestedIndexer(ix.name, { url, apiKey, caps });
+    const saved = saveTestedIndexer(ix.name, { url, apiKey, caps });
+    if (!saved.ok) return send(res, saved);
+    // The passing test search is the indexer's last search, so the row and Status answer now, not after the next search.
+    trackQuery(ix.name, true, Date.now() - started, tested.results ?? 0);
     res.json({ ok: true, message: `Saved. ${tested.message}` });
   });
 

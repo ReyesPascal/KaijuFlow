@@ -1,12 +1,13 @@
 /**
  * Logs in to a Usenet provider once and says what happened in words (#326), for the provider form's Save and test.
  * It opens one connection outside the health checks' connection cap, reads the greeting, sends AUTHINFO when a
- * username is given, and closes. TLS certificates are checked per "Verify TLS certificates".
+ * username is given, and closes. With no username it reads once (NO_LOGIN_READ), since most servers greet anyone and
+ * refuse every read until a login. TLS certificates are checked per "Verify TLS certificates".
  */
 
 import * as net from 'net';
 import * as tls from 'tls';
-import { tlsConnectOptions } from './nntpConnection.js';
+import { NO_LOGIN_READ, noLoginAnswer, tlsConnectOptions } from './nntpConnection.js';
 
 export interface UsenetLogin {
   host: string; port: number; useTLS: boolean; username: string; password: string;
@@ -41,7 +42,7 @@ function describe(err: NodeJS.ErrnoException, s: UsenetLogin): string {
 export function testUsenetLogin(s: UsenetLogin): Promise<LoginResult> {
   return new Promise(resolve => {
     let done = false;
-    let stage: 'greeting' | 'user' | 'pass' = 'greeting';
+    let stage: 'greeting' | 'read' | 'user' | 'pass' = 'greeting';
     let buffer = '';
     const socket: net.Socket = s.useTLS ? tls.connect({ ...tlsConnectOptions(s.host, s.port), ...(s.verifyTlsCertificates === undefined ? {} : { rejectUnauthorized: s.verifyTlsCertificates }) }) : net.connect({ host: s.host, port: s.port });
     const finish = (r: LoginResult) => {
@@ -61,9 +62,14 @@ export function testUsenetLogin(s: UsenetLogin): Promise<LoginResult> {
         const code = line.slice(0, 3);
         if (stage === 'greeting') {
           if (code !== '200' && code !== '201') return finish({ ok: false, message: `The server refused the connection: "${line.trim()}".` });
-          if (!s.username) return finish({ ok: true, message: 'Connected (the server asked for no login)' });
-          stage = 'user';
-          socket.write(`AUTHINFO USER ${s.username}\r\n`);
+          stage = s.username ? 'user' : 'read';
+          socket.write(s.username ? `AUTHINFO USER ${s.username}\r\n` : `${NO_LOGIN_READ}\r\n`);
+        } else if (stage === 'read') {
+          const answer = noLoginAnswer(line);
+          if (answer === 'reads') return finish({ ok: true, message: 'Connected (the server asked for no login)' });
+          return finish({ ok: false, message: answer === 'needs-login'
+            ? 'This server needs a login: enter the username and password from your provider\'s welcome email.'
+            : `The server refused to serve without a login ("${line.trim()}"). Enter the username and password from your provider's welcome email.` });
         } else if (code === '281') {
           return finish({ ok: true, message: 'Connected' });
         } else if (code === '381' && stage === 'user') {

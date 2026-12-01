@@ -132,8 +132,9 @@ try {
       { host: usenet.host, port: usenet.port, useTLS: false, ...USENET_LOGIN, connections: 30, enabled: true, type: 'pool' });
     assert.equal(altmount.state.providers.length, 1, 'AltMount holds one provider');
     const a = altmount.state.providers[0];
+    // rules.md "Connection caps": the plan's 30 less the 8 KaijuFlow's own checks may hold.
     assert.deepEqual({ host: a.host, port: a.port, username: a.username, password: a.password, max_connections: a.max_connections, tls: a.tls },
-      { host: usenet.host, port: usenet.port, ...USENET_LOGIN, max_connections: 30, tls: false });
+      { host: usenet.host, port: usenet.port, ...USENET_LOGIN, max_connections: 22, tls: false });
   });
 
   await check('seam 2: the setup state now says the provider passed', async () => {

@@ -189,6 +189,45 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(brainrun.snapshot_settings(td), testbed.settings_report(td)['settings'])
 
 
+class TvdbPinTest(unittest.TestCase):
+    """The TVDB PIN (`searchConfig.tvdbPin`, #327) goes with a subscriber key and is as secret as the key (spec #323's
+    second review, item 9): the tools that show or keep a copy's settings never show it."""
+
+    PIN = 'PLANTED-PIN-4711'
+
+    def copies_with_a_pin(self):
+        td = make_copies(self)
+        path = os.path.join(td, 'config', 'config.json')
+        with open(path) as f:
+            config = json.load(f)
+        config['searchConfig'].update(tvdbApiKey=SECRET, tvdbPin=self.PIN)
+        with open(path, 'w') as f:
+            json.dump(config, f)
+        return td
+
+    def test_read_settings_shows_the_pin_as_stars(self):
+        out = io.StringIO()
+        with unittest.mock.patch.dict(os.environ, {'TEST_DIR': self.copies_with_a_pin()}), contextlib.redirect_stdout(out):
+            self.assertEqual(testbed.main(['testbed.py', 'read-settings', 'kaijuflow']), 0)
+        self.assertNotIn(self.PIN, out.getvalue())
+        self.assertEqual(json.loads(out.getvalue())['kaijuflow']['searchConfig.tvdbPin'], '***')
+
+    def test_a_checks_settings_snapshot_holds_no_pin(self):
+        self.assertNotIn(self.PIN, json.dumps(brainrun.snapshot_settings(self.copies_with_a_pin())))
+
+    def test_a_checks_evidence_is_scrubbed_of_the_pin(self):
+        self.assertIn(self.PIN, testbed.secret_values(self.copies_with_a_pin()))
+
+    def test_the_expected_settings_file_refuses_the_pin(self):
+        path = os.path.join(tempdir(self), 'expected-settings.json')
+        with open(path, 'w') as f:
+            json.dump({'expected': [{'copies': ['kaijuflow'], 'settings': {'searchConfig': {'tvdbPin': self.PIN}}}]}, f)
+        with self.assertRaises(ValueError) as caught:
+            brainrun.load_expected_settings(path)
+        self.assertEqual(str(caught.exception), 'expected-settings.json, entry 1: searchConfig.tvdbPin is a key, a login or a '
+                                                'password, which does not belong in this file')
+
+
 class ShowCommandTest(unittest.TestCase):
     """`testbed.py read-settings [side]`: the reader's output as JSON, the command the secret hook points to (#161)."""
 

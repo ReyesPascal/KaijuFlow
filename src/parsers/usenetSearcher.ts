@@ -13,7 +13,7 @@ import { config } from '../config/index.js';
 import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { userAgent } from '../userAgent.js';
 import { getAxiosProxyConfig, probeSearchExitIp } from '../proxy.js';
-import { parseNewznabXmlWithMeta } from './newznabClient.js';
+import { parseNewznabXmlWithMeta, NewznabErrorReply } from './newznabClient.js';
 import { stripDiacritics, tagSeasonPack, normalizeTitle, extractTitleFromRelease, runSeriesPackQueries, buildSeriesPackPaginationMaxPages, buildSeasonPackPaginationMaxPages, extractSeasonTokens } from './titleMatching.js';
 import { slog, withSubBuffer } from './searchLogger.js';
 import { timeIndexerPage } from '../utils/stepTiming.js';
@@ -35,14 +35,45 @@ function consensusSearchIp(preIp: string | undefined, postIp: string | undefined
 /** The categories of a film's last search (#345): Movies, and TV > Anime, where anime groups post films too. */
 export const YEARLESS_FILM_CATEGORIES = '2000,5070';
 
+/** A failed request in words: the indexer's error reply, its HTTP answer, or why it couldn't be reached. */
+function failureWords(error: any): string {
+  if (error instanceof NewznabErrorReply) return error.message;
+  const r = error?.response;
+  if (r?.status) return `the indexer answered ${r.status}${r.statusText ? ` ${r.statusText}` : ''}`;
+  return error?.code ? `couldn't reach the indexer (${error.code})` : error?.message || 'the request failed';
+}
+
 export class UsenetSearcher {
   public timedOut = false;
+  /** Requests whose reply was read, and why the first failed request failed. */
+  private answered = 0;
+  private firstFailure: string | undefined;
 
   constructor(private indexer: UsenetIndexer) {}
 
+  /**
+   * Why this indexer's search failed, in words, when it did: none of its requests was answered and one got an error (an
+   * error reply such as a reset key's, an HTTP error, no connection). Undefined when one was answered, or when it only
+   * timed out (`timedOut`). The orchestrator keeps it as the indexer's last search, which Status and the Indexers page
+   * read (spec #323's second review, item 4: these errors were swallowed as "no results").
+   */
+  failure(): string | undefined {
+    return this.answered === 0 ? this.firstFailure : undefined;
+  }
+
+  private noteFailure(error: any): void {
+    this.firstFailure ??= failureWords(error);
+  }
+
   /** A search reply's releases. The day's use the indexer reports in it is kept for the Indexers page (#330). */
   private async parseReply(xml: string) {
-    const parsed = await parseNewznabXmlWithMeta(xml);
+    let parsed;
+    try {
+      parsed = await parseNewznabXmlWithMeta(xml);
+    } catch (err) {
+      throw err instanceof NewznabErrorReply ? err : new Error('the indexer\'s answer was not a Newznab reply', { cause: err });
+    }
+    this.answered++;
     noteApiLimits(this.indexer.name, parsed.apiLimits);
     return parsed;
   }
@@ -156,6 +187,7 @@ export class UsenetSearcher {
         this.timedOut = true;
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
+        this.noteFailure(error);
         console.error(`❌ Search error for ${this.indexer.name}:`);
         if (error.response) {
           console.error(`   Status: ${error.response.status}`);
@@ -287,6 +319,7 @@ export class UsenetSearcher {
         this.timedOut = true;
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
+        this.noteFailure(error);
         console.error(`❌ Movie search error for ${this.indexer.name}:`);
         if (error.response) {
           console.error(`   Status: ${error.response.status}`);
@@ -668,6 +701,7 @@ export class UsenetSearcher {
         this.timedOut = true;
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
+        this.noteFailure(error);
         console.error(`❌ TV search error for ${this.indexer.name}:`);
         if (error.response) {
           console.error(`   Status: ${error.response.status}`);

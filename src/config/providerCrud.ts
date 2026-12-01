@@ -13,6 +13,15 @@ export function getProviders(): UsenetProvider[] {
   return [...(configData.healthChecks?.providers || [])];
 }
 
+/**
+ * KaijuFlow's Usenet provider, the one entered once (#326): the first switched-on main provider that has an address.
+ * The Usenet page shows and saves it, setup counts it, the built-in AltMount gets it and Status checks it, all by this
+ * one rule (two copies once drifted: a first entry with no address left AltMount with none, spec #323's review).
+ */
+export function kaijuFlowProvider(providers: UsenetProvider[]): UsenetProvider | undefined {
+  return providers.find(p => p.enabled && p.type !== 'backup' && !!p.host);
+}
+
 export function addProvider(provider: Omit<UsenetProvider, 'id'>): UsenetProvider {
   return changeConfig(() => {
     if (!configData.healthChecks) {

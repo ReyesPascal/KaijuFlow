@@ -37,4 +37,4 @@ export { getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers,
 export { updateSettings } from './settingsUpdater.js';
 
 // 6. Provider CRUD
-export { getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './providerCrud.js';
+export { getProviders, addProvider, updateProvider, deleteProvider, reorderProviders, kaijuFlowProvider } from './providerCrud.js';

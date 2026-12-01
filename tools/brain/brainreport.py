@@ -647,7 +647,7 @@ def classify_failure(v):
 
 SECRET_WORDS = {'key', 'keys', 'apikey', 'secret', 'secrets', 'pass', 'passwd', 'password', 'passwords', 'token', 'tokens',
                 'jwt', 'login', 'logins', 'user', 'username', 'auth', 'authorization', 'cookie', 'cookies',
-                'credential', 'credentials'}
+                'credential', 'credentials', 'pin', 'pins'}  # pin: the TVDB PIN of a subscriber key (#327)
 
 
 def is_secret_name(name):

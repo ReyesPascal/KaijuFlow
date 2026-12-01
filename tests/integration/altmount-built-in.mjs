@@ -101,7 +101,9 @@ try {
     const p = fake.state.providers[0];
     assert.deepEqual({ host: p.host, port: p.port, username: p.username, password: p.password, tls: p.tls, enabled: p.enabled, is_backup_provider: p.is_backup_provider },
       { host: 'news.synthetic.invalid', port: 563, username: 'synthetic-user', password: 'synthetic-pass-1', tls: true, enabled: true, is_backup_provider: false });
-    assert.ok(p.max_connections > 0);
+    // rules.md "Connection caps": KaijuFlow's checks may hold 8 of the plan's connections, so AltMount gets the rest.
+    // This provider names no plan; the Usenet form shows 20 for it.
+    assert.equal(p.max_connections, 12, 'a plan of 20 less the 8 KaijuFlow\'s checks may hold');
   });
 
   await step('a second start changes nothing in AltMount', async () => {
@@ -136,6 +138,39 @@ try {
     await until('the new host in AltMount', () => fake.state.providers[0]?.host === 'news2.synthetic.invalid');
     assert.equal(fake.state.providers.length, 1);
     assert.equal(fake.state.users.length, 1);
+  });
+
+  const restartWith = async (change) => {
+    await stopServer();
+    const cfg = saved();
+    change(cfg);
+    fs.writeFileSync(configFile, JSON.stringify(cfg, null, 2));
+    await startServer({ ALTMOUNT_BUILT_IN: 'true', ALTMOUNT_URL: AM });
+    token = (await call('POST', '/api/auth/login', { username: 'synthetic', password: 'synthetic-login' })).json.token;
+  };
+
+  await step('a first provider with no address is passed over as the Usenet page passes it over: AltMount and Status get the one the page shows', async () => {
+    await restartWith((cfg) => {
+      cfg.healthChecks.providers[0].host = 'news3.synthetic.invalid';
+      cfg.healthChecks.providers.unshift({ id: 'no-address', name: 'Entry with no address', host: '', port: 563, useTLS: true,
+        username: '', password: '', enabled: true, type: 'pool' });
+    });
+    assert.equal((await call('GET', '/api/usenet/provider')).json.provider.host, 'news3.synthetic.invalid', 'the Usenet page shows the one with an address');
+    await until('the same provider in AltMount', () => fake.state.providers[0]?.host === 'news3.synthetic.invalid', 15_000);
+    assert.equal(fake.state.providers.length, 1);
+    const status = (await call('GET', '/api/status?fresh=1')).json.connections.provider;
+    assert.notEqual(status.state, 'Not set up', JSON.stringify(status));
+    assert.match(status.detail, /^news3\.synthetic\.invalid: /, 'Status checks the same provider');
+  });
+
+  await step('with KaijuFlow\'s own check cap set, AltMount gets the plan less that cap, and at least one', async () => {
+    await restartWith((cfg) => {
+      cfg.healthChecks.maxTotalConnections = 5;
+      cfg.healthChecks.providers.find((p) => p.host === 'news3.synthetic.invalid').connections = 40;
+    });
+    await until('AltMount to hold 35', () => fake.state.providers[0]?.max_connections === 35, 15_000);
+    await restartWith((cfg) => { cfg.healthChecks.providers.find((p) => p.host === 'news3.synthetic.invalid').connections = 5; });
+    await until('AltMount to hold 1', () => fake.state.providers[0]?.max_connections === 1, 15_000);
   });
   report.status = 'pass';
 } catch (e) {
