@@ -1,0 +1,96 @@
+/* PROTOTYPE, throwaway. Variant H "Compact": E's role tokens, A's density.
+   Greys: Radix sage (green-tinted). Accent: Radix orange. Status: jade / amber / red.
+   Dark is rebuilt from the dark scales, not inverted. */
+@import '@fontsource-variable/bricolage-grotesque/standard.css';
+@import '@fontsource-variable/public-sans';
+
+[data-direction='H'] {
+  --h-bg: #f7f9f8;            /* sage-2 */
+  --h-surface: #fbfdfc;       /* sage-1 */
+  --h-raised: #eef1f0;        /* sage-3 */
+  --h-sunken: #e6e9e8;        /* sage-4 */
+  --h-text: #1a211e;          /* sage-12 */
+  --h-text-muted: #5f6563;    /* sage-11, 5.9:1 on surface */
+  --h-border: #d7dad9;        /* sage-6, decorative dividers */
+  --h-border-strong: #868e8b; /* sage-9, 3.3:1: control borders */
+  --h-accent: #f76b15;        /* orange-9 */
+  --h-accent-soft: #ffefd6;   /* orange-3 */
+  --h-accent-text: #b84300;   /* orange-11 darkened, 5.3:1 */
+  --h-on-accent: #1a211e;     /* ink on orange, 5.6:1 */
+  --h-ok: #1a7a5e;            /* jade-11, darkened for 5:1 */
+  --h-ok-soft: #e6f7ed;
+  --h-warn: #8f5300;          /* amber-11, darkened for 5:1 */
+  --h-warn-soft: #fff4d5;
+  --h-danger: #c62a2f;        /* red-11 */
+  --h-danger-soft: #feebec;
+  --h-focus: #b84300;
+  --h-radius: 10px;
+  --h-radius-sm: 6px;
+  --h-font: 'Public Sans Variable', system-ui, sans-serif;
+  --h-display: 'Bricolage Grotesque Variable', 'Public Sans Variable', sans-serif;
+  /* the neutral player mock, unbranded whatever the theme */
+  --h-mock-bg: #e8e8e8;
+  --h-mock-row: #f5f5f5;
+  --h-mock-text: #202020;
+  --h-mock-muted: #555555;
+  --h-mock-line: #cfcfcf;
+  --h-mock-play: #ffffff;
+
+  color-scheme: light;
+  background: var(--h-bg);
+  color: var(--h-text);
+  font-family: var(--h-font);
+  font-size: 14px;
+  line-height: 20px;
+  min-height: 100vh;
+}
+
+[data-theme='dark'] [data-direction='H'] {
+  --h-bg: #101211;            /* sage-1 */
+  --h-surface: #171918;       /* sage-2 */
+  --h-raised: #202221;        /* sage-3 */
+  --h-sunken: #272a29;        /* sage-4 */
+  --h-text: #eceeed;          /* sage-12 */
+  --h-text-muted: #adb5b2;    /* sage-11, 8.6:1 on surface */
+  --h-border: #2e3130;        /* sage-5 */
+  --h-border-strong: #6f7a76; /* between sage-9 and -10, 3.6:1 */
+  --h-accent: #f76b15;
+  --h-accent-soft: #331e0b;   /* orange-3 dark */
+  --h-accent-text: #ff9a52;
+  --h-on-accent: #101211;
+  --h-ok: #3fd4a3;
+  --h-ok-soft: #0f2722;
+  --h-warn: #f5c443;
+  --h-warn-soft: #2a1d07;
+  --h-danger: #ff9592;
+  --h-danger-soft: #3b1219;
+  --h-focus: #ff9a52;
+  --h-mock-bg: #1c1c1c;
+  --h-mock-row: #262626;
+  --h-mock-text: #ededed;
+  --h-mock-muted: #b0b0b0;
+  --h-mock-line: #3a3a3a;
+  --h-mock-play: #303030;
+  color-scheme: dark;
+}
+
+[data-direction='H'] :focus-visible {
+  outline: 2px solid var(--h-focus);
+  outline-offset: 2px;
+}
+
+[data-direction='H'] .h-display {
+  font-family: var(--h-display);
+  font-optical-sizing: auto;
+}
+
+@keyframes h-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .55 } }
+[data-direction='H'] .h-skel { background: var(--h-sunken); border-radius: var(--h-radius-sm); animation: h-pulse 1.6s ease-in-out infinite; }
+
+[data-direction='H'] .h-pop { transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1), transform 200ms cubic-bezier(0.2, 0, 0, 1); }
+[data-direction='H'] .h-pop[data-starting-style],
+[data-direction='H'] .h-pop[data-ending-style] { opacity: 0; transform: translateY(6px); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-direction='H'] * { animation: none !important; transition-duration: 1ms !important; }
+}

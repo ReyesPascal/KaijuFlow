@@ -1,0 +1,96 @@
+/* PROTOTYPE, throwaway. Variant J "Aligned cards" (E + A neatness): role tokens, copied from E with the prefix renamed.
+   Greys: Radix sage (green-tinted). Accent: Radix orange. Status: jade / amber / red.
+   Dark is rebuilt from the dark scales, not inverted. */
+@import '@fontsource-variable/bricolage-grotesque/standard.css';
+@import '@fontsource-variable/public-sans';
+
+[data-direction='J'] {
+  --j-bg: #f7f9f8;            /* sage-2 */
+  --j-surface: #fbfdfc;       /* sage-1 */
+  --j-raised: #eef1f0;        /* sage-3 */
+  --j-sunken: #e6e9e8;        /* sage-4 */
+  --j-text: #1a211e;          /* sage-12 */
+  --j-text-muted: #5f6563;    /* sage-11, 5.9:1 on surface */
+  --j-border: #d7dad9;        /* sage-6, decorative dividers */
+  --j-border-strong: #868e8b; /* sage-9, 3.3:1: control borders */
+  --j-accent: #f76b15;        /* orange-9 */
+  --j-accent-soft: #ffefd6;   /* orange-3 */
+  --j-accent-text: #b84300;   /* orange-11 darkened, 5.3:1 */
+  --j-on-accent: #1a211e;     /* ink on orange, 5.6:1 */
+  --j-ok: #1a7a5e;            /* jade-11, darkened for 5:1 */
+  --j-ok-soft: #e6f7ed;
+  --j-warn: #8f5300;          /* amber-11, darkened for 5:1 */
+  --j-warn-soft: #fff4d5;
+  --j-danger: #c62a2f;        /* red-11 */
+  --j-danger-soft: #feebec;
+  --j-focus: #b84300;
+  --j-radius: 10px;
+  --j-radius-sm: 6px;
+  --j-font: 'Public Sans Variable', system-ui, sans-serif;
+  --j-display: 'Bricolage Grotesque Variable', 'Public Sans Variable', sans-serif;
+  /* the neutral player mock, unbranded whatever the theme */
+  --j-mock-bg: #e8e8e8;
+  --j-mock-row: #f5f5f5;
+  --j-mock-text: #202020;
+  --j-mock-muted: #555555;
+  --j-mock-line: #cfcfcf;
+  --j-mock-play: #ffffff;
+
+  color-scheme: light;
+  background: var(--j-bg);
+  color: var(--j-text);
+  font-family: var(--j-font);
+  font-size: 15px;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+[data-theme='dark'] [data-direction='J'] {
+  --j-bg: #101211;            /* sage-1 */
+  --j-surface: #171918;       /* sage-2 */
+  --j-raised: #202221;        /* sage-3 */
+  --j-sunken: #272a29;        /* sage-4 */
+  --j-text: #eceeed;          /* sage-12 */
+  --j-text-muted: #adb5b2;    /* sage-11, 8.6:1 on surface */
+  --j-border: #2e3130;        /* sage-5 */
+  --j-border-strong: #6f7a76; /* between sage-9 and -10, 3.6:1 */
+  --j-accent: #f76b15;
+  --j-accent-soft: #331e0b;   /* orange-3 dark */
+  --j-accent-text: #ff9a52;
+  --j-on-accent: #101211;
+  --j-ok: #3fd4a3;
+  --j-ok-soft: #0f2722;
+  --j-warn: #f5c443;
+  --j-warn-soft: #2a1d07;
+  --j-danger: #ff9592;
+  --j-danger-soft: #3b1219;
+  --j-focus: #ff9a52;
+  --j-mock-bg: #1c1c1c;
+  --j-mock-row: #262626;
+  --j-mock-text: #ededed;
+  --j-mock-muted: #b0b0b0;
+  --j-mock-line: #3a3a3a;
+  --j-mock-play: #303030;
+  color-scheme: dark;
+}
+
+[data-direction='J'] :focus-visible {
+  outline: 2px solid var(--j-focus);
+  outline-offset: 2px;
+}
+
+[data-direction='J'] .j-display {
+  font-family: var(--j-display);
+  font-optical-sizing: auto;
+}
+
+@keyframes j-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .55 } }
+[data-direction='J'] .j-skel { background: var(--j-sunken); border-radius: var(--j-radius-sm); animation: j-pulse 1.6s ease-in-out infinite; }
+
+[data-direction='J'] .j-pop { transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1), transform 200ms cubic-bezier(0.2, 0, 0, 1); }
+[data-direction='J'] .j-pop[data-starting-style],
+[data-direction='J'] .j-pop[data-ending-style] { opacity: 0; transform: translateY(6px); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-direction='J'] * { animation: none !important; transition-duration: 1ms !important; }
+}

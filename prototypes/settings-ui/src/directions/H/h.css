@@ -1,0 +1,139 @@
+/* PROTOTYPE, throwaway. Variant H "Compact": tables, the verdict strip, the top-bar search.
+   Only --h-* tokens. Type: 22 page title, 17 section title and verdict (Bricolage), 14 body, 13 secondary.
+   Spacing: 4/8/12/16/24/32. One box style: 1px border, 10px radius, surface background. */
+
+[data-direction='H'] .num { font-variant-numeric: tabular-nums; }
+[data-direction='H'] .h-wrap { max-width: 1180px; margin-inline: auto; padding-inline: 20px; }
+@media (max-width: 639px) { [data-direction='H'] .h-wrap { padding-inline: 16px; } }
+
+/* page head: title left, one primary action right, on one line */
+.h-pagehead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
+.h-pagehead h1 { font-family: var(--h-display); font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
+.h-pagehead p { margin: 2px 0 0; color: var(--h-text-muted); }
+
+/* section: a title row (title, aside note, optional right action) then one box */
+.h-sec { display: flex; flex-direction: column; gap: 8px; }
+.h-sechead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-height: 28px; }
+.h-sechead h2 { font-family: var(--h-display); font-size: 17px; line-height: 24px; font-weight: 700; margin: 0; }
+.h-sechead .note { color: var(--h-text-muted); font-size: 13px; }
+.h-sechead .end { margin-left: auto; }
+
+/* the verdict strip: one line, E's colours and type, not a band */
+.h-strip {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  border: 1px solid var(--h-border); border-left-width: 4px; border-radius: var(--h-radius);
+  padding: 10px 12px 10px 16px; background: var(--h-surface);
+}
+.h-strip.ok { border-left-color: var(--h-ok); background: var(--h-ok-soft); }
+.h-strip.warn { border-left-color: var(--h-warn); background: var(--h-warn-soft); }
+.h-strip.danger { border-left-color: var(--h-danger); background: var(--h-danger-soft); }
+.h-strip.checking { border-left-color: var(--h-border-strong); background: var(--h-raised); }
+.h-strip .icon { flex: none; }
+.h-strip.ok .icon { color: var(--h-ok); }
+.h-strip.warn .icon { color: var(--h-warn); }
+.h-strip.danger .icon { color: var(--h-danger); }
+.h-strip.checking .icon { color: var(--h-text-muted); }
+.h-strip .text { flex: 1 1 360px; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.h-strip h1 { font-family: var(--h-display); font-size: 17px; line-height: 24px; font-weight: 700; margin: 0; }
+.h-strip .sub { color: var(--h-text-muted); font-size: 13px; }
+.h-strip .acts { display: flex; gap: 8px; margin-left: auto; }
+@media (max-width: 639px) {
+  .h-strip { align-items: flex-start; }
+  .h-strip .icon { margin-top: 2px; }
+  .h-strip .text { flex: 1 1 0; }
+  .h-strip .acts { width: 100%; padding-left: 32px; }
+}
+
+/* tables: A's rhythm. Label column, state column, quiet column, actions right-aligned at the end. */
+.h-table {
+  width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed;
+  background: var(--h-surface); border: 1px solid var(--h-border); border-radius: var(--h-radius); overflow: hidden;
+}
+.h-table th {
+  text-align: left; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--h-text-muted);
+  padding: 8px 12px; background: var(--h-raised); border-bottom: 1px solid var(--h-border); white-space: nowrap;
+}
+.h-table td { padding: 8px 12px; vertical-align: top; border-top: 1px solid var(--h-border); min-width: 0; overflow-wrap: anywhere; }
+.h-table tbody tr:first-child td { border-top: 0; }
+.h-table td.lbl { font-weight: 600; }
+.h-table td.quiet { color: var(--h-text-muted); }
+.h-table th.end, .h-table td.end { text-align: right; }
+.h-table td.end > * { margin-left: auto; }
+.h-table td .sub { display: block; font-size: 13px; line-height: 18px; color: var(--h-text-muted); margin-top: 2px; }
+.h-table tr.bad td { background: var(--h-danger-soft); }
+.h-table tr.bad td .sub.bad { color: var(--h-danger); }
+.h-table tr.off td.lbl { color: var(--h-text-muted); }
+.h-table .acts { display: inline-flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* phones: each row becomes a block, cells keep their column name */
+@media (max-width: 639px) {
+  .h-table, .h-table tbody, .h-table tr, .h-table td { display: block; width: 100%; }
+  .h-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .h-table tr { border-top: 1px solid var(--h-border); padding: 8px 0; }
+  .h-table tbody tr:first-child { border-top: 0; }
+  .h-table td { border-top: 0; padding: 2px 12px; }
+  .h-table td.quiet { font-size: 13px; }
+  .h-table td.tag[data-label]::before {
+    content: attr(data-label); display: block; font-size: 13px; color: var(--h-text-muted); font-weight: 400;
+  }
+  .h-table td.end { text-align: left; padding-top: 8px; }
+  .h-table td.end > * { margin-left: 0; }
+  .h-table td.hide-sm { display: none; }
+  .h-table .acts { justify-content: flex-start; }
+}
+
+/* setup: a form box with an aligned label column */
+.h-form { background: var(--h-surface); border: 1px solid var(--h-border); border-radius: var(--h-radius); }
+.h-form > .r { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 16px; padding: 10px 16px; border-top: 1px solid var(--h-border); align-items: start; }
+.h-form > .r:first-child { border-top: 0; }
+.h-form > .r > .k { padding-top: 7px; font-weight: 600; }
+.h-form > .r > .k .sub { display: block; font-weight: 400; font-size: 13px; color: var(--h-text-muted); }
+.h-form > .foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--h-border); background: var(--h-raised); border-radius: 0 0 var(--h-radius) var(--h-radius); }
+@media (max-width: 639px) {
+  .h-form > .r { grid-template-columns: minmax(0, 1fr); }
+  .h-form > .r > .k { padding-top: 0; }
+}
+
+/* small usage meter inside a table cell */
+.h-use { display: flex; flex-direction: column; gap: 4px; max-width: 140px; }
+.h-use .bar { height: 4px; border-radius: 2px; background: var(--h-sunken); overflow: hidden; }
+.h-use .bar > span { display: block; height: 100%; background: var(--h-accent-text); }
+.h-use .bar > span.hi { background: var(--h-warn); }
+
+/* id chips (what Kaiju Search asks by) */
+.h-chip { display: inline-block; font-size: 13px; line-height: 18px; padding: 0 6px; border: 1px solid var(--h-border); border-radius: 4px; color: var(--h-text-muted); margin: 0 4px 4px 0; }
+
+/* top-bar search */
+.h-search { position: relative; width: 300px; }
+.h-search input {
+  width: 100%; height: 34px; padding: 0 12px 0 32px; font: inherit; color: var(--h-text);
+  background: var(--h-bg); border: 1px solid var(--h-border-strong); border-radius: var(--h-radius-sm);
+}
+.h-search input::placeholder { color: var(--h-text-muted); }
+.h-search > svg { position: absolute; left: 10px; top: 9px; color: var(--h-text-muted); pointer-events: none; }
+.h-results {
+  position: absolute; z-index: 60; top: calc(100% + 6px); right: 0; width: min(420px, calc(100vw - 32px));
+  max-height: min(70vh, 460px); overflow: auto; padding: 4px;
+  background: var(--h-surface); border: 1px solid var(--h-border); border-radius: var(--h-radius);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .2);
+}
+.h-results .grp { padding: 8px 8px 4px; font-size: 13px; font-weight: 600; color: var(--h-text-muted); }
+.h-results [role='option'] { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: var(--h-radius-sm); cursor: pointer; min-height: 32px; }
+.h-results [role='option'] .d { font-size: 13px; color: var(--h-text-muted); text-align: right; }
+.h-results [role='option'][aria-selected='true'] { background: var(--h-accent-soft); outline: 2px solid var(--h-focus); outline-offset: -2px; }
+.h-results .none { padding: 12px 8px; color: var(--h-text-muted); }
+@media (max-width: 1023px) {
+  .h-search { width: 100%; }
+  .h-results { left: 0; right: auto; width: 100%; }
+}
+@media (max-width: 639px) { .h-search input { font-size: 16px; height: 44px; } .h-search > svg { top: 14px; } }
+
+/* Indexers on a phone: name and state full width, the two usage cells side by side, then switch and action */
+@media (max-width: 639px) {
+  .h-table tr.bad { background: var(--h-danger-soft); }
+  .h-table tr.bad td { background: transparent; }
+  .h-table.ix tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; padding: 10px 0; }
+  .h-table.ix td.wide, .h-table.ix td.lbl { grid-column: 1 / -1; }
+  .h-table.ix td.end { padding-top: 0; align-self: end; text-align: right; }
+  .h-table.ix td.end > * { margin-left: auto; }
+}

@@ -11,15 +11,20 @@ import B from './directions/B';
 import C from './directions/C';
 import D from './directions/D';
 import E from './directions/E';
+import F from './directions/M';
+import G from './directions/G';
+import H from './directions/H';
+import I from './directions/I';
+import J from './directions/J';
 
-const directions: Record<string, DirectionModule> = { A, B, C, D, E };
+const directions: Record<string, DirectionModule> = { F, G, H, I, J, A, B, C, D, E };
 const keys = Object.keys(directions);
 
 function read() {
   const q = new URLSearchParams(location.search);
   const sysDark = matchMedia('(prefers-color-scheme: dark)').matches;
   return {
-    d: keys.includes(q.get('d') ?? '') ? q.get('d')! : 'A',
+    d: keys.includes(q.get('d') ?? '') ? q.get('d')! : 'F',
     screen: (q.get('s') ?? 'status') as Screen,
     state: (q.get('state') ?? 'normal') as ViewState,
     theme: (q.get('theme') ?? (sysDark ? 'dark' : 'light')) as Theme,
