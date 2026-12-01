@@ -1389,6 +1389,50 @@ export const playTimeScenarios = [
     },
   },
   {
+    // Found-by names the exact way (#380): with the dev switch on, a show's search lines name each way that found a
+    // Source. One found by its IMDb id and by the show's main name (TVDB's) in its season is listed on both lines; a
+    // show only its Cinemeta name finds (the other name, asked when the main name found nothing) is named by it.
+    id: 'found-by-names-each-way-exactly',
+    async run(w) {
+      const both = `tt${nextImdb++}`, other = `tt${nextImdb++}`;
+      const release = (tag, name) => {
+        const title = `${name.replaceAll(' ', '.')}.S01E02.2160p.WEB-DL.H265-${tag}`;
+        return { title, link: w.backend.addSeries(tag, title, [{ season: 1, episode: 2, media: mediaFor(tag) }]), size: 8 * GB };
+      };
+      w.tvdb.addShow(both, 'KaijuFlow Ways Main', [{ season: 1, episode: 2, aired: '2026-11-02' }]);
+      w.cinemeta.addShow(both, { name: 'KaijuFlow Ways Main', year: '2026', episodes: [{ season: 1, episode: 2 }] });
+      const twice = release('ways-twice', 'KaijuFlow Ways Main');
+      w.indexer.offer(both, [twice]);
+      w.indexer.offerByName('KaijuFlow Ways Main S01E02', [twice]);
+      w.tvdb.addShow(other, 'KaijuFlow Ways Telly', [{ season: 1, episode: 2, aired: '2026-11-02' }]);
+      w.cinemeta.addShow(other, { name: 'KaijuFlow Ways Show', year: '2026', episodes: [{ season: 1, episode: 2 }] });
+      const byOther = release('ways-other', 'KaijuFlow Ways Show');
+      w.indexer.offerByName('KaijuFlow Ways Show S01E02', [byOther]);
+      const saved = w.configData.devDiagnostics;
+      w.configData.devDiagnostics = true;
+      try {
+        await withTvdb(w, async () => {
+          const ways = async (id, name) => {
+            const { result: streams, lines } = await withLogs(() => w.list('series', `${id}:1:2`));
+            const found = stepsOf(lines).filter(s => s.step === 'search' && s.source === 'Parity' && s.title === name)
+              .map(s => [s.way, s.results.filter(r => r.flow !== 'dropped').map(r => r.release)]);
+            return { streams, found };
+          };
+          const first = await ways(both, 'KaijuFlow Ways Main');
+          assert.ok(first.streams.slice(1).some(s => entryTitle(s) === twice.title), 'the Source is listed');
+          assert.deepEqual(first.found, [['id:imdb', [twice.title]], ['name:main:season', [twice.title]]],
+            'one line per way, the Source on both: by its IMDb id and by the main name in its season');
+          const second = await ways(other, 'KaijuFlow Ways Telly');
+          assert.ok(second.streams.slice(1).some(s => entryTitle(s) === byOther.title), 'the Source the other name found is listed');
+          assert.deepEqual(second.found, [['id:imdb', []], ['name:cinemeta:season', [byOther.title]]],
+            'found only by the Cinemeta name, in its season');
+        });
+      } finally {
+        w.configData.devDiagnostics = saved;
+      }
+    },
+  },
+  {
     // The Play entry checks 3 Sources at a time, from the top down, until one is healthy or the list runs out (owner,
     // 2026-11-20; the attempts cap setting was deleted in #228, only the Walk's 30 grabs bound it); 3 is
     // candidateCount's default.
