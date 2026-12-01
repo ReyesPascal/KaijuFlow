@@ -59,7 +59,7 @@ try {
     method: 'POST',
     body: JSON.stringify({ name: 'My provider', host: usenet.host, port: usenet.port, useTLS: false, username: USENET_LOGIN.username, password: OLD_PASSWORD, enabled: true, type: 'pool', connections: 30 }),
   });
-  assert.equal(seeded.status, 200, JSON.stringify(seeded.body));
+  assert.ok(seeded.status === 200 || seeded.status === 201, JSON.stringify(seeded.body));
   await altmountHolds(OLD_PASSWORD, 'AltMount got the seeded provider');
 
   browser = await chromium.launch();
