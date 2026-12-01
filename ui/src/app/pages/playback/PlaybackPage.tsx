@@ -41,8 +41,8 @@ function HeadStart({ load, setPlayback }: { load: Load; setPlayback: (p: Playbac
 function PlayEntry() {
   return (
     <Block title="In your player" note="First in every title's list">
-      <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 px-4 py-3">
-        <span className="font-semibold">KaijuFlow ▶ Play</span>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 px-4 py-3">
+        <span className="font-semibold whitespace-nowrap">KaijuFlow ▶ Play</span>
         <span className="text-text-muted">Plays the first release that is checked and ready</span>
       </div>
     </Block>
@@ -68,7 +68,7 @@ export function PlaybackPage() {
       <PageHead title="Playback" sub="How KaijuFlow starts a play." />
       <MainAndRail
         main={
-          <Block title="Head start" note="Saves at once">
+          <Block title="Starting a play" note="Saves at once">
             <HeadStart load={load} setPlayback={(playback) => setLoad({ state: 'ready', playback })} />
           </Block>
         }
