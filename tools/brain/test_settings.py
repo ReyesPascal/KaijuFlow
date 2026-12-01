@@ -50,8 +50,9 @@ def put_limits(key_path, entries, reset='rolling-24h'):
 
 
 def rules(films=3000, episodes=1000):
-    """Sort and filter rules in the shape KaijuFlow keeps them (`movieFilters`, `tvFilters`), cut short:
-    an order, switches, a size cap and one named drop rule."""
+    """Sample settings for the comparison and apply tests: the sort and filter rules in the shape KaijuFlow kept them
+    before #336 (`movieFilters`, `tvFilters`), cut short: an order, switches, a size cap and one named drop rule. The
+    shape still exercises everything the comparison does (nested keys, lists in order, list entries by name)."""
     def one(cap):
         return {'sortOrder': ['quality', 'size', 'language'], 'enabledSorts': {'quality': True, 'size': True, 'language': False},
                 'enabledPriorities': {'resolution': {}, 'visualTag': {'3D': False}}, 'maxFileSize': cap,

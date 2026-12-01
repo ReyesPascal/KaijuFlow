@@ -114,53 +114,5 @@ export const DEFAULT_HEALTH_CHECKS = {
   verifyTlsCertificates: true,
 };
 
-export const DEFAULT_FILTERS = {
-  sortOrder: ['regexScore', 'quality', 'videoTag', 'seScore', 'size', 'encode', 'visualTag', 'audioTag', 'language', 'edition', 'age', 'bitrate'] as string[],
-  enabledSorts: {
-    quality: true,
-    videoTag: true,
-    size: true,
-    encode: true,
-    visualTag: true,
-    audioTag: true,
-    language: false,
-    edition: false,
-    age: false,
-    bitrate: false,
-    regexScore: false,
-    seScore: false,
-  } as Record<string, boolean>,
-  enabledPriorities: {
-    resolution: {} as Record<string, boolean>,
-    video: {} as Record<string, boolean>,
-    encode: {} as Record<string, boolean>,
-    visualTag: { '3D': false } as Record<string, boolean>,
-    audioTag: {} as Record<string, boolean>,
-    language: {} as Record<string, boolean>,
-    edition: {} as Record<string, boolean>
-  },
-  minFileSize: undefined as number | undefined,
-  maxFileSize: undefined as number | undefined,
-  minSeasonPackSize: undefined as number | undefined,
-  maxSeasonPackSize: undefined as number | undefined,
-  minSeasonPackEpisodeSize: undefined as number | undefined,
-  maxSeasonPackEpisodeSize: undefined as number | undefined,
-  maxStreams: undefined as number | undefined,
-  maxStreamsPerResolution: undefined as number | undefined,
-  maxStreamsPerQuality: undefined as number | undefined,
-  maxSeasonPacks: undefined as number | undefined,
-  resolutionPriority: ['4k', '1440p', '1080p', '720p', 'Unknown', '576p', '540p', '480p', '360p', '240p', '144p'] as string[],
-  videoPriority: ['BluRay REMUX', 'REMUX', 'BDMUX', 'BRMUX', 'BluRay', 'WEB-DL', 'WEB', 'DLMUX', 'UHDRip', 'BDRip', 'WEB-DLRip', 'WEBRip', 'BRRip', 'DCP', 'WEBCap', 'VODR', 'HDTV', 'HDTVRip', 'SATRip', 'TVRip', 'PPVRip', 'DVD', 'DVDRip', 'PDTV', 'SDTV', 'HDRip', 'SCR', 'WORKPRINT', 'TeleCine', 'TeleSync', 'CAM', 'VHSRip', 'Unknown'] as string[],
-  encodePriority: ['vvc', 'av1', 'hevc', 'vp9', 'avc', 'vc1', 'vp8', 'xvid', 'mpeg2', 'Unknown'] as string[],
-  visualTagPriority: ['DV', 'HDR+DV', 'HDR10+', 'HDR', '10bit', 'AI', 'SDR', '3D', 'Unknown'] as string[],
-  audioTagPriority: ['Atmos (TrueHD)', 'DTS:X', 'Atmos (DD+)', 'TrueHD', 'DTS-HD MA', 'FLAC', 'DTS-HD', 'DD+', 'DTS-ES', 'DTS', 'AAC', 'DD', 'Opus', 'PCM', 'MP3', 'Unknown'] as string[],
-  languagePriority: ['English', 'Multi', 'Dual Audio', 'Dubbed', 'Arabic', 'Bengali', 'Bulgarian', 'Chinese', 'Croatian', 'Czech', 'Danish', 'Dutch', 'Estonian', 'Finnish', 'French', 'German', 'Greek', 'Gujarati', 'Hebrew', 'Hindi', 'Hungarian', 'Indonesian', 'Italian', 'Japanese', 'Kannada', 'Korean', 'Latino', 'Latvian', 'Lithuanian', 'Malay', 'Malayalam', 'Marathi', 'Norwegian', 'Persian', 'Polish', 'Portuguese', 'Punjabi', 'Romanian', 'Russian', 'Serbian', 'Slovak', 'Slovenian', 'Spanish', 'Swedish', 'Tamil', 'Telugu', 'Thai', 'Turkish', 'Ukrainian', 'Vietnamese'] as string[],
-  editionPriority: ['Extended Edition', "Director's Cut", 'Superfan', 'Unrated', 'Uncensored', 'Uncut', 'Theatrical', 'IMAX', 'Special Edition', "Collector's Edition", 'Criterion Collection', 'Ultimate Edition', 'Anniversary Edition', 'Diamond Edition', 'Dragon Box', 'Color Corrected', 'Remastered', 'Standard'] as string[],
-  preferNonStandardEdition: false,
-  preferSeasonPacks: false,
-  enableRemakeFiltering: true,
-  allowMultiEpisodeFiles: true,
-};
-
-export const DEFAULT_CARD_ORDER = ['streaming', 'indexManager', 'proxy', 'ultimateFallback', 'healthChecks', 'autoPlay', 'streamDisplay', 'cache', 'filters', 'status', 'stats', 'power'];
+export const DEFAULT_CARD_ORDER = ['streaming', 'indexManager', 'proxy', 'ultimateFallback', 'healthChecks', 'autoPlay', 'streamDisplay', 'cache', 'status', 'stats', 'power'];
 
