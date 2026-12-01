@@ -68,6 +68,7 @@ async function listAndPlay(w, episode, show = FRIEREN) {
   const names = w.indexer.names.length;
   const { result, steps } = await withSteps(w, async () => {
     const streams = await w.list('series', `${show}:1:${episode}`);
+    if (!streams.length) return { status: 0, body: Buffer.alloc(0) }; // nothing listed: the caller's asserts say why
     const res = await fetch(streams[0].url, { signal: AbortSignal.timeout(30000) });
     return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
   });
