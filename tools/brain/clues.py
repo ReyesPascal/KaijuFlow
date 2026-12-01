@@ -701,7 +701,7 @@ SEARCH_LIMIT = 100  # results asked per search: one request each, however many c
 
 
 def words(text):
-    return re.findall(r'[a-z0-9]+', text.lower())
+    return re.findall(r'[a-z0-9]+', text.lower().replace('&', ' and '))  # `Fast & Furious` is `Fast.and.Furious`
 
 
 def main_name(label):
@@ -724,7 +724,8 @@ def play_searches(evidence):
         m = STANDIN_REQUEST.match(line.strip())
         if not m:
             continue
-        params = dict(p.split('=', 1) if '=' in p else (p, '') for p in m.group(3).split('&'))
+        # the log writes values decoded: split only before a parameter's name, so `q=Fast & Furious 2009` stays whole
+        params = dict(p.split('=', 1) if '=' in p else (p, '') for p in re.split(r'&(?=[A-Za-z_]+=)', m.group(3)))
         out.append((m.group(2), params, int(m.group(4)) if m.group(4) else (200 if m.group(1) == 'HIT' else None)))
     return out
 
@@ -772,12 +773,14 @@ def release_of(name, title, names, year):
     """(True, why) when the release `name` is of the film: its name, after any leading [group] tags, begins with the
     title's main name, and every word after it up to its first tag (a resolution, a source, a codec, a year, a bracket)
     is a word of the title's names or `movie`, `film`, `the`, `of`, `a`, `an`, `and`; it holds no episode or season
-    marker (SxxEyy, Sxx, Exx, epN, `- 219`), and no year other than the play's. Else (False, why)."""
+    marker (SxxEyy, Sxx, Exx, epN, `- 219`), and no year other than the play's; a marker or a number that is a word of
+    the title's names (`Star Wars: Episode IV`, `Blade Runner 2049`) is the title's own. Else (False, why)."""
     head = re.sub(r'^\s*"?(?:\s*[\[(【][^\])】]*[\])】])+', '', name)
-    marker = EPISODE.search(name)
+    own = {w for n in [title, *names] for w in words(n)}
+    marker = next((m for m in EPISODE.finditer(name) if not set(words(m.group(0))) <= own), None)
     if marker:
         return False, f'an episode or season marker ({marker.group(0).strip()})'
-    other = [y for y in YEAR.findall(name) if y != str(year)]
+    other = [y for y in YEAR.findall(name) if y != str(year) and y not in own]
     if other:
         return False, f'another year ({other[0]})'
     head = re.split(r'[\[(【]', head, maxsplit=1)[0]
@@ -844,16 +847,19 @@ def search_missed_yearless_release(evidence, failure, search):
     slugs = list(dict.fromkeys(slug for slug, _, _ in own))
     if not slugs:
         return CANT, ['the play sent the stand-in no search, so no indexer is known to ask']
-    years = [w for _, p, _ in own for w in words(p.get('q', ''))[-1:] if YEAR.fullmatch(w)]
+    years = [w for _, p, _ in own for w in words(p.get('q', ''))[-1:] if YEAR.fullmatch(w) and w not in words(title)]
     year = years[0] if years else None
+    if year is None:
+        return CANT, ["the play's searches name no year (no name search ending in one), so a release's year cannot be "
+                      "compared with the play's"]
     names = [title] + list(dict.fromkeys(' '.join(words(p['q'])[:-1] if year and words(p['q'])[-1:] == [year]
                                                   else words(p['q'])) for _, p, _ in own if p.get('q')))
     kept, unkept = set(), []
     for slug, params, status in own:
         body = kept_answer(evidence, slug, params)
-        if body is None:
-            unkept.append(f"{slug} {_search_text(params)}")
-        else:
+        if body is None and status == 200:  # an ERROR or a MISS gave KaijuFlow no hit to hold
+            unkept.append((slug, f"{slug} {_search_text(params)}"))
+        elif body is not None:
             kept |= {(slug, h['title']) for h in hits(body)}
     main = main_name(title)
     facts = [f"searched {', '.join(slugs)}: t=search&q={main} (no year, no category, up to {SEARCH_LIMIT} hits)",
@@ -901,6 +907,7 @@ def search_missed_yearless_release(evidence, failure, search):
             why = list(dict.fromkeys(w for h in theirs for w in _missed_by(h, params)))
             shown.append(f"the play's search of {slug} {_search_text(params)} missed "
                          f"{'it' if len(theirs) == 1 else f'these {len(theirs)}'}: {'; '.join(why) or 'no reason in their names or categories'}")
+    unkept = [text for slug, text in unkept if slug in {s for s, _ in found}]  # only its own indexer's could hold a hit
     if found and not unkept:
         return YES, facts + [f"{len(found)} release name{'' if len(found) == 1 else 's'} of the film that the play's "
                              'answers did not hold' + (f' (the first {HITS_SHOWN} below)' if len(found) > HITS_SHOWN else '')] + shown

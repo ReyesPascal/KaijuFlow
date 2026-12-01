@@ -387,8 +387,9 @@ class RealIO:
 
     def indexer_search(self):
         """The live search Clues' stand-in (#287): searches sent to the switched-on indexers through the stand-in's own
-        code, on the check's stand-in port (its own stand-in has stopped by then), counted by the allowance."""
-        return StandinSearch(_key_path(self.cfg), self.cfg.get('standin_port', 1340), self.cfg.get('runs_root'))
+        code, on a free loopback port of its own (the check's stand-in may still be letting go of its port), counted by
+        the allowance."""
+        return StandinSearch(_key_path(self.cfg), 0, self.cfg.get('runs_root'))
 
     def usenet(self):
         """The live Clues' one read-only connection to the test copy's AltMount provider (#284), opened at its first
@@ -906,7 +907,7 @@ class StandinSearch:
 
     def __init__(self, key_file, port, runs_root, timeout=PING_TIMEOUT_S, listname='ping'):
         cfg = br.read_json(key_file) or {'indexers': {}}
-        self.port, self.runs_root, self.timeout = port, runs_root, timeout
+        self.runs_root, self.timeout = runs_root, timeout
         self.store = tempfile.mkdtemp(prefix='search-ping-')
         try:
             with open(os.devnull, 'w') as quiet, contextlib.redirect_stderr(quiet):  # its lines go to the search log
@@ -920,7 +921,7 @@ class StandinSearch:
         """(status, body) of one request (`params` a query string or a dict), or None when the indexer gave no answer."""
         query = params if isinstance(params, str) else urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
         with open(os.devnull, 'w') as quiet, contextlib.redirect_stderr(quiet):
-            got = _get(f'http://127.0.0.1:{self.port}/{urllib.parse.quote(slug)}/api?{query}'
+            got = _get(f'http://127.0.0.1:{self.srv.server_address[1]}/{urllib.parse.quote(slug)}/api?{query}'
                        f'&apikey={testbed.STANDIN_API_KEY}', self.timeout)
         return None if got is None or tuple(got) == NOT_REACHED else got
 
@@ -1683,7 +1684,9 @@ def write_check_ending(cfg, io, check, started, logbuf):
     try:  # Diagnosis runs by itself on a check with a failure (#283), the live read-only Clues first (#284); its report
         # section says if it could not
         # a proved KaijuFlow cause files its fix ticket, unless the check is a dry run (#288)
-        check['diagnosis'] = diagnosis.after_check(run_dir, cfg['runs_root'], usenet=io.usenet, search=io.indexer_search,
+        check['diagnosis'] = diagnosis.after_check(run_dir, cfg['runs_root'], usenet=io.usenet,
+                                                   # no more searches after a limit, or after the owner stopped the check
+                                                   search=None if check['status'] in ('null', 'stopped') else io.indexer_search,
                                                    cases=cfg.get('cases'),
                                                    agent=io.start_diagnosing_agent, alert=io.alert, book=cfg.get('casebook'),
                                                    tracker=None if cfg.get('tickets_dry_run') else io.tracker())
