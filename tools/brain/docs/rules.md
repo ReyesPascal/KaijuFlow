@@ -240,6 +240,13 @@ Output uses the GLOSSARY's terms, and a contradiction of an ADR is said out loud
 - **Why:** [domain.md](../../../docs/agents/domain.md), the domain-docs skill's rule.
 - **Enforced by:** no tool; by hand.
 
+### Owner-only tuning stays out of the release UI
+
+A setting only the owner tunes for checks (the wait times and the like) lives in dev, as an env or config value used with the dev switch, and the release UI shows only what a stranger installing KaijuFlow has a reason to change.
+
+- **Why:** "I think what we want right now for the beta version is to make sure that just everything plays correctly, regardless of time" ... "Maybe just different things for the dev option, but prioritize playing no fails" (owner, 2026-11-30, settings UI grilling).
+- **Enforced by:** no tool; by hand.
+
 ## The tracker and git
 
 ### Ticket first, order in the tracker
