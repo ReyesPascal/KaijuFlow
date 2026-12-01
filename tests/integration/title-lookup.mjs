@@ -596,6 +596,38 @@ const scenarios = [
     }),
   },
   {
+    // Spec review a2 (#383: "TVDB's and TMDB's names are no longer skipped for anime"): an anime's TMDB alternative
+    // titles are among its other names. Chainsaw Man (S01E06, the TMDB key): TMDB's romanised "Chensō Man" (Japan,
+    // Poland), which no other place gives, is asked by, and what it finds is sure, found-by naming TMDB.
+    name: 'an anime\'s TMDB alternative titles are among its other names',
+    run: async w => withTmdb(w, async () => {
+      const release = episodeRelease(w, 'Chenso Man', 6, 'KFTA6', 1350);
+      w.indexer.offerByName('Chenso Man S01E06', [release]);
+      const { result, search } = await withSearchLines(w, () => asked(w, 'series', 'tt13616990:1:6'));
+      assert.ok(namesAsked(result.names).includes('Chenso Man'), `asked by TMDB's alternative title: ${JSON.stringify(result.names)}`);
+      const marks = marksOf(search);
+      assert.deepEqual(marks[release.title] && [marks[release.title].flow, marks[release.title].ways], ['sure', ['name:tmdb:season "Chenso Man"']], JSON.stringify(marks));
+      return { names: result.names, marks };
+    }),
+  },
+  {
+    // r2-6: the 3 slots go to other names, the most common first ("the names fansubs actually post it under", story 1):
+    // a spelling of the main name is none (Spy x Family's "SPY × FAMILY", `×` for `x`), and among names as many places
+    // give, the shortest does not win (Dragon Ball Super's "db s6", One Piece's "OneP" and "OP TV": abbreviations
+    // Manami alone gives). With the TMDB and TVDB keys, as the owner's setup has them.
+    name: 'an anime\'s other names are no spellings of its main name, and a tie is not won by the shortest',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const spy = namesAsked((await asked(w, 'series', 'tt13706018:1:17')).names);
+      assert.ok(spy.includes('Spy x Family') && !spy.some(n => n !== 'Spy x Family' && n.replace(/×/g, 'x').replace(/[^a-z0-9]/gi, '').toLowerCase() === 'spyxfamily'),
+        `no other spelling of "Spy x Family": ${JSON.stringify(spy)}`);
+      const dbs = namesAsked((await asked(w, 'series', 'tt4644488:1:3')).names);
+      assert.ok(!dbs.includes('db s6'), `not the shortest of the names Manami alone gives: ${JSON.stringify(dbs)}`);
+      const onePiece = namesAsked((await asked(w, 'series', 'tt0388629:23:26')).names);
+      assert.ok(!onePiece.includes('OneP') && !onePiece.includes('OP TV'), `not the shortest of the names Manami alone gives: ${JSON.stringify(onePiece)}`);
+      return { spy, dbs, onePiece };
+    })),
+  },
+  {
     // #388: the allowance (tools/brain/docs/rules.md, quickcheck.SEARCHES_OF_A_TITLE) charges a title the name queries
     // of the title that asks most: an anime episode past its first season, with 3 other names and a cour of its own,
     // that nothing is found for. Attack on Titan S04E19 (77 + 1 counted straight through, episode 3 of "The Final Season
