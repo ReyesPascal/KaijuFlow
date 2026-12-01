@@ -109,6 +109,34 @@ export function scrambledRarSet({ base, parts, startAt = 10, width = 2, seed = 7
 }
 
 /**
+ * A Scrambled RAR set captured on Brain (`xml`: an NZB from tests/fixtures/nzbs, scrubbed by scrub.py there), made
+ * servable for one scenario (#403): its message ids get `tag` in front, so two scenarios never share an article; a
+ * kf-tag meta names it for the fake Backends; each number-named part gets a real RAR5 volume number (shuffled with
+ * `seed`: the capture keeps no article) and a stored video's file header in its first article; every other article
+ * is filler. Returns what scrambledRarSet returns: { nzb, articles, parts: [{ name, volume, firstId }] }.
+ */
+export function capturedScrambledSet(xml, { tag, seed = 7 }) {
+  const nzb = xml
+    .replace(/(<segment\b[^>]*>)([^<]+@fixture)(<\/segment>)/g, `$1${tag}-$2$3`)
+    .replace(/(<nzb\b[^>]*>)/, `$1<head><meta type="kf-tag">${xmlEscape(tag)}</meta></head>`);
+  const files = [...nzb.matchAll(/<file\b[^>]*\bsubject="([^"]*)"[^>]*>([\s\S]*?)<\/file>/g)].map(m => {
+    const subject = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    const segs = [...m[2].matchAll(/<segment\b[^>]*\bnumber="(\d+)"[^>]*>([^<]+)<\/segment>/g)]
+      .map(s => ({ n: Number(s[1]), id: s[2].trim() })).sort((a, b) => a.n - b.n);
+    return { name: /"([^"]+)"/.exec(subject)?.[1] ?? subject, ids: segs.map(s => s.id) };
+  });
+  const numbered = files.filter(f => /^.+\.\d{2,3}$/.test(f.name));
+  const volumes = shuffled([...numbered.keys()], seed);
+  const articles = new Map();
+  for (const f of files) for (const id of f.ids) articles.set(id, Buffer.alloc(200, 0x41));
+  const parts = numbered.map((f, i) => {
+    articles.set(f.ids[0], rar5VideoFirstArticle(volumes[i]));
+    return { name: f.name, volume: volumes[i], firstId: f.ids[0] };
+  });
+  return { nzb, articles, parts };
+}
+
+/**
  * Start a fake news server and make it KaijuFlow's only health-check provider
  * (Parity harnesses). `config` is KaijuFlow's config accessor (for defaults).
  */
@@ -134,6 +162,7 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
   const state = { reads: [], stats: [], asks: [], drops: [], connections: [], open: 0, peak: 0 };
   const slowed = new Map(); // id prefix -> ms
   const dropped = new Map(); // id prefix -> BODY asks left to drop
+  const bodies = new Map(); // id prefix -> what every BODY ask is answered with instead (see `body`)
   let toHold = 0; // connections left whose greeting is held back
   const sockets = new Set();
   const server = net.createServer(sock => {
@@ -181,6 +210,9 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
           const reply = () => {
             ask.answered = Date.now();
             if (sock.destroyed) return;
+            const instead = isBody ? [...bodies].find(([prefix]) => id.startsWith(prefix))?.[1] : undefined;
+            if (instead === 'no data') { sock.write(`222 0 <${id}>\r\n.\r\n`); return; }
+            if (instead !== undefined) { sock.write(`${instead}\r\n`); return; }
             const data = articles.get(id);
             if (!data) { sock.write('430 no such article\r\n'); return; }
             if (!isBody) { sock.write(`223 0 <${id}>\r\n`); return; }
@@ -206,6 +238,12 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
     hold(times) { toHold = times; },
     /** Close the connection, unanswered, on the next `times` BODY asks for ids starting with `prefix` (0 = stop dropping). */
     drop(prefix, times = Infinity) { if (times > 0) dropped.set(prefix, times); else dropped.delete(prefix); },
+    /**
+     * Answer every BODY ask for ids starting with `prefix` with `answer` instead (#403): a reply line such as
+     * '430 no such article' or '403 internal fault', or 'no data' (222 and an empty body); undefined serves them again.
+     * STAT still answers by whether the article is there, as a news server whose index and spool disagree does.
+     */
+    body(prefix, answer) { if (answer === undefined) bodies.delete(prefix); else bodies.set(prefix, answer); },
     /**
      * A KaijuFlow health-check provider pointing at this server.
      * @param {string} [name]

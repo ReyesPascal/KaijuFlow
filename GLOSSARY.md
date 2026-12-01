@@ -57,7 +57,7 @@ A Source whose RAR parts are named only by numbers that do not match their real 
 _Avoid_: obfuscated release (obfuscated names can still be in order), broken RAR, shuffled parts
 
 **Unscramble**:
-Renaming the parts of a Scrambled RAR set into a normal RAR volume series in their real volume order, before the Source goes to the Backend. When its reads fail for connection trouble it is tried once more, and a set it still can't unscramble that way is not sent to the Backend (ADR 0005).
+Renaming the parts of a Scrambled RAR set into a normal RAR volume series in their real volume order, before the Source goes to the Backend. When its reads fail for connection trouble it is tried once more, and a set it still can't unscramble that way is not sent to the Backend; nor is a set missing a part's first article, a bad Source. The Play-time check reads those first articles first, and Unscramble reuses its reads (ADR 0005).
 _Avoid_: reorder, repair, fix names
 
 **Auto-queue** (deleted, #226):
