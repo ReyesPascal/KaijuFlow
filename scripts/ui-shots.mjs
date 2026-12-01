@@ -39,21 +39,33 @@ const browser = await chromium.launch();
 const summary = [];
 try {
   fs.mkdirSync(out, { recursive: true });
-  for (const [width, colorScheme] of CASES) {
-    const ctx = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, colorScheme, reducedMotion: 'reduce' });
-    const page = await ctx.newPage();
-    for (const p of PATHS) {
+  // A page that needs a state sets it up here (#326): Connect needs a signed-in viewer, so its login is made the first
+  // time it is shot; pages are shot one at a time in PATHS order, so Create login (before it) is shot on a fresh install.
+  let login = null;
+  const before = {
+    '/setup/connect': async (page) => {
+      login ??= await world.setupUser();
+      await page.goto(world.base + '/status');
+      await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
+    },
+  };
+  for (const p of PATHS) {
+    for (const [width, colorScheme] of CASES) {
+      const ctx = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, colorScheme, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      await before[p]?.(page);
       await page.goto(world.base + p);
       await page.locator('main h1').waitFor();
       await page.evaluate(() => document.fonts.ready);
+      await page.waitForLoadState('networkidle');
       const name = `${p.slice(1).replace(/\//g, '-')}-${colorScheme}-${width}`;
       await page.screenshot({ path: path.join(out, name + '.png'), fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       const contentX = await page.evaluate(() => document.querySelector('main')?.getBoundingClientRect().x);
       const axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id} (${v.nodes.length})`);
       summary.push({ shot: name, contentX, overflow, axe });
+      await ctx.close();
     }
-    await ctx.close();
   }
 } finally {
   await browser.close();

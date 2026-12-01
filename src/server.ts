@@ -47,6 +47,10 @@ import { createExternalApiRoutes } from './routes/externalApis.js';
 import { createStatsRoutes } from './routes/stats.js';
 import { createLogRoutes } from './routes/logs.js';
 import { createRulesRoutes } from './routes/rules.js';
+import { createSetupRoutes } from './routes/setup.js';
+import { createUsenetProviderRoutes } from './routes/usenetProvider.js';
+import { getSetupState, markSetupStarted } from './setup/setupState.js';
+import { testUsenetLogin } from './health/usenetLoginTest.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -102,6 +106,7 @@ app.use('/api', createAuthRoutes({
   generateToken,
   verifyToken,
   getUserById,
+  onFirstUserCreated: markSetupStarted,
 }));
 
 // --- Auth middleware for all remaining /api/* routes ---
@@ -159,6 +164,16 @@ app.use('/api/health-check', createHealthCheckRoutes({
   reorderProviders,
   onProvidersChanged: ensureBuiltInAltmount,
 }));
+
+app.use('/api/usenet', createUsenetProviderRoutes({
+  getProviders,
+  addProvider,
+  updateProvider,
+  testLogin: testUsenetLogin,
+  onProviderSaved: ensureBuiltInAltmount,
+}));
+
+app.use('/api/setup', createSetupRoutes({ getSetupState: () => getSetupState(hasAnyUsers()) }));
 
 app.use('/api/search-config', createExternalApiRoutes());
 

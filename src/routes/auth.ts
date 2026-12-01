@@ -20,6 +20,8 @@ interface AuthDeps {
   generateToken: (user: User) => string;
   verifyToken: (token: string) => { userId: string; username: string } | null;
   getUserById: (id: string) => User | null;
+  /** After a fresh install's first login is made: first-time setup has begun (#326). */
+  onFirstUserCreated?: () => void;
 }
 
 export function createAuthRoutes(deps: AuthDeps): Router {
@@ -65,6 +67,7 @@ export function createAuthRoutes(deps: AuthDeps): Router {
 
     try {
       const user = await createUser(username, password);
+      deps.onFirstUserCreated?.();
       const token = generateToken(user);
       res.json({ token, username: user.username, manifests: user.manifests });
     } catch (error) {
