@@ -206,6 +206,38 @@ def right_title(release, title, names=()):
     return False, f'it names no season or episode (S{season:02d}E{episode:02d} wanted)'
 
 
+NUMBER_WORDS = {'e', 'ep', 'episode'}  # what a fansub name may put between a name and its number (`One Piece - Episode 1179`)
+
+
+def right_number(release, title, numbers=()):
+    """Whether the release played is the drawn episode by its number, as fansubs name anime (spec #369, #384, #385):
+    one of the episode's numbers KaijuFlow asked by (its played line's `numbers`, dev switch on: counted straight through
+    or in its own cour, each with the names a release puts before it) is the next word after one of its names, past
+    `ep` or `episode` (`One Piece - 1179`, `One.Piece.E1179`, `Sousou no Frieren 2nd Season - 05`; a version `v2` may
+    follow), not followed by another number; and no episode marker in the name says another episode (`- 14 [S02E02]`).
+    A number KaijuFlow counted from the seasons before is no proof (`counted`: a count misses what TVDB files in season
+    0, One Piece S23E24 counts 1178 where TVDB says 1179). KaijuFlow's copy: Search Flow's number proof (`fitsNumber`,
+    `saysAnother`)."""
+    m = EPISODE_LABEL.match(title[2]) if title[0] == 'series' else None
+    if not m:
+        return False
+    rel = words(release)
+    episodes, _ = _markers(rel)
+    if episodes and (int(m.group(2)), int(m.group(3))) not in episodes:
+        return False
+    for number in numbers or ():
+        if number.get('counted') or not isinstance(number.get('episode'), int):
+            continue
+        for name in number.get('names') or ():
+            for j in _after(rel, words(name)):
+                while j < len(rel) and rel[j] in NUMBER_WORDS:
+                    j += 1
+                hit = re.fullmatch(r'(?:e|ep)?(\d{1,4})(?:v\d)?', rel[j]) if j < len(rel) else None
+                if hit and int(hit.group(1)) == number['episode'] and not (j + 1 < len(rel) and rel[j + 1].isdigit()):
+                    return True
+    return False
+
+
 def odd_word(release, title, names=()):
     """The one word that keeps the strict rule from passing a release of the right title, with where it stands:
     ('ce', 'between the name and the year') for Pulp.Fiction.CE.1994. None when no single word does (the release
@@ -370,6 +402,9 @@ def judge(visit, names=lambda: (), indexers=()):
         # yearlessFilmMatch in Search Flow), as anime groups name a film. A sure Source is never judged by it.
         if not ok and title[0] == 'movie' and played.get('flow') == 'maybe' and clues.release_of(
                 played['title'], title[2], [title[2], *other], (title[4] or '')[:4])[0]:
+            ok = True
+        # An anime episode named by its number (spec #369): one of the numbers KaijuFlow asked it by follows its name.
+        if not ok and why.startswith('the name') and right_number(played['title'], title, played.get('numbers')):
             ok = True
         if not ok:
             return end(FAIL, f"the wrong title played: {played['title']} ({why})")
