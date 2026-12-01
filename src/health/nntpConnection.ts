@@ -23,6 +23,12 @@ type NntpProvider = { host: string; port: number; useTLS: boolean; username: str
 export const DEFAULT_HEALTH_CHECK_CONNECTION_CAP = 8;
 const MAX_HEALTH_CHECK_CONNECTION_CAP = 100;
 
+/** A cap as the limiter keeps it: a whole number from 1 to 100, else the default. */
+function capOf(cap: number): number {
+  const n = Math.floor(cap);
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_HEALTH_CHECK_CONNECTION_CAP) : DEFAULT_HEALTH_CHECK_CONNECTION_CAP;
+}
+
 /**
  * Counts open health-check connections against the cap. A slot is held from
  * just before connecting until the socket closes, including while the socket
@@ -36,10 +42,7 @@ class ConnectionLimiter {
   private idle = new Set<() => void>();
 
   setCap(cap: number): void {
-    const n = Math.floor(cap);
-    this.cap = Number.isFinite(n) && n >= 1
-      ? Math.min(n, MAX_HEALTH_CHECK_CONNECTION_CAP)
-      : DEFAULT_HEALTH_CHECK_CONNECTION_CAP;
+    this.cap = capOf(cap);
     // Cap lowered: close idle pooled sockets now instead of waiting for them.
     let excess = this.open - this.cap;
     while (excess-- > 0 && this.idle.size > 0) this.evictOneIdle();
@@ -117,6 +120,12 @@ let readCap: () => number | undefined = () => DEFAULT_HEALTH_CHECK_CONNECTION_CA
  */
 export function bindHealthCheckConnectionCap(read: () => number | undefined): void {
   readCap = read;
+}
+
+/** The most connections KaijuFlow's own checks hold at once, as the limiter applies it (the built-in AltMount gets
+ *  the rest of the plan, altmountSetup.ts). */
+export function healthCheckConnectionCap(): number {
+  return capOf(readCap() ?? DEFAULT_HEALTH_CHECK_CONNECTION_CAP);
 }
 
 const limiter = new ConnectionLimiter();
