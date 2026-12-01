@@ -22,7 +22,7 @@ async function withTmdb(w, fn) {
   try { return await fn(); } finally { w.configData.searchConfig = saved; }
 }
 
-/** Run `fn` with the fake TVDB's key set (TVDB knows only the shows a scenario adds). */
+/** Run `fn` with the fake TVDB's key set (TVDB knows the shows a scenario adds and the 15 proof titles). */
 async function withTvdb(w, fn) {
   const saved = w.configData.searchConfig;
   w.configData.searchConfig = { ...saved, tvdbApiKey: w.tvdb.key };
@@ -64,11 +64,11 @@ const scenarios = [
     name: 'the stream lists of an anime episode and a foreign film are asked by the names the fakes hold',
     run: async w => withTmdb(w, async () => {
       assert.deepEqual([...w.animeLists.asked].sort(), [...LIST_DOWNLOADS].sort(), 'every offline list came from the fake lists');
-      // Frieren S01E05: Cinemeta names it. (The lists hold its Kitsu title, "Sousou no Frieren", but KaijuFlow does not
-      // find it there: Fribb's real list keeps IMDb ids in a list now, which animeDatabase.ts does not index.)
+      // Frieren S01E05: the lists' Kitsu title, "Sousou no Frieren", names it, Cinemeta's name after it (#398).
       const anime = await asked(w, 'series', 'tt22248376:1:5');
-      assert.deepEqual(anime.names, ['Frieren Beyond Journeys End S01E05', 'Frieren Beyond Journeys End S01', 'Frieren Beyond Journeys End E05'],
-        'the anime episode asked by Cinemeta\'s name');
+      assert.deepEqual(anime.names, ['Sousou no Frieren S01E05', 'Frieren Beyond Journeys End S01E05', 'Sousou no Frieren S01', 'Sousou no Frieren E05',
+        'Frieren Beyond Journeys End S01E05', 'Frieren Beyond Journeys End S01', 'Frieren Beyond Journeys End E05'],
+        'the anime episode asked by its Kitsu title, then Cinemeta\'s name');
       // Parasite (Korean film): TMDB names it.
       const film = await asked(w, 'movie', 'tt6751668');
       assert.ok(film.tmdb.includes('GET /3/find/tt6751668?external_source=imdb_id'), JSON.stringify(film.tmdb));
@@ -112,7 +112,10 @@ const scenarios = [
       assert.equal(tvdbShow.names[0], 'KaijuFlow TVDB Squid Game S01E01', 'the show by TVDB\'s name');
       // Money Heist: TVDB does not know it, so TMDB's name before Cinemeta's.
       w.cinemeta.addShow('tt6468322', { name: 'KaijuFlow Cinemeta Heist', year: '2017', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
-      const tmdbShow = await asked(w, 'series', 'tt6468322:1:1');
+      // TVDB's capture knows Money Heist ("Money Heist", its English title): hidden here (#398).
+      const unhide = w.tvdb.hide('tt6468322');
+      let tmdbShow;
+      try { tmdbShow = await asked(w, 'series', 'tt6468322:1:1'); } finally { unhide(); }
       assert.equal(tmdbShow.names[0], 'Money Heist S01E01', 'the show by TMDB\'s name, TVDB having none');
       return { film, tvdbShow, tmdbShow };
     })),
@@ -126,7 +129,10 @@ const scenarios = [
         try { return await timed(w, type, id); } finally { source.up(); }
       };
       // Cinemeta down: Dragon Ball Super named by TMDB.
-      const noCinemeta = await down(w.cinemeta.source, 'series', 'tt4644488:1:1');
+      // (TVDB's capture knows it too: hidden here, #398.)
+      const unhide = w.tvdb.hide('tt4644488');
+      let noCinemeta;
+      try { noCinemeta = await down(w.cinemeta.source, 'series', 'tt4644488:1:1'); } finally { unhide(); }
       assert.equal(noCinemeta.names[0], 'Dragon Ball Super S01E01', 'named by TMDB with Cinemeta down');
       // TMDB down: a film named by Cinemeta.
       w.cinemeta.add('tt0382201', { name: 'KaijuFlow Lookup Lantern', year: '2026' });
@@ -142,6 +148,24 @@ const scenarios = [
       }
       return { noCinemeta, noTmdb, noTvdb };
     })),
+  },
+  {
+    // #398: Fribb's list keeps an entry's IMDb ids in a list and its TVDB id as tvdb_id now. An anime asked by its IMDb
+    // or TVDB id is found there (its Kitsu title names it), and a kitsu: request, which takes the IMDb id from Fribb, no
+    // longer crashes.
+    name: 'an anime asked by its IMDb id, its Kitsu id or its TVDB id is found in Fribb\'s list',
+    run: async w => {
+      const byImdb = await asked(w, 'series', 'tt22248376:1:3');
+      assert.equal(byImdb.names[0], 'Sousou no Frieren S01E03', 'asked first by the Kitsu title Fribb\'s entry leads to');
+      const byKitsu = await asked(w, 'series', 'kitsu:46474:5');
+      assert.ok(byKitsu.names.some(n => n.startsWith('Sousou no Frieren')), JSON.stringify(byKitsu.names));
+      // By its TVDB id: TVDB names it (its English title), Fribb's entry leads to the Kitsu title.
+      const tvdbAsked = w.tvdb.asked.length;
+      const byTvdb = await withTvdb(w, () => asked(w, 'series', 'tvdb:424536:1:4'));
+      assert.ok(w.tvdb.asked.slice(tvdbAsked).includes('GET /v4/series/424536/extended'), JSON.stringify(w.tvdb.asked.slice(tvdbAsked)));
+      assert.equal(byTvdb.names[0], 'Sousou no Frieren S01E04', JSON.stringify(byTvdb.names));
+      return { byImdb, byKitsu, byTvdb };
+    },
   },
 ];
 

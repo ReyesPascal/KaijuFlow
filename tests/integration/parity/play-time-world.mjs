@@ -147,13 +147,14 @@ export async function createPlayTimeWorld({ root, listen }) {
     // has no switch (#332).
     healthChecks: { ...configData.healthChecks, enabled: true },
   });
-  // TVDB answers on loopback (the network is lo only); a scenario turns it on with the TVDB key (withTvdb).
+  const fixture = name => JSON.parse(fs.readFileSync(`${root}/fixtures/${name}`, 'utf8'));
+  // TVDB answers on loopback (the network is lo only); a scenario turns it on with the TVDB key (withTvdb). It knows the
+  // shows a scenario adds and the 15 proof titles of spec #369 (their captured replies, #398).
   // Each lookup source has its switch (sourceSwitch: `tvdb.source.hold(ms)`, `.down()`), as do Cinemeta and TMDB.
   const tvdbSource = sourceSwitch(listen);
-  const tvdb = Object.assign(await createFakeTvdb(tvdbSource.listen), { source: tvdbSource });
+  const tvdb = Object.assign(await createFakeTvdb(tvdbSource.listen, fixture('tvdb/proof-titles.json')), { source: tvdbSource });
   // Cinemeta on loopback too: it names the titles a scenario adds (cinemeta.add, a show cinemeta.addShow) and the 15
   // proof titles of spec #369 (their captured replies); the rest stay unnamed.
-  const fixture = name => JSON.parse(fs.readFileSync(`${root}/fixtures/${name}`, 'utf8'));
   const cinemetaSource = sourceSwitch(listen);
   const cinemeta = await createFakeCinemeta(cinemetaSource.listen, fixture('cinemeta/movie-tt7286456.json'), fixture('cinemeta/series-tt0804503.json'),
     fixture('cinemeta/proof-titles.json'));

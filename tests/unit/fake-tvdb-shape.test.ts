@@ -65,3 +65,34 @@ test('a show\'s episodes: the real layout, links with total_items and page_size'
 test('the episodes of a series TVDB does not know: refused as TVDB refuses it', async () => {
   assertAnswersAs(await ask('/v4/series/1/episodes/default?page=0', { token }), 'tvdb-v4-series-unknown.json');
 });
+
+// Spec #369's 15 proof titles (#398): the fake answers each captured request with the capture itself (status and body,
+// trimmed as tests/fixtures/tvdb/README.md says), and names a request it holds no capture for when the show or film is
+// one of them.
+const proofTitles: Record<string, Capture> = JSON.parse(readFileSync(new URL('../fixtures/tvdb/proof-titles.json', import.meta.url), 'utf8'));
+const proof = await createFakeTvdb(listen, proofTitles);
+const proofToken = async () => {
+  const res = await fetch(`${proof.url}/v4/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apikey: proof.key }) });
+  return ((await res.json()) as { data: { token: string } }).data.token;
+};
+
+test('the proof titles: every captured request answers as captured', async () => {
+  const token = await proofToken();
+  const paths = Object.keys(proofTitles);
+  for (const kind of ['/v4/search/remoteid/', '/extended', '/translations/', '/episodes/default?page=']) {
+    assert.ok(paths.some(p => p.includes(kind)), `the captures hold ${kind}`);
+  }
+  for (const path of paths) {
+    const res = await fetch(`${proof.url}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    const { status, body: json } = proofTitles[path];
+    assert.equal(res.status, status, `${path}: TVDB's status`);
+    assert.deepEqual(await res.json(), json, path);
+  }
+});
+
+test('the proof titles: a request not captured for one of them is named, not answered', async () => {
+  const token = await proofToken();
+  const res = await fetch(`${proof.url}/v4/series/424536/episodes/official?page=0`, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 500);
+  assert.match(((await res.json()) as { fake: string }).fake, /holds no \/v4\/series\/424536\/episodes\/official\?page=0 for series\/424536/);
+});
