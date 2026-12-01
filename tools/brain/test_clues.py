@@ -613,14 +613,16 @@ class LiveSearchTest(unittest.TestCase):
         self.assertNotIn('nc-key', text)
         self.assertNotIn('ds-key', text)
 
-    def test_no_yearless_release_missed_is_no(self):
+    def test_no_missed_release_in_part_of_a_larger_answer_is_cant_tell(self):  # owner's pick, 2026-11-30
         run_dir = self.check_with(GHOST)
         self.after(run_dir)
         self.assertEqual(len(FakeIndexers.asked), 1)  # the play asked NinjaCentral alone
         kept = json.loads(read(run_dir, evidence.DIR, '01-265-ghost-in-the-shell', evidence.LIVE))['play']['clues']
-        self.assertEqual(kept['search-missed-yearless-release']['answer'], 'no')
+        self.assertEqual(kept['search-missed-yearless-release']['answer'], "can't tell")
         self.assertIn('not counted: 10 with an episode or season marker, 6 with another year',
                       kept['search-missed-yearless-release']['facts'])
+        self.assertEqual(kept['search-missed-yearless-release']['facts'][-1],
+                         'ninjacentral: 16 of its 2358 hits were read, so a missed release may be among the rest')
 
     def test_an_indexer_answering_an_error_is_cant_tell_unless_another_found_one(self):
         FakeIndexers.wrong = ('drunkenslug',)
@@ -703,6 +705,22 @@ def record(slug, query):
 
 class YearlessMatchTest(unittest.TestCase):
     """What the Clue counts as a release of the film, on made answers (review of #320)."""
+
+    def test_no_missed_release_in_a_whole_answer_is_no_and_in_part_of_one_cant_tell(self):
+        q = 'cat=2000&extended=1&q=Film Name 2023&t=search'
+        other = 'Film.Name.S01E01.1080p.WEB-DL-GRP'
+        for total, want in ((1, 'no'), (100, 'no'), (101, "can't tell")):
+            with self.subTest(total=total):
+                ev, f = made_play(self, 'Film Name', [record('nc', q)], [('nc', 'api ' + q, rss())])
+                got = asked(ev, f, {'nc': rss(other, total=total)})
+                self.assertEqual(got['answer'], want, got['facts'])
+        self.assertEqual(got['facts'][-1], 'nc: 1 of its 101 hits were read, so a missed release may be among the rest')
+
+    def test_a_missed_release_in_part_of_a_larger_answer_is_still_yes(self):
+        q = 'cat=2000&extended=1&q=Film Name 2023&t=search'
+        ev, f = made_play(self, 'Film Name', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Film.Name.1080p.WEB-DL-GRP', total=977)})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
 
     def test_a_number_in_the_films_own_name_is_not_another_year(self):
         q = 'cat=2000&extended=1&q=Blade Runner 2049 2017&t=search'
