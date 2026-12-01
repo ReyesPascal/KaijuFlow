@@ -18,7 +18,7 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
 const outAt = args.indexOf('--out');
 const out = path.resolve(outAt >= 0 ? args.splice(outAt, 2)[1] : path.join(REPO, 'ui/.shots'));
-const PATHS = args.length ? args : ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/account', '/setup/login', '/setup/connect', '/setup/try'];
+const PATHS = args.length ? args : ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/setup/login', '/setup/connect', '/setup/try', '/account'];
 const CASES = [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark'], [1280, 'light'], [1920, 'dark']];
 
 for (const need of ['dist/server.js', 'ui/dist/index.html']) {
@@ -47,7 +47,9 @@ try {
     await page.goto(world.base + '/status');
     await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
   };
-  const before = { '/setup/connect': signIn, '/results': signIn, '/indexers': signIn };
+  // #338: Account's password form is for a signed-in viewer; /account is shot last, after Create login.
+  // The Usenet page (#331) shows the saved provider to a signed-in viewer.
+  const before = { '/setup/connect': signIn, '/results': signIn, '/account': signIn, '/usenet': signIn, '/indexers': signIn };
   // A page's extra states, each shot after the page itself as `<page>-<state>-<theme>-<width>`.
   // Indexers (#330): a second indexer that refuses its key (the world's key-checking indexer), added once.
   let refusing = false;
@@ -71,6 +73,17 @@ try {
     '/results': { draft: async (page) => {
       await page.getByRole('checkbox', { name: '720p' }).uncheck();
       await page.getByText('Unsaved changes').waitFor();
+    },
+    // The entry style's other two previews (#337), picked as a draft.
+    compact: async (page) => {
+      await page.getByRole('radio', { name: /^Compact/ }).check();
+      await page.getByText('Unsaved changes').waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled; a full-page shot draws sticky parts where they are
+    },
+    'release-name': async (page) => {
+      await page.getByRole('radio', { name: /^Release name/ }).check();
+      await page.getByText('Unsaved changes').waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled; a full-page shot draws sticky parts where they are
     } },
   };
   for (const p of PATHS) {

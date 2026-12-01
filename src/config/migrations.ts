@@ -7,7 +7,7 @@
  *  - Legacy Tor → disabled
  *  - Legacy gluetunUrl/proxyMode:'gluetun' → proxyUrl/proxyMode:'http'
  *  - One-time filter/sort reset (v1.3.0)
- *  - Stream display age/bitrate injection
+ *  - An old stream display layout → its nearest entry style (#337)
  *  - Deleted settings dropped (deletedSettingsMigration.ts), the search methods (#285), the search switches and Zyclops (#335) among them,
  *    and the settings fixed in #334 (delivery, buffers, User-Agents, search cache, Source memory)
  */
@@ -18,6 +18,7 @@ import { configData, saveConfigFile } from './schema.js';
 import { migrateLegacyCaps } from './capsMigration.js';
 import { dropDeletedSettings, DELETED_ENV, FIXED_ENV } from './deletedSettingsMigration.js';
 import { foldResultsSettings } from './resultsSettings.js';
+import { foldEntryStyle, ENTRY_STYLE_NAMES } from './entryStyle.js';
 import { migrateToHeadStart } from './headStartMigration.js';
 
 // Migrate from .env if config is empty and .env has indexers
@@ -81,19 +82,13 @@ if ((configData as any).gluetunUrl !== undefined || configData.proxyMode === 'gl
   console.log(`✅ Migrated legacy Gluetun proxy config to generic proxy naming`);
 }
 
-// Migrate streamDisplayConfig: inject age/bitrate elements if missing
-if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.elements['age']) {
-  configData.streamDisplayConfig.elements['age'] = { id: 'age', label: 'Post Age', enabled: false, prefix: '📅' };
-  configData.streamDisplayConfig.elements['bitrate'] = { id: 'bitrate', label: 'Bitrate', enabled: false, prefix: '📊' };
-  // Also place them into the first empty lineGroup row so they're visible in the UI
-  if (configData.streamDisplayConfig.lineGroups) {
-    const emptyRow = configData.streamDisplayConfig.lineGroups.find((g: any) => g.elementIds?.length === 0);
-    if (emptyRow) {
-      emptyRow.elementIds = ['age', 'bitrate'];
-    }
+// The drag-to-build stream display is gone (#337): an old custom layout becomes the nearest ready-made entry style.
+{
+  const style = foldEntryStyle(configData as unknown as Record<string, unknown>);
+  if (style) {
+    saveConfigFile(configData);
+    console.log(`✅ Entry style: the old custom layout is now the ${ENTRY_STYLE_NAMES[style]} style (#337)`);
   }
-  saveConfigFile(configData);
-  console.log('✅ Migrated streamDisplayConfig: added age/bitrate display elements');
 }
 
 // AltMount is the only Backend (#188): an old config naming NzbDAV is read as AltMount.

@@ -27,7 +27,6 @@ import { StreamingOverlay } from './components/overlays/StreamingOverlay';
 import { AutoPlayOverlay } from './components/overlays/AutoPlayOverlay';
 import { StatsOverlay } from './components/overlays/StatsOverlay';
 import HealthChecksOverlay from './components/overlays/HealthChecksOverlay';
-import { StreamDisplayOverlay } from './components/overlays/StreamDisplayOverlay';
 import { LogsOverlay } from './components/overlays/LogsOverlay';
 
 // Modals
@@ -645,28 +644,6 @@ function App() {
         />
       )}
 
-      {/* Stream Display Overlay */}
-      {ac.activeOverlay === 'streamDisplay' && (
-        <StreamDisplayOverlay
-          onClose={() => ac.setActiveOverlay(null)}
-          streamDisplayConfig={ac.streamDisplayConfig}
-          setStreamDisplayConfig={ac.setStreamDisplayConfig}
-          emojiPickerTarget={ac.emojiPickerTarget}
-          setEmojiPickerTarget={ac.setEmojiPickerTarget}
-          emojiSearch={ac.emojiSearch}
-          setEmojiSearch={ac.setEmojiSearch}
-          elementDrag={ac.elementDrag}
-          setElementDrag={ac.setElementDrag}
-          elementDragOver={ac.elementDragOver}
-          setElementDragOver={ac.setElementDragOver}
-          draggedLineGroup={ac.draggedLineGroup}
-          setDraggedLineGroup={ac.setDraggedLineGroup}
-          dragOverLineGroup={ac.dragOverLineGroup}
-          setDragOverLineGroup={ac.setDragOverLineGroup}
-          handleElementDrop={ac.handleElementDrop}
-        />
-      )}
-
       {/* Logs Overlay */}
       {ac.activeOverlay === 'logs' && (
         <LogsOverlay onClose={() => ac.setActiveOverlay(null)} apiFetch={apiFetch} />
@@ -769,7 +746,6 @@ function App() {
             proxyMode={ac.proxyMode}
             proxyStatus={ac.proxyStatus}
             autoPlay={ac.autoPlay}
-            streamDisplayConfig={ac.streamDisplayConfig}
             healthChecks={ac.healthChecks}
             statsData={ac.statsData}
             fetchStats={ac.fetchStats}

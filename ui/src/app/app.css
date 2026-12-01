@@ -29,6 +29,11 @@
   --color-danger-soft: var(--danger-soft);
   --color-focus: var(--focus);
   --color-scrim: var(--scrim);
+  --color-mock-bg: var(--mock-bg);
+  --color-mock-row: var(--mock-row);
+  --color-mock-text: var(--mock-text);
+  --color-mock-muted: var(--mock-muted);
+  --color-mock-line: var(--mock-line);
   --shadow-pop: var(--pop-shadow);
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius);

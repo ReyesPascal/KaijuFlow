@@ -29,6 +29,12 @@
   --scrim: rgb(16 18 17 / 0.45); /* behind a dialog */
   --radius: 10px;
   --radius-sm: 6px;
+  /* The neutral player mock (#337, prototype K): plain greys, no KaijuFlow colour, so only the words are judged. */
+  --mock-bg: #e8e8e8;
+  --mock-row: #f5f5f5;
+  --mock-text: #202020;
+  --mock-muted: #555555;     /* 6.9:1 on the row */
+  --mock-line: #cfcfcf;
   color-scheme: light;
 }
 
@@ -55,6 +61,11 @@
     --focus: #ff9a52;
     --pop-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
     --scrim: rgb(0 0 0 / 0.6);
+    --mock-bg: #1c1c1c;
+    --mock-row: #262626;
+    --mock-text: #ededed;
+    --mock-muted: #b0b0b0;   /* 7.4:1 on the row */
+    --mock-line: #3a3a3a;
     color-scheme: dark;
   }
 }
