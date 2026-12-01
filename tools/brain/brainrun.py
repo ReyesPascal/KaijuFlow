@@ -209,6 +209,10 @@ class RealIO:
         read while each play runs (#379); None when KaijuFlow's config names no AltMount of its own."""
         return peaks.pool_of(self.cfg['test_dir'])
 
+    def altmount_note(self):
+        """The sentence saying why AltMount's connection peaks cannot be recorded, with its fix, or None (#405)."""
+        return peaks.preflight_note(self.cfg['test_dir'])
+
     def altmount_image(self):
         """{'image', 'id'} of AltMount's test copy as it runs (docker inspect, read-only), or None when it is not up."""
         r = subprocess.run(['docker', 'inspect', '-f', '{{.Config.Image}} {{.Image}}', ALTMOUNT_CONTAINER],
@@ -253,6 +257,9 @@ class RealIO:
 
     def preflight(self, seen=None):
         return checked(self.cfg, self, seen)
+
+    def tvdb_state(self):
+        return testbed.tvdb_state(self.cfg['test_dir'])
 
     def marker(self):
         return br.read_json(os.path.join(self.cfg['store'], 'LIMIT_REACHED.json'))
@@ -345,8 +352,9 @@ class RealIO:
         return titles
 
     def drill_title(self, imdb, episode):
-        """A Drill-down's title from TMDB, when no earlier evidence folder names it (#272)."""
-        return drill.tmdb_title(pool.tmdb_getter(self.cfg['test_dir']), imdb, episode)
+        """(title, named_by) of a Drill-down no earlier evidence folder names (#272): from TMDB, or for an episode TMDB
+        does not know, from Cinemeta as a Stremio viewer numbers it (#401)."""
+        return drill.name_title(pool.tmdb_getter(self.cfg['test_dir']), drill.cinemeta_getter(), imdb, episode)
 
     def title_names(self, title):
         return quickcheck.tmdb_names(pool.tmdb_getter(self.cfg['test_dir']), title)
@@ -1074,6 +1082,14 @@ def preflight(cfg, io, seen=None):
     if seen is not None:
         seen['load'] = load
         seen['machine'] = {'power': power, **io.cpu_policy(), 'cpu_probe_ms': probe}
+        # (#399) TVDB switched off by testbed.py tvdb off: a warning, never a refusal (a check may play without it on purpose)
+        seen['tvdb'] = io.tvdb_state()
+    # (#405) AltMount's connection peaks can be read: a warning, a refusal only for the full check, whose peaks #370 needs
+    note = io.altmount_note()
+    if note and cfg.get('full_check'):
+        problems.append(Problem(note))
+    elif note and seen is not None:
+        seen['altmount_peaks'] = note
     problems += allowance_problems(cfg, io, rep, readable)
     # 12. (#303) every switched-on indexer answers one one-result search through the stand-in; sent last, and only when
     # nothing else refused, so a refused check spends no request
@@ -1312,6 +1328,10 @@ def preflight_command(cfg, io):
     problems = checked(cfg, io, seen)
     for p in problems:
         print(p)
+    if seen.get('tvdb') == 'off':
+        print(testbed.TVDB_OFF_SENTENCE)
+    if seen.get('altmount_peaks'):
+        print(seen['altmount_peaks'])
     if not problems:
         idle = f' and idle (1-minute load below {BUSY_LOAD:.2f})' if waits_for_idle(cfg) else ''
         machine = (f'; the machine is plugged in{idle}, HOST_IP and altmountUrl are its addresses, {NEWS_HOST} resolves outside 10.x'
@@ -1472,7 +1492,7 @@ def drill_all(cfg, io):
     """The Drill-down (#272): play_check on one failed title (`drill_title`, `drill_episode`), not drawn and not added
     to the ledger again; its suspected causes (drill.prepare) are marked after Diagnosis (write_check_ending)."""
     def title(check):
-        t, check['drill_suspects'] = drill.prepare(cfg['runs_root'], cfg['drill_title'], cfg.get('drill_episode'),
+        t, check['drill_suspects'], check['named_by'] = drill.prepare(cfg['runs_root'], cfg['drill_title'], cfg.get('drill_episode'),
                                                    cfg.get('drill_entries') or (),
                                                    lambda imdb, episode: io.drill_title(imdb, episode))
         return plays([t], fullcheck.WATCHED if cfg.get('drill_full') else None)  # --full: watched as a full check watches
@@ -1492,6 +1512,10 @@ def play_check(cfg, io, kind, steps):
     problems = io.preflight(seen)
     if problems:
         raise PreflightFailed(problems)
+    if seen.get('tvdb') == 'off':
+        print(testbed.TVDB_OFF_SENTENCE, flush=True)
+    if seen.get('altmount_peaks'):
+        print(seen['altmount_peaks'], flush=True)
     started = io.now()
     run_dir = br.create_run_dir(cfg['runs_root'], cfg['name'], started)
     os.makedirs(os.path.join(run_dir, 'logs'))
@@ -1499,7 +1523,7 @@ def play_check(cfg, io, kind, steps):
              'folder': os.path.basename(run_dir), 'titles': [], 'visits': [], 'null': None, 'stopped': None, 'error': None,
              'indexers': list(cfg['indexers']), 'browse_pause_s': cfg['browse_pause'], 'settings': {}, 'commit': None,
              'head': None, 'dirty': None, 'altmount': None, 'start_load': round(seen['load'], 2) if 'load' in seen else None,
-             'machine': seen.get('machine'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
+             'machine': seen.get('machine'), 'tvdb': seen.get('tvdb'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
     logbuf, handle, failure, restore_signals = {}, None, None, lambda: None
     check['plays'] = []  # both containers' lines per visit, for the evidence folders (never in raw.json)
     try:
@@ -1727,7 +1751,9 @@ def write_check_ending(cfg, io, check, started, logbuf):
                                                           'replaced': check.get('replaced') or []}, indent=1))
     meta = {k: check.get(k) for k in ('kind', 'name', 'status', 'verdict', 'headline', 'started', 'finished', 'seconds', 'commit',
                                       'head', 'dirty', 'altmount', 'titles', 'indexers', 'null', 'stopped', 'error', 'browse_pause_s',
-                                      'start_load', 'machine')}
+                                      'start_load', 'machine', 'tvdb')}
+    if check['kind'] == drill.KIND:  # #401: which one named the title (null: an earlier evidence folder did)
+        meta['named_by'] = check.get('named_by')
     _write(os.path.join(run_dir, 'meta.json'), json.dumps(meta, indent=1, sort_keys=True))
     result = {'pass': 'pass', 'fail': 'FAIL'}.get(check['verdict']) or {'null': 'NULL'}.get(check['status'], check['status'])
     br.append_index_row(os.path.join(cfg['runs_root'], 'INDEX.md'), {

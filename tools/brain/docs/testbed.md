@@ -43,6 +43,16 @@ Every change backs each file it changes up into `<test dir>/backups/` first, wri
 
 **`python3 -I tools/brain/brainrun.py usage [--key-file PATH] [--test-dir DIR] [--runs-root DIR]`** prints, per indexer, `Used`, `Limit` and `Left` for searches and for downloads since the indexer's last reset, the numbers the preflight's allowance check holds a check to ([The allowance](rules.md#the-allowance)). Used counts the stand-in's real requests in the check folders (`RECORD` and `ERROR` lines of each `logs/standin.log`; `api` is a search, `nzb` a download) and the preflight's searches in `preflight-searches.log` (and `caps-pings.log`, from when it sent a caps request); the test copies are not counted, since they only talk to the stand-in. Without a key file, or with no limits in it, it prints one sentence naming the `testbed.py indexer add` command. It never contacts an indexer. Code: `allowance.py`; tests: `test_allowance.py`.
 
+## TVDB off for a drill-down (#399)
+
+A check that should play without TVDB (spec #369's foreign shows) switches the test copy's TVDB key off with a tool, never by hand ([A test copy changes only through the tools](rules.md#a-test-copy-changes-only-through-the-tools)):
+
+- `python3 -I tools/brain/testbed.py tvdb off`: stops KaijuFlow's test copy (a running copy would write the key it holds back), backs `config/config.json` up into `<test dir>/backups/` as `apply` does, and moves `searchConfig.tvdbApiKey` (and `tvdbPin` when set) out of it into `<test dir>/tvdb-moved-aside.json` (mode 0600, with where each stood). Every other setting stays as it was. KaijuFlow reads its config at start: the next check's reset starts the copy with no TVDB key (or `testbed.py up kaijuflow`).
+- `python3 -I tools/brain/testbed.py tvdb on`: puts back exactly what `off` moved, in its place (off, then on, gives the config back byte for byte), and removes the file; a second `on` says there is nothing to put back.
+- `python3 -I tools/brain/testbed.py tvdb status`: says whether TVDB is on or off.
+
+None prints a key or a PIN; the moved-aside values stay secrets a check scrubs (`testbed.secret_values`). While it is off the preflight says so in a warning that names `testbed.py tvdb on` (not a refusal: a check may play without TVDB on purpose), the check says it at its start, and its report has a line `TVDB was off for this check` (`meta.json` `tvdb`: `off`). Code: `testbed.tvdb_command`; tests: `test_tvdb_switch.py`.
+
 ## The 1338 test container
 
 `~/kaijuflow-test/config` is the container's own config, first copied from upstream's (`backend: altmount`, AltMount `http://<HOST_IP>:8087`, category `kaijuflow`). To use it:
