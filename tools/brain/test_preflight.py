@@ -215,7 +215,8 @@ class PreflightTest(unittest.TestCase):
         world, seen = self.world(probe=1234), {}
         self.assertEqual(brainrun.preflight(self.cfg, world, seen), [])
         self.assertEqual(seen, {'load': 0.3, 'machine': {'power': 'ac', 'governor': 'powersave', 'energy_preference': 'performance',
-                                                         'cpu_probe_ms': 1234}})
+                                                         'cpu_probe_ms': 1234},
+                                'tvdb': 'none'})  # the fixture's KaijuFlow has no TVDB key (#399)
         self.assertEqual(world.asked, ['load', 'probe'])
 
     def test_a_cpu_policy_that_cannot_be_read_is_left_out_of_the_machine(self):

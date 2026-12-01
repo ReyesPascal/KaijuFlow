@@ -23,6 +23,7 @@ import fixing  # noqa: E402
 import fullcheck  # noqa: E402  (it imports this module too; each uses the other only in its functions)
 import peaks  # noqa: E402
 import pool  # noqa: E402
+import testbed  # noqa: E402
 
 QUICK_KINDS = {'popular-film': 2, 'rare-film': 1, 'popular-episode': 1, 'rare-episode': 1}  # the 5 titles' kinds (draw.KINDS)
 SLOW_PLAY_S = 60  # video later than this after the press is a slow play (GLOSSARY "Slow play")
@@ -734,6 +735,9 @@ def render_report(check, outcomes):
     play, the typical title to video, the allowed words offered (#286), and a ticket text for each fail and check miss.
     Totals only: no title by title, no comparison with an earlier check."""
     lines = [f"# {check_name(check)} {check['started']}", '', headline(check, outcomes), '']
+    if check.get('tvdb') == 'off':  # #399: a check may play without TVDB on purpose (testbed.py tvdb off)
+        lines += ['TVDB was off for this check (testbed.py tvdb off): its plays looked titles up without TVDB; '
+                  f'`{testbed.TVDB_ON}` puts the key back.', '']
     if verdict(check, outcomes) is None and not outcomes:
         if check.get('kind') == drill.KIND:
             lines += drill.report_lines(check.get('drill'), check.get('drill_error'))
