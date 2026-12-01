@@ -30,21 +30,21 @@ You'll need:
 - At least **one indexer source**: a Newznab-compatible indexer with an API key, or a configured [Prowlarr](https://prowlarr.com/) / [NZBHydra2](https://github.com/theotherp/nzbhydra2) instance, or an Easynews account.
 - A **Stremio** install on whatever devices you want to stream from. [Download Stremio](https://www.stremio.com/downloads).
 
-Usenet Ultimate streams through [NzbDAV](https://github.com/nzbdav-dev/nzbdav), which runs as a separate container. The compose examples below include an NzbDAV service.
+KaijuFlow streams through [NzbDAV](https://github.com/nzbdav-dev/nzbdav), which runs as a separate container. The compose examples below include an NzbDAV service.
 
 ### Pick your setup
 
 | Scenario | Choose this if… |
 |---|---|
-| [Localhost only](#scenario-1-localhost-only) | You'll only use Usenet Ultimate and Stremio on the same machine. |
-| [LAN](#scenario-2-lan-accessible) | You want to use the Usenet Ultimate and Stremio from other devices on your home network (Phone, TV, etc.). |
-| [Server](#scenario-3-vps-with-https) | You want to use Usenet Ultimate over the public internet. |
+| [Localhost only](#scenario-1-localhost-only) | You'll only use KaijuFlow and Stremio on the same machine. |
+| [LAN](#scenario-2-lan-accessible) | You want to use the KaijuFlow and Stremio from other devices on your home network (Phone, TV, etc.). |
+| [Server](#scenario-3-vps-with-https) | You want to use KaijuFlow over the public internet. |
 
 ---
 
 ## Scenario 1: Localhost Only
 
-**Single Machine:** Usenet Ultimate and Stremio are running on the same machine.
+**Single Machine:** KaijuFlow and Stremio are running on the same machine.
 
 ### 1. Create the project directory
 
@@ -52,13 +52,13 @@ Navigate to where you'd like the project to exist and execute the following:
 
 Unix
 ```bash
-mkdir usenet-ultimate && cd usenet-ultimate
+mkdir kaijuflow && cd kaijuflow
 mkdir config nzbdav-config
 ```
 
 Windows Powershell
 ```powershell
-New-Item -ItemType Directory -Force usenet-ultimate; cd usenet-ultimate
+New-Item -ItemType Directory -Force kaijuflow; cd kaijuflow
 New-Item -ItemType Directory -Force config, nzbdav-config
 ```
 
@@ -71,9 +71,9 @@ Contents:
 
 ```yaml
 services:
-  usenet-ultimate:
-    image: ghcr.io/dsmart33/usenet-ultimate:latest
-    container_name: usenet-ultimate
+  kaijuflow:
+    image: ghcr.io/reyespascal/kaijuflow:latest
+    container_name: kaijuflow
     ports:
       - "127.0.0.1:1337:1337"
     volumes:
@@ -121,19 +121,19 @@ docker compose up -d
 ```
 To check the logs
 ```bash
-docker compose logs -f usenet-ultimate
+docker compose logs -f kaijuflow
 ```
 
 ### 4. First-run setup
 
-Usenet Ultimate is now at `http://localhost:1337` and NzbDAV at `http://localhost:3000`. Follow **[SETUP.md](SETUP.md)** to create your account, connect your indexers and NzbDAV, and install the addon in Stremio.
+KaijuFlow is now at `http://localhost:1337` and NzbDAV at `http://localhost:3000`. Follow **[SETUP.md](SETUP.md)** to create your account, connect your indexers and NzbDAV, and install the addon in Stremio.
 
 
 ---
 
 ## Scenario 2: LAN-Accessible
 
-**LAN:** A machine on your home network runs Usenet Ultimate. You want to use it, and install it as a Stremio addon, from a phone, TV, or other computer on the same LAN.
+**LAN:** A machine on your home network runs KaijuFlow. You want to use it, and install it as a Stremio addon, from a phone, TV, or other computer on the same LAN.
 
 Stremio refuses a plain-HTTP addon URLs for any host other than `localhost`, so LAN use needs HTTPS. 
 
@@ -174,7 +174,7 @@ It should print `OK`. (Web alternative: set the IP field on the DuckDNS dashboar
 ### 3. Create the project
 
 ```bash
-mkdir usenet-ultimate && cd usenet-ultimate
+mkdir kaijuflow && cd kaijuflow
 mkdir config nzbdav-config caddy-data caddy-config
 ```
 
@@ -203,7 +203,7 @@ Contents:
 
 	@uu host uu.{$DUCKDNS_SUBDOMAIN}.duckdns.org
 	handle @uu {
-		reverse_proxy usenet-ultimate:1337
+		reverse_proxy kaijuflow:1337
 	}
 
 	@nzbdav host nzbdav.{$DUCKDNS_SUBDOMAIN}.duckdns.org
@@ -231,7 +231,7 @@ services:
     build:
       context: .
       dockerfile: caddy.Dockerfile
-    image: usenet-ultimate-caddy-duckdns:latest
+    image: kaijuflow-caddy-duckdns:latest
     container_name: caddy
     ports:
       - "443:443"
@@ -242,11 +242,11 @@ services:
       - ./caddy-config:/config
     restart: unless-stopped
     depends_on:
-      - usenet-ultimate
+      - kaijuflow
 
-  usenet-ultimate:
-    image: ghcr.io/dsmart33/usenet-ultimate:latest
-    container_name: usenet-ultimate
+  kaijuflow:
+    image: ghcr.io/reyespascal/kaijuflow:latest
+    container_name: kaijuflow
     expose:
       - "1337"
     environment:
@@ -298,7 +298,7 @@ docker compose logs -f caddy
 
 ### 5. First-run setup
 
-Once Caddy has its certificate (watch the logs from step 4), your apps are reachable at `https://uu.<sub>.duckdns.org` (Usenet Ultimate) and `https://nzbdav.<sub>.duckdns.org` (NzbDAV admin). Follow **[SETUP.md](SETUP.md)** to create your account, connect NzbDAV, and install the addon in Stremio.
+Once Caddy has its certificate (watch the logs from step 4), your apps are reachable at `https://uu.<sub>.duckdns.org` (KaijuFlow) and `https://nzbdav.<sub>.duckdns.org` (NzbDAV admin). Follow **[SETUP.md](SETUP.md)** to create your account, connect NzbDAV, and install the addon in Stremio.
 
 Two LAN-specific notes:
 - In Streaming, set NzbDAV to the **container-DNS** values (not the LAN IP): `http://nzbdav:3000` for both the NzbDAV URL and WebDAV URL. `https://nzbdav.<sub>.duckdns.org` is only for reaching the NzbDAV admin page; the app talks to it internally over `http://nzbdav:3000`.

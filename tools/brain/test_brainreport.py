@@ -295,7 +295,6 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn('AltMount-addon', text)
         self.assertIn('Cold 1', text)
         self.assertIn('Warm 2', text)
-        self.assertNotIn('Ultimate Fallback', text)
 
     def test_every_column_defined(self):
         text = br.render_report(runs_fixture(), [])
@@ -382,7 +381,7 @@ class TopPickTest(unittest.TestCase):
         self.assertEqual((row['Top pick'], row['Size']), (self.FGT, '85.4 GB'))  # 85436578297 bytes
 
     def test_a_side_without_a_release_name_shows_the_text_of_its_list_entry(self):
-        row, = self.rows(baseline_picks(), Title='Inception', Side='Usenet Ultimate', Run='Cold 1')
+        row, = self.rows(baseline_picks(), Title='Inception', Side='Upstream', Run='Cold 1')
         self.assertEqual(row['Top pick'], '✅ 4K BluRay REMUX 🎬 Inception (2010) 🗣️ English ⚙️ hevc 💾 95.01 GB 🔊 DTS-HD MA 🏴‍☠️ FGT '
                                           '🗂️ NinjaCentral 📅 4.2y 📡 Newshosting (3/3) 📊 91.9 Mb')
         self.assertEqual(row['Size'], '85.4 GB')
@@ -396,7 +395,7 @@ class TopPickTest(unittest.TestCase):
         row, = self.rows(baseline_picks(), Title='Inception', Side='KaijuFlow', Run='Cold 2')
         self.assertEqual((row['Top pick'], row['Size']), (self.FGT, '95.01 GB listed'))
         self.assertNotEqual(row['Result'], 'plays')
-        row, = self.rows(baseline_picks(), Title='Game of Thrones S02E03', Side='Usenet Ultimate', Run='Cold 1')
+        row, = self.rows(baseline_picks(), Title='Game of Thrones S02E03', Side='Upstream', Run='Cold 1')
         self.assertEqual(row['Size'], '27.71 GB listed')
         row, = self.rows(baseline_picks(), Title='The Matrix', Side='KaijuFlow, one page per indexer', Run='Cold 2')
         self.assertEqual((row['Top pick'], row['Size']), ('The.Matrix.1999.4K.Remastered.Multi.Complete.UHD.BluRay-MAMA', '73.07 GB listed'))
@@ -424,7 +423,7 @@ class TopPickTest(unittest.TestCase):
     def test_a_bar_in_a_name_cannot_break_the_table(self):
         run = baseline_picks()
         run['visits'][1]['tries'][0]['title'] = 'A | B 💾 1.5 GB'
-        row, = self.rows(run, Title='Inception', Side='Usenet Ultimate', Run='Cold 1')
+        row, = self.rows(run, Title='Inception', Side='Upstream', Run='Cold 1')
         self.assertEqual((row['Top pick'], row['Result']), ('A / B 💾 1.5 GB', 'plays'))
 
     # ---- a top pick that changed since the last run is listed under "What changed since the last run"
@@ -471,7 +470,7 @@ class TopPickTest(unittest.TestCase):
             "Top pick changed: AltMount direct, The Matrix (Warm 1, Warm 2): "
             'AltMount 🇩🇪 4K - Matrix (1999) [2160p][Deu] Matrix.1999.GERMAN.DL.DV.HDR.2160p.WEB.H265-SunDry 💾 24.01 GB 🌐 ninja, 21.2 GB '
             '-> no top pick',
-            'Top pick changed: Usenet Ultimate, Game of Thrones S02E03 (Cold 1, Cold 2): 4K BluRay 🎬 Game of Thrones S02E03 🗣️ English '
+            'Top pick changed: Upstream, Game of Thrones S02E03 (Cold 1, Cold 2): 4K BluRay 🎬 Game of Thrones S02E03 🗣️ English '
             f'⚙️ hevc 💾 27.71 GB 🏴‍☠️ BRIENNE 🗂️ NinjaCentral 📅 5.4y 📊 76.3 Mbps, 27.71 GB listed -> {text}, 8.0 GB'])
 
     def test_a_title_or_a_side_that_only_one_run_has_is_not_a_changed_top_pick(self):
@@ -550,7 +549,7 @@ class FirstTryTest(unittest.TestCase):
         self.assertEqual([(v['phase'], v['round'], v['title']) for v in visits if br.fallbacks(v)],  # every round, one title
                          [(p, r, 'Chernobyl S01E02') for p, r in br.RUN_ORDER])
         self.assertEqual({v['side'] for v in visits if br.fallbacks(v)}, {'altmount-addon'})
-        # KaijuFlow and Usenet Ultimate queue their next Sources too; a failed one of those is no fallback
+        # KaijuFlow and upstream queue their next Sources too; a failed one of those is no fallback
         self.assertEqual(br.side_plays(visits, 'kaijuflow'), (39, 40))
         self.assertEqual(br.side_plays(visits, 'uu'), (38, 40))
 

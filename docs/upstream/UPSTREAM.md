@@ -17,7 +17,7 @@
 | `LICENSE` | `LICENSE` (unchanged root path) |
 | All other original paths | Identical paths |
 
-All 192 original file contents, sizes, and executable permissions must match the [saved manifest](docs/kaijuflow/upstream-v1.4.1-manifest.json). The README mapping is included in the [verification report](docs/kaijuflow/import-verification.json). Original internal directories and source notices are preserved. The new root README and `docs/kaijuflow/` records are project additions.
+All 192 original file contents, sizes, and executable permissions must match the [saved manifest](upstream-v1.4.1-manifest.json). The README mapping is included in the [verification report](../kaijuflow/import-verification.json). Original internal directories and source notices are preserved. The new root README and `docs/kaijuflow/` records are project additions.
 
 ## Attribution and rollback
 

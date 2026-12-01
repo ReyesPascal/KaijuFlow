@@ -1,4 +1,4 @@
-<h1 align="center">Usenet Ultimate: First-Time Setup</h1>
+<h1 align="center">KaijuFlow: First-Time Setup</h1>
 
 <p align="center">
   A step-by-step walkthrough that takes you from a freshly installed instance to streaming in Stremio.
@@ -6,7 +6,7 @@
 
 ---
 
-This guide picks up **after** you have Usenet Ultimate running and the web UI reachable in a browser. If you are not there yet, follow **[INSTALLATION.md](INSTALLATION.md)** first (localhost, LAN, or VPS), then come back here.
+This guide picks up **after** you have KaijuFlow running and the web UI reachable in a browser. If you are not there yet, follow **[INSTALLATION.md](INSTALLATION.md)** first (localhost, LAN, or VPS), then come back here.
 
 By the end you will have created your account, connected an indexer, setup NzbDAV, installed the addon in Stremio, and confirmed a working stream.
 
@@ -73,13 +73,13 @@ First, open the NzbDAV UI in a browser:
 Add your Usenet provider in NzbDAV, **Settings → Usenet**:
 - **Host** and **Port** (usually 563 for SSL)
 - **Username** and **Password**
-- **Connections** (the maximum your provider plan allows, or the maximum minus the number of connections set in Usenet Ultimate's Health Check settings, if enabled. Feel free to use less here as well.)
+- **Connections** (the maximum your provider plan allows, or the maximum minus the number of connections set in KaijuFlow's Health Check settings, if enabled. Feel free to use less here as well.)
 
-Then grab the credentials Usenet Ultimate needs:
+Then grab the credentials KaijuFlow needs:
 - **API Key**: Settings → SABnzbd → API Key
 - **WebDAV user/pass**: Settings → WebDAV (set them and save at the bottom)
 
-Back in Usenet Ultimate, open the **Streaming Mode** tile, keep the mode on **NzbDAV**, and fill in the Streaming overlay:
+Back in KaijuFlow, open the **Streaming Mode** tile, keep the mode on **NzbDAV**, and fill in the Streaming overlay:
 
 | Field | Value |
 |---|---|
@@ -88,9 +88,9 @@ Back in Usenet Ultimate, open the **Streaming Mode** tile, keep the mode on **Nz
 | **WebDAV URL** | NzbDAV's WebDAV URL |
 | **WebDAV Username / Password** | from NzbDAV → Settings → WebDAV |
 
-**Which URL to use:** the Compose setups in INSTALLATION.md (localhost, LAN, and VPS) all run NzbDAV as a container named `nzbdav` on the same Docker network, so use the **container-DNS** name `http://nzbdav:3000` for both the NzbDAV URL and the WebDAV URL, not `http://localhost:3000` or the LAN IP. (Inside the Usenet Ultimate container, `localhost` points to itself, not NzbDAV.)
+**Which URL to use:** the Compose setups in INSTALLATION.md (localhost, LAN, and VPS) all run NzbDAV as a container named `nzbdav` on the same Docker network, so use the **container-DNS** name `http://nzbdav:3000` for both the NzbDAV URL and the WebDAV URL, not `http://localhost:3000` or the LAN IP. (Inside the KaijuFlow container, `localhost` points to itself, not NzbDAV.)
 
-The default mount folders (`Usenet-Ultimate-Movies` and `Usenet-Ultimate-TV`) are fine to leave as-is.
+The default mount folders (`KaijuFlow-Movies` and `KaijuFlow-TV`) are fine to leave as-is.
 
 Finally, click **Test Connection**, then **Send Test NZB** to confirm end-to-end submission works.
 
@@ -115,7 +115,7 @@ Finally, click **Test Connection**, then **Send Test NZB** to confirm end-to-end
 ## Step 5: Test it
 
 1. In Stremio, open a movie or TV episode and view its stream list.
-2. Confirm Usenet Ultimate streams appear, then start one and confirm it plays.
+2. Confirm KaijuFlow streams appear, then start one and confirm it plays.
 
 If streams appear and play, your core setup is done. The rest below is optional polish.
 
@@ -136,16 +136,16 @@ Beyond the indexer(s) you added in [Step 2](#step-2-set-up-your-indexers):
 - Enable the **Complete** chip for series packs.
 - If you use EasyNews, set its **Timeout** to **7 seconds**.
 
-### Ultimate Fallback (strongly recommended)
+### The Play entry (strongly recommended)
 
 1. **Enable** it and apply a preset: 
    - **Lite** or **Enhanced**. Enhanced is recommended over Lite.
 2. Set up your **health check provider** at the bottom of this card (your Usenet provider's **Host**, **Port**, **Username**, **Password**). This is where health checking is configured.
-3. If you are not going to set up a provider here, disable the health checks within Ultimate Fallback.
+3. If you are not going to set up a provider here, disable the health checks within the Play entry.
 
 ### Health Checks
 
-  - Leave this card **disabled**. An optimized implimentation of Health checking is handled inside Ultimate Fallback (above).
+  - Leave this card **disabled**. An optimized implimentation of Health checking is handled inside the Play entry (above).
 
 ### NZB Database
 
@@ -184,4 +184,3 @@ This card has separate profiles. Configure **TV Shows** first, then **Global** (
 
 - **[README.md](README.md)** for the full feature reference and all environment variables.
 - **[INSTALLATION.md](INSTALLATION.md)** for advanced deployment (VPS, public internet, invisible proxy).
-- **[Discord](https://discord.gg/6RPVSeg56v)** if you get stuck.

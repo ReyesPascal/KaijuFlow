@@ -1,8 +1,8 @@
 # KaijuFlow evidence and findings index
 
-**Canonical entry point for the whole-application A3/A4 audit.** This directory is **additive and source-adjacent**: all original Usenet Ultimate v1.4.1 paths, file bytes, Git blob IDs, executable modes and licenses remain unchanged. No inline audit notes should be inserted into original imported files.
+**Canonical entry point for the whole-application A3/A4 audit.** This directory is **additive and source-adjacent**: all original upstream v1.4.1 paths, file bytes, Git blob IDs, executable modes and licenses remain unchanged. No inline audit notes should be inserted into original imported files.
 
-**Immutable upstream source baseline:** `DSmart33/Usenet-Ultimate@499efbdeb631b1b059f8aa70d07c12beaf504876`. **Imported code baseline:** `ReyesPascal/KaijuFlow@c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. **Audit branch:** `audit/node20-a3-baseline`; [draft PR #3](https://github.com/ReyesPascal/KaijuFlow/pull/3) targets the unchanged import branch, not `main`. Import review [PR #1](https://github.com/ReyesPascal/KaijuFlow/pull/1) remains unmerged.
+**Immutable upstream source baseline:** `the upstream repository@499efbdeb631b1b059f8aa70d07c12beaf504876`. **Imported code baseline:** `ReyesPascal/KaijuFlow@c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. **Audit branch:** `audit/node20-a3-baseline`; [draft PR #3](https://github.com/ReyesPascal/KaijuFlow/pull/3) targets the unchanged import branch, not `main`. Import review [PR #1](https://github.com/ReyesPascal/KaijuFlow/pull/1) remains unmerged.
 
 ## Navigate the audit
 
@@ -52,7 +52,7 @@
 
 **Do not commit by default:** full raw REA Evidence (can be hundreds of MB), source dumps, unreviewed logs, huge browser traces, media/NZBs, real provider credentials, private request headers, host identifiers, secrets or live configuration. Raw output belongs in a restricted, non-production audit directory with hash, manifest, explicit retention/backup owner and reference in the index. Short-lived CI artifacts alone are **not long-term preservation**.
 
-**Production protection:** Brain's working Usenet Ultimate, NzbDAV, Manifexus, PTP, Docker configuration, network and credentials are outside the audit. All application execution uses a separate, disposable clone with synthetic config and network-isolated mocks. Brain Tunnel host commands still require their exact local approval. No merge or deployment without owner approval.
+**Production protection:** Brain's working upstream, NzbDAV, Manifexus, PTP, Docker configuration, network and credentials are outside the audit. All application execution uses a separate, disposable clone with synthetic config and network-isolated mocks. Brain Tunnel host commands still require their exact local approval. No merge or deployment without owner approval.
 
 ## Local validation
 

@@ -1,16 +1,16 @@
 # KaijuFlow
 
-KaijuFlow is the owner's maintained fork of Usenet Ultimate. It finds Usenet releases for a title, checks they are complete, and hands them to a backend that turns them into a playable video.
+KaijuFlow is the owner's maintained fork of an upstream Usenet addon. It finds Usenet releases for a title, checks they are complete, and hands them to a backend that turns them into a playable video.
 
 ## Language
 
 **KaijuFlow**:
-The owner's maintained fork of Usenet Ultimate v1.4.1, continued because the original is no longer maintained.
+The owner's maintained fork of the upstream addon at v1.4.1, continued because the original is no longer maintained.
 _Avoid_: KF (in docs), UU fork
 
 **Upstream**:
-The original Usenet Ultimate project at v1.4.1, which KaijuFlow was forked from and no longer tracks.
-_Avoid_: Usenet Ultimate (when you mean KaijuFlow), original
+The original project at v1.4.1, which KaijuFlow was forked from and no longer tracks (its own files: `docs/upstream/`). KaijuFlow carries none of its names or branding (#340).
+_Avoid_: upstream's name (when you mean KaijuFlow), original
 
 ### Finding and playing
 
@@ -69,7 +69,7 @@ How each entry of KaijuFlow's stream list reads in a player: one of three ready-
 _Avoid_: stream display, display config, format, template
 
 **Head start**:
-The Play-time check of the Play entry's Sources and the prepare of the first Healthy one, begun in the background as soon as any player asks for a title's stream list, so a press of Play finds the check done and the video ready. In Stremio the list is asked for when a film's page opens or an episode is picked. Only the newest list request has a Head start: a new one stops what is unfinished for the one before, unless a press of Play is waiting on it (a press makes it a play). Once that play's video arrives, the next list request stops the rest of its walk too. On by default (#206): Ultimate Fallback's "On Search" (`whenToResolve` on-results); "On Click" turns it off, and Play then starts on the press.
+The Play-time check of the Play entry's Sources and the prepare of the first Healthy one, begun in the background as soon as any player asks for a title's stream list, so a press of Play finds the check done and the video ready. In Stremio the list is asked for when a film's page opens or an episode is picked. Only the newest list request has a Head start: a new one stops what is unfinished for the one before, unless a press of Play is waiting on it (a press makes it a play). Once that play's video arrives, the next list request stops the rest of its walk too. On by default (#206): upstream's "On Search" (`play.whenToResolve` on-results); "On Click" turns it off, and Play then starts on the press.
 _Avoid_: prefetch, pre-warm, auto-queue
 
 **Play-time check**:
@@ -78,7 +78,7 @@ _Avoid_: lazy check, on-demand check, deferred check, list-time check (deleted)
 
 **Play entry**:
 The entry on top of KaijuFlow's stream list ("KaijuFlow ▶ Play", called "KaijuFlow ▶ Best" until the settings UI redo) that plays the first Healthy Source of the list, found by a Play-time check a few Sources at a time from the top down until one is healthy or the list runs out, rather than one chosen Source. The search down the list is its **Walk**. The Walk tries the sure Sources first, then the maybes, each group in list order (Search Flow, #282); the list a viewer sees keeps its own sort.
-_Avoid_: Best entry, Best (its old name: it read as "highest quality" when it means "the first that works"), auto entry, smart pick, top pick (the top pick is the first Source of a list), Ultimate Fallback (upstream's name for it and its settings; no umbrella name replaces it)
+_Avoid_: Best entry, Best (its old name: it read as "highest quality" when it means "the first that works"), auto entry, smart pick, top pick (the top pick is the first Source of a list), upstream's name for it and its settings (no umbrella name replaces it)
 
 **Walk**:
 One play's progress down a list: grabbing and checking Sources a few at a time from the top until one is healthy, the list runs out, or the walk stops. A failed grab is replaced once. Why it failed decides what follows (ADR 0004): an indexer that refuses a grab (a limit, an outage, refused credentials) is skipped for the rest of the walk, while a Source the indexer says is gone is a bad Source and the walk moves on. A walk stops after 30 grabs and ends as if the list had run out, so a list of gone Sources can't be walked to its end. A walk ends when any player asks for another title's list: its unfinished grabs and checks stop, unless a press is still waiting on it for its video, and a video already playing goes on. While a slower indexer is still to answer after the list went out (#301), the walk takes its Sources as they come: it does not run out before they do, and it plays no maybe while a sure Source may still come. A Head start begins a walk; a press of Play joins it, and walks on its own only when there is none (On Click, or the Head start was stopped), so the 30 grabs are one walk's whether it began before or at the press. A clicked list entry that fails walks on down the list as a walk too (#255): one Source at a time from the entry, with the same grabs, the same skip of a refusing indexer and its own 30 grabs, kept across the self-redirects of its play. A player is always waiting on it for its video, so another title's list does not stop it. A Source that needs no grab (one the Backend already holds, or remembered ready) is never held back by a walk's limits.
@@ -107,11 +107,11 @@ A later play of a Source the Backend already holds, so the video starts from wha
 _Avoid_: cached play, repeat play
 
 **Side**:
-One setup that is played in a timed run: KaijuFlow with its AltMount, or the same with one page asked of each indexer. Earlier runs also had Usenet Ultimate and AltMount direct as sides.
+One setup that is played in a timed run: KaijuFlow with its AltMount, or the same with one page asked of each indexer. Earlier runs also had upstream and AltMount direct as sides.
 _Avoid_: variant, candidate, contestant
 
 **AltMount direct**:
-The setup where the player gets its Streams from AltMount itself, with no KaijuFlow or Usenet Ultimate in front of it. A side of earlier runs only; KaijuFlow's runs no longer play it.
+The setup where the player gets its Streams from AltMount itself, with no KaijuFlow or upstream in front of it. A side of earlier runs only; KaijuFlow's runs no longer play it.
 _Avoid_: AltMount's own addon, addon, AltMount alone
 
 **Short run** (retired by ADR 0010):

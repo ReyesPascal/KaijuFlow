@@ -18,8 +18,8 @@ Status: completed **bounded source-only/type-aware pass**, with unresolved trans
 | --- | --- | --- | --- |
 | App.tsx:61,75,861-871 | useAppConfig(apiFetch, authStatus) -> HealthChecksOverlay.setHealthChecks and apiFetch | Shared hook-owned healthChecks state | Source linkage; effect timing untested |
 | HealthChecksOverlay.tsx:38-41,233-237 | handleProvidersChange -> ProviderManager.onProvidersChange | setHealthChecks(prev => ({...prev,providers})) | Source linkage; user interaction untested |
-| App.tsx:879-895 | UltimateFallbackOverlay receives the same hook state and fetch function | Shared provider state with distinct overlay | Source linkage; no independent provider store |
-| UltimateFallbackOverlay.tsx:149-152,750-754 | handleProvidersChange -> ProviderManager.onProvidersChange | setHealthChecks(prev => ({...prev,providers})) | Source linkage |
+| App.tsx:879-895 | PlayEntryOverlay receives the same hook state and fetch function | Shared provider state with distinct overlay | Source linkage; no independent provider store |
+| PlayEntryOverlay.tsx:149-152,750-754 | handleProvidersChange -> ProviderManager.onProvidersChange | setHealthChecks(prev => ({...prev,providers})) | Source linkage |
 | ProviderManager.tsx:160-184,232 | drag/drop -> handleProviderDrop -> onProvidersChange, then apiFetch | POST /api/health-check/providers/reorder; UI updates BEFORE response | No response.ok check in reorder handler. Non-2xx may leave optimistic state; runtime not tested |
 | ProviderManager.tsx:69-145 | add, edit, delete and toggle provider callbacks | POST/PUT/DELETE /api/health-check/providers, state updates conditional on response.ok | Distinct from reorder behavior; error UX not measured |
 | App.tsx:716,385-405; IndexManagerOverlay.tsx:1529,1537,1866,1874 | handleReorderSyncedIndexer passed as prop, called by click handlers | setSyncedIndexers(newOrder), POST /api/synced-indexers/reorder immediately | Error logs but no rollback in this source; test pending |
@@ -32,7 +32,7 @@ Status: completed **bounded source-only/type-aware pass**, with unresolved trans
 Pinned paths and blobs supporting key chains:
 - https://github.com/ReyesPascal/KaijuFlow/blob/c83a3c733b6394eb140a1c0a1dc500010a9f22e5/ui/src/App.tsx#L861-L895
 - https://github.com/ReyesPascal/KaijuFlow/blob/c83a3c733b6394eb140a1c0a1dc500010a9f22e5/ui/src/components/overlays/HealthChecksOverlay.tsx#L38-L41
-- https://github.com/ReyesPascal/KaijuFlow/blob/c83a3c733b6394eb140a1c0a1dc500010a9f22e5/ui/src/components/overlays/UltimateFallbackOverlay.tsx#L149-L152
+- https://github.com/ReyesPascal/KaijuFlow/blob/c83a3c733b6394eb140a1c0a1dc500010a9f22e5/ui/src/components/overlays/PlayEntryOverlay.tsx#L149-L152
 - https://github.com/ReyesPascal/KaijuFlow/blob/c83a3c733b6394eb140a1c0a1dc500010a9f22e5/ui/src/components/shared/ProviderManager.tsx#L160-L184
 - https://github.com/ReyesPascal/KaijuFlow/blob/c83a3c733b6394eb140a1c0a1dc500010a9f22e5/ui/src/hooks/useAppConfig.ts#L283-L351
 

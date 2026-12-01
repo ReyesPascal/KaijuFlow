@@ -16,7 +16,7 @@
         and prints no key or address.
 
 Sides: altmount-kf (KaijuFlow's AltMount copy, the Backend) and kaijuflow (its health/dead caches): the one setup a run
-plays (#185). The other test copies of the runs before #185 (Usenet Ultimate, NzbDAV, AltMount direct) stay stopped and
+plays (#185). The other test copies of the runs before #185 (Upstream, NzbDAV, AltMount direct) stay stopped and
 on disk, but nothing here sets them up, resets or reads them any more (#187).
 Config folders (with secrets) live in TEST_DIR (default ~/kaijuflow-test), never in the repo.
 Every Docker command is pinned to compose project `kaijuflow-test` and to the two test services
@@ -49,7 +49,7 @@ SIDES = {
     "kaijuflow": dict(kind="cache", conf="config", tpl="kaijuflow", port=1338),
 }
 CACHE_FILES = ("healthy-nzbs.json", "dead-nzbs.json")
-# The plays the Best entry remembers (Ultimate Fallback sessions, kept 2 h across restarts): a cold reset removes
+# The plays the Play entry remembers (its sessions, kept 2 h across restarts): a cold reset removes
 # them, or a cold round would replay a Source the reset AltMount no longer holds (#190).
 SESSIONS_FILE = "play-sessions.json"
 OLD_SESSIONS_FILE = "uf-sessions.json"  # its name before #340; KaijuFlow moves it to SESSIONS_FILE at start

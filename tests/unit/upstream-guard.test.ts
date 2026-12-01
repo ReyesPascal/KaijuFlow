@@ -1,0 +1,82 @@
+// Nothing of Usenet Ultimate is left (#340, the owner's widened guard): the guard refuses upstream's names, links,
+// support links and crown in any tracked file or file name, upstream's icons and PDFs by their bytes however they are
+// named, and the same in the built output; it lets through only its named allow-list and the archive (docs/upstream/).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO = fileURLToPath(new URL('../..', import.meta.url));
+const GUARD = join(REPO, 'scripts/upstream-guard.mjs');
+
+/** Run the guard over a git repo holding `files` (`built`: over its dist/ and ui/dist/ instead). */
+function guard(files: Record<string, string | Buffer>, built = false) {
+  const dir = mkdtempSync(join(tmpdir(), 'kf-upstream-guard-'));
+  try {
+    const git = (...a: string[]) => spawnSync('git', a, { cwd: dir, encoding: 'utf8' });
+    git('init', '-q');
+    for (const [name, body] of Object.entries(files)) {
+      mkdirSync(join(dir, name, '..'), { recursive: true });
+      writeFileSync(join(dir, name), body);
+    }
+    git('add', '-A');
+    const r = spawnSync(process.execPath, [GUARD, ...(built ? ['--built'] : []), dir], { encoding: 'utf8' });
+    return { status: r.status, out: r.stdout + r.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('a clean tree passes', () => {
+  const r = guard({ 'README.md': '# KaijuFlow\n', 'src/a.ts': 'export const play = 1;\n' });
+  assert.equal(r.status, 0, r.out);
+});
+
+test('every spelling of upstream\'s names, its owner, its support links and the crown is refused, with file and line', () => {
+  for (const bad of ['Usenet Ultimate', 'usenet-ultimate', 'usenetultimate', 'Usenet_Ultimate', 'USENET ULTIMATE',
+    'ultimateFallback', 'UltimateFallback', 'ULTIMATE_FALLBACK_X', 'Ultimate-Fallback', 'ultimate fallback',
+    'join our Discord', 'ko-fi.com/x', 'Kofi', 'paypal.me/x', 'patreon.com/x', 'buymeacoffee.com/x', 'DSmart33', '👑 x']) {
+    const r = guard({ 'docs/notes.md': `line one\nsays ${bad} here\n` });
+    assert.equal(r.status, 1, `${bad}: ${r.out}`);
+    assert.match(r.out, /docs\/notes\.md:2/, bad);
+  }
+});
+
+test('a file named after upstream is refused', () => {
+  const r = guard({ 'changelogs/Usenet Ultimate v1.4.1.txt': 'notes\n' });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /changelogs\/Usenet Ultimate v1\.4\.1\.txt/);
+});
+
+test('upstream\'s icon is refused by its bytes under any name', () => {
+  const crown = readFileSync(join(REPO, 'docs/upstream/icons/pwa-512x512.png'));
+  const r = guard({ 'public/logo.png': crown });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /public\/logo\.png: upstream's file/);
+});
+
+test('the archive and the allow-list pass; an allowed file passes only its allowed lines', () => {
+  assert.equal(guard({ 'docs/upstream/README.md': 'Usenet Ultimate, Discord, 👑\n' }).status, 0);
+  assert.equal(guard({ 'LICENSE': 'MIT License\n\nCopyright (c) 2026 Usenet Ultimate Contributors\n' }).status, 0);
+  const r = guard({ 'LICENSE': 'MIT License\n\nCopyright (c) 2026 Usenet Ultimate Contributors\nJoin the Usenet Ultimate Discord\n' });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /LICENSE:4/);
+});
+
+test('the built output is checked too: a bundle carrying upstream\'s name fails', () => {
+  assert.equal(guard({ 'dist/server.js': 'console.log("KaijuFlow")\n', 'ui/dist/assets/a.js': 'x="KaijuFlow"\n' }, true).status, 0);
+  const r = guard({ 'ui/dist/assets/a.js': 'x="https://discord.gg/abc"\n' }, true);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /ui\/dist\/assets\/a\.js:1/);
+});
+
+test('a compiled migration keeps its source\'s allowance, and no other compiled file gets it', () => {
+  const old = 'export const OLD_PLAY_KEY = "ultimateFallback";\n';
+  assert.equal(guard({ 'dist/config/upstreamNames.js': old }, true).status, 0);
+  const r = guard({ 'dist/play/ultimateFallback.js': old }, true);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /dist\/play\/ultimateFallback\.js: upstream's play feature in the file's name/);
+});

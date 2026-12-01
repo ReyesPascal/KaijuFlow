@@ -31,8 +31,8 @@
 2026-11-23T20:35:11.999Z      2. 🎬 KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP [Parity]
 2026-11-23T20:35:11.999Z      3. 🎬 KaijuFlow.PlayTime.log-backup.2026.2160p.WEB-DL.H265-GRP [Parity]
 2026-11-23T20:35:11.999Z 🔄 Created fallback group 9b8d95ae-ef5 with 3 candidates
-2026-11-23T20:35:12.002Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] Head start: checking Best's Sources before a press
-2026-11-23T20:35:12.002Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] Starting — 3 candidate(s), pool size 3, list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-11-23T20:35:12.002Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] Head start: checking Best's Sources before a press
+2026-11-23T20:35:12.002Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] Starting — 3 candidate(s), pool size 3, list order, wait times: priority (movies=30s, tv=15s, pack=30s)
 2026-11-23T20:35:12.003Z   [KaijuFlow.PlayTime.log-de] 1 files (1 video, 0 archive) [MKV]
 2026-11-23T20:35:12.003Z   [KaijuFlow.PlayTime.log-de] Checking video: KaijuFlow.PlayTime.log-dead.2026.2160p.WEB-DL.H265-GRP.mkv
 2026-11-23T20:35:12.003Z   [KaijuFlow.PlayTime.log-de] Checking 3 segments across 1 provider(s)
@@ -48,29 +48,29 @@
 2026-11-23T20:35:12.047Z   [KaijuFlow.PlayTime.log-de] Result: 0/3 found ()
 2026-11-23T20:35:12.047Z   [KaijuFlow.PlayTime.log-de] → Blocked: 3/3 missing
 2026-11-23T20:35:12.047Z [KF-STEP] {"step":"play_check","source":"Parity","ms":44,"ok":false,"t":"2026-11-23T20:35:12.047Z","ref":"tt1000010","title":"KaijuFlow.PlayTime.log-dead.2026.2160p.WEB-DL.H265-GRP","status":"blocked"}
-2026-11-23T20:35:12.047Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] ❌ #1 not healthy (Missing 3 of 3 segments) — KaijuFlow.PlayTime.log-dead.2026.2160p.WEB-DL.H265-GRP
-2026-11-23T20:35:12.047Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] 🚀 Submitting #2 KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP [Parity] to the Backend
-2026-11-23T20:35:12.047Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] [prepare #2] 🆕 Starting new stream preparation: KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP
-2026-11-23T20:35:12.047Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] [prepare #2]   💾 Using cached NZB from health check (541 bytes)
+2026-11-23T20:35:12.047Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] ❌ #1 not healthy (Missing 3 of 3 segments) — KaijuFlow.PlayTime.log-dead.2026.2160p.WEB-DL.H265-GRP
+2026-11-23T20:35:12.047Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] 🚀 Submitting #2 KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP [Parity] to the Backend
+2026-11-23T20:35:12.047Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] [prepare #2] 🆕 Starting new stream preparation: KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP
+2026-11-23T20:35:12.047Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] [prepare #2]   💾 Using cached NZB from health check (541 bytes)
 2026-11-23T20:35:12.047Z [KF-STEP] {"step":"nzb_fetch","source":"Parity","ms":0,"ok":true,"t":"2026-11-23T20:35:12.047Z","ref":"tt1000010","title":"KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP"}
 2026-11-23T20:35:12.047Z [KF-STEP] {"step":"unscramble","source":"Parity","ms":0,"ok":true,"t":"2026-11-23T20:35:12.047Z","ref":"tt1000010","title":"KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP","wait_ms":0,"result":"not-scrambled","parts":0}
-2026-11-23T20:35:12.047Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] [prepare #2]   📤 Sending Source to AltMount (waits up to 20s)
+2026-11-23T20:35:12.047Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] [prepare #2]   📤 Sending Source to AltMount (waits up to 20s)
 2026-11-23T20:35:12.048Z   [KaijuFlow.PlayTime.log-ba] Result: 3/3 found (Fake News (3/3))
 2026-11-23T20:35:12.048Z   [KaijuFlow.PlayTime.log-ba] → Verified
 2026-11-23T20:35:12.048Z [KF-STEP] {"step":"play_check","source":"Parity","ms":44,"ok":true,"t":"2026-11-23T20:35:12.048Z","ref":"tt1000010","title":"KaijuFlow.PlayTime.log-backup.2026.2160p.WEB-DL.H265-GRP","status":"verified"}
 2026-11-23T20:35:12.049Z [KF-STEP] {"step":"import_wait","source":"Parity","ms":2,"ok":true,"t":"2026-11-23T20:35:12.049Z","ref":"tt1000010","title":"KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP","includes_upload":true,"job":"18"}
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] [prepare #2]   ✅ AltMount prepared the Source (streamable)
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] [prepare #2]   ✅ AltMount prepared the Source (streamable)
 2026-11-23T20:35:12.049Z [KF-STEP] {"step":"first_byte","source":"Parity","ms":0,"ok":true,"t":"2026-11-23T20:35:12.049Z","ref":"tt1000010","title":"KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP","job":"18"}
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] [prepare #2] ✅ Stream ready: KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] ✅ Resolved in 0.0s — KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP [Parity]
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::]   3 checked · 2 healthy · 1 dead · 0 skipped · 3 grabbed · 0.0s
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::]   #1 [MKV] KaijuFlow.PlayTime.log-dead.2026.2160p.WEB-DL.H265-GRP [Parity] → dead
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::]   #2 [MKV · 74 B] KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP [Parity] → primary
-2026-11-23T20:35:12.049Z 👑 Ultimate-Fallback [synthetic-manifest:movie:tt1000010::]   #3 [MKV] KaijuFlow.PlayTime.log-backup.2026.2160p.WEB-DL.H265-GRP [Parity] → standby
-2026-11-23T20:35:12.055Z 🎟️ /stream hit: kind=UF filename=ultimate-fallback q=[t] ua=node
-2026-11-23T20:35:12.055Z 👑 Lobby: serving Ultimate-Fallback result for synthetic-manifest:movie:tt1000010::
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] [prepare #2] ✅ Stream ready: KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] ✅ Resolved in 0.0s — KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP [Parity]
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::]   3 checked · 2 healthy · 1 dead · 0 skipped · 3 grabbed · 0.0s
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::]   #1 [MKV] KaijuFlow.PlayTime.log-dead.2026.2160p.WEB-DL.H265-GRP [Parity] → dead
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::]   #2 [MKV · 74 B] KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP [Parity] → primary
+2026-11-23T20:35:12.049Z ▶️ Play entry [synthetic-manifest:movie:tt1000010::]   #3 [MKV] KaijuFlow.PlayTime.log-backup.2026.2160p.WEB-DL.H265-GRP [Parity] → standby
+2026-11-23T20:35:12.055Z 🎟️ /stream hit: kind=UF filename=play-entry q=[t] ua=node
+2026-11-23T20:35:12.055Z ▶️ Lobby: serving Play entry result for synthetic-manifest:movie:tt1000010::
 2026-11-23T20:35:12.055Z [KF-STEP] {"step":"played","source":"Parity","ms":0,"ok":true,"t":"2026-11-23T20:35:12.055Z","title":"KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP"}
 2026-11-23T20:35:12.055Z   📡 Dual-Stage Proxy 302 streaming: /movies/KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP/log-ok.mkv (74 B)

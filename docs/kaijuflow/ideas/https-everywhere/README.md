@@ -7,7 +7,7 @@ Research behind this: [`../../research/APPLE_HTTPS_MANIFEST.md`](../../research/
 ## The problem
 
 - A plain `http://192.168.x.x:1337/.../manifest.json` link does not work on Apple devices. Stremio's own addon docs say an addon URL must be on `127.0.0.1` or use HTTPS. Apple adds more blocks: mixed-content blocking in Safari and Stremio Web, App Transport Security in native apps, and the iOS Local Network prompt.
-- The owner and a friend could only get Usenet Ultimate working on Apple devices through Tailscale. `tailscale serve` gives a real `https://…ts.net` name with a Let's Encrypt certificate.
+- The owner and a friend could only get upstream working on Apple devices through Tailscale. `tailscale serve` gives a real `https://…ts.net` name with a Let's Encrypt certificate.
 - Tailscale was **laggy on an older TV**. The TV has to run the Tailscale app, which encrypts all the video on a weak processor, and traffic can be relayed through Tailscale's servers. So Tailscale is not a main option, a footnote at most.
 
 ## Who it's for

@@ -14,7 +14,7 @@ Private, self-hosted Usenet discovery, verification, fallback, and original-qual
 
 KaijuFlow checks a Source's health, so the title you press is the one that plays, and hands it to AltMount, its one Backend, to stream. Every change is measured on Brain against KaijuFlow's own previous run: first no fails, then the fastest time from title to video.
 
-It started from an upstream MIT-licensed release (v1.4.1): the backend, React UI and media assets, search and indexer integrations, NNTP providers, Smart and Fixed health checks (deleted in #191: KaijuFlow checks a Source when it is played), archive inspection, automatic fallback, caches, installation scripts, and Docker tooling. It streams through AltMount alone; NzbDAV streaming was removed (#188). See [UPSTREAM.md](UPSTREAM.md) for provenance and licensing.
+It started from an upstream MIT-licensed release (v1.4.1): the backend, React UI and media assets, search and indexer integrations, NNTP providers, Smart and Fixed health checks (deleted in #191: KaijuFlow checks a Source when it is played), archive inspection, automatic fallback, caches, installation scripts, and Docker tooling. It streams through AltMount alone; NzbDAV streaming was removed (#188). See [docs/upstream/UPSTREAM.md](docs/upstream/UPSTREAM.md) for provenance and licensing.
 
 ## Getting started
 
@@ -90,7 +90,7 @@ Keep provider credentials, indexer keys, private configuration, logs, and runtim
 - [Roadmap and acceptance gates](docs/kaijuflow/ROADMAP.md)
 - [Audit findings and development decisions](docs/kaijuflow/AUDIT.md)
 - Next session: the handoff note `~/kaijuflow-notes/NEXT_SESSION.md`, in the private notes repo (in this repo before 2026-11-24)
-- [Source manifest](docs/kaijuflow/upstream-v1.4.1-manifest.json) and [validation evidence](docs/kaijuflow/import-verification.json)
+- [Source manifest](docs/upstream/upstream-v1.4.1-manifest.json) and [validation evidence](docs/kaijuflow/import-verification.json)
 
 Brain and its working containers and streaming configuration are outside this development task. No production deployment is authorized.
 

@@ -26,7 +26,7 @@ KaijuFlow's log: `Failed to download NZB from <indexer>: 429 …` (also `NZB dow
 
 ## Cause
 
-The grab (`grabNzb`) treated every failed download as a Source failure, so a rate limit (two sides and their health checks hitting altHUB at once) killed Healthy Sources. Behaviour inherited from Usenet Ultimate.
+The grab (`grabNzb`) treated every failed download as a Source failure, so a rate limit (two sides and their health checks hitting altHUB at once) killed Healthy Sources. Behaviour inherited from upstream.
 
 ## How it was proved
 

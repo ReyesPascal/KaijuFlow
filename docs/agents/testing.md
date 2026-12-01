@@ -2,7 +2,8 @@
 
 Commands are the `package.json` scripts. The things they don't tell you:
 
-- **Every check but integration in one command:** `npm run check` (build, unit tests, `typecheck:tests`, `check:brain`), the same command CI runs; plain `tsc` skips the test files. Which to run when: rules.md, "The test commands".
+- **Every check but integration in one command:** `npm run check` (build, the upstream guard, unit tests, `typecheck:tests`, `check:brain`), the same command CI runs; plain `tsc` skips the test files. Which to run when: rules.md, "The test commands".
+- **The upstream guard** (`npm run check:upstream`, `scripts/upstream-guard.mjs`, #340): no tracked file, file name or built file (`dist/`, `ui/dist/`) may carry upstream's names, owner, support links, crown, or its icons and PDFs by hash. Its archive is `docs/upstream/`; an old name only a migration may keep goes in its `ALLOWED` list with the reason.
 - **Integration and A4 runners test committed code.** Commit, then run `npm run test:integration` / `npm run test:a4`: they rebuild `dist/` first. Calling a `run-ci.sh` directly stops with STALE-DIST when `dist/` is older than `src/`. Leave `src/` alone while a run goes: an edit ends it with SOURCE HASHES CHANGED, and the run counts for nothing.
 - **One suite, or a few:** `npm run test:integration -- parity-play-time-check discovery-stream` runs only those (`tests/integration/<name>.mjs`; a wrong name lists the suites). Use it while working on a change and the full run before DONE. Two such runs can go side by side, each in its own 6G scope (below).
 - **Fresh worktree:** run `npm ci` at the root *and* in `ui/`.

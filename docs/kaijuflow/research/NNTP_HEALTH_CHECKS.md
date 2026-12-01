@@ -27,9 +27,9 @@ Code is cited as `file:line`. KaijuFlow at the working tree of branch `quick-che
 ### Where it lives and when it runs
 
 - The **Play-time check** is `checkSource` in `src/play/playTimeCheck.ts:52-64`. It is KaijuFlow's only health check (GLOSSARY, "Play-time check"): no setting turns it off.
-- It is called two ways: by the Best entry's **Walk** for each grabbed Source (`src/play/ultimateFallback.ts:379`, sharing one connection pool per walk), and for a list entry the viewer clicks, through `requireHealthySource` (`src/play/playTimeCheck.ts:72-82`, called from `src/play/streamHandler.ts:282`).
-- It runs `performHealthCheck` in `src/health/healthCheckPipeline.ts:46-395` with archive inspection always on and the sample count from `ultimateFallback.sampleCount`, default 3 (`src/play/playTimeCheck.ts:59`; read and limited to 3 or 7 in `src/config/accessors.ts:381-382`). The test copy has `sampleCount` 3 (`settings.json` of run `2026-11-24T044717Z-grouped-250`).
-- **Not checked at all**: a Source AltMount already holds (a "library hit", `src/play/ultimateFallback.ts:337-343`) and a Source KaijuFlow remembers as ready (Source memory; GLOSSARY, "Walk": "A Source that needs no grab ... is never held back"). A ready Source is remembered for 3 days by default (`src/play/sourceMemory.ts:117-119`, `healthyNzbDbTTL` 259200 s).
+- It is called two ways: by the Best entry's **Walk** for each grabbed Source (`src/play/playEntry.ts:379`, sharing one connection pool per walk), and for a list entry the viewer clicks, through `requireHealthySource` (`src/play/playTimeCheck.ts:72-82`, called from `src/play/streamHandler.ts:282`).
+- It runs `performHealthCheck` in `src/health/healthCheckPipeline.ts:46-395` with archive inspection always on and the sample count from `play.sampleCount`, default 3 (`src/play/playTimeCheck.ts:59`; read and limited to 3 or 7 in `src/config/accessors.ts:381-382`). The test copy has `sampleCount` 3 (`settings.json` of run `2026-11-24T044717Z-grouped-250`).
+- **Not checked at all**: a Source AltMount already holds (a "library hit", `src/play/playEntry.ts:337-343`) and a Source KaijuFlow remembers as ready (Source memory; GLOSSARY, "Walk": "A Source that needs no grab ... is never held back"). A ready Source is remembered for 3 days by default (`src/play/sourceMemory.ts:117-119`, `healthyNzbDbTTL` 259200 s).
 
 ### Which file and which articles
 
@@ -77,7 +77,7 @@ Code is cited as `file:line`. KaijuFlow at the working tree of branch `quick-che
 ### What it caches
 
 - The NZB text, 10 minutes (above).
-- **No check verdict is cached.** A healthy result is not remembered; a Source is remembered as **ready** only after AltMount made its video and the first byte served (`src/play/ultimateFallback.ts:423-425`), and then skips the check for up to 3 days.
+- **No check verdict is cached.** A healthy result is not remembered; a Source is remembered as **ready** only after AltMount made its video and the first byte served (`src/play/playEntry.ts:423-425`), and then skips the check for up to 3 days.
 - A **dead mark** is written for `blocked` (above) and kept 1 day by default (`src/play/sourceMemory.ts:121-123`, `deadNzbDbTTL` 86400 s).
 
 ### The `[KF-STEP]` lines
@@ -86,7 +86,7 @@ A step line is one line of JSON after the tag `[KF-STEP]` (`src/utils/stepTiming
 
 - **`play_check`**, the check's only line: `{step, source (indexer), title (release), ok, status, ms, t, ref}` (`src/play/playTimeCheck.ts:62`). It is not written when the check's pool was stopped (its Walk ended, or an Unscramble retry stopped the checks).
 - Lines around it for the same Source: `nzb_fetch` (`src/backends/sourceNzb.ts:46-49`); `unscramble` with `result` (`unscrambled`, `not-scrambled`, `read-error`, `missing-article`, `not-rar5`, `duplicate-volume`, `volume-gap`, `timeout`, `stopped`, `no-provider`), `parts`, `wait_ms`, `retry` (`src/backends/sourceNzb.ts:86`, `:92`; reasons at `src/archive/unscramble.ts:31-41`); `import_wait` (`src/backends/altmount.ts:273`); `first_byte`; `played` and `play_failed` with `reason` (`src/utils/stepTiming.ts:79-85`).
-- **What the step lines do not carry**: why a check said no (only in console lines such as `❌ #3 not healthy (Missing 1 of 3 segments)`, `src/play/ultimateFallback.ts:384`, and `[label] → Blocked: ...`); which file was checked (console `Checking video: <name>`); which articles were sampled; which provider answered (console `Result: 3/3 found (Newshosting (3/3))`). A diagnosis tool has to read those console lines today.
+- **What the step lines do not carry**: why a check said no (only in console lines such as `❌ #3 not healthy (Missing 1 of 3 segments)`, `src/play/playEntry.ts:384`, and `[label] → Blocked: ...`); which file was checked (console `Checking video: <name>`); which articles were sampled; which provider answered (console `Result: 3/3 found (Newshosting (3/3))`). A diagnosis tool has to read those console lines today.
 
 ## 2. AltMount's checks, exactly (v0.4.0)
 
