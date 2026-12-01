@@ -26,6 +26,7 @@ from test_evidence import CHECK, FailedPlayWorld
 from test_quickcheck import DRAWN, CheckWorld, check_cfg, read, run_check
 from test_diagnosis import (BLOOM, CTRLHD, DEAD_PACK, GHOST, HEAVENS, HHWEB, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
                             WIRE_S0407, casebook_copy)
+from test_search_ping import WRONG_KEY, captured, free_port
 from test_settings import SECRET, make_copies, put_limits, tempdir
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -517,7 +518,6 @@ class AfterACheckTest(unittest.TestCase):
 
 YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
 ANSWERS = os.path.join(YEARLESS, 'live-answers')  # the live answers of 2026-12-01, trimmed (README.md)
-WRONG_KEY = os.path.join(HERE, '..', '..', 'tests', 'fixtures', 'indexer-caps', 'drunkenslug-error-wrong-key.xml')
 SHRIDHUU = '[Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [1080p HEVC + DDP2.0, AAC2.0]'
 
 
@@ -536,21 +536,16 @@ class FakeIndexers(http.server.BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
         type(self).asked.append({k: v for k, v in q.items() if k != 'apikey'})
         slug = {'nc-key': 'ninjacentral', 'ds-key': 'drunkenslug'}[q.get('apikey')]
-        path = WRONG_KEY if slug in self.wrong else os.path.join(ANSWERS, self.answers[(q.get('apikey'), q.get('q'))])
-        with open(path, 'rb') as f:
-            body = f.read()
+        if slug in self.wrong:
+            body = captured(WRONG_KEY)
+        else:
+            with open(os.path.join(ANSWERS, self.answers[(q.get('apikey'), q.get('q'))]), 'rb') as f:
+                body = f.read()
         self.send_response(200)
         self.send_header('Content-Type', 'text/xml;charset=UTF-8')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-
-
-def free_port():
-    import socket
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
 
 
 class LiveSearchTest(unittest.TestCase):
