@@ -253,6 +253,30 @@ def sources_counted_by_name(evidence, failure):
     if len(checked) >= total > looked and len(lines) >= total:
         return YES, facts
     return NO, facts
+GRAB = re.compile(r'Downloading NZB from indexer: (\S+)')
+STANDIN_LINK = re.compile(r'^https?://[^/\s]+/[A-Za-z0-9_-]+/nzb/')  # the stand-in's own link shape (indexer_standin)
+BAD_KEY = 'Incorrect user credentials'
+
+
+@clue('grab-past-standin', 'Did KaijuFlow fetch an NZB from the real indexer, past the stand-in, and the indexer refuse '
+      'the key the link carried?')
+def grab_past_standin(evidence, failure):
+    """A fault of the test machine (#287): the stand-in points every NZB link of an answer back at itself
+    (`http://<host>:<port>/<indexer>/nzb/<token>`) only when the link is on its key file's host for that indexer, and it
+    scrubs the key out of every answer. A link on another host (the key file names `api.` while the answers link to the
+    bare domain) goes out as the indexer wrote it with `***` as its key, so KaijuFlow fetches the real indexer and is
+    refused for its credentials."""
+    grabs = [line for line in evidence.kf_lines if GRAB.search(line)]
+    if not grabs:
+        return CANT, ['KaijuFlow fetched no NZB from an indexer']
+    past = [line for line in grabs if not STANDIN_LINK.match(GRAB.search(line).group(1))]
+    if not past:
+        return NO, [grabs[0], f'all {len(grabs)} NZB fetches went to the stand-in']
+    refused = [line for line in evidence.kf_lines if BAD_KEY in line]
+    facts = [past[0], f'{len(past)} of {len(grabs)} NZB fetches went past the stand-in']
+    if refused:
+        return YES, facts + [refused[0]]
+    return CANT, facts + [f'no line says {BAD_KEY}']
 
 
 @clue('altmount-extension-refused', "Did AltMount refuse the Source's file for its extension?")

@@ -37,6 +37,7 @@ YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
 HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to play; a yearless search found the film (#287)
 GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
 BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
+GRAB_PAST = os.path.join(HERE, 'fixtures', '2026-12-01-grab-past-standin', '01-battle-through-the-heavens')  # NZBs fetched past the stand-in
 
 
 def answers(folder):
@@ -185,6 +186,7 @@ CLUE_CAPTURES = [
     ('altmount-episode-name-unread', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
     ('pack-lacks-episode', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),  # The Wire's S0407 is episode 7, unread by AltMount
     ('sources-counted-by-name', BY_NAME, None, SOUL_MATE, BLOOM),  # the same two Sources; that fail claims no short count
+    ('grab-past-standin', GRAB_PAST, None, LOG_CUT, None),  # every grab there went to the stand-in, DrunkenSlug's too
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
