@@ -8,6 +8,7 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import tempfile
 import unittest
 import unittest.mock
@@ -32,6 +33,19 @@ def _put(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w') as f:
         f.write(text)
+
+
+def put_altmount_users(td, users):
+    """The AltMount database the reset puts back (templates/altmount/altmount.db) with `users` [(user_id, api_key)]."""
+    path = os.path.join(td, 'templates', 'altmount', 'altmount.db')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path):
+        os.remove(path)
+    db = sqlite3.connect(path)
+    with db:
+        db.execute('CREATE TABLE users (id INTEGER PRIMARY KEY, user_id TEXT UNIQUE NOT NULL, api_key TEXT)')
+        db.executemany('INSERT INTO users (user_id, api_key) VALUES (?, ?)', users)
+    db.close()
 
 
 def put_limits(key_path, entries, reset='rolling-24h'):
@@ -101,6 +115,7 @@ def make_copies(case, base=None, enabled=('ninjacentral', 'drunkenslug'), disabl
                   '      max_connections: %d' % cap, '      enabled: true', '      is_backup_provider: false',
                   '    - id: provider_2', '      host: ' + backup_host, '      max_connections: 99', '      enabled: true', '      is_backup_provider: true']
         _put(os.path.join(td, side, 'config/config.yaml'), '\n'.join(lines) + '\n')
+    put_altmount_users(td, [('kaijuflow-user', SECRET)])  # KaijuFlow's altmountApiKey is its user's key (#405)
     kp = os.path.join(td, 'indexers.json')
     _put(kp, json.dumps({'indexers': {s: {'url': 'https://real.example/api', 'apikey': SECRET} for s in (key_slugs or enabled)}}))
     os.chmod(kp, key_mode)
