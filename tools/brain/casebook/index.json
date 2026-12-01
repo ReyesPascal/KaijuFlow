@@ -120,7 +120,7 @@
       "kind": "fail",
       "step": "play_check",
       "whose": "test-only",
-      "status": "open",
+      "status": "proved fixed",
       "match": [
         {
           "rules": 2,
@@ -817,7 +817,7 @@
       "kind": "fail",
       "step": "search",
       "whose": "KaijuFlow",
-      "status": "fix in progress",
+      "status": "proved fixed",
       "match": [
         {
           "rules": 2,
