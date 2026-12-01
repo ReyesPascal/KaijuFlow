@@ -5,10 +5,14 @@ KaijuFlow's checks' peak comes from its play_check lines (`conns`, `conns_cap`),
 play-check-lines-carry-the-checks-connection-peak.
     python3 -I -m unittest discover -s tools/brain -p 'test_peaks.py'
 """
+import base64
 import datetime
+import hashlib
+import hmac
 import http.server
 import json
 import os
+import sqlite3
 import threading
 import time
 import unittest
@@ -22,16 +26,20 @@ from test_fullcheck import FOLDER as FULL_FOLDER, FullWorld, full_cfg, run_full
 from test_quickcheck import CheckWorld, check_cfg, read, run_check
 
 USER, PASSWORD, TOKEN = 'kaijuflow', 'not-a-real-password', 'tok-1'
+JWT_SECRET, API_KEY, USER_ID = 'not-a-real-jwt-secret', 'not-a-real-api-key-32-characters', 'kaijuflow-user-id'
 IDLE, MAX = 2, 20  # AltMount's warm sessions between plays, and its provider's max_connections
 
 
 class FakeAltmount:
     """AltMount's login (`POST /api/auth/login`, the token as a `JWT` cookie) and pool metrics
     (`GET /api/system/pool/metrics`, refused without the token). `used` is its used_connections now; `expire()` makes
-    the next metrics read answer 401 once, as after AltMount restarts."""
+    the next metrics read answer 401 once, as after AltMount restarts. With `secret` (its JWT_SECRET) it also takes a
+    token it never gave, as AltMount v0.4.0 does (go-pkgz/auth v2.0.0 token.Get): an HS256 JWT signed with the secret,
+    one audience, and a `user.id` of a user it holds (`users`)."""
 
-    def __init__(self):
+    def __init__(self, secret=None, users=()):
         self.used, self.logins, self.reads, self.token, self.expired = IDLE, 0, 0, TOKEN, False
+        self.secret, self.users = secret, set(users)
         fake = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -59,7 +67,8 @@ class FakeAltmount:
             def do_GET(self):
                 if self.path != '/api/system/pool/metrics':
                     return self.answer(404, {'success': False})
-                if fake.expired or self.headers.get('Cookie') != f'JWT={fake.token}':
+                cookie = self.headers.get('Cookie') or ''
+                if fake.expired or (cookie != f'JWT={fake.token}' and not fake.signed(cookie.removeprefix('JWT='))):
                     fake.expired = False
                     return self.answer(401, {'success': False})
                 fake.reads += 1
@@ -69,6 +78,21 @@ class FakeAltmount:
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def signed(self, token):
+        """True when `token` is a JWT AltMount takes: signed HS256 with its secret, one audience, a user it holds."""
+        if not self.secret:
+            return False
+        try:
+            head, body, sig = token.split('.')
+            want = hmac.new(self.secret.encode(), f'{head}.{body}'.encode(), hashlib.sha256).digest()
+            claims = json.loads(base64.urlsafe_b64decode(body + '=' * (-len(body) % 4)))
+            alg = json.loads(base64.urlsafe_b64decode(head + '=' * (-len(head) % 4)))['alg']
+        except (ValueError, KeyError):
+            return False
+        aud = claims.get('aud')
+        return (alg == 'HS256' and hmac.compare_digest(base64.urlsafe_b64encode(want).rstrip(b'=').decode(), sig)
+                and (aud == 'altmount-api' or aud == ['altmount-api']) and (claims.get('user') or {}).get('id') in self.users)
 
     def expire(self):
         self.expired = True
@@ -83,6 +107,23 @@ def kaijuflow_config(test_dir, url):
     os.makedirs(os.path.join(test_dir, 'config'), exist_ok=True)
     with open(os.path.join(test_dir, 'config', 'config.json'), 'w') as f:
         json.dump({'altmountUrl': url, 'altmountBuiltIn': {'username': USER, 'password': PASSWORD}}, f)
+
+
+def api_key_config(test_dir, url, secret=JWT_SECRET, users=((USER_ID, API_KEY),)):
+    """KaijuFlow's test copy as it is set up today (#405): it reaches its AltMount with `altmountApiKey`, and has no
+    `altmountBuiltIn`; the test folder's .env holds AltMount's JWT_SECRET (compose.test.yaml) and AltMount's database
+    its users (user_id, api_key)."""
+    os.makedirs(os.path.join(test_dir, 'config'), exist_ok=True)
+    with open(os.path.join(test_dir, 'config', 'config.json'), 'w') as f:
+        json.dump({'altmountUrl': url, 'altmountApiKey': API_KEY}, f)
+    with open(os.path.join(test_dir, '.env'), 'w') as f:
+        f.write(f'TEST_DIR={test_dir}\n' + (f'JWT_SECRET={secret}\n' if secret else ''))
+    db_dir = os.path.join(test_dir, 'altmount-kf', 'config')
+    os.makedirs(db_dir, exist_ok=True)
+    with sqlite3.connect(os.path.join(db_dir, 'altmount.db')) as db:
+        db.execute('CREATE TABLE users (id INTEGER PRIMARY KEY, user_id TEXT UNIQUE NOT NULL, api_key TEXT)')
+        db.executemany('INSERT INTO users (user_id, api_key) VALUES (?, ?)', [('someone-else', 'another-key'), *users])
+    db.close()
 
 
 def with_altmount(world_cls):
@@ -185,6 +226,31 @@ class QuickCheckPeaksTest(Fake):
         self.assertEqual(code, 0, out)
         report = read(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md'))
         self.assertIn('| First Film | not recorded | not recorded | no |', report)
+
+
+class ApiKeyCopyPeaksTest(unittest.TestCase):
+    """#405: the test copy reaches AltMount with an API key and holds no AltMount user of KaijuFlow's own."""
+
+    def setUp(self):
+        self.fake = FakeAltmount(secret=JWT_SECRET, users=[USER_ID, 'someone-else'])
+        self.addCleanup(self.fake.close)
+
+    def test_a_copy_reaching_altmount_with_an_api_key_records_altmounts_peak(self):
+        cfg = dict(check_cfg(self), altmount_poll_s=0.01)
+        api_key_config(cfg['test_dir'], self.fake.url)
+        world = with_altmount(CheckWorld)().setup(self.fake, cfg['test_dir'], busy={'tt0000001': 9}, conns={})
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        folder = os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check')
+        saved = json.loads(read(os.path.join(folder, peaks.PEAKS_FILE)))
+        self.assertEqual(saved['plays'][0]['altmount']['peak'], 9)
+        self.assertEqual(saved['overall']['altmount'], {'peak': 9, 'max': MAX})
+        report = read(os.path.join(folder, 'report.md'))
+        self.assertIn('| First Film | not recorded | 9 of 20 | no |', report)
+        self.assertEqual(self.fake.logins, 0, 'no password login: AltMount takes the token as it is')
+        everything = ''.join(read(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)
+        self.assertNotIn(JWT_SECRET, everything + out)
+        self.assertNotIn(API_KEY, everything + out)
 
 
 class DrillDownPeaksTest(Fake):

@@ -15,9 +15,14 @@ Measuring only: nothing here changes a split, a limit or a setting.
 check_peaks(check) gives every play's peaks and the overall ones; the check's ending writes them to peaks.json beside
 report.md (PEAKS_FILE), so they outlive the report, and report_lines(peaks) is the report's section.
 """
+import base64
+import hashlib
+import hmac
 import json
 import os
+import sqlite3
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -28,6 +33,9 @@ POLL_S = 1.0  # how often AltMount's pool metrics are read while a play runs
 METRICS_PATH = '/api/system/pool/metrics'
 LOGIN_PATH = '/api/auth/login'
 TIMEOUT_S = 5
+ALTMOUNT_DB = os.path.join('altmount-kf', 'config', 'altmount.db')  # AltMount's test copy's database, in the test folder
+ENV_FILE = '.env'  # the test folder's compose settings: JWT_SECRET is the one AltMount's test copy signs its logins with
+TOKEN_S = 24 * 3600  # how long a token made here says it lasts (AltMount's own: 24 h)
 
 
 class AltmountPool:
@@ -74,18 +82,95 @@ class AltmountPool:
                 sum(int(p.get('max_connections') or 0) for p in providers))
 
 
-def pool_of(test_dir):
-    """The AltmountPool of the test copy in `test_dir`, at KaijuFlow's own `altmountUrl` with the user KaijuFlow made
-    (`altmountBuiltIn`, src/backends/altmountSetup.ts), or None when its config names no such AltMount."""
+def _b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b'=').decode()
+
+
+def signed_token(secret, user_id, now=None):
+    """An AltMount login token for `user_id`, made as AltMount makes its own (go-pkgz/auth v2.0.0 with AltMount's
+    options, internal/auth/service.go): HS256 signed with its JWT_SECRET, audience `altmount-api`, issuer `altmount`, the
+    user's id in `user.id`. AltMount takes it as its own: it checks the signature, the one audience and that the user
+    exists (internal/auth/middleware.go)."""
+    now = int(time.time() if now is None else now)
+    head = _b64(json.dumps({'alg': 'HS256', 'typ': 'JWT'}, separators=(',', ':')).encode())
+    body = _b64(json.dumps({'aud': ['altmount-api'], 'iss': 'altmount', 'iat': now, 'exp': now + TOKEN_S,
+                            'user': {'id': user_id, 'name': user_id}}, separators=(',', ':')).encode())
+    sig = _b64(hmac.new(secret.encode(), f'{head}.{body}'.encode(), hashlib.sha256).digest())
+    return f'{head}.{body}.{sig}'
+
+
+class SignedPool(AltmountPool):
+    """AltMount's pool metrics read as the AltMount user KaijuFlow reaches it as (the one holding its `altmountApiKey`),
+    with a token signed by AltMount's own JWT_SECRET (#405: the endpoint takes no API key, and that user's password is
+    nowhere in the test folder). The user is looked up at each login, so a reset that puts AltMount's database back
+    changes nothing. The secret and the token stay in memory."""
+
+    def __init__(self, base, secret, db_path, api_key):
+        super().__init__(base, None, None)
+        self._secret, self._db_path, self._api_key = secret, db_path, api_key
+
+    def _log_in(self):
+        self._token = None
+        user_id = altmount_user(self._db_path, self._api_key)
+        if not user_id:
+            raise RuntimeError("AltMount's database holds no user with KaijuFlow's API key")
+        self._token = signed_token(self._secret, user_id)
+
+
+def altmount_user(db_path, api_key):
+    """The `user_id` of AltMount's user holding `api_key` in its database (read-only), or None."""
+    try:
+        db = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
+        try:
+            row = db.execute('SELECT user_id FROM users WHERE api_key = ?', (api_key,)).fetchone()
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return None
+    return row[0] if row else None
+
+
+def env_value(test_dir, name):
+    """`name`'s value in the test folder's .env, or None."""
+    try:
+        with open(os.path.join(test_dir, ENV_FILE)) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        key, sep, value = line.partition('=')
+        if sep and key.strip() == name:
+            return value.strip().strip('\'"') or None
+    return None
+
+
+def find_pool(test_dir):
+    """(pool, why) for the test copy in `test_dir`: pool is the AltmountPool at KaijuFlow's `altmountUrl` (as the user
+    KaijuFlow made, `altmountBuiltIn`, src/backends/altmountSetup.ts; else, with an `altmountApiKey`, a SignedPool), or
+    None and `why` says what is missing, in a clause that names its fix."""
     try:
         with open(os.path.join(test_dir, 'config', 'config.json')) as f:
             cfg = json.load(f)
     except (OSError, ValueError):
-        return None
+        return None, "KaijuFlow's config in the test folder cannot be read (python3 -I tools/brain/testbed.py settings shows what can be read)"
+    if not isinstance(cfg, dict) or not cfg.get('altmountUrl'):
+        return None, "KaijuFlow's config names no AltMount (altmountUrl): set it in KaijuFlow's settings"
     own = cfg.get('altmountBuiltIn') or {}
-    if not cfg.get('altmountUrl') or not own.get('username') or not own.get('password'):
-        return None
-    return AltmountPool(cfg['altmountUrl'], own['username'], own['password'])
+    if own.get('username') and own.get('password'):
+        return AltmountPool(cfg['altmountUrl'], own['username'], own['password']), None
+    if not cfg.get('altmountApiKey'):
+        return None, ("KaijuFlow's config holds neither the AltMount user it made (altmountBuiltIn) nor an AltMount API key "
+                      "(altmountApiKey): set AltMount's API key in KaijuFlow's settings")
+    secret = env_value(test_dir, 'JWT_SECRET')
+    if not secret:
+        return None, (f"the test folder's {ENV_FILE} holds no JWT_SECRET, the secret AltMount's test copy signs its logins with: "
+                      f"put AltMount's JWT_SECRET back in {ENV_FILE} (compose.test.yaml needs it too)")
+    return SignedPool(cfg['altmountUrl'], secret, os.path.join(test_dir, ALTMOUNT_DB), cfg['altmountApiKey']), None
+
+
+def pool_of(test_dir):
+    """The AltmountPool of the test copy in `test_dir` (find_pool), or None when there is none to read."""
+    return find_pool(test_dir)[0]
 
 
 class Poller:
