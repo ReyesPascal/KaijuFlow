@@ -774,7 +774,9 @@ def release_of(name, title, names, year):
     title's main name, and every word after it up to its first tag (a resolution, a source, a codec, a year, a bracket)
     is a word of the title's names or `movie`, `film`, `the`, `of`, `a`, `an`, `and`; it holds no episode or season
     marker (SxxEyy, Sxx, Exx, epN, `- 219`), and no year other than the play's; a marker or a number that is a word of
-    the title's names (`Star Wars: Episode IV`, `Blade Runner 2049`) is the title's own. Else (False, why)."""
+    the title's names (`Star Wars: Episode IV`, `Blade Runner 2049`) is the title's own. Else (False, why). Search Flow's
+    copy is `yearlessFilmMatch` (src/parsers/searchFlow.ts, #345); the quick check's judge passes a maybe film by it
+    (#359)."""
     head = re.sub(r'^\s*"?(?:\s*[\[(【][^\])】]*[\])】])+', '', name)
     own = {w for n in [title, *names] for w in words(n)}
     marker = next((m for m in EPISODE.finditer(name) if not set(words(m.group(0))) <= own), None)

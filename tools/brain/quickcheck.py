@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I lea
 import allowance  # noqa: E402
 import brainreport as br  # noqa: E402
 import checkkinds  # noqa: E402
+import clues  # noqa: E402
 import diagnosis  # noqa: E402
 import drill  # noqa: E402
 import fixing  # noqa: E402
@@ -350,6 +351,11 @@ def judge(visit, names=lambda: (), indexers=()):
             if odd:
                 out['allowed_word'] = {'word': odd[0], 'where': odd[1], 'release': played['title'], 'video': file,
                                        'proof': played.get('proof')}
+        # A maybe film (#345, #359): KaijuFlow kept it by the yearless film rule (clues.release_of, its copy
+        # yearlessFilmMatch in Search Flow), as anime groups name a film. A sure Source is never judged by it.
+        if not ok and title[0] == 'movie' and played.get('flow') == 'maybe' and clues.release_of(
+                played['title'], title[2], [title[2], *other], (title[4] or '')[:4])[0]:
+            ok = True
         if not ok:
             return end(FAIL, f"the wrong title played: {played['title']} ({why})")
         out['slow'] = play['first_byte_s'] > SLOW_PLAY_S  # a slow play is the right video, late
@@ -366,7 +372,7 @@ def judge(visit, names=lambda: (), indexers=()):
     if passed or failed:
         reason = f"; AltMount refused {failed[0].get('title')}: {failed[0].get('reason')}" if failed else ''
         return end(FAIL, no_video + reason)
-    looked = len({c['release'] for c in checked})
+    looked = len(checked)  # one play_check line per Source checked (its NZB), several Sources may share a name (#359)
     if looked >= visit['sources']:
         return end(NOTHING, f"every Source KaijuFlow looked at failed its check ({looked} of {visit['sources']})")
     return end(FAIL, f"{no_video}, and only {looked} of {visit['sources']} Sources were checked")
