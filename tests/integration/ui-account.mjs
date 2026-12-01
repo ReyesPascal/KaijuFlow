@@ -191,7 +191,8 @@ try {
             const s = getComputedStyle(e);
             return { id: e.dataset.kbControl ?? null, ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2, what: e.tagName + ' ' + (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 30) };
           });
-          if (!f || (f.id !== null && reached.has(f.id))) break;
+          if (!f) continue; // past the last control, through the page, back to the first
+          if (f.id !== null && reached.has(f.id)) break;
           if (f.id !== null) reached.add(f.id);
           if (!f.ring) rings.push(f.what);
         }
