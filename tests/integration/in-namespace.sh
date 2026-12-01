@@ -20,6 +20,8 @@ cp "$A4_ROOT"/tests/integration/*.mjs "$A4_RUN_DIR/work/"
 cp -a "$A4_ROOT/tests/integration/parity" "$A4_RUN_DIR/work/parity"
 # Real archives some scenarios post to the fake news server.
 mkdir -p "$A4_RUN_DIR/work/fixtures" && cp -a "$A4_ROOT/tests/fixtures/archives" "$A4_RUN_DIR/work/fixtures/archives" && cp -a "$A4_ROOT/tests/fixtures/cinemeta" "$A4_RUN_DIR/work/fixtures/cinemeta"
+# Captured TMDB, AniList and offline anime list replies the play-time world's fakes answer from (spec #369).
+for f in tmdb anilist anime-lists; do cp -a "$A4_ROOT/tests/fixtures/$f" "$A4_RUN_DIR/work/fixtures/$f"; done
 mkdir -p "$A4_RUN_DIR/work/ui/public" && cp "$A4_ROOT/ui/public/nzb_failure_video.mp4" "$A4_RUN_DIR/work/ui/public/"  # the failure video the app serves
 # The settings app's browser suites (ui-*.mjs, #324): the built UI the server serves, their world (ui-world/), and the
 # Chromium Playwright runs, copied from the caller's Playwright browsers folder (PLAYWRIGHT_SRC) since nobody cannot read /home.

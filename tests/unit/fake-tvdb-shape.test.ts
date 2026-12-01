@@ -7,47 +7,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createFakeTvdb } from '../integration/parity/fake-tvdb.mjs';
+import { assertLayout } from './reply-layout.ts';
 
 interface Capture { status: number; body: unknown }
 const capture = (name: string): Capture => JSON.parse(readFileSync(new URL(`../fixtures/tvdb/${name}`, import.meta.url), 'utf8'));
-
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-/**
- * What every element of a captured array holds: the keys all of them have, each with its first non-null value (the
- * captured episodes are specials, some with airsBeforeSeason, some without).
- */
-function commonElement(items: unknown[]): unknown {
-  if (!items.every(isObject)) return items.find(v => v !== null) ?? null;
-  const keys = Object.keys(items[0]).filter(k => items.every(i => k in (i as Record<string, unknown>)));
-  return Object.fromEntries(keys.map(k => {
-    const values = items.map(i => (i as Record<string, unknown>)[k]);
-    return [k, values.every(Array.isArray) ? values.flat() : values.find(v => v !== null) ?? null];
-  }));
-}
-
-/**
- * The fake's reply has the captured reply's layout: the same keys at every level, and the same type for each value,
- * null matching any type (a field the capture or the fake has empty); every element of a fake array has the layout
- * of the captured array's elements.
- */
-function assertLayout(fake: unknown, real: unknown, at = 'body'): void {
-  if (fake === null || real === null) return;
-  if (Array.isArray(real)) {
-    assert.ok(Array.isArray(fake), `${at}: an array in TVDB's reply`);
-    if (real.length === 0) return;
-    const element = commonElement(real);
-    fake.forEach((v, i) => assertLayout(v, element, `${at}[${i}]`));
-    return;
-  }
-  if (isObject(real)) {
-    assert.ok(isObject(fake), `${at}: an object in TVDB's reply`);
-    assert.deepEqual(Object.keys(fake).sort(), Object.keys(real).sort(), `${at}: the fields of TVDB's reply`);
-    for (const k of Object.keys(real)) assertLayout(fake[k], real[k], `${at}.${k}`);
-    return;
-  }
-  assert.equal(typeof fake, typeof real, `${at}: a ${typeof real} in TVDB's reply`);
-}
 
 const servers: http.Server[] = [];
 const listen = async (handler: http.RequestListener) => {
