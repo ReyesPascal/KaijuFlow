@@ -49,7 +49,7 @@ function PasswordForm() {
   });
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-4 p-4">
+    <form noValidate onSubmit={submit} data-search-target="password" className="flex flex-col gap-4 p-4">
       <div className="grid max-w-[420px] grid-cols-1 gap-4">
         <TextField label="Current password" type="password" autoComplete="current-password" error={errors.currentPassword?.message} {...register('currentPassword')} />
         <TextField label="New password" type="password" autoComplete="new-password" error={errors.newPassword?.message} {...register('newPassword')} />
@@ -106,7 +106,7 @@ function Login() {
 function Credits() {
   return (
     <Block title="Credits" note="What TMDB and TheTVDB ask for">
-      <div className="flex flex-col gap-4 px-4 py-4">
+      <div data-search-target="credits" className="flex flex-col gap-4 px-4 py-4">
         <div className="flex flex-col gap-3">
           <a href="https://www.themoviedb.org" className="self-start rounded-sm">
             <img src={tmdbLogo} alt="TMDB" width={108} height={14} className="block h-[14px] w-auto" />

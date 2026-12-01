@@ -172,7 +172,7 @@ try {
     await ctx.close();
   });
 
-  await check('the search box finds the password and the credits, and Enter lands on each (#339\'s entries)', async () => {
+  await check('the search box finds the password and the credits, and choosing each lands on it (#339\'s entries)', async () => {
     const { ctx, page } = await open({ token: user.token });
     await page.goto(base + '/status');
     await page.locator('main h1').filter({ hasText: 'Status' }).waitFor();
