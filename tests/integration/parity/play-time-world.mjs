@@ -9,8 +9,11 @@ import { createFakeAltmount } from './fake-altmount.mjs';
 import { useFakeNews } from './fake-nntp.mjs';
 import { createFakeTvdb } from './fake-tvdb.mjs';
 import { createFakeCinemeta } from './fake-cinemeta.mjs';
+import { createFakeTmdb } from './fake-tmdb.mjs';
+import { createFakeAnilist } from './fake-anilist.mjs';
+import { createFakeAnimeLists } from './fake-anime-lists.mjs';
 
-export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the Sources a scenario offers for that IMDB id', 'Fake news server holds the articles of healthy Sources only', 'Fake TVDB knows only the shows a scenario adds', 'Fake AltMount prepares at once unless a scenario slows an import', 'Synthetic media bytes, not decodable video'];
+export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the Sources a scenario offers for that IMDB id', 'Fake news server holds the articles of healthy Sources only', 'Fake TVDB knows only the shows a scenario adds', 'Fake TMDB, AniList and the offline anime lists answer from replies captured for the 15 proof titles (spec #369)', 'Fake AltMount prepares at once unless a scenario slows an import', 'Synthetic media bytes, not decodable video'];
 
 /**
  * A Newznab indexer that answers a search with the Sources offered for its IMDB id; `searches` says when each came.
@@ -21,11 +24,13 @@ export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the
  * NZB as the upload's link on the suite's indexer; a copy set to refuse (`refuse`) answers as `refuseGrabs` does, and a
  * link it does not know answers 404, as an indexer does for a removed NZB.
  * `slow(ms)` makes it answer every search that long after it was asked (0: at once), as a slower indexer does (#301).
+ * `names` lists each search by name as asked ({ t, q, season, ep }), so a scenario sees the names KaijuFlow asked by.
  */
 async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   const offers = new Map(); // imdb id without "tt" -> [{ title, link, size }]
   const requests = [];
   const searches = []; // { imdbid, at }
+  const names = []; // { t, q, season, ep }
   const grabbedTags = [];
   let delayMs = 0;
   const copies = new Map(); // tag -> { from: the upload's NZB link, refuse?: { status, body? } }
@@ -55,6 +60,7 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
     }
     requests.push(u.searchParams.get('t'));
     searches.push({ imdbid: u.searchParams.get('imdbid'), at: Date.now() });
+    if (u.searchParams.get('q')) names.push({ t: u.searchParams.get('t'), q: u.searchParams.get('q'), season: u.searchParams.get('season'), ep: u.searchParams.get('ep') });
     const items = offers.get(u.searchParams.get('imdbid')) ?? [];
     const cat = u.searchParams.get('t') === 'tvsearch' ? 5040 : 2040;
     res.setHeader('Content-Type', 'application/xml');
@@ -64,7 +70,7 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
     if (delayMs > 0) setTimeout(() => res.end(answer), delayMs); else res.end(answer);
   });
   return {
-    url, requests, searches, grabbedTags, nzbLink: tag => `${url}/${tag}.nzb`,
+    url, requests, searches, names, grabbedTags, nzbLink: tag => `${url}/${tag}.nzb`,
     offer(imdbId, items) { offers.set(imdbId.replace(/^tt/, ''), items); },
     slow(ms) { delayMs = ms; },
     /** This indexer's copy of an upload whose NZB is at `from`: its own link. `refuse`: answer every grab of it so. */
@@ -76,7 +82,8 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
 
 /**
  * Start KaijuFlow's real modules (from `root`/dist) with the fakes around them. Returns the world the scenarios take:
- * { kaijuflow, backend, news, indexer, second, refusing, limited, tvdb, cinemeta, list, config, configData, stats }.
+ * { kaijuflow, backend, news, indexer, second, refusing, limited, tvdb, cinemeta, tmdb, anilist, animeLists, list, config,
+ * configData, stats }.
  */
 export async function createPlayTimeWorld({ root, listen }) {
   const load = p => import(root + '/dist/' + p + '.js');
@@ -112,13 +119,26 @@ export async function createPlayTimeWorld({ root, listen }) {
   });
   // TVDB answers on loopback (the network is lo only); a scenario turns it on with the TVDB key (withTvdb).
   const tvdb = await createFakeTvdb(listen);
-  // Cinemeta on loopback too: it names only the titles a scenario adds (cinemeta.add), the rest stay unnamed.
-  const cinemeta = await createFakeCinemeta(listen, JSON.parse(fs.readFileSync(`${root}/fixtures/cinemeta/movie-tt7286456.json`, 'utf8')));
+  // Cinemeta on loopback too: it names the titles a scenario adds (cinemeta.add) and the 15 proof titles of spec #369
+  // (their captured replies); the rest stay unnamed.
+  const fixture = name => JSON.parse(fs.readFileSync(`${root}/fixtures/${name}`, 'utf8'));
+  const cinemeta = await createFakeCinemeta(listen, fixture('cinemeta/movie-tt7286456.json'), fixture('cinemeta/proof-titles.json'));
+  // TMDB, AniList and the offline anime lists (spec #369): fakes from replies captured for the 15 proof titles
+  // (tests/fixtures/tmdb, anilist, anime-lists). TMDB answers only with its key, which a scenario sets (withTmdb).
+  const tmdb = await createFakeTmdb(listen, fixture('tmdb/proof-titles.json'));
+  const anilist = await createFakeAnilist(listen, fixture('anilist/proof-titles.json'));
+  const animeLists = await createFakeAnimeLists(listen, `${root}/fixtures/anime-lists`);
   const { default: axios } = await import(root + '/node_modules/axios/index.js');
   axios.interceptors.request.use(cfg => {
-    cfg.url = cfg.url?.replace('https://api4.thetvdb.com', tvdb.url).replace('https://v3-cinemeta.strem.io', cinemeta.url);
+    if (cfg.url) {
+      cfg.url = animeLists.rewrite(cfg.url.replace('https://api4.thetvdb.com', tvdb.url).replace('https://v3-cinemeta.strem.io', cinemeta.url)
+        .replace('https://api.themoviedb.org', tmdb.url).replace('https://graphql.anilist.co', anilist.url));
+    }
     return cfg;
   });
+  // The offline anime lists load at startup, as server.ts loads them, from the fake lists.
+  const { initAnimeDatabase } = await load('anime/animeDatabase');
+  await initAnimeDatabase();
   const { default: express } = await import(root + '/node_modules/express/index.js');
   const { handleStream } = await load('play/streamHandler');
   const { createPlayStreamRoutes } = await load('routes/play');
@@ -134,5 +154,5 @@ export async function createPlayTimeWorld({ root, listen }) {
   };
   // KaijuFlow's stats (config/stats.json): a scenario that sets which indexer's NZB downloads were fastest starts them fresh.
   const stats = await load('statsTracker');
-  return { kaijuflow, backend, news, indexer, second, refusing, limited, tvdb, cinemeta, list, config, configData, stats };
+  return { kaijuflow, backend, news, indexer, second, refusing, limited, tvdb, cinemeta, tmdb, anilist, animeLists, list, config, configData, stats };
 }
