@@ -13,6 +13,7 @@
  * `src/config/deletedSettingsMigration.ts`). No limit handling is added for asking twice (spec #279, Q29).
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { IndexerCaps } from '../types.js';
 import { indexerContentKey } from './dedup.js';
 import { asRead } from '../config/capsMigration.js';
@@ -20,8 +21,45 @@ import type { ReleaseSource } from '../play/types.js';
 
 /** A way of asking an indexer: by one of its IDs, or by name (`text`, the searchers' own word for it). */
 export type SearchWay = 'imdb' | 'tmdb' | 'tvdb' | 'tvmaze' | 'text';
-/** Which way found a Source: by an ID, by name, or both. */
-export type FoundBy = 'id' | 'name';
+/** Where a name the search asks by came from (#380): the title's main name, or the place that gave the other name
+ *  (`kitsu`: the Kitsu title of the offline anime lists, when the stylized-title rule searched by another). */
+export type NameFrom = 'main' | 'cinemeta' | 'tvdb' | 'tmdb' | 'kitsu' | 'manami' | 'anilist' | 'native';
+/** How an episode was numbered in a name query: in its season (SxxEyy), counted straight through (absolute), or by
+ *  its air date. */
+export type Numbering = 'season' | 'absolute' | 'date';
+/**
+ * The exact way that found a Source (#380; spec #369 "Found-by gets finer"): `id:<kind>` (the ID it was asked by), or
+ * `name:<from>` (a film by a name, with where that name came from), `name:<from>:<numbering>` (an episode). A bare
+ * `name` is a name query whose way is not known (a result nothing tagged). The search step lines name each, so a check
+ * report counts, per way, the played Sources only it found (tools/brain/quickcheck.py, way_rows).
+ */
+export type FoundBy = `id:${Exclude<SearchWay, 'text'>}` | `name:${NameFrom}` | `name:${NameFrom}:${Numbering}` | 'name';
+
+/** Whether a way is by an ID (Search Flow's ID proof, #286). */
+export const isIdWay = (way: string): boolean => way.startsWith('id');
+
+/** The way of asking by an ID. */
+export const idWay = (way: Exclude<SearchWay, 'text'>): FoundBy => `id:${way}`;
+
+/** The names a title's search asks by: its main name, and where each other name came from (the title lookup's). */
+interface Naming { main: string; origins: Record<string, NameFrom> }
+const naming = new AsyncLocalStorage<Naming>();
+
+/** Run a title's search with its names' origins known to `nameWay` inside it. */
+export function withNames<T>(ctx: { title: string; nameOrigins?: Record<string, NameFrom> }, fn: () => T): T {
+  return naming.run({ main: ctx.title, origins: ctx.nameOrigins ?? {} }, fn);
+}
+
+/** The way of asking by `name` (and, for an episode, its numbering) in the current title's search: the main name is
+ *  `main`, another name is named by where it came from; a name of unknown origin counts as the main name's. */
+export function nameWay(name: string, numbering?: Numbering): FoundBy {
+  const n = naming.getStore();
+  const from: NameFrom = !n || name === n.main ? 'main' : n.origins[name] ?? 'main';
+  return numbering ? `name:${from}:${numbering}` : `name:${from}`;
+}
+
+/** Ways in their order on a Source: ID ways first, then name ways, each kept in the order found. */
+const idFirst = (ways: FoundBy[]): FoundBy[] => [...ways.filter(isIdWay), ...ways.filter(w => !isIdWay(w))];
 
 const ID_PARAMS: Record<'movie' | 'tv', [string, SearchWay][]> = {
   movie: [['imdbid', 'imdb'], ['tmdbid', 'tmdb'], ['tvdbid', 'tvdb']],
@@ -47,9 +85,12 @@ export function foundBy<T extends object>(results: T[], way: FoundBy): (T & { fo
   return results.map(r => ({ ...r, foundBy: [way] }));
 }
 
+/** Mark results found by a name query (`name`, and an episode's numbering) with that exact way (`nameWay`). */
+export const foundByName = <T extends object>(results: T[], name: string, numbering?: Numbering) => foundBy(results, nameWay(name, numbering));
+
 /**
  * Merge the answers of every way: a Source (one indexer's release) found more than once is listed once, at its first
- * place, with every way that found it (`foundBy`, `id` before `name`). It is known by its NZB link or by its name, size
+ * place, with every way that found it (`foundBy`, ID ways before name ways). It is known by its NZB link or by its name, size
  * and post date (`indexerContentKey`): Prowlarr's ID and name searches hand out different links for one release. A
  * result no way tagged was found by name (a pack or fallback query).
  */
@@ -70,7 +111,7 @@ export function mergeFound<T extends { link?: string; title?: string; size?: num
     }
     for (const k of keys) if (!byKey.has(k)) byKey.set(k, seen);
     for (const w of ways) if (!seen.foundBy.includes(w)) seen.foundBy.push(w);
-    seen.foundBy.sort((a, b) => (a === b ? 0 : a === 'id' ? -1 : 1));
+    seen.foundBy = idFirst(seen.foundBy);
   }
   return out;
 }
@@ -104,7 +145,7 @@ export function mergeReleases<T extends { title?: string; size?: number; indexer
     if (release) {
       release.sources.push(source as T);
       for (const w of s.foundBy ?? []) if (!release.foundBy?.includes(w)) release.foundBy = [...(release.foundBy ?? []), w];
-      release.foundBy?.sort((a, b) => (a === b ? 0 : a === 'id' ? -1 : 1));
+      if (release.foundBy) release.foundBy = idFirst(release.foundBy);
       continue;
     }
     const fresh = { ...(source as T), sources: [source as T] };
@@ -127,12 +168,14 @@ type Marked = { title: string; size?: number; flow: 'sure' | 'maybe'; flowWhy: s
 const entry = (r: Marked) => ({ release: r.title, ...(r.size ? { size: r.size } : {}), flow: r.flow, ...(r.proof ? { proof: r.proof } : {}), why: r.flowWhy });
 
 /**
- * Write a `search` step line per indexer and way of asking (dev switch only; the caller checks it): the way (`id`,
- * `name`), what it was asked (`asked`: the IDs, or `name`), how many results came back that way (`count`, the kept
- * ones and those Search Flow dropped), how many stayed (`kept`, `sure`, `maybe`) and each result with its Search Flow
- * mark and why (`results`, the dropped ones last; a kept one with its `size`). `marked` is the search's merged results marked by Search Flow;
- * `dropped` what each indexer's name filter dropped (`droppedBy`; key '' is a query to several indexers at once, put
- * on a name line of `several`, the index manager). Names and numbers only: no URL or key.
+ * Write a `search` step line per indexer and exact way (dev switch only; the caller checks it, #285, #380): the way
+ * (`id:imdb`, `name:main:season`, ...; FoundBy), what it was asked (`asked`: the ID, or `name`), how many results came
+ * back that way (`count`), how many stayed (`kept`, `sure`, `maybe`) and each result with its Search Flow mark and why
+ * (`results`; a kept one with its size). One line per ID asked, even when it found nothing, and one per name way that
+ * found something. What the indexer's name filter dropped (`droppedBy`) goes on a plain `name` line, as which name's
+ * query brought it is not known; that line is written too when no name way found anything, so an indexer asked by
+ * name always has one. `marked` is the search's merged results marked by Search Flow; key '' of `dropped` is a query to
+ * several indexers at once, put on a name line of `several`, the index manager. Names and numbers only: no URL or key.
  */
 export function logSearchLines(
   log: (fields: Record<string, unknown>) => void,
@@ -140,8 +183,18 @@ export function logSearchLines(
 ): void {
   for (const { source, ids } of asked) {
     const mine = marked.filter(r => r.indexerName === source);
-    if (ids.length > 0) line(log, source, 'id', ids, mine.filter(r => r.foundBy?.includes('id')), new Map());
-    line(log, source, 'name', ['name'], mine.filter(r => r.foundBy?.includes('name') ?? true), dropped.get(source) ?? new Map());
+    const waysOfR = (r: Marked): FoundBy[] => (r.foundBy?.length ? r.foundBy : ['name']);
+    for (const id of ids) {
+      if (id === 'text') continue;
+      const way = idWay(id);
+      line(log, source, way, [id], mine.filter(r => waysOfR(r).includes(way)), new Map());
+    }
+    const named = [...new Set(mine.flatMap(waysOfR).filter(w => !isIdWay(w) && w !== 'name'))];
+    for (const way of named) line(log, source, way, ['name'], mine.filter(r => waysOfR(r).includes(way)), new Map());
+    const plain = mine.filter(r => waysOfR(r).includes('name'));
+    const keptAny = new Set(mine.map(r => r.title)); // a release one query dropped and another kept stayed
+    const drops = new Map([...(dropped.get(source) ?? [])].filter(([release]) => !keptAny.has(release)));
+    if (plain.length > 0 || drops.size > 0 || named.length === 0) line(log, source, 'name', ['name'], plain, drops);
   }
   const shared = dropped.get('');
   if (shared && shared.size > 0) line(log, several, 'name', ['name'], [], shared);

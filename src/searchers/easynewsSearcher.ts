@@ -19,6 +19,7 @@ import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { userAgent } from '../userAgent.js';
 import { stripDiacritics, tagSeasonPack, runSeriesPackQueries, getSeriesPackAdditionalPages, getSeasonPackAdditionalPages, extractSeasonTokens, normalizeTitle, extractTitleFromRelease } from '../parsers/titleMatching.js';
 import { slog, withSubBuffer } from '../parsers/searchLogger.js';
+import { foundByName } from '../addon/kaijuSearch.js';
 
 const EASYNEWS_SEARCH_URL = 'https://members.easynews.com/2.0/search/solr-search/';
 
@@ -101,7 +102,7 @@ export class EasynewsSearcher {
           return f;
         });
       }));
-      filtered = perTitle.flat();
+      filtered = perTitle.flatMap((f, i) => foundByName(f, titles[i]));
     } else {
       const query = year ? `${title} ${year}` : title;
       filtered = await withSubBuffer(`Movie text search "${title}"`, async () => {
@@ -116,6 +117,7 @@ export class EasynewsSearcher {
         }
         return f;
       });
+      filtered = foundByName(filtered, title);
     }
 
     // Alternative-title retry: if 0 results and alternative titles exist, retry with each
@@ -138,7 +140,7 @@ export class EasynewsSearcher {
           return f;
         });
         if (altFiltered.length > 0) {
-          filtered.push(...altFiltered);
+          filtered.push(...foundByName(altFiltered, altTitle));
           break;
         }
       }
@@ -161,7 +163,7 @@ export class EasynewsSearcher {
           return f;
         });
       });
-      const aliasResults = (await Promise.all(aliasPromises)).flat();
+      const aliasResults = (await Promise.all(aliasPromises)).flatMap((f, i) => foundByName(f, searchAliases[i]));
       filtered.push(...aliasResults);
     }
 
@@ -288,14 +290,14 @@ export class EasynewsSearcher {
       if (j.kind !== 'episode') continue;
       for (const r of j.results) {
         const h = r.easynewsMeta!.hash;
-        if (!seen.has(h)) { seen.add(h); filtered.push(r); }
+        if (!seen.has(h)) { seen.add(h); filtered.push(...foundByName([r], j.jobTitle, 'season')); }
       }
     }
     for (const j of jobResults) {
       if (j.kind === 'episode') continue;
       for (const r of j.results) {
         const h = r.easynewsMeta!.hash;
-        if (!seen.has(h)) { seen.add(h); filtered.push(r); }
+        if (!seen.has(h)) { seen.add(h); filtered.push(...foundByName([r], j.jobTitle, 'season')); }
       }
     }
 
@@ -342,7 +344,7 @@ export class EasynewsSearcher {
             });
             altFiltered.push(...altPacks);
           }
-          filtered.push(...altFiltered);
+          filtered.push(...foundByName(altFiltered, altTitle, 'season'));
           break;
         }
       }
@@ -387,7 +389,7 @@ export class EasynewsSearcher {
             return f;
           });
         }));
-        filtered.push(...absPerTitle.flat());
+        filtered.push(...absPerTitle.flatMap((f, i) => foundByName(f, titles[i], 'absolute')));
       } else {
         const candidates = [title, ...(additionalTitles ?? [])];
         for (const candTitle of candidates) {
@@ -406,7 +408,7 @@ export class EasynewsSearcher {
             return f;
           });
           if (absFiltered.length > 0) {
-            filtered.push(...absFiltered);
+            filtered.push(...foundByName(absFiltered, candTitle, 'absolute'));
             break;
           }
         }
@@ -464,7 +466,7 @@ export class EasynewsSearcher {
           return f;
         });
       });
-      const aliasResults = (await Promise.all(aliasPromises)).flat();
+      const aliasResults = (await Promise.all(aliasPromises)).flatMap((f, i) => foundByName(f, searchAliases[i], useDateScheme ? 'date' : 'season'));
       filtered.push(...aliasResults);
     }
 

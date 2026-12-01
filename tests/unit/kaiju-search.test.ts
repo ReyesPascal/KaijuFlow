@@ -9,7 +9,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import express from 'express';
 import { configData } from '../../src/config/index.ts';
-import { indexManagerSearch, kaijuSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
+import { indexManagerSearch, kaijuSearch, easynewsSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
+import axios from 'axios';
 import { mergeFound, type FoundBy } from '../../src/addon/kaijuSearch.ts';
 import { parseStepLine } from '../../src/utils/stepTiming.ts';
 import { fetchIndexerCaps } from '../../src/parsers/newznabClient.ts';
@@ -28,7 +29,7 @@ const ERROR = `<?xml version="1.0"?><error code="201" description="Incorrect par
 
 /** One fake indexer: `byId` answers an ID query (keyed by the id param it was asked with), `byName` a name query. It
  *  holds every answer until it has been asked both ways (or 1.5 s passed), so asking one way after the other is seen. */
-function fakeIndexer(name: string, supports: string[], byId: Record<string, string[]>, byName: string[], asked: Asked[]) {
+function fakeIndexer(name: string, supports: string[], byId: Record<string, string[]>, byName: string[] | Record<string, string[]>, asked: Asked[]) {
   const held: (() => void)[] = [];
   let sawId = false, sawName = false;
   const release = () => { if (sawId && sawName) held.splice(0).forEach(go => go()); };
@@ -40,7 +41,11 @@ function fakeIndexer(name: string, supports: string[], byId: Record<string, stri
     const ids = Object.fromEntries([...p].filter(([k]) => /^(imdb|tmdb|tvdb|tvmaze)id$/.test(k)));
     asked.push({ indexer: name, t, ids, q: p.get('q') ?? undefined });
     let body: string;
-    if (t === 'search') { sawName = true; body = rss(byName.map((r, i) => item(r, `${name}-n${i}`))); }
+    if (t === 'search') {
+      sawName = true;
+      const named = Array.isArray(byName) ? byName : byName[p.get('q') ?? ''] ?? [];
+      body = rss(named.map(r => item(r, guidOf(name, r, byName))));
+    }
     else if ((t === 'movie' || t === 'tvsearch') && Object.keys(ids).length > 0 && Object.keys(ids).every(k => supports.includes(k))) {
       sawId = true;
       body = rss(Object.keys(ids).flatMap(k => byId[k] ?? []).map(r => item(r, guidOf(name, r, byName))));
@@ -54,8 +59,8 @@ function fakeIndexer(name: string, supports: string[], byId: Record<string, stri
 }
 
 /** The same release keeps its guid and link whichever way it was found (a Newznab indexer's guid is the release's). */
-function guidOf(indexer: string, release: string, byName: string[]): string {
-  const i = byName.indexOf(release);
+function guidOf(indexer: string, release: string, byName: string[] | Record<string, string[]>): string {
+  const i = (Array.isArray(byName) ? byName : Object.values(byName).flat()).indexOf(release);
   return i >= 0 ? `${indexer}-n${i}` : `${indexer}-id-${release.length}`;
 }
 
@@ -99,7 +104,33 @@ test('every indexer is asked by ID and by name at once; a Source found both ways
   assert.deepEqual(asked.map(a => [a.t, a.ids, a.q]).sort(), [['movie', { imdbid: '0133093' }, undefined], ['search', {}, 'The Matrix 1999']]);
   assert.deepEqual(results.map(r => r.title).sort(), [BOTH, NAME_ONLY, ID_ONLY].sort());
   const found = Object.fromEntries(results.map(r => [r.title, r.foundBy]));
-  assert.deepEqual(found, { [BOTH]: ['id', 'name'], [ID_ONLY]: ['id'], [NAME_ONLY]: ['name'] });
+  assert.deepEqual(found, { [BOTH]: ['id:imdb', 'name:main'], [ID_ONLY]: ['id:imdb'], [NAME_ONLY]: ['name:main'] });
+});
+
+// Found-by names the exact way (#380): the ID kind, or the name with where it came from (`nameOrigins`, the title
+// lookup's) and, for an episode, its numbering: in its season (SxxEyy) or counted straight through (absolute).
+const frieren: SearchContext = {
+  type: 'series', imdbId: 'tt22248376', title: 'Frieren', season: 1, episode: 5, isAnime: true,
+  additionalTitles: ['Sousou no Frieren'], nameOrigins: { 'Sousou no Frieren': 'cinemeta' },
+};
+const BY_MAIN = 'Frieren.S01E05.1080p.WEB-DL.AAC2.0.H.264-VARYG';
+const BY_OTHER = 'Sousou.no.Frieren.S01E05.1080p.WEB-DL.AAC2.0.H.264-SubsPlease';
+
+test('a Source found by an other name is named by where that name came from, and an episode by its numbering', async () => {
+  const url = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BY_MAIN] },
+    { 'Frieren S01E05': [BY_MAIN], 'Sousou no Frieren S01E05': [BY_OTHER] }, []));
+  configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q', 'imdbid'] } }];
+  const results = await quiet(() => indexManagerSearch(frieren));
+  assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
+    { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season'] });
+});
+
+test('an episode found only by its number counted straight through is named by that numbering', async () => {
+  const straight = 'Frieren.E15.1080p.WEB-DL.AAC2.0.H.264-VARYG';
+  const url = await listen(fakeIndexer('Ninja', [], {}, { 'Frieren E15': [straight] }, []));
+  configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
+  const results = await quiet(() => indexManagerSearch({ ...frieren, season: 2, episode: 3, absoluteEpisodeNumber: 15, isAnime: false, additionalTitles: [] }));
+  assert.deepEqual(results.map(r => [r.title, r.foundBy]), [[straight, ['name:main:absolute']]]);
 });
 
 test('the ID search asks with every ID the indexer supports; an indexer whose caps are unknown is asked by IMDb', async () => {
@@ -254,14 +285,17 @@ test('with the dev switch on, a search line per indexer and way of asking, each 
   const logs = await captureLogs(() => kaijuSearch(matrix));
   const lines = searchLines(logs).map(({ t, ms, ...rest }) => rest);
   assert.deepEqual(lines, [
-    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'id', asked: ['imdb'], count: 2, kept: 2, sure: 2, maybe: 0, results: [
+    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'id:imdb', asked: ['imdb'], count: 2, kept: 2, sure: 2, maybe: 0, results: [
       { release: BOTH, size: 4000000000, flow: 'sure', why: 'the name and year fit' },
       // A maybe by its name the loose rule keeps, which the ID search returned: sure by extra proof (#286).
       { release: ID_ONLY, size: 4000000000, flow: 'sure', proof: 'id', why: 'the ID search returned it too; by its name alone: the name "The Matrix" is not in it' },
     ] },
-    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'name', asked: ['name'], count: 3, kept: 2, sure: 2, maybe: 0, results: [
+    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'name:main', asked: ['name'], count: 2, kept: 2, sure: 2, maybe: 0, results: [
       { release: BOTH, size: 4000000000, flow: 'sure', why: 'the name and year fit' },
       { release: NAME_ONLY, size: 4000000000, flow: 'sure', why: 'the name and year fit' },
+    ] },
+    // What the name filter dropped: which name's query brought it is not known, so it goes on a plain `name` line.
+    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'name', asked: ['name'], count: 1, kept: 0, sure: 0, maybe: 0, results: [
       { release: WRONG, flow: 'dropped', why: 'the name "The Matrix" is not followed by a year (1999 wanted)' },
     ] },
   ]);
@@ -285,14 +319,94 @@ test('with the dev switch on, a line whenever the strict rule alone would have l
   assert.deepEqual(sure.filter(l => l.strict_alone), [], 'a sure Source: strict alone leaves it');
 });
 
+// Through Prowlarr (#380): its per-indexer Newznab proxy answers the ID search, its aggregate search (JSON) the name
+// queries, each by its query text; found-by names each way exactly, as in Newznab mode.
+function fakeProwlarr(byId: string[], byQuery: Record<string, string[]>) {
+  return http.createServer((req, res) => {
+    const u = new URL(req.url ?? '', 'http://x');
+    if (u.pathname === '/api/v1/search') {
+      const named = byQuery[u.searchParams.get('query') ?? ''] ?? [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(named.map(title => ({ title, downloadUrl: `http://prowlarr.invalid/${title.length}`, size: 4000000000,
+        publishDate: '2024-01-01T00:00:00Z', indexer: 'Ninja', indexerId: 1, categories: [{ id: 5000, name: 'TV' }] }))));
+      return;
+    }
+    const ids = [...u.searchParams.keys()].filter(k => /id$/.test(k));
+    res.writeHead(200, { 'Content-Type': 'application/xml' });
+    res.end(rss(ids.length > 0 ? byId.map(r => item(r, `p-${r.length}`)) : []));
+  });
+}
+
+test('through Prowlarr, a Source is named by the ID it was found by and by its name\'s origin and numbering', async () => {
+  const url = await listen(fakeProwlarr([BY_MAIN], { 'Frieren S01E05': [BY_MAIN], 'Sousou no Frieren S01E05': [BY_OTHER] }));
+  const savedManager = { prowlarrUrl: configData.prowlarrUrl, prowlarrApiKey: configData.prowlarrApiKey, syncedIndexers: configData.syncedIndexers };
+  Object.assign(configData, { indexManager: 'prowlarr', prowlarrUrl: url.replace(/\/api$/, ''), prowlarrApiKey: 'k',
+    syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: { version: CAPS_VERSION, movieSearchParams: ['q'], tvSearchParams: ['q', 'imdbid'] } }] });
+  try {
+    const results = await quiet(() => indexManagerSearch(frieren));
+    assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
+      { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season'] });
+  } finally {
+    Object.assign(configData, savedManager);
+  }
+});
+
+// Through NZBHydra (#380): one Newznab endpoint, the indexer named in each item's `indexername` attribute.
+test('through NZBHydra, a Source is named by the ID it was found by and by its name\'s origin and numbering', async () => {
+  const hydraItem = (title: string) => item(title, `h-${title.length}`).replace('</item>', '<newznab:attr name="indexername" value="Ninja"/></item>');
+  const byQuery: Record<string, string[]> = { 'Frieren S01E05': [BY_MAIN], 'Sousou no Frieren S01E05': [BY_OTHER] };
+  const url = await listen(http.createServer((req, res) => {
+    const p = new URL(req.url ?? '', 'http://x').searchParams;
+    const found = p.get('t') === 'search' ? byQuery[p.get('q') ?? ''] ?? [] : p.get('imdbid') ? [BY_MAIN] : [];
+    res.writeHead(200, { 'Content-Type': 'application/xml' });
+    res.end(rss(found.map(hydraItem)));
+  }));
+  const savedManager = { nzbhydraUrl: configData.nzbhydraUrl, nzbhydraApiKey: configData.nzbhydraApiKey, syncedIndexers: configData.syncedIndexers };
+  Object.assign(configData, { indexManager: 'nzbhydra', nzbhydraUrl: url.replace(/\/api$/, ''), nzbhydraApiKey: 'k',
+    syncedIndexers: [{ id: 'Ninja', name: 'Ninja', enabledForSearch: true, capabilities: { version: CAPS_VERSION, movieSearchParams: ['q'], tvSearchParams: ['q', 'imdbid'] } }] });
+  try {
+    const results = await quiet(() => indexManagerSearch(frieren));
+    assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
+      { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season'] });
+  } finally {
+    Object.assign(configData, savedManager);
+  }
+});
+
+// EasyNews (#380): its search (JSON, the query in `gps`) is sent to a loopback fake; it has no ID search, so each
+// Source is named by the name it was asked by and the episode's numbering.
+test('from EasyNews, a Source is named by its name\'s origin and numbering', async () => {
+  const byQuery: Record<string, string[]> = { 'Sousou no Frieren S01E05': [BY_OTHER], 'Frieren E15': [BY_MAIN] };
+  const url = await listen(http.createServer((req, res) => {
+    const named = byQuery[new URL(req.url ?? '', 'http://x').searchParams.get('gps') ?? ''] ?? [];
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ dlFarm: 'f', dlPort: '443', downURL: 'https://dl.invalid', numPages: 1,
+      data: named.map(n => ({ hash: `h${n.length}`, fn: n, ext: 'mkv', size: 4000000000, runtime: 1440, subject: n })) }));
+  }));
+  const redirect = axios.interceptors.request.use(cfg => ({ ...cfg, url: cfg.url?.replace('https://members.easynews.com/2.0/search/solr-search/', url) }));
+  const savedEasy = { easynewsEnabled: configData.easynewsEnabled, easynewsUsername: configData.easynewsUsername, easynewsPassword: configData.easynewsPassword };
+  Object.assign(configData, { easynewsEnabled: true, easynewsUsername: 'u', easynewsPassword: 'p' });
+  try {
+    // the main name finds nothing, so the other name is asked (the zero-result retry; the switches are fixed, #335)
+    const results = await quiet(() => easynewsSearch(frieren));
+    assert.deepEqual(results.map(r => [r.title, r.foundBy]), [[`${BY_OTHER}.mkv`, ['name:cinemeta:season']]]);
+    // an episode no name finds in its season is asked by its number counted straight through
+    const straight = await quiet(() => easynewsSearch({ ...frieren, episode: 6, absoluteEpisodeNumber: 15, additionalTitles: [] }));
+    assert.deepEqual(straight.map(r => [r.title, r.foundBy]), [[`${BY_MAIN}.mkv`, ['name:main:absolute']]]);
+  } finally {
+    axios.interceptors.request.eject(redirect);
+    Object.assign(configData, savedEasy);
+  }
+});
+
 // Prowlarr's per-indexer Newznab proxy (the ID search) and its aggregate search (the name search) hand out a different
 // download link for the same release, and write its date differently (RFC-822, ISO-8601): it is still one Source.
 test('one release found by ID through Prowlarr\'s Newznab proxy and by name through its aggregate search is listed once', () => {
   const release = { title: BOTH, size: 4000000000, indexerName: 'NinjaCentral', category: 'Movies', attributes: {} };
   const merged = mergeFound([
-    { ...release, link: 'http://prowlarr:9696/1/download?apikey=x&link=AAA&file=a', pubDate: 'Mon, 01 Jan 2024 00:00:00 +0000', foundBy: ['id'] as FoundBy[] },
-    { ...release, link: 'http://prowlarr:9696/1/download?apikey=x&link=BBB&file=a', pubDate: '2024-01-01T00:00:00Z', foundBy: ['name'] as FoundBy[] },
-    { ...release, title: NAME_ONLY, link: 'http://prowlarr:9696/1/download?apikey=x&link=CCC&file=b', pubDate: '2024-01-01T00:00:00Z', foundBy: ['name'] as FoundBy[] },
+    { ...release, link: 'http://prowlarr:9696/1/download?apikey=x&link=AAA&file=a', pubDate: 'Mon, 01 Jan 2024 00:00:00 +0000', foundBy: ['id:imdb'] as FoundBy[] },
+    { ...release, link: 'http://prowlarr:9696/1/download?apikey=x&link=BBB&file=a', pubDate: '2024-01-01T00:00:00Z', foundBy: ['name:main'] as FoundBy[] },
+    { ...release, title: NAME_ONLY, link: 'http://prowlarr:9696/1/download?apikey=x&link=CCC&file=b', pubDate: '2024-01-01T00:00:00Z', foundBy: ['name:main'] as FoundBy[] },
   ]);
-  assert.deepEqual(merged.map(r => [r.title, r.foundBy]), [[BOTH, ['id', 'name']], [NAME_ONLY, ['name']]]);
+  assert.deepEqual(merged.map(r => [r.title, r.foundBy]), [[BOTH, ['id:imdb', 'name:main']], [NAME_ONLY, ['name:main']]]);
 });
