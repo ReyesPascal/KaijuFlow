@@ -7,8 +7,8 @@
 // also answers those as captured: search by IMDb id, a show's or film's extended record and translations, a show's
 // episodes pages; a show a scenario adds under the same IMDb id comes first. A request the captures do not hold for a
 // captured show or film answers 500 naming it: capture it.
-// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired }]), asked[], logins[] (each login's
-// body) }. TVDB_SUBSCRIBER is a subscriber key that logs in only with its PIN (#327).
+// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired }]), hide(imdbId) (TVDB finds no show
+// under it, captured or added, until the returned undo), asked[], logins[] (each login's body) }. TVDB_SUBSCRIBER is a subscriber key that logs in only with its PIN (#327).
 
 const TOKEN = 'synthetic-tvdb-token';
 export const TVDB_KEY = 'synthetic-tvdb-key';
@@ -43,6 +43,7 @@ export async function createFakeTvdb(listen, captures = {}) {
   // The shows and films the captures hold ("series/424536"), so a request for one they do not hold is named.
   const captured = new Set(Object.keys(captures).map(p => /^\/v4\/(series|movies)\/(\d+)\//.exec(p)).filter(Boolean).map(m => `${m[1]}/${m[2]}`));
   const shows = new Map(); // imdb id (with "tt") -> { id, name, episodes }
+  const hidden = new Set(); // imdb ids TVDB finds nothing under (hide)
   const byId = new Map();
   const asked = [];
   const logins = []; // each login's body, as sent
@@ -65,6 +66,7 @@ export async function createFakeTvdb(listen, captures = {}) {
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return json(401, { message: 'Unauthorized' });
     // A show a scenario adds comes before the captures (its search by IMDb id, its episodes).
     const added = /^\/v4\/search\/remoteid\/([^/]+)$/.exec(path);
+    if (added && hidden.has(decodeURIComponent(added[1]))) return json(200, { status: 'success', data: [] });
     const capture = !(added && shows.has(decodeURIComponent(added[1]))) && Object.hasOwn(captures, path + u.search) && captures[path + u.search];
     if (capture) return json(capture.status, capture.body);
     const title = /^\/v4\/(series|movies)\/(\d+)\//.exec(path);
@@ -94,6 +96,10 @@ export async function createFakeTvdb(listen, captures = {}) {
     asked,
     logins,
     /** A show TVDB knows under this IMDB id, with its episodes ({ season, episode, aired: 'YYYY-MM-DD' }). */
+    hide(imdbId) {
+      hidden.add(imdbId);
+      return () => hidden.delete(imdbId);
+    },
     addShow(imdbId, name, episodes) {
       const show = { id: nextId++, name, episodes };
       shows.set(imdbId, show);
