@@ -88,3 +88,22 @@ export function whyAltMountCannotFindEpisode(names: string[], season: number, ep
   if (!withoutE || names.some(n => altMountReadsEpisode(n, season, episode))) return null;
   return `Episode file named with no E (${withoutE}): AltMount v0.4.0 cannot pick it out of the pack`;
 }
+
+/** The name with every SSEE / SSEEE token of `season` written SxxEyy: `S0407` → `S04E07`, `S01071` → `S01E71`. */
+function withE(name: string, season: number): string {
+  const s = String(season).padStart(2, '0');
+  return name.replace(new RegExp(`(^|[^a-z0-9])s${s}(\\d{2,3})(?![0-9])`, 'gi'),
+    (_, before: string, ep: string) => `${before}S${s}E${String(Number(ep)).padStart(2, '0')}`);
+}
+
+/**
+ * The names a pack's loose videos go up to AltMount with (#315 part 2, the owner's pick of 2026-11-30): when AltMount
+ * v0.4.0 can't find the asked episode in them because they name it only as SSEE / SSEEE (`whyAltMountCannotFindEpisode`),
+ * every SSEE / SSEEE token of the asked season is written SxxEyy, and its matcher then reads them; otherwise the names
+ * as they are. The Backend uploads the NZB with these names in its subjects (`renameEpisodeFiles`), and the health
+ * check judges and samples the pack by them. Lifted with the block when a later AltMount reads SSEE (#1096).
+ */
+export function altMountEpisodeNames(names: string[], season: number, episode: number): string[] {
+  if (!whyAltMountCannotFindEpisode(names, season, episode)) return names;
+  return names.map(n => withE(n, season));
+}
