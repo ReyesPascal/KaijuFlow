@@ -57,9 +57,9 @@ test('a yearless season pack is still listed when the search finds the name with
   assert.ok((await listed(soulMate)).includes(BLOOM), 'no other show is seen: the pack stays');
 });
 
-test("the title's own year (within one) is not another show's", async () => {
+test("the title's own year (within one) and an air date are not another show's year", async () => {
   const ours = [{ release: 'Soul.Mate.2005.S01E70.480p.WEB-DL.x264-AAA', size: GB }, { release: 'Soul.Mate.2006.S01E69.480p.WEB-DL.x264-AAA', size: GB },
-    { release: BLOOM, size: 6856375234 }];
+    { release: 'Soul.Mate.2026.03.14.720p.WEB.h264-AAA', size: GB }, { release: BLOOM, size: 6856375234 }];
   await twoIndexers(answer(ours, 'nc'), answer([], 'ds'));
-  assert.ok((await listed(soulMate)).includes(BLOOM), 'the 2005 show tagged 2005 or 2006: the pack stays');
+  assert.ok((await listed(soulMate)).includes(BLOOM), 'the 2005 show tagged 2005 or 2006, or a release by air date: the pack stays');
 });

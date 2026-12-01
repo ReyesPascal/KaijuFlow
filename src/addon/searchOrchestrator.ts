@@ -15,7 +15,7 @@ import { NzbhydraSearcher } from '../searchers/nzbhydraSearcher.js';
 import { EasynewsSearcher } from '../searchers/easynewsSearcher.js';
 import { UsenetIndexer, type IndexerCaps } from '../types.js';
 import { waysOf, idWaysOf, foundBy, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay } from './kaijuSearch.js';
-import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
+import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources, withoutOtherShowPacks } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
 
@@ -72,7 +72,9 @@ export function indexManagerSearch(ctx: SearchContext, onAnswer?: OnAnswer): Pro
   const dev = devSwitchOn();
   return withFlowTitle(title, async () => {
     const asked: AskedIndexer[] = [];
-    const results = await askIndexManager(ctx, asked, onAnswer);
+    // Another show's yearless season packs are left out of every answer, the early ones (the list deadline) too (#346).
+    const answered: OnAnswer | undefined = onAnswer && ((soFar, waitingFor) => onAnswer(withoutOtherShowPacks(soFar), waitingFor));
+    const results = withoutOtherShowPacks(await askIndexManager(ctx, asked, answered), true);
     if (dev) logSearchLines(searchLog(ctx), asked, markSources(results, title), droppedBy(), managerName());
     return results;
   }, dev);

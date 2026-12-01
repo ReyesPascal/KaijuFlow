@@ -205,17 +205,17 @@ export function searchFlow(release: string, title: FlowTitle): FlowVerdict {
   return { flow: looseMatch(release, title) ? 'maybe' : 'dropped', why: strict.why };
 }
 
-/** A title's search as its name filters see it: the title, the indexer being asked (when one is), and with the dev
- *  switch on the releases each indexer's name filter dropped, with why (`dropped`, keyed by indexer, '' when the
- *  query went to several at once). */
-interface Searching { title: FlowTitle; indexer?: string; dropped?: Map<string, Map<string, string>> }
+/** A title's search as its name filters see it: the title, the indexer being asked (when one is), the years another
+ *  show of the title's name was found under (`otherYears`, #346), and with the dev switch on the releases each
+ *  indexer's name filter dropped, with why (`dropped`, keyed by indexer, '' when the query went to several at once). */
+interface Searching { title: FlowTitle; indexer?: string; otherYears: Set<number>; dropped?: Map<string, Map<string, string>> }
 
 const searching = new AsyncLocalStorage<Searching>();
 
 /** Run a title's search (Kaiju Search, #285) with its title known to every name filter inside it (`nameKeeps`); with
  *  `record`, the releases they drop are kept for `droppedBy` (the dev switch's search lines). */
 export function withFlowTitle<T>(title: FlowTitle, fn: () => T, record = false): T {
-  return searching.run({ title, ...(record ? { dropped: new Map() } : {}) }, fn);
+  return searching.run({ title, otherYears: new Set(), ...(record ? { dropped: new Map() } : {}) }, fn);
 }
 
 /** Run one indexer's queries inside a title's search, so what its name filter drops is put down to it. */
@@ -237,8 +237,10 @@ export function droppedBy(): Map<string, Map<string, string>> {
  * TMDB/TVDB name of the title (`knownNames`, extra proof, #286). Outside a search, the loose rule.
  */
 export function nameKeeps(name: string, release: string, year?: string, country?: string, otherNames?: string[], titleYear?: string): boolean {
-  if (isTextSearchMatch(name, release, year, country, otherNames, titleYear)) return true;
   const s = searching.getStore();
+  const other = s && otherShowYear(release, s.title);
+  if (other) s.otherYears.add(other);
+  if (isTextSearchMatch(name, release, year, country, otherNames, titleYear)) return true;
   if (s === undefined) return false;
   const strict = strictMatch(release, s.title);
   if (strict.ok || fitsKnownName(release, s.title)) return true;
@@ -248,6 +250,52 @@ export function nameKeeps(name: string, release: string, year?: string, country?
     s.dropped.get(key)!.set(release, strict.why);
   }
   return false;
+}
+
+/**
+ * The year a release of a show puts between the title's name and its episode or season marker, past only show tags,
+ * when it is more than one year off the title's year and its TVDB name's: the release is another show's of the same
+ * name (#346: Soul.Mate.2026.S01E07 beside the 2005 Soul Mate). Undefined for a title with no year, a film, or a daily
+ * show's air date.
+ */
+function otherShowYear(release: string, title: FlowTitle): number | undefined {
+  if (title.type !== 'series' || !title.year) return undefined;
+  const ours = [title.year, title.titleYear].filter((y): y is string => /^\d{4}/.test(y ?? '')).map(y => Number(y.slice(0, 4)));
+  const rel = words(release);
+  for (const j of [title.name, ...(title.otherNames ?? [])].filter(Boolean).flatMap(n => after(rel, words(n)))) {
+    let k = j;
+    while (k < rel.length && SHOW_TAGS.has(rel[k])) k++;
+    const y = yearOf(rel[k]);
+    const date = isDigits(rel[k + 1]) && isDigits(rel[k + 2]);
+    if (y && !date && !ours.some(o => Math.abs(o - y) <= 1) && episodeStart(rel, k + 1)) return y;
+  }
+  return undefined;
+}
+
+/** Whether a release is a season pack of the title (the strict rule's season fit) that names no year anywhere. */
+function yearlessPack(release: string, title: FlowTitle): boolean {
+  return strictMatch(release, title).fits === PACK_FITS && !words(release).some(w => yearOf(w));
+}
+const PACK_FITS = 'the name and season fit (a season pack)';
+
+/**
+ * Leave out of a title's search the yearless season packs of its season once the search found another show under
+ * the title's name (`otherShowYear`, #346): such a pack cannot be told from that show's, and a pack of the wrong show
+ * fails when played (the 2026 Netflix Soul Mate's 8-episode BLOOM pack for the 2005 telenovela's S01E71). A
+ * year-tagged pack and every episode release stay (the remake filter judges those by their year and episode name).
+ * Outside a search, or when no other show was found, the sources as they are. `log`: say what was left out.
+ */
+export function withoutOtherShowPacks<T extends { title: string }>(sources: T[], log = false): T[] {
+  const s = searching.getStore();
+  if (!s || s.otherYears.size === 0) return sources;
+  const out = sources.filter(x => yearlessPack(x.title, s.title));
+  if (out.length === 0) return sources;
+  if (log) {
+    const years = [...s.otherYears].sort().join(', ');
+    console.log(`🎯 Left out ${out.length} yearless season pack(s): the search found "${s.title.name}" under another year (${years}), another show's`);
+    for (const x of out) console.log(`   ✂️  "${x.title}"`);
+  }
+  return sources.filter(x => !out.includes(x));
 }
 
 /** What the list path knows of a title (its SearchContext), as Search Flow judges releases against it. */
