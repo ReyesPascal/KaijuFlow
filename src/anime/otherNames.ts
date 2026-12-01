@@ -1,0 +1,56 @@
+/**
+ * An anime's Other names (GLOSSARY; spec #369, #383): every name the title lookup's places give it besides its main
+ * one, ranked. Kaiju Search asks by the first 3 (a fixed cap, no setting); the rest are only Search Flow's extra proof
+ * (a maybe that fits one is sure).
+ *
+ * The order, the most common first: the English name (TVDB's, else TMDB's, else Cinemeta's: the facts' precedence),
+ * then the romaji (Manami's title), then the names the most places give, the shortest first among as many. A name is
+ * one spelling: two that differ only in accents, case or punctuation are one ("Sōsō no Frieren", "Soso no Frieren"),
+ * the first place that gave it its origin. Only names in Latin letters of 4 or more count: a release is named in them
+ * ("葬送のフリーレン" or "sl" finds nothing a release is named by).
+ */
+
+import type { NameFrom } from '../addon/kaijuSearch.js';
+
+/** A name and the place that gave it. */
+export interface OtherName { name: string; from: NameFrom }
+
+/** The fixed cap on the other names an anime is asked by (spec #369): no setting. */
+export const ASKED_OTHER_NAMES = 3;
+
+/** A name with its accents taken off ("Sōsō no Furīren" → "Soso no Furiren"), as releases spell it. */
+const unaccented = (name: string): string => name.normalize('NFKD').replace(/\p{M}/gu, '').normalize('NFC').trim();
+
+/** A name's spelling: lower-case letters and digits, nothing else. */
+const spelling = (name: string): string => unaccented(name).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Whether a release can be named by it: every letter Latin, once accents are off, and 4 or more letters or digits. */
+export const isReleaseName = (name: string): boolean =>
+  (unaccented(name).match(/\p{L}/gu) ?? []).every(c => /[a-z]/i.test(c)) && spelling(name).length >= 4;
+
+/**
+ * Rank an anime's other names. `english`, `romaji` and `more` are what the places gave, each list in its precedence
+ * (`english`: TVDB, TMDB, Cinemeta; `more`: every other name of every place). Returns the names asked by (at most
+ * `ASKED_OTHER_NAMES`) and the rest, neither holding the main name.
+ */
+export function rankOtherNames(main: string, english: OtherName[], romaji: OtherName[], more: OtherName[]): { asked: OtherName[]; known: OtherName[] } {
+  const usable = (n: OtherName) => !!n.name && isReleaseName(n.name);
+  const all = [...english, ...romaji, ...more].filter(usable);
+  // Each spelling: its first name and origin, and every place that gave it.
+  const first = new Map<string, OtherName>();
+  const places = new Map<string, Set<NameFrom>>();
+  for (const n of all) {
+    const key = spelling(n.name);
+    if (!first.has(key)) first.set(key, { name: unaccented(n.name), from: n.from });
+    (places.get(key) ?? places.set(key, new Set()).get(key)!).add(n.from);
+  }
+  const ranked: string[] = [];
+  const take = (n: OtherName | undefined) => { if (n) { const key = spelling(n.name); if (!ranked.includes(key)) ranked.push(key); } };
+  take(english.find(usable));
+  take(romaji.find(usable));
+  const rest = [...first.keys()].filter(k => !ranked.includes(k));
+  rest.sort((a, b) => places.get(b)!.size - places.get(a)!.size || first.get(a)!.name.length - first.get(b)!.name.length);
+  ranked.push(...rest);
+  const others = ranked.filter(k => k !== spelling(main)).map(k => first.get(k)!);
+  return { asked: others.slice(0, ASKED_OTHER_NAMES), known: others.slice(ASKED_OTHER_NAMES) };
+}

@@ -10,7 +10,8 @@ import axios from 'axios';
 import NodeCache from 'node-cache';
 import { resolveTitleFromTmdb, resolveTitleFromTvdb, resolveEpisodeCountFromTvdb, resolveEpisodeCountFromTvdbId, resolveRuntimeFromTmdb, getCachedPremiereYear, getCachedAlternativeTitles, detectRemake, fetchTvdbRecordById } from '../idResolver.js';
 import { isStylizedTitle } from '../parsers/titleMatching.js';
-import { isAnimeByImdbId, lookupByImdbId, lookupByTvdbId, getKitsuImdbEntries } from '../anime/animeDatabase.js';
+import { isAnimeByImdbId, lookupByImdbId, lookupByTvdbId, getKitsuImdbEntries, getManamiByMalId, getManamiByKitsuId } from '../anime/animeDatabase.js';
+import { rankOtherNames, isReleaseName, type OtherName } from '../anime/otherNames.js';
 import type { NameFrom } from './kaijuSearch.js';
 
 export interface ResolvedTitleInfo {
@@ -154,6 +155,15 @@ async function askTmdb(type: string, imdbId: string): Promise<TmdbFacts | null> 
   return { ...named, runtime, premiereYear: getCachedPremiereYear(imdbId), alternativeTitles: getCachedAlternativeTitles(imdbId) };
 }
 
+/** A title's English names in the facts' precedence (#383): TVDB's, TMDB's, then Cinemeta's (`cinemeta`, '' for none). */
+function englishNames(tvdb: { title?: string } | undefined, tmdb: TmdbFacts | undefined, cinemeta: string): OtherName[] {
+  const names: OtherName[] = [];
+  if (tvdb?.title) names.push({ name: tvdb.title, from: 'tvdb' });
+  if (tmdb?.title) names.push({ name: tmdb.title, from: 'tmdb' });
+  if (cinemeta) names.push({ name: cinemeta, from: 'cinemeta' });
+  return names;
+}
+
 /**
  * The Title lookup (spec #369, #382): Cinemeta, TVDB and TMDB asked at once, each bounded by a fixed 2 s; each fact
  * from the best source that answered (TV: TVDB, then TMDB, then Cinemeta; films: TMDB, then Cinemeta). Cinemeta is
@@ -190,6 +200,8 @@ export async function resolveTitle(
   let resolvedFrom: NameFrom = 'tvdb';
   let cinemetaFrom: NameFrom = 'cinemeta';
   let tmdb: TmdbFacts | undefined;
+  // TVDB's names of the title, kept for an anime's other names (#383): its (English) name and its English aliases.
+  let tvdbNames: { title?: string; aliases?: string[] } | undefined;
 
   const takeEpisodes = (epData: Awaited<ReturnType<typeof resolveEpisodeCountFromTvdb>> | undefined) => {
     if (!epData) return;
@@ -218,6 +230,7 @@ export async function resolveTitle(
     }
     year = record.year;
     resolvedTitle = record.title;
+    tvdbNames = { title: record.title, aliases: record.aliases };
     tvdbAliases = record.aliases;
     tvdbNativeTitle = record.nativeTitle;
     if (record.runtime) runtime = record.runtime;
@@ -259,6 +272,7 @@ export async function resolveTitle(
       askSource('TMDB', `${type}:${imdbId}`, deadline, () => askTmdb(type, imdbId)),
     ]);
     tmdb = tmdbFacts;
+    if (tvdbTitle) tvdbNames = { title: tvdbTitle.title, aliases: tvdbTitle.aliases };
     const cinemeta: CinemetaFacts = meta ? cinemetaFacts(meta, imdbId, season) : { title: '' };
     cinemetaTitle = cinemeta.title;
     country = cinemeta.country;
@@ -292,7 +306,13 @@ export async function resolveTitle(
         }
       }
       if (!resolvedTitle) {
-        console.log(`🎌 Anime detected — no Kitsu title found, using Cinemeta title "${cinemetaTitle}"`);
+        // No Kitsu title: the English name, from the best place that gave one (TVDB, TMDB; Cinemeta's is the backstop).
+        const english = englishNames(tvdbNames, tmdb, '').find(n => isReleaseName(n.name));
+        if (english) {
+          resolvedTitle = english.name;
+          resolvedFrom = english.from;
+        }
+        console.log(`🎌 Anime detected — no Kitsu title found, using ${english ? `${english.from}'s` : 'Cinemeta\'s'} title "${resolvedTitle ?? cinemetaTitle}"`);
       }
     } else {
       if (series && tvdbTitle?.title) {
@@ -406,7 +426,7 @@ export async function resolveTitle(
   // Search Flow's extra proof (#286): every other name TVDB and TMDB give the title, beside the names searched by.
   const searched = new Set([title, ...(additionalTitles ?? []), ...(searchAliases ?? [])]);
   const known = [...(tvdbAliases ?? []), ...(type === 'movie' ? tmdb?.alternativeTitles ?? [] : [])];
-  const knownNames = [...new Set(known)].filter(n => n && !searched.has(n));
+  const knownNames: string[] = [...new Set(known)].filter(n => n && !searched.has(n));
 
   // Where each other name came from (#380): the first place that gave it.
   const nameOrigins: Record<string, NameFrom> = {};
@@ -417,6 +437,26 @@ export async function resolveTitle(
   from(cinemetaTitle, cinemetaFrom);
   from(tvdbNativeTitle, 'native');
   for (const alias of searchAliases ?? []) from(alias, 'tvdb');
+
+  // An anime is asked by its top 3 other names, the rest only Search Flow's proof (#383): every place's names, TVDB's
+  // and TMDB's too. They take the place of the other names above (and of TVDB's native name and aliases, which an
+  // anime's ranking holds or leaves out).
+  if (isAnime && title) {
+    const fribb = tvdbIdHint !== undefined ? lookupByTvdbId(tvdbIdHint) : lookupByImdbId(imdbId);
+    const manami = (fribb?.mal_id ? getManamiByMalId(fribb.mal_id) : undefined) ?? (fribb?.kitsu_id ? getManamiByKitsuId(fribb.kitsu_id) : undefined);
+    const kitsu = resolvedFrom === 'kitsu' && resolvedTitle ? [{ name: resolvedTitle, from: 'kitsu' as const }] : [];
+    const { asked, known } = rankOtherNames(title,
+      englishNames(tvdbNames, tmdb, tvdbIdHint !== undefined ? '' : cinemetaTitle),
+      manami?.title ? [{ name: manami.title, from: 'manami' }] : [],
+      [...kitsu, ...(tvdbNames?.aliases ?? []).map(name => ({ name, from: 'tvdb' as const })),
+        ...(manami?.synonyms ?? []).map(name => ({ name, from: 'manami' as const }))]);
+    additionalTitles = asked.length > 0 ? asked.map(n => n.name) : undefined;
+    searchAliases = undefined;
+    for (const name of Object.keys(nameOrigins)) delete nameOrigins[name];
+    for (const n of asked) nameOrigins[n.name] = n.from;
+    knownNames.splice(0, knownNames.length, ...known.map(n => n.name));
+    console.log(`🎌 Anime other names: ${asked.map(n => `"${n.name}" (${n.from})`).join(', ') || 'none'}${known.length ? `; ${known.length} more for Search Flow's proof` : ''}`);
+  }
 
   return {
     title,

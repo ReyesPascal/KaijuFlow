@@ -29,11 +29,15 @@ export type NameFrom = 'main' | 'cinemeta' | 'tvdb' | 'tmdb' | 'kitsu' | 'manami
 export type Numbering = 'season' | 'absolute' | 'date';
 /**
  * The exact way that found a Source (#380; spec #369 "Found-by gets finer"): `id:<kind>` (the ID it was asked by), or
- * `name:<from>` (a film by a name, with where that name came from), `name:<from>:<numbering>` (an episode). A bare
- * `name` is a name query whose way is not known (a result nothing tagged). The search step lines name each, so a check
- * report counts, per way, the played Sources only it found (tools/brain/quickcheck.py, way_rows).
+ * `name:<from>` (a film by a name, with where that name came from), `name:<from>:<numbering>` (an episode). An other
+ * name's way names the name too, after a space and in double quotes (#383: `name:manami:season "Frieren"`), so each
+ * other name of a title counts on its own; the main name's does not (`name:main:season`). A bare `name` is a name
+ * query whose way is not known (a result nothing tagged). The search step lines name each, so a check report counts,
+ * per way, the played Sources only it found (tools/brain/quickcheck.py, way_rows).
  */
-export type FoundBy = `id:${Exclude<SearchWay, 'text'>}` | `name:${NameFrom}` | `name:${NameFrom}:${Numbering}` | 'name';
+export type FoundBy = `id:${Exclude<SearchWay, 'text'>}` | NameWay | `${NameWay} "${string}"` | 'name';
+/** A name way without the name: where the name came from, and an episode's numbering. */
+type NameWay = `name:${NameFrom}` | `name:${NameFrom}:${Numbering}`;
 
 /** Whether a way is by an ID (Search Flow's ID proof, #286). */
 export const isIdWay = (way: string): boolean => way.startsWith('id');
@@ -51,11 +55,13 @@ export function withNames<T>(ctx: { title: string; nameOrigins?: Record<string, 
 }
 
 /** The way of asking by `name` (and, for an episode, its numbering) in the current title's search: the main name is
- *  `main`, another name is named by where it came from; a name of unknown origin counts as the main name's. */
+ *  `main`, another name is named by where it came from and by itself (#383); a name of unknown origin counts as the
+ *  main name's. */
 export function nameWay(name: string, numbering?: Numbering): FoundBy {
   const n = naming.getStore();
-  const from: NameFrom = !n || name === n.main ? 'main' : n.origins[name] ?? 'main';
-  return numbering ? `name:${from}:${numbering}` : `name:${from}`;
+  const from: NameFrom | undefined = !n || name === n.main ? undefined : n.origins[name];
+  const way: NameWay = numbering ? `name:${from ?? 'main'}:${numbering}` : `name:${from ?? 'main'}`;
+  return from ? `${way} "${name}"` : way;
 }
 
 /** Ways in their order on a Source: ID ways first, then name ways, each kept in the order found. */
