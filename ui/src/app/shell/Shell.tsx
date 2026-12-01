@@ -1,12 +1,13 @@
 // The app shell from prototype K: a 232px left sidebar (wordmark, the pages, a failing count beside Indexers, the
 // version at the bottom) that folds into one bar with a Pages menu below 1024px; the content column with one max width
-// (1120px) and one left edge on every page; the search box's place at its top.
+// (1120px) and one left edge on every page; the search box at its top (#339).
 import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { pages, setupSteps } from '@/pages';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { SearchBox } from '@/search/SearchBox';
 import { Wordmark } from './Wordmark';
 import { useVersion } from './useVersion';
 
@@ -124,27 +125,6 @@ function PhoneBar({ failing }: { failing: number }) {
   );
 }
 
-/** Where the search box goes (#339 makes it search); until then it is shown, switched off. */
-function SearchPlace() {
-  return (
-    <div role="search" className="w-full sm:max-w-[420px]">
-      <label htmlFor="app-search" className="sr-only">
-        Search pages, indexers, settings
-      </label>
-      <div className="relative">
-        <Search aria-hidden size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted" />
-        <input
-          id="app-search"
-          type="search"
-          disabled
-          placeholder="Search pages, indexers, settings…"
-          className="h-9 w-full min-w-0 rounded-sm border border-border-strong bg-surface pr-3 pl-9 text-[14px] text-text placeholder:text-text-muted disabled:cursor-not-allowed"
-        />
-      </div>
-    </div>
-  );
-}
-
 /**
  * The frame of every page. `failing` is the number of failing indexers shown beside Indexers (the Status and Indexers
  * pages' tickets feed it; none until then).
@@ -163,7 +143,9 @@ export function Shell({ children, failing = 0 }: { children: ReactNode; failing?
       <div className="flex min-w-0 flex-1 flex-col">
         <PhoneBar failing={failing} />
         <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-4 pt-5 pb-28 sm:px-8 sm:pt-6">
-          <SearchPlace />
+          <div role="search" className="w-full sm:max-w-[420px]">
+            <SearchBox />
+          </div>
           <main id="main" tabIndex={-1} className="min-w-0 outline-none">
             {children}
           </main>
