@@ -42,7 +42,9 @@ export async function createFakeTvdb(listen) {
   const logins = []; // each login's body, as sent
   let nextId = 900001;
   const url = await listen(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
+    // KaijuFlow can go away mid-request (a suite stops it with SIGKILL): an unanswered read must not end the suite.
+    const chunks = [];
+    try { for await (const c of req) chunks.push(c); } catch { return; }
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
     asked.push(`${req.method} ${path}`);
     const json = (status, x) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(x)); };
