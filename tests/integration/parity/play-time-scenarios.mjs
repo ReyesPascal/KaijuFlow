@@ -2268,9 +2268,10 @@ export const goBackReadyScenarios = [
 ];
 
 /**
- * A Scrambled RAR set missing a part's first article (#403: Pan's Labyrinth, drill-down
- * 2026-12-01T133841Z-before-381-pans-labyrinth), played through the Play entry on the set captured there
- * (tests/fixtures/nzbs/scrambled-set-framestor.nzb: 139 parts `.10` to `.148`). They run in a suite of their own
+ * A Scrambled RAR set's first articles: one missing (#403: Pan's Labyrinth, drill-down
+ * 2026-12-01T133841Z-before-381-pans-labyrinth), what the Play-time check reads of them and how Unscramble reads them
+ * (#411: its drill-down after #403, 2026-12-01T152238Z-drill-down), played through the Play entry on the set captured
+ * there (tests/fixtures/nzbs/scrambled-set-framestor.nzb: 139 parts `.10` to `.148`). They run in a suite of their own
  * (parity-scrambled-set.mjs), since the Play-time check's suite is near its 120 s.
  */
 export const scrambledSetScenarios = [

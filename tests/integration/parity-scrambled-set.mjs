@@ -1,4 +1,5 @@
-// Parity suite for a Scrambled RAR set missing a part's first article (#403), in the play-time world
+// Parity suite for a Scrambled RAR set's first articles (#403: one missing; #411: what the check reads of them, how
+// Unscramble reads them), in the play-time world
 // (parity/play-time-world.mjs), on the set captured in Pan's Labyrinth's drill-down (tests/fixtures/nzbs). Its own process
 // (each suite has 120 s): the Play-time check's suite is near its limit. Application modules are real; indexer, news
 // server and Backend are fake.
