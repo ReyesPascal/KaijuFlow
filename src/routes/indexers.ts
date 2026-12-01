@@ -8,6 +8,7 @@ import { Router } from 'express';
 import type { Config, UsenetIndexer } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { dropDeletedSettings } from '../config/deletedSettingsMigration.js';
+import { userAgent } from '../userAgent.js';
 
 /**
  * Validate timeoutEnabled/timeout fields on an indexer payload.
@@ -55,12 +56,11 @@ interface IndexerDeps {
   reorderIndexers: (indexers: UsenetIndexer[]) => void;
   fetchIndexerCaps: (url: string, apiKey: string, indexerName?: string) => Promise<any>;
   proxyFetch: (url: string, options?: { headers?: Record<string, string>; method?: string; signal?: AbortSignal; body?: any }, indexerName?: string) => Promise<{ ok: boolean; status: number; statusText: string; text: () => Promise<string>; json: () => Promise<any>; headers: Map<string, string> }>;
-  getLatestVersions: () => { chrome: string; prowlarr: string };
 }
 
 export function createIndexerRoutes(deps: IndexerDeps): Router {
   const router = Router();
-  const { config, getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, fetchIndexerCaps, proxyFetch, getLatestVersions } = deps;
+  const { config, getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, fetchIndexerCaps, proxyFetch } = deps;
 
   router.get('/', (req, res) => {
     res.json(getIndexers());
@@ -160,8 +160,8 @@ export function createIndexerRoutes(deps: IndexerDeps): Router {
 
       const searchUrl = `${indexer.url}?t=search&apikey=${indexer.apiKey}&q=${encodeURIComponent(query)}&limit=50`;
 
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
-      const headers = { 'User-Agent': userAgent };
+      const ua = userAgent();
+      const headers = { 'User-Agent': ua };
       console.log('\u{1F4E4} Request to test indexer:', { url: searchUrl, headers });
       const response = await proxyFetch(searchUrl, { headers }, indexer.name);
 
@@ -214,7 +214,7 @@ export function createIndexerRoutes(deps: IndexerDeps): Router {
       // Test search with user query
       const searchUrl = `${url}?t=search&apikey=${apiKey}&q=${encodeURIComponent(query)}&limit=50`;
 
-      const userAgent5 = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const userAgent5 = userAgent();
       const headers = { 'User-Agent': userAgent5 };
       console.log('\u{1F4E4} Request to test new indexer:', { url: searchUrl, headers });
       const response = await proxyFetch(searchUrl, { headers }, name);

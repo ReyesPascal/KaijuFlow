@@ -16,12 +16,12 @@ import type { Config, IndexerCaps, SyncedIndexer } from '../types.js';
 import { capsOfReply } from '../parsers/newznabClient.js';
 import { CAPS_VERSION } from '../config/capsMigration.js';
 import { matchIndexerLogo } from '../utils/indexerHelpers.js';
+import { userAgent } from '../userAgent.js';
 
 interface IntegrationDeps {
   config: Config;
   updateSettings: (settings: Record<string, any>) => void;
   reorderSyncedIndexers: (syncedIndexers: SyncedIndexer[]) => void;
-  getLatestVersions: () => { chrome: string };
 }
 
 /**
@@ -36,7 +36,7 @@ function parseIndexerStatuses(data: any[]): { name: string; enabled: boolean }[]
 
 export function createIntegrationRoutes(deps: IntegrationDeps): Router {
   const router = Router();
-  const { config, updateSettings, reorderSyncedIndexers, getLatestVersions } = deps;
+  const { config, updateSettings, reorderSyncedIndexers } = deps;
 
   // === Prowlarr Integration ===
 
@@ -235,11 +235,11 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
 
       // Just verify credentials with an authenticated request — no search performed
       const authHeader = 'Basic ' + Buffer.from(`${username}:${password}`).toString('base64');
-      const userAgent = config.userAgents?.general || getLatestVersions().chrome;
+      const ua = userAgent();
       const response = await axios.get('https://members.easynews.com/', {
         headers: {
           Authorization: authHeader,
-          'User-Agent': userAgent,
+          'User-Agent': ua,
         },
         timeout: 15000,
         maxRedirects: 5,

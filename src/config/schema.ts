@@ -23,8 +23,6 @@ export interface ConfigData {
    */
   devDiagnostics?: boolean;
   indexers: UsenetIndexer[];
-  cacheEnabled: boolean;
-  cacheTTL: number;
   indexManager: 'newznab' | 'prowlarr' | 'nzbhydra';
   prowlarrUrl?: string;
   prowlarrApiKey?: string;
@@ -36,10 +34,6 @@ export interface ConfigData {
   nzbhydraPassword?: string;
   nzbhydraTimeoutEnabled?: boolean;
   nzbhydraTimeout?: number;
-  playCacheTimeouts?: boolean;
-  playStreamBufferMB?: number;
-  playPipeBufferMB?: number;
-  playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
@@ -53,13 +47,6 @@ export interface ConfigData {
    * from before #326 never has it, so it counts as set up.
    */
   setupFinished?: boolean;
-  healthyNzbDbMode?: 'time' | 'storage';
-  healthyNzbDbTTL?: number;
-  healthyNzbDbMaxSizeMB?: number;
-  filterDeadNzbs?: boolean;
-  deadNzbDbMode?: 'time' | 'storage';
-  deadNzbDbTTL?: number;
-  deadNzbDbMaxSizeMB?: number;
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
   easynewsPassword?: string;
@@ -74,12 +61,6 @@ export interface ConfigData {
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
   cardOrder?: string[];
-  userAgents?: {
-    indexerSearch?: string;
-    nzbDownload?: string;
-    webdavOperations?: string;
-    general?: string;
-  };
   syncedIndexers?: SyncedIndexer[];
   autoPlay?: AutoPlayConfig;
   streamDisplayConfig?: StreamDisplayConfig;
@@ -128,8 +109,6 @@ function loadConfigFile(): ConfigData {
   // Default config
   return {
     indexers: [],
-    cacheEnabled: true,
-    cacheTTL: 9000,
     indexManager: 'newznab',
   };
 }
@@ -191,14 +170,13 @@ if (!fs.existsSync(CONFIG_FILE)) {
 // Log active environment variable overrides at startup
 const ENV_OVERRIDES: readonly string[] = [
   'INDEX_MANAGER',
-  'PLAY_DELIVERY_METHOD',
-  'PLAY_STREAM_BUFFER_MB', 'STREAM_BUFFER_MB', 'PLAY_PIPE_BUFFER_MB', 'PLAY_STREAM_MAX_RECONNECTS', 'STREAM_MAX_RECONNECTS', 'PLAY_MAX_SELF_REDIRECTS',
+  'KAIJUFLOW_USER_AGENT',
+  'PLAY_STREAM_MAX_RECONNECTS', 'STREAM_MAX_RECONNECTS', 'PLAY_MAX_SELF_REDIRECTS',
   'SEARCH_TIMEOUT',
   'PROWLARR_URL', 'PROWLARR_API_KEY',
   'NZBHYDRA_URL', 'NZBHYDRA_API_KEY', 'NZBHYDRA_USERNAME', 'NZBHYDRA_PASSWORD',
   'EASYNEWS_ENABLED', 'EASYNEWS_USERNAME', 'EASYNEWS_PASSWORD',
   'PROXY_MODE', 'PROXY_URL',
-  'INCLUDE_TIMEOUTS_AS_DEAD_NZBS', 'FILTER_DEAD_NZBS',
   'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',

@@ -44,7 +44,7 @@ fs.writeFileSync(root + '/config/dead-nzbs.json', JSON.stringify({
 }));
 
 try {
-  const { configData } = await load('config/index');
+  await load('config/index');
   const { remember, recall } = await load('play/sourceMemory');
   const { makePlayContext } = await load('play/playContext');
   const { sourceFailure } = await load('backends/types');
@@ -98,22 +98,23 @@ try {
     assert.equal(recall(pack, witcher(6)).dead?.message, 'Import failed');
   });
 
-  // Last: the limit evicts the oldest entries, those of the scenarios above included.
-  await scenario('ready-sources-the-walk-remembers-are-held-to-the-storage-limit', () => {
-    const before = { mode: configData.healthyNzbDbMode, max: configData.healthyNzbDbMaxSizeMB };
-    configData.healthyNzbDbMode = 'storage';
-    configData.healthyNzbDbMaxSizeMB = 1;
-    try {
-      const big = i => ({ nzoId: `job-${i}`, videoPath: `/movies/Big.${i}/` + 'x'.repeat(400_000) + '.mkv', videoSize: 4096 });
-      const sources = [0, 1, 2].map(i => ({ nzbUrl: `http://127.0.0.1:1/api?t=get&id=big-${i}`, title: `Big.Movie.${i}.2026.1080p.WEB-DL.H264-GRP`, indexerName: 'Parity' }));
-      sources.forEach((source, i) => remember({ source, play: movie, ready: big(i) }));
-      assert.equal(recall(sources[0], movie).ready, undefined, 'the oldest goes once the memory is over 1 MB');
-      assert.deepEqual(recall(sources[2], movie).ready, big(2));
-      const onDisk = fs.statSync(root + '/config/healthy-nzbs.json').size;
-      assert.ok(onDisk < 1024 * 1024, `saved within the limit (${onDisk} bytes)`);
-    } finally {
-      Object.assign(configData, { healthyNzbDbMode: before.mode, healthyNzbDbMaxSizeMB: before.max });
-    }
+  // Fixed limits (#334): a ready Source is remembered for 3 days, and a dead mark, a timed-out play's too, has no end
+  // time (the 50 MB storage limit bounds the marks). There is no setting for either.
+  await scenario('a-ready-source-is-kept-3-days-and-a-dead-mark-a-timed-out-one-too-has-no-end-time', () => {
+    const DAYS_3 = 3 * 24 * 3600 * 1000;
+    const ready = { nzbUrl: 'http://127.0.0.1:1/api?t=get&id=fixed-ready', title: 'Fixed.Ready.2026.1080p.WEB-DL.H264-GRP', indexerName: 'Parity' };
+    const timedOut = { nzbUrl: 'http://127.0.0.1:1/api?t=get&id=fixed-timeout', title: 'Fixed.Timeout.2026.1080p.WEB-DL.H264-GRP', indexerName: 'Parity' };
+    const before = Date.now();
+    remember({ source: ready, play: movie, ready: video('fixed-ready') });
+    const timeout = Object.assign(sourceFailure('AltMount did not prepare it in time'), { isTimeout: true });
+    remember({ source: timedOut, play: movie, dead: timeout });
+    const after = Date.now();
+    const readyOnDisk = Object.entries(JSON.parse(fs.readFileSync(root + '/config/healthy-nzbs.json', 'utf8'))).find(([k]) => k.includes('fixed-ready'))?.[1];
+    assert.ok(readyOnDisk.expiresAt >= before + DAYS_3 && readyOnDisk.expiresAt <= after + DAYS_3, `ready kept 3 days (${readyOnDisk.expiresAt - before} ms)`);
+    const deadOnDisk = Object.entries(JSON.parse(fs.readFileSync(root + '/config/dead-nzbs.json', 'utf8'))).find(([k]) => k.includes('fixed-timeout'))?.[1];
+    assert.ok(deadOnDisk, 'the timed-out play is remembered on disk');
+    assert.equal(deadOnDisk.expiresAt, 0, 'a dead mark has no end time');
+    assert.equal(recall(timedOut, movie).dead?.message, 'AltMount did not prepare it in time');
   });
 
   report.status = report.results.every(r => r.status === 'pass') ? 'pass' : 'fail';

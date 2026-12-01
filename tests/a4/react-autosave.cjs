@@ -38,7 +38,7 @@ async function advance(ms) {
 const requests=[];
 const apiFetch=(url,opts={})=>{
   if(url==='/api/config') return Promise.resolve({ok:true,json:async()=>({
-    indexers:[], cacheTTL:9000, addonEnabled:true,
+    indexers:[], altmountCategory:'kaijuflow', addonEnabled:true,
     autoPlay:{enabled:false,method:'firstFile',attributes:['resolution','quality','edition']}
   })});
   if(url==='/api/settings' && opts.method==='PUT') {
@@ -64,9 +64,9 @@ async function putChange(set,value,ms=500) {
   assert.equal(requests.length,n,'save fired before debounce');
   await advance(1);
   assert(requests.length>n,'save did not fire after debounce');
-  return requests.find((_,i)=>i>=n && (ms===300 ? Object.hasOwn(requests[i].body,'addonEnabled') : requests[i].body.cacheTTL===value));
+  return requests.find((_,i)=>i>=n && (ms===300 ? Object.hasOwn(requests[i].body,'addonEnabled') : requests[i].body.altmountCategory===value));
 }
-const respond=(req,value)=>req.resolve({ok:true,status:200,json:async()=>({indexers:[],cacheTTL:value})});
+const respond=(req,value)=>req.resolve({ok:true,status:200,json:async()=>({indexers:[],altmountCategory:value})});
 (async()=>{
  try {
    await act(async()=>{root=renderer.create(React.createElement(Test));await flush();});
@@ -77,25 +77,25 @@ const respond=(req,value)=>req.resolve({ok:true,status:200,json:async()=>({index
    const flag=await putChange(state.setAddonEnabled,false,300);
    assert(flag,'300ms addonEnabled request missing');
    report('A4-REACT-300',true,{delayMs:300,addonEnabled:flag.body.addonEnabled},'Original hook mounted; 299ms quiet, PUT at 300ms');
-   await act(async()=>{respond(flag,9000);await flush();});
-   const first=await putChange(state.setCacheTTL,9300);
-   assert(first,'first TTL PUT missing');
-   const second=await putChange(state.setCacheTTL,9400);
-   assert(second,'second TTL PUT missing');
-   assert.equal(state.cacheTTL,9400);
-   await act(async()=>{respond(second,9400);await flush();});
-   assert.equal(state.config.cacheTTL,9400,'newer response missing');
-   await act(async()=>{respond(first,9300);await flush();});
-   const stale=state.config.cacheTTL!==state.cacheTTL;
-   report('A4-REACT-ORDER',!stale,{localTTL:state.cacheTTL,configTTL:state.config.cacheTTL,olderResponseLast:true},stale?'Out-of-order prior success overwrote newer config state':'Late success did not overwrite newer state');
-   const failing=await putChange(state.setCacheTTL,9500);
+   await act(async()=>{respond(flag,'kaijuflow');await flush();});
+   const first=await putChange(state.setAltmountCategory,'kf-9300');
+   assert(first,'first category PUT missing');
+   const second=await putChange(state.setAltmountCategory,'kf-9400');
+   assert(second,'second category PUT missing');
+   assert.equal(state.altmountCategory,'kf-9400');
+   await act(async()=>{respond(second,'kf-9400');await flush();});
+   assert.equal(state.config.altmountCategory,'kf-9400','newer response missing');
+   await act(async()=>{respond(first,'kf-9300');await flush();});
+   const stale=state.config.altmountCategory!==state.altmountCategory;
+   report('A4-REACT-ORDER',!stale,{localCategory:state.altmountCategory,configCategory:state.config.altmountCategory,olderResponseLast:true},stale?'Out-of-order prior success overwrote newer config state':'Late success did not overwrite newer state');
+   const failing=await putChange(state.setAltmountCategory,'kf-9500');
    assert(failing);
    await act(async()=>{failing.resolve({ok:false,status:500,statusText:'Synthetic Error'});await flush();});
-   report('A4-REACT-500',state.cacheTTL===9500,{localTTL:state.cacheTTL,errorLogged:errors.some(x=>x.includes('HTTP 500'))},'500 leaves local edit; error logged, no automatic retry asserted');
-   const rejected=await putChange(state.setCacheTTL,9600);
+   report('A4-REACT-500',state.altmountCategory==='kf-9500',{localCategory:state.altmountCategory,errorLogged:errors.some(x=>x.includes('HTTP 500'))},'500 leaves local edit; error logged, no automatic retry asserted');
+   const rejected=await putChange(state.setAltmountCategory,'kf-9600');
    assert(rejected);
    await act(async()=>{rejected.reject(new Error('synthetic transport fault'));await flush();});
-   report('A4-REACT-TRANSPORT',state.cacheTTL===9600,{localTTL:state.cacheTTL,errorLogged:errors.some(x=>x.includes('synthetic transport fault'))},'Transport rejection leaves local edit; later edit required for retry');
+   report('A4-REACT-TRANSPORT',state.altmountCategory==='kf-9600',{localCategory:state.altmountCategory,errorLogged:errors.some(x=>x.includes('synthetic transport fault'))},'Transport rejection leaves local edit; later edit required for retry');
    await act(async()=>{root.unmount();await flush();});
  }catch(e) {
    report('A4-REACT-HARNESS',false,{error:String(e),stack:String(e.stack).slice(0,1600)},'Fixture failure, not evidence of a product defect');

@@ -11,7 +11,7 @@ import axios from 'axios';
 import { UsenetIndexer, NZBSearchResult, DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { config } from '../config/index.js';
 import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { getAxiosProxyConfig, probeSearchExitIp } from '../proxy.js';
 import { parseNewznabXmlWithMeta } from './newznabClient.js';
 import { stripDiacritics, tagSeasonPack, normalizeTitle, extractTitleFromRelease, runSeriesPackQueries, buildSeriesPackPaginationMaxPages, buildSeasonPackPaginationMaxPages, extractSeasonTokens } from './titleMatching.js';
@@ -72,7 +72,7 @@ export class UsenetSearcher {
       slog(`🔍 Searching ${this.indexer.name}: ${effectiveUrl} ${this.timeoutLabel()}`);
       slog(`   Query: "${query}", Category: ${category || 'all'}`);
 
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
       // Double-probe (pre/post) and stamp only on agreement; if the VPN
       // rotated during the axios call, neither IP is trustworthy and we
@@ -82,7 +82,7 @@ export class UsenetSearcher {
       const response = await timeIndexerPage(this.indexer.name, 1, () => axios.get(effectiveUrl, {
         params,
         timeout: this.getTimeoutMs(),
-        headers: { 'User-Agent': userAgent },
+        headers: { 'User-Agent': ua },
         ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
       }));
       const postIp = await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name);
@@ -112,7 +112,7 @@ export class UsenetSearcher {
             const pageResponse = await timeIndexerPage(this.indexer.name, page, () => axios.get(effectiveUrl, {
               params: { ...params, offset: currentOffset },
               timeout: this.getTimeoutMs(),
-              headers: { 'User-Agent': userAgent },
+              headers: { 'User-Agent': ua },
               ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
             }));
             const pagePostIp = await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name);
@@ -206,14 +206,14 @@ export class UsenetSearcher {
       }
       slog(`🔍 Searching ${this.indexer.name}: ${effectiveUrl}`);
 
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
       // Double-probe (pre/post) and stamp only on agreement. See consensusSearchIp.
       const preIp = await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name, true);
       const response = await timeIndexerPage(this.indexer.name, 1, () => axios.get(effectiveUrl, {
         params,
         timeout: this.getTimeoutMs(),
-        headers: { 'User-Agent': userAgent },
+        headers: { 'User-Agent': ua },
         ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
       }));
       const postIp = await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name);
@@ -243,7 +243,7 @@ export class UsenetSearcher {
             const pageResponse = await timeIndexerPage(this.indexer.name, page, () => axios.get(effectiveUrl, {
               params: { ...params, offset: currentOffset },
               timeout: this.getTimeoutMs(),
-              headers: { 'User-Agent': userAgent },
+              headers: { 'User-Agent': ua },
               ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
             }));
             const pagePostIp = await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name);
@@ -496,7 +496,7 @@ export class UsenetSearcher {
       }
       slog(`🔍 Searching ${this.indexer.name}: ${effectiveUrl}`);
 
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
       // Absorb timeout on the main request so the outer flow still reaches the
       // season-pack block below. A season-pack query is semantically a different
@@ -512,7 +512,7 @@ export class UsenetSearcher {
         const response = await timeIndexerPage(this.indexer.name, 1, () => axios.get(effectiveUrl, {
           params,
           timeout: this.getTimeoutMs(),
-          headers: { 'User-Agent': userAgent },
+          headers: { 'User-Agent': ua },
           ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
         }));
         const postIp = await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name);
@@ -553,7 +553,7 @@ export class UsenetSearcher {
             const pageResponse = await timeIndexerPage(this.indexer.name, page, () => axios.get(effectiveUrl, {
               params: { ...params, offset: currentOffset },
               timeout: this.getTimeoutMs(),
-              headers: { 'User-Agent': userAgent },
+              headers: { 'User-Agent': ua },
               ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
             }));
             const pagePostIp = await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name);

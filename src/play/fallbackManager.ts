@@ -9,7 +9,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import type { FallbackCandidate, FallbackGroup } from './types.js';
 import type { PlayContext } from './playContext.js';
-import { config as globalConfig } from '../config/index.js';
+import { SEARCH_CACHE_TTL_SECONDS } from '../config/fixedValues.js';
 import { mergeLate } from './lateSources.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -17,11 +17,9 @@ const __dirname = path.dirname(__filename);
 
 const fallbackGroups = new Map<string, FallbackGroup>();
 
-// Fallback groups live as long as the search cache.
-// When cacheTTL is 0 (cache disabled), fall back to 2 hours so groups
-// remain usable throughout a streaming session.
+// Fallback groups live as long as the search cache (a fixed time, #334).
 export function getFallbackGroupTTLMs(): number {
-  return (globalConfig.cacheTTL || 7200) * 1000;
+  return SEARCH_CACHE_TTL_SECONDS * 1000;
 }
 
 // Disk persistence so the _fb redirect chain survives an addon restart;

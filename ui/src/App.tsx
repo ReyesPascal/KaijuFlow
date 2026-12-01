@@ -23,7 +23,6 @@ import { InstallTab } from './components/InstallTab';
 import { IndexManagerOverlay } from './components/overlays/IndexManagerOverlay';
 import { ProxyOverlay } from './components/overlays/ProxyOverlay';
 import { CacheTTLOverlay } from './components/overlays/CacheTTLOverlay';
-import { UserAgentOverlay } from './components/overlays/UserAgentOverlay';
 import { StreamingOverlay } from './components/overlays/StreamingOverlay';
 import { AutoPlayOverlay } from './components/overlays/AutoPlayOverlay';
 import { StatsOverlay } from './components/overlays/StatsOverlay';
@@ -34,7 +33,6 @@ import { LogsOverlay } from './components/overlays/LogsOverlay';
 
 // Modals
 import { DeleteConfirmModal } from './components/modals/DeleteConfirmModal';
-import { DirectModeWarningModal } from './components/modals/DirectModeWarningModal';
 import { AddIndexerModal } from './components/modals/AddIndexerModal';
 import { EditIndexerModal } from './components/modals/EditIndexerModal';
 
@@ -87,7 +85,6 @@ function App() {
   // affected mobile WebViews under rapid back presses.
   const pwaStateRef = useRef({
     deleteConfirmation: ac.deleteConfirmation,
-    directModeWarning: ac.directModeWarning,
     showAddIndexer: ac.showAddIndexer,
     expandedIndexer: ac.expandedIndexer,
     selectedSyncedIndexer: ac.selectedSyncedIndexer,
@@ -96,7 +93,6 @@ function App() {
   });
   pwaStateRef.current = {
     deleteConfirmation: ac.deleteConfirmation,
-    directModeWarning: ac.directModeWarning,
     showAddIndexer: ac.showAddIndexer,
     expandedIndexer: ac.expandedIndexer,
     selectedSyncedIndexer: ac.selectedSyncedIndexer,
@@ -113,9 +109,7 @@ function App() {
 
     const handlePopState = () => {
       const s = pwaStateRef.current;
-      if (s.directModeWarning.show) {
-        ac.setDirectModeWarning({ show: false });
-      } else if (s.deleteConfirmation.show) {
+      if (s.deleteConfirmation.show) {
         ac.setDeleteConfirmation({ show: false, indexerName: '' });
       } else if (s.showAddIndexer) {
         ac.setShowAddIndexer(false);
@@ -418,18 +412,6 @@ function App() {
         />
       )}
 
-      {/* Direct Mode Warning Modal */}
-      {ac.directModeWarning.show && (
-        <DirectModeWarningModal
-          directModeWarning={ac.directModeWarning}
-          setDirectModeWarning={ac.setDirectModeWarning}
-          handleEnableDirectMode={() => {
-            ac.setPlayDeliveryMethod('direct');
-            ac.setDirectModeWarning({ show: false });
-          }}
-        />
-      )}
-
       {/* Add Indexer Modal */}
       {ac.showAddIndexer && (
         <AddIndexerModal
@@ -587,12 +569,6 @@ function App() {
           setAltmountCategory={ac.setAltmountCategory}
           backendMessage={ac.backendMessage}
           backendConnectionStatus={ac.backendConnectionStatus}
-          playStreamBufferMB={ac.playStreamBufferMB}
-          setPlayStreamBufferMB={ac.setPlayStreamBufferMB}
-          playPipeBufferMB={ac.playPipeBufferMB}
-          setPlayPipeBufferMB={ac.setPlayPipeBufferMB}
-          playDeliveryMethod={ac.playDeliveryMethod}
-          setPlayDeliveryMethod={ac.setPlayDeliveryMethod}
           checkBackendConnection={ac.checkBackendConnection}
         />
       )}
@@ -601,10 +577,7 @@ function App() {
       {ac.activeOverlay === 'cache' && (
         <CacheTTLOverlay
           onClose={() => ac.setActiveOverlay(null)}
-          cacheTTL={ac.cacheTTL}
-          setCacheTTL={ac.setCacheTTL}
           apiFetch={apiFetch}
-          autoPlayEnabled={ac.autoPlay.enabled}
         />
       )}
 
@@ -624,16 +597,6 @@ function App() {
           categoryAwards={ac.categoryAwards}
           apiFetch={apiFetch}
           fetchStats={ac.fetchStats}
-        />
-      )}
-
-      {/* User Agent Overlay */}
-      {ac.activeOverlay === 'userAgent' && (
-        <UserAgentOverlay
-          onClose={() => ac.setActiveOverlay(null)}
-          userAgents={ac.userAgents}
-          setUserAgents={ac.setUserAgents}
-          apiFetch={apiFetch}
         />
       )}
 
@@ -818,10 +781,8 @@ function App() {
             enabledIndexersCount={enabledIndexersCount}
             syncedIndexers={ac.syncedIndexers}
             backendConnectionStatus={ac.backendConnectionStatus}
-            playDeliveryMethod={ac.playDeliveryMethod}
             proxyMode={ac.proxyMode}
             proxyStatus={ac.proxyStatus}
-            userAgents={ac.userAgents}
             filters={ac.filters}
             autoPlay={ac.autoPlay}
             streamDisplayConfig={ac.streamDisplayConfig}
