@@ -44,7 +44,6 @@ function Indexers({
         <span>State</span>
         <span>Used today</span>
         <span>On</span>
-        <span />
       </div>
       {load.phase === 'loading' && (
         <div role="status" className={row}>

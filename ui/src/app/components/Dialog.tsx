@@ -32,7 +32,7 @@ export function Dialog({
               <D.Title className="m-0 text-[20px] leading-tight font-bold break-words">{title}</D.Title>
               {description && <D.Description className="m-0 mt-1 text-[13px] text-text-muted">{description}</D.Description>}
             </div>
-            <D.Close className="min-h-8 shrink-0 cursor-pointer rounded-sm px-2 text-[13px] font-semibold text-text-muted hover:bg-raised">Close</D.Close>
+            <D.Close className="min-h-8 shrink-0 cursor-pointer bg-transparent px-0 text-[14px] font-semibold text-accent-text underline decoration-1 underline-offset-[3px] hover:decoration-2">Close</D.Close>
           </div>
           <div className="overflow-y-auto px-6 py-5">{children}</div>
         </D.Popup>

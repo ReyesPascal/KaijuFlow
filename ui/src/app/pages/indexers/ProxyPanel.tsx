@@ -54,13 +54,13 @@ export function ProxyPanel({ table, onSaved }: { table: IndexerTable | null; onS
           <TextField
             label="Proxy address"
             autoComplete="off"
-            placeholder="http://10.0.0.2:8888"
-            hint="Empty turns the proxy off."
+            hint="For example http://10.0.0.2:8888. Empty turns the proxy off."
             value={address}
             disabled={proxy?.fromEnv}
             onChange={(e) => setAddress(e.target.value)}
           />
-          {table && table.indexers.length > 0 && (
+          {/* Which indexers use it shows once there is an address, so a proxy that is off never looks set up. */}
+          {table && table.indexers.length > 0 && address.trim() && (
             <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0" aria-labelledby={legend} disabled={proxy?.fromEnv}>
               <span id={legend} className="text-[13px] font-semibold">
                 Indexers that use it

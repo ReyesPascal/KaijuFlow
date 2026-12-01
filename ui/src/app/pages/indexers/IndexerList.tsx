@@ -11,8 +11,8 @@ import { row } from '@/components/layout';
 import { cn } from '@/lib/utils';
 import type { IndexerRow, Usage } from './api';
 
-/** One column template for the header and every row: name, state, used today, on, actions. */
-export const cols = 'md:grid-cols-[minmax(0,1fr)_120px_148px_96px_56px]';
+/** One column template for the header and every row, K's: name (with Edit and Remove under it), state, used today, on. */
+export const cols = 'md:grid-cols-[minmax(0,1fr)_120px_148px_68px]';
 const rowGrid = cn(row, 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 md:items-start', cols);
 const muted = 'text-[13px] text-text-muted';
 
@@ -127,15 +127,23 @@ export function IndexerItem({
         <h3
           tabIndex={-1}
           data-search-target={`indexer-${ix.name}`}
-          className={cn('m-0 text-[14px] leading-6 font-semibold break-words outline-none', !ix.enabled && 'text-text-muted')}
+          className={cn('m-0 text-[14px] leading-5 font-semibold break-words outline-none', !ix.enabled && 'text-text-muted')}
         >
           {ix.name}
         </h3>
-        <p className={cn('m-0 [overflow-wrap:anywhere]', muted)}>
+        <p className={cn('m-0 break-words', muted)}>
           {ix.host}
           {ix.viaProxy && ', through the proxy'}
         </p>
         <p className={cn('m-0', muted)}>{ix.askedBy}</p>
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          <Button kind="quiet" onClick={onEdit}>
+            Edit<span className="sr-only"> {ix.name}</span>
+          </Button>
+          <Button kind="quiet" onClick={onRemove}>
+            Remove<span className="sr-only"> {ix.name}</span>
+          </Button>
+        </div>
       </div>
       <div className="col-start-2 row-start-1 justify-self-end md:hidden">
         <OnSwitch ix={ix} save={save} saving={saving} />
@@ -150,14 +158,6 @@ export function IndexerItem({
       <div className="hidden md:block">
         <OnSwitch ix={ix} save={save} saving={saving} />
       </div>
-      <div className="col-span-2 flex flex-wrap gap-x-4 gap-y-1 md:col-span-1 md:flex-col md:items-end">
-        <Button kind="quiet" onClick={onEdit}>
-          Edit<span className="sr-only"> {ix.name}</span>
-        </Button>
-        <Button kind="quiet" onClick={onRemove}>
-          Remove<span className="sr-only"> {ix.name}</span>
-        </Button>
-      </div>
       {saving.phase === 'failed' && (
         <p role="alert" className="col-span-full m-0 text-[13px] font-medium text-danger">
           Not saved: {saving.why}
@@ -165,7 +165,7 @@ export function IndexerItem({
       )}
       {failing && ix.enabled && (
         <div className="col-span-full flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <p className="m-0 font-medium break-words text-danger">{ix.state.message}.</p>
+          <p className="m-0 font-medium break-words text-danger">{/[.!?]$/.test(ix.state.message) ? ix.state.message : `${ix.state.message}.`}</p>
           <Button kind="primary" onClick={onEdit} className="self-start md:self-auto">
             Update API key<span className="sr-only"> of {ix.name}</span>
           </Button>
