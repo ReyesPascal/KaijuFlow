@@ -10,7 +10,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
-import { createUiWorld, UI_WORLD_BOUNDARIES, TMDB_KEY, INDEXER_KEY } from './ui-world/world.mjs';
+import { createUiWorld, UI_WORLD_BOUNDARIES, TMDB_KEY, INDEXER_KEY, TVDB_SUBSCRIBER } from './ui-world/world.mjs';
 
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
@@ -109,6 +109,183 @@ try {
     assert.equal(await row('Limits indexer').getByRole('button', { name: 'Update API key' }).count(), 0);
     await row('Limits indexer').getByText('Answering').waitFor();
     await row('Limits indexer').getByText('Asked by IMDb, TMDB, TVDB, and by name').waitFor();
+  });
+
+  const nav = () => page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: /Indexers/ });
+
+  await check('the sidebar counts the failing indexer beside Indexers', async () => {
+    await page.waitForFunction(() => [...document.querySelectorAll('nav a')].some((a) => /Indexers\s*1 failing/.test(a.textContent)));
+  });
+
+  await check('the page with a failing indexer has zero axe violations and no sideways scroll, light and dark, 1440, 1280 and 390', async () => {
+    const found = [];
+    for (const [width, colorScheme] of [[1440, 'light'], [1440, 'dark'], [1280, 'light'], [390, 'light'], [390, 'dark']]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.reload();
+      await row('Refusing indexer').getByText('Incorrect user credentials').waitFor();
+      const r = await new AxeBuilder({ page }).analyze();
+      for (const v of r.violations) found.push(`${width} ${colorScheme}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`);
+      const m = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+      assert.ok(m[0] <= m[1], `${width}: page is ${m[0]}px wide in ${m[1]}px`);
+    }
+    assert.deepEqual(found, []);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.reload();
+    await row('Refusing indexer').getByText('Incorrect user credentials').waitFor();
+  });
+
+  await check('Update API key: a wrong key is refused in words and kept; the right one is saved after a test search, and the row answers', async () => {
+    await row('Refusing indexer').getByRole('button', { name: 'Update API key' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit Refusing indexer' });
+    await dialog.waitFor();
+    assert.equal(await dialog.getByLabel('API address').inputValue(), new URL(refusingUrl).href);
+    await dialog.getByLabel('API key').fill('still-wrong');
+    await dialog.getByRole('button', { name: 'Save and run a test search' }).click();
+    await dialog.getByRole('status').getByText('Test search failed: the indexer answered “Incorrect user credentials”.').waitFor();
+    assert.equal(await dialog.getByLabel('API key').inputValue(), 'still-wrong');
+    assert.equal((await api('/api/indexers')).json.find((i) => i.name === 'Refusing indexer').apiKey, 'synthetic-old-key');
+    await dialog.getByLabel('API key').fill(FIXED_KEY);
+    await dialog.getByRole('button', { name: 'Save and run a test search' }).click();
+    await dialog.getByRole('status').getByText('Saved. The test search worked.').waitFor();
+    assert.equal((await api('/api/indexers')).json.find((i) => i.name === 'Refusing indexer').apiKey, FIXED_KEY);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await row('Refusing indexer').getByText('Answering').waitFor();
+    assert.equal(await row('Refusing indexer').getByRole('button', { name: 'Update API key' }).count(), 0);
+    await page.waitForFunction(() => [...document.querySelectorAll('nav a')].some((a) => /^Indexers$/.test(a.textContent.trim())));
+  });
+
+  await check('switching an indexer off saves at once and says Saved; on again, the same', async () => {
+    const sw = row('Limits indexer').getByRole('switch', { name: 'Use Limits indexer' });
+    await sw.click();
+    await row('Limits indexer').getByRole('status').getByText('Saved').waitFor();
+    assert.equal((await api('/api/indexers')).json.find((i) => i.name === 'Limits indexer').enabled, false);
+    await row('Limits indexer').getByText('Search skips it').waitFor();
+    assert.equal(await sw.getAttribute('aria-checked'), 'false');
+    await page.reload();
+    await row('Limits indexer').getByText('Search skips it').waitFor();
+    await row('Limits indexer').getByRole('switch', { name: 'Use Limits indexer' }).click();
+    await row('Limits indexer').getByRole('status').getByText('Saved').waitFor();
+    assert.equal((await api('/api/indexers')).json.find((i) => i.name === 'Limits indexer').enabled, true);
+    await row('Limits indexer').getByText('Answering').waitFor();
+  });
+
+  await check('Remove offers "Removed. Undo", never a confirm box; Undo puts the indexer back where it was, as it was', async () => {
+    const before = (await api('/api/indexers')).json;
+    let dialogs = 0;
+    page.on('dialog', (d) => { dialogs++; void d.dismiss(); });
+    await row('Limits indexer').getByRole('button', { name: 'Remove Limits indexer' }).click();
+    await table().getByText('Removed Limits indexer.').waitFor();
+    assert.deepEqual((await api('/api/indexers')).json.map((i) => i.name), before.filter((i) => i.name !== 'Limits indexer').map((i) => i.name));
+    await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Undo'));
+    await table().getByRole('button', { name: /^Undo/ }).click();
+    await row('Limits indexer').waitFor();
+    assert.equal(await table().getByText('Removed Limits indexer.').count(), 0);
+    assert.deepEqual((await api('/api/indexers')).json, before);
+    assert.equal(dialogs, 0, 'no alert or confirm');
+  });
+
+  await check('used today: what the indexer reports in a search reply shows as searches and downloads of its limits', async () => {
+    await row('Limits indexer').getByText('Not reported').waitFor();
+    const r = await fetch(`${base}/${user.manifestKey}/stream/movie/tt0133093.json`, { signal: AbortSignal.timeout(60_000) });
+    assert.equal(r.status, 200, 'the stream list answered');
+    await page.reload();
+    const used = row('Limits indexer');
+    await used.getByRole('meter', { name: 'Searches' }).waitFor();
+    assert.equal(await used.getByRole('meter', { name: 'Searches' }).getAttribute('aria-valuetext'), '16 of 100');
+    assert.equal(await used.getByRole('meter', { name: 'Downloads' }).getAttribute('aria-valuetext'), '3 of 25');
+  });
+
+  await check('adding from the rail works as in setup: pick a preset, paste the key, a test search, then it is in the table', async () => {
+    const rail = page.getByRole('region', { name: 'Add indexer' });
+    await rail.getByLabel('Search indexers').fill('geek');
+    await rail.getByRole('button', { name: /NZBGeek/ }).click();
+    await rail.getByLabel('API key').fill('not-the-indexer-key');
+    await rail.getByRole('button', { name: 'Add and run a test search' }).click();
+    await rail.getByRole('status').getByText('Test search failed: the indexer answered “Incorrect user credentials”.').waitFor();
+    assert.equal((await api('/api/indexers')).json.some((i) => i.name === 'NZBGeek'), false);
+    await rail.getByLabel('API key').fill(INDEXER_KEY);
+    await rail.getByRole('button', { name: 'Add and run a test search' }).click();
+    await rail.getByRole('status').getByText('NZBGeek is added. The test search worked.').waitFor();
+    await row('NZBGeek').getByText('api.nzbgeek.info').waitFor();
+    const kept = (await api('/api/indexers')).json.find((i) => i.name === 'NZBGeek');
+    assert.deepEqual([kept.url, kept.apiKey, kept.enabled], [NZBGEEK + '/api', INDEXER_KEY, true]);
+    await page.waitForFunction(() => document.activeElement?.getAttribute('placeholder') === 'Search indexers');
+  });
+
+  await check('title lookups: TMDB says its key works; TVDB is set up with a subscriber key and PIN and then says it works', async () => {
+    const lookups = page.getByRole('region', { name: 'Title lookups' });
+    await lookups.getByRole('listitem').filter({ hasText: 'TMDB' }).getByText('Key works').waitFor();
+    await lookups.getByRole('listitem').filter({ hasText: 'TVDB' }).getByText('Not set').waitFor();
+    await lookups.getByRole('button', { name: 'Set up TVDB' }).click();
+    const dialog = page.getByRole('dialog', { name: 'TVDB key (optional)' });
+    await dialog.getByLabel('TVDB key').fill(TVDB_SUBSCRIBER.key);
+    await dialog.getByLabel(/PIN/).fill(TVDB_SUBSCRIBER.pin);
+    await dialog.getByRole('button', { name: 'Save and test' }).click();
+    await dialog.getByRole('status').getByText('Key works').waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Set up TVDB') || document.activeElement?.textContent?.startsWith('Change key'));
+    await lookups.getByRole('listitem').filter({ hasText: 'TVDB' }).getByText('Key works').waitFor();
+  });
+
+  await check('Advanced is closed by default; the indexer proxy saves its address and the indexers that use it', async () => {
+    const trigger = page.getByRole('button', { name: /Indexer proxy/ });
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.getByLabel('Proxy address').count(), 0);
+    await trigger.click();
+    await page.getByLabel('Proxy address').fill('socks5://10.0.0.2:1080');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Enter the proxy as a full web address, like http://10.0.0.2:8888.').waitFor();
+    await page.getByLabel('Proxy address').fill('http://127.0.0.1:9');
+    for (const n of ['Limits indexer', 'NZBGeek']) await page.getByRole('checkbox', { name: n }).uncheck();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Saved. Searches to 1 indexer go through the proxy.').waitFor();
+    await row('Refusing indexer').getByText('through the proxy', { exact: false }).waitFor();
+    assert.equal(await row('Limits indexer').getByText('through the proxy', { exact: false }).count(), 0);
+    await trigger.click();
+    await trigger.getByText('On for Refusing indexer').waitFor();
+    await trigger.click();
+    await page.getByLabel('Proxy address').fill('');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Saved. The proxy is off.').waitFor();
+  });
+
+  await check('the search box finds an indexer and the indexer proxy, and lands on each', async () => {
+    const box = page.getByRole('combobox', { name: /Search/ });
+    await box.click();
+    await box.fill('limits');
+    await page.getByRole('option', { name: /Limits indexer/ }).click();
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Limits indexer');
+    await box.click();
+    await box.fill('proxy');
+    await page.getByRole('option', { name: /Indexer proxy/ }).click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-search-target') === 'indexer-proxy');
+  });
+
+  await check('no Prowlarr, NZBHydra or EasyNews control anywhere in the new UI', async () => {
+    for (const path of ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/account', '/setup/connect']) {
+      await page.goto(base + path);
+      await page.locator('main h1').first().waitFor();
+      await page.waitForLoadState('networkidle');
+      const text = await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('[aria-label],[placeholder]')].map((e) => e.getAttribute('aria-label') + ' ' + e.getAttribute('placeholder')).join(' '));
+      assert.doesNotMatch(text, /prowlarr|nzbhydra|hydra|easynews/i, path);
+    }
+    const box = page.getByRole('combobox', { name: /Search/ });
+    for (const q of ['prowlarr', 'hydra', 'easynews']) {
+      await box.click();
+      await box.fill(q);
+      assert.equal(await page.getByRole('option').count(), 0, q);
+    }
+  });
+
+  await check('seam 2: Undo of an unknown removal, and a switch of an unknown indexer, say why in words', async () => {
+    assert.deepEqual(await api('/api/indexers/restore', { method: 'POST', body: JSON.stringify({ undo: 'nothing' }) }),
+      { status: 410, json: { ok: false, message: 'This removal can no longer be undone. Add the indexer again.' } });
+    assert.deepEqual(await api('/api/indexers/Nobody/switch', { method: 'POST', body: JSON.stringify({ on: false }) }),
+      { status: 404, json: { ok: false, message: 'There is no indexer called Nobody. Reload the page to see your indexers.' } });
   });
 
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
