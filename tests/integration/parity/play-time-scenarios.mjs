@@ -1424,7 +1424,7 @@ export const playTimeScenarios = [
             'one line per way, the Source on both: by its IMDb id and by the main name in its season');
           const second = await ways(other, 'KaijuFlow Ways Telly');
           assert.ok(second.streams.slice(1).some(s => entryTitle(s) === byOther.title), 'the Source the other name found is listed');
-          assert.deepEqual(second.found, [['id:imdb', []], ['name:cinemeta:season', [byOther.title]]],
+          assert.deepEqual(second.found, [['id:imdb', []], ['name:cinemeta:season "KaijuFlow Ways Show"', [byOther.title]]],
             'found only by the Cinemeta name, in its season');
         });
       } finally {

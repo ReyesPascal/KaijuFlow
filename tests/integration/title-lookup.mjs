@@ -53,6 +53,45 @@ async function timed(w, type, id) {
   return { ...seen, ms: Date.now() - at };
 }
 
+/** Run `fn` with the dev switch on, so the search writes its step lines (#285), and collect KaijuFlow's log lines. */
+async function withSearchLines(w, fn) {
+  const saved = { dev: w.configData.devDiagnostics, log: console.log };
+  const lines = [];
+  w.configData.devDiagnostics = true;
+  console.log = (...a) => { lines.push(a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')); };
+  try {
+    const result = await fn();
+    const search = lines.filter(l => l.includes('[KF-STEP] ')).map(l => JSON.parse(l.split('[KF-STEP] ')[1])).filter(s => s.step === 'search');
+    return { result, search };
+  } finally {
+    console.log = saved.log;
+    w.configData.devDiagnostics = saved.dev;
+  }
+}
+
+/** The names an episode's name queries asked by: each query's text without its episode, season or episode marker. */
+const namesAsked = queries => [...new Set(queries.map(q => q.replace(/ (S\d\dE\d\d|S\d\d|E\d\d)$/, '')))];
+
+/** Each kept release of the search lines with its Search Flow mark and the ways that found it. */
+function marksOf(search) {
+  const out = {};
+  for (const line of search) {
+    for (const r of line.results ?? []) {
+      if (r.flow === 'dropped') continue;
+      const m = out[r.release] ??= { flow: r.flow, proof: r.proof, ways: [] };
+      if (!m.ways.includes(line.way)) m.ways.push(line.way);
+    }
+  }
+  return out;
+}
+
+/** An episode's release on the suite's indexer (its link a copy the indexer does not hold: never grabbed here), its size
+ *  its own (`mb`), so no two are one upload's size (Search Flow's size proof). */
+const episodeRelease = (w, name, episode, tag, mb) => ({
+  title: `${name.replaceAll(' ', '.')}.S01E${String(episode).padStart(2, '0')}.1080p.WEB.H264-${tag}`,
+  link: w.indexer.nzbLink(`${tag}-${episode}`), size: mb * 1024 ** 2,
+});
+
 /** The title lookup's fixed limit per source (spec #369): 2 s. A list waits no longer than it, plus the search's own time. */
 const LIMIT_MS = 2000, SEARCH_MS = 800;
 
@@ -64,17 +103,37 @@ const scenarios = [
     name: 'the stream lists of an anime episode and a foreign film are asked by the names the fakes hold',
     run: async w => withTmdb(w, async () => {
       assert.deepEqual([...w.animeLists.asked].sort(), [...LIST_DOWNLOADS].sort(), 'every offline list came from the fake lists');
-      // Frieren S01E05: the lists' Kitsu title, "Sousou no Frieren", names it, Cinemeta's name after it (#398).
+      // Frieren S01E05: the lists' Kitsu title, "Sousou no Frieren", names it (#398), its top 3 other names after it
+      // (#383): TMDB's English name, then Manami's synonyms.
       const anime = await asked(w, 'series', 'tt22248376:1:5');
-      assert.deepEqual(anime.names, ['Sousou no Frieren S01E05', 'Frieren Beyond Journeys End S01E05', 'Sousou no Frieren S01', 'Sousou no Frieren E05',
-        'Frieren Beyond Journeys End S01E05', 'Frieren Beyond Journeys End S01', 'Frieren Beyond Journeys End E05'],
-        'the anime episode asked by its Kitsu title, then Cinemeta\'s name');
+      assert.deepEqual(namesAsked(anime.names), ['Sousou no Frieren', 'Frieren Beyond Journeys End', 'Frieren', 'Soso no Frieren'],
+        'the anime episode asked by its Kitsu title, then its other names');
       // Parasite (Korean film): TMDB names it.
       const film = await asked(w, 'movie', 'tt6751668');
       assert.ok(film.tmdb.includes('GET /3/find/tt6751668?external_source=imdb_id'), JSON.stringify(film.tmdb));
       assert.ok(film.tmdb.includes('GET /3/movie/496243?append_to_response=release_dates%2Calternative_titles'), JSON.stringify(film.tmdb));
       assert.deepEqual(film.names, ['Parasite 2019', 'Parasite'], 'the film asked by TMDB\'s name and year');
       return { anime, film };
+    }),
+  },
+  {
+    // #383: TMDB's name is an anime's other name too (no longer skipped for anime): with Cinemeta down and no TVDB key,
+    // Frieren's English name is TMDB's, and what it finds says so. (Before any scenario asks TVDB of Frieren: its answer is
+    // kept.)
+    name: 'an anime is asked by TMDB\'s name, and found-by says it came from TMDB',
+    run: async w => withTmdb(w, async () => {
+      const id = 'tt22248376', episode = 9;
+      const english = episodeRelease(w, 'Frieren Beyond Journeys End', episode, 'KFO4', 1700);
+      w.indexer.offerByName('Frieren Beyond Journeys End S01E09', [english]);
+      w.cinemeta.source.down();
+      let seen;
+      try { seen = await withSearchLines(w, () => asked(w, 'series', `${id}:1:${episode}`)); } finally { w.cinemeta.source.up(); }
+      const { result, search } = seen;
+      assert.equal(namesAsked(result.names)[1], 'Frieren Beyond Journeys End', JSON.stringify(result.names));
+      const marks = marksOf(search);
+      assert.deepEqual(marks[english.title]?.ways, ['name:tmdb:season "Frieren: Beyond Journey\'s End"'], JSON.stringify(marks));
+      assert.equal(marks[english.title].flow, 'sure');
+      return { names: result.names, marks };
     }),
   },
   {
@@ -166,6 +225,32 @@ const scenarios = [
       assert.equal(byTvdb.names[0], 'Sousou no Frieren S01E04', JSON.stringify(byTvdb.names));
       return { byImdb, byKitsu, byTvdb };
     },
+  },
+  {
+    // #383: an anime is asked by its main name (the lists' Kitsu title) and at most 3 other names, the most common first:
+    // the English name (TVDB's here), the romaji (the main name already), then the names most places give ("Frieren":
+    // TVDB's English alias and Manami's synonym), then the shortest ("Sōsō no Frieren", Manami's). A release named by
+    // any other name of the title is sure, by the name asked by or, found by its IMDb id, by one not asked by
+    // ("Frieren of the Funeral", TVDB's); one naming another episode is not. Found-by names the other name and its origin.
+    name: 'an anime is asked by exactly its top 3 other names, and a release named by an other name is sure',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const id = 'tt22248376', episode = 7;
+      const asked3 = episodeRelease(w, 'Frieren', episode, 'KFO1', 1400);
+      const unasked = episodeRelease(w, 'Frieren of the Funeral', episode, 'KFO2', 1500);
+      const otherEpisode = episodeRelease(w, 'Frieren of the Funeral', 8, 'KFO3', 1600);
+      w.indexer.offerByName('Frieren S01E07', [asked3]);
+      w.indexer.offer(id, [unasked, otherEpisode]);
+      const { result, search } = await withSearchLines(w, () => asked(w, 'series', `${id}:1:${episode}`));
+      assert.deepEqual(namesAsked(result.names), ['Sousou no Frieren', 'Frieren Beyond Journeys End', 'Frieren', 'Soso no Frieren'],
+        `asked by the main name and its top 3 other names: ${JSON.stringify(result.names)}`);
+      const marks = marksOf(search);
+      assert.equal(marks[asked3.title]?.flow, 'sure', `named by an other name asked by: ${JSON.stringify(marks)}`);
+      assert.deepEqual(marks[asked3.title].ways, ['name:tvdb:season "Frieren"'], 'found by the other name, from TVDB, in its season');
+      assert.equal(marks[unasked.title]?.flow, 'sure', `named by an other name not asked by: ${JSON.stringify(marks)}`);
+      assert.equal(marks[unasked.title].proof, 'other name');
+      assert.notEqual(marks[otherEpisode.title]?.flow, 'sure', `another episode is never sure: ${JSON.stringify(marks)}`);
+      return { names: result.names, marks };
+    })),
   },
 ];
 

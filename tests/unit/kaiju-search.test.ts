@@ -122,7 +122,7 @@ test('a Source found by an other name is named by where that name came from, and
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q', 'imdbid'] } }];
   const results = await quiet(() => indexManagerSearch(frieren));
   assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
-    { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season'] });
+    { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season "Sousou no Frieren"'] });
 });
 
 test('an episode found only by its number counted straight through is named by that numbering', async () => {
@@ -345,7 +345,7 @@ test('through Prowlarr, a Source is named by the ID it was found by and by its n
   try {
     const results = await quiet(() => indexManagerSearch(frieren));
     assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
-      { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season'] });
+      { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season "Sousou no Frieren"'] });
   } finally {
     Object.assign(configData, savedManager);
   }
@@ -367,7 +367,7 @@ test('through NZBHydra, a Source is named by the ID it was found by and by its n
   try {
     const results = await quiet(() => indexManagerSearch(frieren));
     assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
-      { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season'] });
+      { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season "Sousou no Frieren"'] });
   } finally {
     Object.assign(configData, savedManager);
   }
@@ -389,7 +389,7 @@ test('from EasyNews, a Source is named by its name\'s origin and numbering', asy
   try {
     // the main name finds nothing, so the other name is asked (the zero-result retry; the switches are fixed, #335)
     const results = await quiet(() => easynewsSearch(frieren));
-    assert.deepEqual(results.map(r => [r.title, r.foundBy]), [[`${BY_OTHER}.mkv`, ['name:cinemeta:season']]]);
+    assert.deepEqual(results.map(r => [r.title, r.foundBy]), [[`${BY_OTHER}.mkv`, ['name:cinemeta:season "Sousou no Frieren"']]]);
     // an episode no name finds in its season is asked by its number counted straight through
     const straight = await quiet(() => easynewsSearch({ ...frieren, episode: 6, absoluteEpisodeNumber: 15, additionalTitles: [] }));
     assert.deepEqual(straight.map(r => [r.title, r.foundBy]), [[`${BY_MAIN}.mkv`, ['name:main:absolute']]]);
