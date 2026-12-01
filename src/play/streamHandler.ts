@@ -15,6 +15,7 @@ import { getActiveBackend, isSourceFailure, type Backend, type BackendSource } f
 import { getOrCreateStream, isPreparing, evictReadyByVideoPath, setPrepareFn, cleanupExpiredCache, isVideoPathBroken, markVideoPathBroken, clearVideoPathBroken, type PlaySource } from './streamCache.js';
 import { recall, keyOf, sourcesOf } from './sourceMemory.js';
 import { logPlayed, logPlayFailed } from '../utils/stepTiming.js';
+import { pressOf, type Press } from '../status/plays.js';
 import { getFallbackGroup } from './fallbackManager.js';
 import { getDeliveryLog, WebDav404Error, isUltimateFallbackActive } from './utils.js';
 import { episodeOf, episodeForTile, playContextOfTile, type PlayContext } from './playContext.js';
@@ -174,7 +175,9 @@ const playedLogged = new Set<string>();
 const PLAYED_LOG_TTL_MS = 15_000;
 
 /** The press's `played` step line (#242): this Source's video is served now. */
-function logPlayedOnce(req: Request, source: { title: string; indexerName?: string; flow?: string; proof?: string }, videoPath?: string): void {
+function logPlayedOnce(req: Request, source: { title: string; indexerName?: string; flow?: string; proof?: string }, videoPath?: string, press?: Press): void {
+  // The Status page's play (#329): this press played now (a repeat of an ended press is ignored there).
+  press?.played(source.title, source.indexerName);
   const entry = `${req.params.filename ?? '-'}::${typeof req.query.t === 'string' ? req.query.t : ''}::${source.title}`;
   if (playedLogged.has(entry)) return;
   playedLogged.add(entry);
@@ -551,6 +554,16 @@ export async function handleStream(
   const candidateStart = maxCandidates > 0
     ? Math.min(Math.max(0, safeNum(tPackCi) ?? 0), maxCandidates - 1)
     : 0;
+  // The Status page's play (#329): this request's press, the one open for its title or a new one.
+  const press = pressOf({
+    key: sessionKey || candidates[0]?.nzbUrl || nzbUrl || 'unknown',
+    sessionKey: sessionKey || play?.sessionKey,
+    title: play?.flow ? (play.season !== undefined && play.episode !== undefined
+      ? `${play.flow.name}, S${String(play.season).padStart(2, '0')}E${String(play.episode).padStart(2, '0')}`
+      : `${play.flow.name}${play.flow.year ? ` (${play.flow.year})` : ''}`) : (candidates[0]?.title || title || 'A title'),
+    releases: [...candidates, ...(fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.candidates ?? [] : [])].map(c => c.title),
+    fresh: redirectCount === 0 && candidateStart === 0,
+  });
   if (redirectCount > 0 || candidateStart > 0) {
     console.log(`📦 Decoded rc=${redirectCount} ci=${candidateStart} from t-envelope`);
   }
@@ -577,7 +590,7 @@ export async function handleStream(
         // no library check, no submission. If the file is gone we fall through
         // to a fresh candidate loop via the live videoPathExists gate above.
         if (verbose) console.log(`📦 Stream dedup hit (delivered ${Math.round((Date.now() - cached.timestamp) / 1000)}s ago)`);
-        logPlayedOnce(req, cached.played, cached.streamData.videoPath);
+        logPlayedOnce(req, cached.played, cached.streamData.videoPath, press);
         await serveVideo(req, res, cached.streamData, proxyFn);
         return;
       }
@@ -629,7 +642,7 @@ export async function handleStream(
         logLobbyServe(sessionKey, streamData.videoPath);
         if (streamData.sourceTitle) {
           const fromGroup = fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.candidates.find(c => c.title === streamData.sourceTitle) : undefined;
-          logPlayedOnce(req, { title: streamData.sourceTitle, indexerName: fromGroup?.indexerName, flow: fromGroup?.flow, proof: fromGroup?.proof }, streamData.videoPath);
+          logPlayedOnce(req, { title: streamData.sourceTitle, indexerName: fromGroup?.indexerName, flow: fromGroup?.flow, proof: fromGroup?.proof }, streamData.videoPath, press);
         }
         await serveVideo(req, res, streamData, proxyFn);
         return;
@@ -669,6 +682,7 @@ export async function handleStream(
     }
     if (walkFoundNoSource) {
       console.log(`👑 UF tile: Best's Walk found no Source to play (sk=${sessionKey}) — serving failure video`);
+      press.didNotPlay();
       await sendFailureVideo(req, res);
       return;
     }
@@ -710,7 +724,8 @@ export async function handleStream(
     } else {
       console.log(`👑 UF tile: no session for sk=${sessionKey} (expired or never triggered) — serving failure video`);
     }
-    await sendFailureVideo(req, res);
+    press.didNotPlay();
+      await sendFailureVideo(req, res);
     return;
   }
 
@@ -766,7 +781,7 @@ export async function handleStream(
     if (candidate !== dedupCandidate) {
       recentDeliveries.set(dedupKey(backend, candidate, play), { streamData, timestamp: Date.now(), played: candidate });
     }
-    logPlayedOnce(req, candidate, streamData.videoPath);
+    logPlayedOnce(req, candidate, streamData.videoPath, press);
     await serveVideo(req, res, streamData, proxyFn);
   };
 
@@ -951,6 +966,7 @@ export async function handleStream(
   // "Stream Unavailable" message and goes back to the stream list manually.
   console.error(`\u274C All ${maxCandidates} candidate(s) exhausted, serving failure video`);
   if (!res.headersSent) {
-    await sendFailureVideo(req, res);
+    press.didNotPlay();
+      await sendFailureVideo(req, res);
   }
 }
