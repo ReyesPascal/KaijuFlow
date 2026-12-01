@@ -7,7 +7,7 @@ export const SEARCH_SWITCHES = Object.freeze({
   includeSeasonPacks: true,
   seasonPackPagination: true,
   seasonPackAdditionalPages: 1,
-  /** Series packs: an episode past season 1 also asks for multi-season packs ("Title S01-S02"), one more page. */
+  /** Series packs: an episode past season 1 also asks for the packs that start at season 1 ("Title S01"), one more page. */
   includeMultiSeasonPacks: true,
   /** No keyword queries ("Title Complete"): the keyword list is empty. */
   seriesPackKeywords: Object.freeze([]) as readonly string[],

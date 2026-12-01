@@ -29,7 +29,8 @@ const xml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 const SHOW = 'tt7000001', EPISODE = `${SHOW}:2:1`;
 // What the fake indexer offers: the episode (asked by IMDb, twice under one link, plus a bare archive part), the
-// episode by name, the season pack, the series pack, and a keyword pack that only a keyword query finds.
+// episode by name, the season pack ("Lumon Days S02"), the series pack the multi-season query finds ("Lumon Days S01"),
+// and a keyword pack that only a keyword query finds ("Lumon Days Complete").
 const E01 = { title: 'Lumon.Days.S02E01.1080p.WEB-DL.H264-GRP', link: 'e01' };
 const E01_AGAIN = { title: 'Lumon.Days.S02E01.1080p.WEB-DL.H264-GRP.REPOST', link: 'e01' };
 const JUNK = { title: 'Lumon.Days.S02E01.1080p.WEB-DL.H264-GRP.part01.rar', link: 'junk' };
@@ -51,8 +52,8 @@ try {
     else if (t === 'tvsearch' && p.get('imdbid')) items = [E01, E01_AGAIN, JUNK];
     else if (/S02E01/i.test(q)) items = [BY_NAME];
     else if (/Complete/i.test(q)) items = [KEYWORD_PACK];
-    else if (/S01-S02|S01/i.test(q) && !/S02$/i.test(q)) items = [SERIES_PACK];
-    else if (/S02$/i.test(q)) items = [SEASON_PACK];
+    else if (/ S01$/.test(q)) items = [SERIES_PACK];
+    else if (/ S02$/.test(q)) items = [SEASON_PACK];
     res.setHeader('Content-Type', 'application/xml');
     res.end(`<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response total="${items.length}" offset="0"/>`
       + items.map(i => `<item><title>${xml(i.title)}</title><link>http://127.0.0.1:1/${i.link}.nzb</link><pubDate>Sat, 07 Nov 2026 00:00:00 GMT</pubDate>`
@@ -105,12 +106,14 @@ try {
   assert.deepEqual(after.streams, before.streams, 'the player gets the same stream list');
   report.results.push({ id: 'an old config with search switches and Zyclops searches as a fresh one', status: 'pass' });
 
-  // Today's defaults: the season pack and series pack queries go out, no keyword query; one link is listed once,
-  // the bare archive part is dropped.
+  // Today's defaults: the season pack and multi-season queries go out, no keyword query; one link is listed once,
+  // the bare archive part is dropped. (An old config upgraded from before series packs had them off.)
   const titles = before.streams.map(s => s.join('\n')).join('\n');
   assert.ok(before.asked.some(a => / Lumon Days S02 /.test(a + ' ')), `the season pack is asked for: ${before.asked.join(' | ')}`);
+  assert.ok(before.asked.some(a => / Lumon Days S01 /.test(a + ' ')), `the multi-season packs are asked for: ${before.asked.join(' | ')}`);
   assert.ok(!before.asked.some(a => /Complete/.test(a)), 'no keyword pack query');
   assert.match(titles, /PACK/, 'the season pack is listed');
+  assert.match(titles, /ALL/, 'the series pack is listed');
   assert.doesNotMatch(titles, /REPOST/, 'a second result under the same link is dropped');
   assert.doesNotMatch(titles, /part01/, 'the bare archive part is dropped');
   report.results.push({ id: 'the search switches act at today\'s defaults', status: 'pass' });

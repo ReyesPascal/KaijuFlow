@@ -403,7 +403,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
               const includeSeasonPacks = SEARCH_SWITCHES.includeSeasonPacks;
               const anyPackFeatureEnabled =
                 (includeMultiSeasonPacks && (season > 1 || !!episodesInSeason))
-                || (!!includeSeasonPacks && !!episodesInSeason);
+                || (includeSeasonPacks && !!episodesInSeason);
               if (anyPackFeatureEnabled) {
                 tasks.push(withSubBuffer('Pack queries', () => searcher.searchTVShowPacks(title, season, episodesInSeason, year, country, additionalTitles, titleYear)));
               }
