@@ -194,15 +194,6 @@ try {
     await page.waitForURL(lanBase + '/status');
   });
 
-  await check('seam 2: with BASE_URL set the link uses it, whatever address the viewer reached', async () => {
-    baseUrlWorld = await createUiWorld({ root, env: { BASE_URL: 'https://kaijuflow.example.org/' } });
-    const u = await baseUrlWorld.setupUser();
-    for (const host of ['192.168.1.20:1337', `127.0.0.1:${new URL(baseUrlWorld.base).port}`]) {
-      const r = await getWithHost(baseUrlWorld.base, '/api/install/link', host, u.token);
-      assert.deepEqual(r.json, { url: `https://kaijuflow.example.org/stremio/${u.manifestKey}/manifest.json`, address: 'https://kaijuflow.example.org', from: 'base-url' });
-    }
-  });
-
   await check('axe is clean and nothing overflows on Try it and Install, light and dark, 1440 and 390', async () => {
     for (const colorScheme of ['light', 'dark']) {
       for (const width of [1440, 390]) {
@@ -221,6 +212,21 @@ try {
       }
     }
   });
+  await check('seam 2: with BASE_URL set the link uses it, whatever address the viewer reached', async () => {
+    // The same install restarted with BASE_URL (one server at a time: they share config/ and users.json).
+    await world.stop();
+    world = null;
+    baseUrlWorld = await createUiWorld({ root, env: { BASE_URL: 'https://kaijuflow.example.org/' } });
+    const login = await fetch(baseUrlWorld.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: user.username, password: user.password }) }).then((r) => r.json());
+    const u = { token: login.token, manifestKey: login.manifests[0].id };
+    assert.equal(u.manifestKey, manifestKey);
+    for (const host of ['192.168.1.20:1337', `127.0.0.1:${new URL(baseUrlWorld.base).port}`]) {
+      const r = await getWithHost(baseUrlWorld.base, '/api/install/link', host, u.token);
+      assert.deepEqual(r.json, { url: `https://kaijuflow.example.org/stremio/${u.manifestKey}/manifest.json`, address: 'https://kaijuflow.example.org', from: 'base-url' });
+    }
+  });
+
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
 } catch (e) {
   Object.assign(report, { status: 'fail', error: String(e?.stack || e), server_output: world?.log().slice(-4000) });
