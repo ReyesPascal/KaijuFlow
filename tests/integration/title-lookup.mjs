@@ -302,18 +302,27 @@ const scenarios = [
   },
   {
     // #384: an anime episode is asked by its number counted straight through from the first search, beside SxxEyy,
-    // even when SxxEyy found a Source. One Piece S23E24 (Cinemeta's numbering, 1154 episodes before season 23) is 1178.
-    name: 'a long-running anime episode is asked by its absolute number in the first search',
+    // even when SxxEyy found a Source. Only TVDB's own absolute number is proof (r2-1): a number counted from the seasons
+    // before misses what TVDB files in season 0 (One Piece's 2013 special is absolute 590), so One Piece S23E24, 1154
+    // episodes before season 23 on Cinemeta and TVDB, counts 1178 where TVDB and fansubs say 1179. Without TVDB the
+    // counted 1178 is asked and a release numbered so stays a maybe; with TVDB, S23E25 is asked by TVDB's 1180 (not the
+    // counted 1179), and a release numbered so is sure.
+    name: 'a long-running anime episode is asked by its absolute number in the first search, and only TVDB\'s own number is proof',
     run: async w => {
       offerNamed(w, 'One Piece S23E24', ['One.Piece.S23E24.1080p.WEB.H264-KFAbs']);
-      const fansub = '[KFSubs] One Piece - 1178 (1080p) [C3D4E5F6].mkv';
-      offerNamed(w, 'One Piece 1178', [fansub]);
+      const counted = '[KFSubs] One Piece - 1178 (1080p) [C3D4E5F6].mkv';
+      offerNamed(w, 'One Piece 1178', [counted]);
       const seen = await searched(w, 'series', 'tt0388629:23:24');
       assert.ok(seen.names.includes('One Piece S23E24'), JSON.stringify(seen.names));
-      assert.ok(seen.names.includes('One Piece 1178'), `asked by its absolute number: ${JSON.stringify(seen.names)}`);
+      assert.ok(seen.names.includes('One Piece 1178'), `asked by its counted number: ${JSON.stringify(seen.names)}`);
       assert.ok(!seen.names.some(n => /\bE1178\b/.test(n)), 'no zero-result fallback for anime');
-      assert.deepEqual(seen.ways['name:main:absolute'], [[fansub, 'sure', 'episode number']], `found by the main name counted straight through: ${JSON.stringify(seen.ways)}`);
-      return seen;
+      assert.deepEqual(seen.ways['name:main:absolute'], [[counted, 'maybe', null]], `found by the main name counted straight through, and no proof: ${JSON.stringify(seen.ways)}`);
+      const own = '[KFSubs] One Piece - 1180 (1080p) [D4E5F6A7].mkv';
+      offerNamed(w, 'One Piece 1180', [own]);
+      const tvdb = await withTvdb(w, () => searched(w, 'series', 'tt0388629:23:25'));
+      assert.ok(tvdb.names.includes('One Piece 1180') && !tvdb.names.includes('One Piece 1179'), `asked by TVDB's own number: ${JSON.stringify(tvdb.names)}`);
+      assert.deepEqual(tvdb.ways['name:main:absolute'], [[own, 'sure', 'episode number']], JSON.stringify(tvdb.ways));
+      return { seen, tvdb };
     },
   },
   {
@@ -355,6 +364,21 @@ const scenarios = [
       assert.ok(seen.ways['name:manami:own "Spy x Family Part 2"']?.some(([r]) => r === cour), `found by the cour's Manami name in its own numbering: ${JSON.stringify(Object.keys(seen.ways))}`);
       return seen;
     },
+  },
+  {
+    // #384, r2-12: the number is no proof for a release whose name says another episode anywhere, a marker after its
+    // number too. Spy x Family S01E16, TVDB's own absolute 16: "Spy x Family - 16 [S02E04]" is season 2's fourth episode.
+    name: 'a release whose name says another episode after its number is never sure by its number',
+    run: async w => withTvdb(w, async () => {
+      const right = '[KFSubs] Spy x Family - 16 [1080p] [E1F2A3B4].mkv', other = '[KFSubs] Spy x Family - 16 [S02E04] [1080p] [F2A3B4C5].mkv';
+      offerNamed(w, 'Spy x Family 16', [right, other]);
+      const seen = await searched(w, 'series', 'tt13706018:1:16');
+      const marks = Object.values(seen.ways).flat();
+      const flow = name => marks.filter(([r]) => r === name).map(([, f, p]) => [f, p]);
+      assert.deepEqual(flow(right)[0], ['sure', 'episode number'], JSON.stringify(seen.ways));
+      assert.ok(!flow(other).some(([f]) => f === 'sure'), `${other} is not sure: ${JSON.stringify(seen.ways)}`);
+      return seen;
+    }),
   },
   {
     // #384 with #383: each other name is asked by the absolute number too, and what it finds names the other name and

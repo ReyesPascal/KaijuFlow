@@ -7,7 +7,7 @@
 // also answers those as captured: search by IMDb id, a show's or film's extended record and translations, a show's
 // episodes pages; a show a scenario adds under the same IMDb id comes first. A request the captures do not hold for a
 // captured show or film answers 500 naming it: capture it.
-// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired }], native?), hide(imdbId) (TVDB finds no show
+// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired, absolute? }], native?), hide(imdbId) (TVDB finds no show
 // under it, captured or added, until the returned undo), asked[], logins[] (each login's body) }. TVDB_SUBSCRIBER is a subscriber key that logs in only with its PIN (#327).
 
 const TOKEN = 'synthetic-tvdb-token';
@@ -34,7 +34,7 @@ function episodeRecord(show, e, i) {
   return {
     id: show.id * 100 + i, seriesId: show.id, name: `Episode ${e.episode}`, aired: e.aired, runtime: 45,
     nameTranslations: ['eng'], overview: null, overviewTranslations: [], image: null, imageType: null, isMovie: 0,
-    seasons: null, number: e.episode, absoluteNumber: 0, seasonNumber: e.season, lastUpdated: '2026-11-23 00:00:00',
+    seasons: null, number: e.episode, absoluteNumber: e.absolute ?? 0, seasonNumber: e.season, lastUpdated: '2026-11-23 00:00:00',
     finaleType: null, year: e.aired.slice(0, 4),
   };
 }
@@ -105,7 +105,8 @@ export async function createFakeTvdb(listen, captures = {}) {
       hidden.add(imdbId);
       return () => hidden.delete(imdbId);
     },
-    /** `native` ({ name, language }): a show in another language, its TVDB name `native.name` and `name` its English one. */
+    /** `native` ({ name, language }): a show in another language, its TVDB name `native.name` and `name` its English one.
+     *  An episode's `absolute` is TVDB's own absolute number for it (0, TVDB's "none", when not given). */
     addShow(imdbId, name, episodes, native) {
       const show = { id: nextId++, name, episodes, ...(native ? { native } : {}) };
       shows.set(imdbId, show);
