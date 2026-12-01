@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { pages, setupSteps, type Page, type PageId } from '@/pages';
 import { NotFoundPage, SetupStepStub, StubPage } from '@/pages/Stub';
 import { ResultsPage } from '@/pages/results/ResultsPage';
+import { StatusPage } from '@/pages/status/StatusPage';
 import { AuthProvider } from '@/auth/auth';
 import { Home } from '@/setup/Home';
 import { CreateLoginStep } from '@/setup/CreateLogin';
@@ -12,6 +13,7 @@ import { ConnectStep } from '@/setup/Connect';
 
 /** The pages built so far; the others are stubs saying what will be there. */
 const built: Partial<Record<PageId, (p: Page) => ReactNode>> = {
+  status: () => <StatusPage />,
   results: (p) => <ResultsPage page={p} />,
 };
 
