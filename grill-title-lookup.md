@@ -24,3 +24,4 @@ Started from the owner's questions: do we want Stremio's catalogue (Cinemeta), a
 18. **Every show**, not only anime (a foreign show's native title, an alias).
 19. **When it is wrong:** a remembered way that finds nothing, or whose Source fails, is forgotten at once; the normal order comes back and whatever works next is remembered.
 20. **Term:** Search memory (GLOSSARY).
+21. **Search memory survives a restart:** kept on disk, as Source memory is.
