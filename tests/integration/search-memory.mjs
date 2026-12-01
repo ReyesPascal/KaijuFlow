@@ -125,21 +125,26 @@ const scenarios = [
     // when its Source fails for a play, the same.
     name: 'a miss forgets it, and the next episode is back to the normal order',
     run: async w => withKeys(w, async () => {
-      await playsFromFourth(w, 13, 'KFSM13');
-      w.indexer.offer(FRIEREN, [episodeSource(w, MAIN, 14, 'KFSM14M', 9)]);
-      const missed = await listAndPlay(w, 14);
-      assert.ok(missed.queries.includes(`${FOURTH} S01E14`), `asked by the remembered way: ${JSON.stringify(missed.queries)}`);
-      const after = await listOnly(w, 15);
+      // Search memory holds the fourth name (episode 12 played from it, the scenario before): episode 13's remembered
+      // way finds nothing, the main name's Source plays.
+      const main13 = episodeSource(w, MAIN, 13, 'KFSM13M', 9);
+      w.indexer.offer(FRIEREN, [main13]);
+      const missed = await listAndPlay(w, 13);
+      assert.ok(missed.queries.includes(`${FOURTH} S01E13`), `asked by the remembered way: ${JSON.stringify(missed.queries)}`);
+      assertBytes(missed.answer.body, main13.media, 'the main name\'s Source plays');
+      const after = await listOnly(w, 14);
       assert.deepEqual([...after.names].sort(), [MAIN, ...TOP3].sort(), `nothing found that way: forgotten: ${JSON.stringify(after.names)}`);
 
-      await playsFromFourth(w, 16, 'KFSM16');
-      const main = episodeSource(w, MAIN, 17, 'KFSM17M', 9);
-      const failing = episodeSource(w, FOURTH, 17, 'KFSM17F', 2, { dead: true });
+      // Remembered again (episode 15 plays from it), then the Source its way finds for episode 16 fails.
+      await playsFromFourth(w, 15, 'KFSM15');
+      const main = episodeSource(w, MAIN, 16, 'KFSM16M', 9);
+      const failing = episodeSource(w, FOURTH, 16, 'KFSM16F', 2, { dead: true });
       w.indexer.offer(FRIEREN, [main]);
-      w.indexer.offerByName(`${FOURTH} S01E17`, [failing]);
-      const failed = await listAndPlay(w, 17);
+      w.indexer.offerByName(`${FOURTH} S01E16`, [failing]);
+      const failed = await listAndPlay(w, 16);
+      assert.ok(failed.queries.includes(`${FOURTH} S01E16`), `asked by the remembered way: ${JSON.stringify(failed.queries)}`);
       assertBytes(failed.answer.body, main.media, 'the remembered way\'s Source failed, the main name\'s played');
-      const afterFail = await listOnly(w, 18);
+      const afterFail = await listOnly(w, 17);
       assert.deepEqual([...afterFail.names].sort(), [MAIN, ...TOP3].sort(), `its Source failed: forgotten: ${JSON.stringify(afterFail.names)}`);
       return { missed, after, failed, afterFail };
     }),
@@ -149,7 +154,7 @@ const scenarios = [
     // (a new process on the same config folder), then the next episode still asks by it.
     name: 'restarted with its stores kept, KaijuFlow still asks the next episode the remembered way',
     run: async w => withKeys(w, async () => {
-      await playsFromFourth(w, 19, 'KFSM19');
+      await playsFromFourth(w, 18, 'KFSM18');
       const restarted = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
         env: { ...process.env, SEARCH_MEMORY_STAGE: 'restarted', INTEGRATION_RESULTS: `${output}.restarted` }, encoding: 'utf8', timeout: 60000, maxBuffer: 256 * 1024 ** 2,
       });
@@ -167,8 +172,8 @@ const restartedScenarios = [
   {
     name: 'the next episode, after the restart, asks by the remembered name',
     run: async w => withKeys(w, async () => {
-      const after = await listOnly(w, 20);
-      assert.ok(after.queries.includes(`${FOURTH} S01E20`), `asked by the remembered way after the restart: ${JSON.stringify(after.queries)}`);
+      const after = await listOnly(w, 19);
+      assert.ok(after.queries.includes(`${FOURTH} S01E19`), `asked by the remembered way after the restart: ${JSON.stringify(after.queries)}`);
       return after;
     }),
   },
