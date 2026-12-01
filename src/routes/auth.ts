@@ -10,7 +10,7 @@
  *   POST /api/auth/recovery/code — "Lost both?": a one-time code written to config/reset-code.txt and the log
  *   POST /api/auth/recovery — { proof, login?: { username, password }, signInOff?: true }: with only the proof, says
  *                             whether it is right; with a new login (or signInOff) it resets the sign-in and signs in.
- *                             Settings are untouched. src/auth/recovery.ts holds the proofs and their tries.
+ *                             Settings are untouched. src/auth/recovery.ts holds the proofs (no limit on tries).
  *
  * Protected (mounted after requireAuth), createAccountRoutes — the Account page:
  *   POST /api/account/login   — { currentPassword, username, newPassword? }: change the username and/or password
