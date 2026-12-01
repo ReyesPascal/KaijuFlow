@@ -18,11 +18,12 @@
  * come first served (#119): several Sources can be prepared at once, and
  * sharing the connection cap made each one slower than its time limit.
  *
- * The Play-time check reads the same first articles before the Source is handed
- * over (`checkFirstArticles`, #403): AltMount reads each volume's first article
- * when it imports, and a STAT cannot see one whose body is gone. Every volume
- * read is kept for as long as the check's NZB is (10 minutes), so the prepare's
- * Unscramble reads none of them again.
+ * Its reads also find a part whose first article is missing, and the set is
+ * then not uploaded (#403): AltMount reads each volume's first article when it
+ * imports, and a STAT cannot see one whose body is gone. The Play-time check
+ * reads none of them but the one its header read takes (#411: reading them all
+ * cost every Scrambled RAR set's check up to 15 s). Every volume read is kept
+ * 10 minutes, so a retry reads only what is left.
  */
 
 import type * as net from 'net';
@@ -94,8 +95,7 @@ interface ScrambledSet<P extends NamedFirst = Part> {
   parts: P[];
 }
 
-/** Most time one Unscramble may read, from the start of its turn (#119), and the Play-time check's read of the same
- *  first articles (#403); the prepare budget still caps Unscramble's. */
+/** Most time one Unscramble may read, from the start of its turn (#119); the prepare budget still caps it. */
 export const UNSCRAMBLE_TIME_LIMIT_MS = 15000;
 
 type ReadFailure = 'missing-article' | 'read-error' | 'not-rar5';
@@ -250,7 +250,7 @@ function findScrambledSets(nzb: string): ScrambledSet[] {
 }
 
 /** Files named only by a number (`<name>.NN`, `<name>.NNN`) grouped by base name, a 7z set's parts left out; groups
- *  of at least two parts, each in the order given. The one rule for Unscramble and the Play-time check (#403). */
+ *  of at least two parts, each in the order given. */
 function numberNamedSets<P extends NamedFirst>(files: P[]): ScrambledSet<P>[] {
   const groups = new Map<string, P[]>();
   for (const file of files) {
@@ -266,66 +266,10 @@ function articleKey(id: string): string {
   return id.trim().replace(/^<|>$/g, '');
 }
 
-/** What the Play-time check's read of a Scrambled RAR set found (#403). */
-export interface FirstArticleCheck {
-  /** Parts in number-named sets: 0 when the NZB has none (nothing was read). */
-  parts: number;
-  /** Parts whose volume is known after the read: all of them unless a read failed or the time ran out. */
-  read: number;
-  /** A part whose first article is missing (430 from every provider) or holds no data, each asked twice: the part, the
-   *  provider and its answer, e.g. `<hash>.19: Newshosting: 430 no such article`. AltMount cannot import the set. */
-  missing?: string;
-  ms: number;
-}
-
 /**
- * The Play-time check's read of the NZB's Scrambled RAR set(s) (#403, ADR 0005 amended 2026-12-01): the first article
- * of every number-named part, read as Unscramble reads them, on the check's connections under the one cap (`pool`: the
- * Walk's, so a stop cuts the reads off; its own otherwise). AltMount reads each volume's first article when it imports,
- * and a STAT cannot see one whose body is gone: `missing` names a part whose first article is missing or holds no data.
- * A read that fails otherwise, a part that isn't RAR5 and the time limit answer nothing: the check goes on as before,
- * and Unscramble reads what is left. Every volume read is kept (10 minutes), so the prepare's Unscramble reads none again.
- */
-export async function checkFirstArticles(
-  files: NamedFirst[],
-  providers: UsenetProvider[],
-  opts: { pool?: NntpConnectionPool; connections?: number; timeLimitMs?: number } = {},
-): Promise<FirstArticleCheck> {
-  const started = Date.now();
-  const sets = numberNamedSets(files.map(f => ({ name: f.name, firstArticleId: articleKey(f.firstArticleId) })));
-  const parts = sets.reduce((n, s) => n + s.parts.length, 0);
-  const ordered = [
-    ...providers.filter(p => p.enabled && p.type === 'pool'),
-    ...providers.filter(p => p.enabled && p.type !== 'pool'),
-  ];
-  if (parts === 0 || ordered.length === 0) return { parts, read: 0, ms: 0 };
-  const reader = new FirstArticleReader(ordered, opts.connections ?? DEFAULT_HEALTH_CHECK_CONNECTION_CAP, opts.pool);
-  let timer: NodeJS.Timeout | undefined;
-  const timedOut = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), opts.timeLimitMs ?? UNSCRAMBLE_TIME_LIMIT_MS); });
-  const answer = (missing?: string): FirstArticleCheck => ({
-    parts,
-    read: sets.reduce((n, s) => n + s.parts.filter(p => recallVolume(p.firstArticleId) !== undefined).length, 0),
-    ...(missing ? { missing } : {}),
-    ms: Date.now() - started,
-  });
-  try {
-    // Each set on its own, as Unscramble decides them: a non-RAR split beside a Scrambled RAR set stops only its own read.
-    for (const set of sets) {
-      const read = await Promise.race([reader.readAll(set.parts), timedOut]);
-      if (read === 'timeout') break;
-      if (!(read instanceof Map) && read.failure === 'missing-article') return answer(read.why);
-    }
-    return answer();
-  } finally {
-    clearTimeout(timer);
-    reader.stop();
-  }
-}
-
-/**
- * The volume of a first article read (by the Play-time check or an Unscramble), kept as long as the check's NZB is
- * (nzbContentCache, 10 minutes): the prepare after a check reads none of them again (#403). An article never changes;
- * the time limit is for one taken down since.
+ * The volume of a first article read (by an Unscramble, or by the Play-time check's header read), kept as long as the
+ * check's NZB is (nzbContentCache, 10 minutes): a read-error's retry, or another prepare of the same Source, reads only
+ * what is left (#403). An article never changes; the time limit is for one taken down since.
  */
 const VOLUME_MEMORY_MS = 10 * 60 * 1000;
 const VOLUME_MEMORY_MOST = 20000;
@@ -346,7 +290,8 @@ function rememberVolume(messageId: string, volume: number): void {
 
 /**
  * The Play-time check read this first article already, for the archive header (#403): when it is a RAR5 volume, its
- * volume serves the reads after it, so no part's first article is read twice.
+ * volume serves Unscramble's read after it, so that part's first article is not read twice. The check reads no other
+ * part's first article (#411).
  */
 export function noteFirstArticle(messageId: string, data: Buffer): void {
   const volume = readRar5VolumeNumber(data);
@@ -417,56 +362,70 @@ export function xmlEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+/** One reader's connection, kept from part to part (#411): the provider it is to, and its socket. */
+interface Held {
+  provider?: UsenetProvider;
+  socket?: net.Socket | tls.TLSSocket;
+}
+
 /**
  * Reads first articles in parallel (at most `connections` at once), trying
  * providers in order for each part. Every connection goes through the
- * health-check connection cap: its own pool's, or the one it is lent (the
- * Play-time check's, #403). A volume read in the last 10 minutes is not read
- * again. `stop()` ends all reads and closes the sockets it holds.
+ * health-check connection cap, on the reader's own pool; each reader keeps its
+ * connection from part to part. A volume read in the last 10 minutes is not
+ * read again. `stop()` ends all reads and closes the sockets it holds.
  */
 class FirstArticleReader {
-  private readonly pool: NntpConnectionPool;
-  private readonly ownsPool: boolean;
+  private pool = new NntpConnectionPool();
   private inFlight = new Set<net.Socket | tls.TLSSocket>();
   private stopped = false;
 
-  constructor(private providers: UsenetProvider[], private connections: number, lent?: NntpConnectionPool) {
-    this.pool = lent ?? new NntpConnectionPool();
-    this.ownsPool = lent === undefined;
-  }
+  constructor(private providers: UsenetProvider[], private connections: number) {}
 
   /**
-   * Volume per part, or why a part couldn't be read (its `why` names the part). After a failure no new part is read,
-   * but the reads under way finish, and a fact about the post among them (a missing article, a part that isn't RAR5)
-   * is the answer rather than a read-error, which says nothing about it (#403).
+   * Volume per part, or why a part couldn't be read (its `why` names the part). A fact about the post (a missing
+   * article, a part that isn't RAR5) is the answer at once: the reads under way are not waited for (#411; `stop()` cuts
+   * them off), since waiting cost their time and, past the time limit, the fact itself. After a read-error no new part
+   * is read, but the reads under way finish, and a fact among them is the answer rather than the read-error, which says
+   * nothing about the post (#403).
    */
   async readAll<P extends NamedFirst>(parts: P[]): Promise<Map<P, number> | ReadFailed> {
     const result = new Map<P, number>();
     let fact: ReadFailed | null = null;
     let readError: ReadFailed | null = null;
+    let factFound: (failed: ReadFailed) => void = () => {};
+    const factAnswer = new Promise<ReadFailed>(resolve => { factFound = resolve; });
     let next = 0;
     const worker = async () => {
-      while (!this.stopped && fact === null && readError === null && next < parts.length) {
-        const part = parts[next++];
-        const outcome = await this.readVolume(part.firstArticleId);
-        if (typeof outcome === 'number') { result.set(part, outcome); continue; }
-        const failed = { failure: outcome.failure, why: `${part.name}: ${outcome.why}` };
-        if (failed.failure === 'read-error') readError ??= failed;
-        else fact ??= failed;
+      // The reader's connection, kept from part to part (#411): given back between parts, a connection is closed
+      // whenever anyone waits for one (the Walk's checks, or this Unscramble's other readers), and each part's read then
+      // opened a new one and logged in again.
+      const held: Held = {};
+      try {
+        while (!this.stopped && fact === null && readError === null && next < parts.length) {
+          const part = parts[next++];
+          const outcome = await this.readVolume(part.firstArticleId, held);
+          if (typeof outcome === 'number') { result.set(part, outcome); continue; }
+          const failed = { failure: outcome.failure, why: `${part.name}: ${outcome.why}` };
+          if (failed.failure === 'read-error') readError ??= failed;
+          else if (fact === null) { fact = failed; factFound(failed); }
+        }
+      } finally {
+        this.giveBack(held);
       }
     };
     const workers = Math.max(1, Math.min(parts.length, Math.floor(this.connections) || 1));
-    await Promise.all(Array.from({ length: workers }, worker));
-    return fact ?? readError ?? result;
+    const allRead = Promise.all(Array.from({ length: workers }, worker)).then(() => fact ?? readError ?? result);
+    return Promise.race([allRead, factAnswer]);
   }
 
   /**
    * One first article's RAR5 volume number (a volume read in the last 10 minutes is not read again), each provider
    * asked in turn. Missing only when every provider said so, a 430 or no data, asked twice (#403). A provider whose
    * read failed (a connection error, or an answer other than 430) makes it a read-error, since that provider may still
-   * hold it.
+   * hold it. Read on the reader's `held` connection to each provider.
    */
-  private async readVolume(messageId: string): Promise<number | ReadFailed> {
+  private async readVolume(messageId: string, held: Held): Promise<number | ReadFailed> {
     const known = recallVolume(messageId);
     if (known !== undefined) return known;
     let missing: string | null = null;
@@ -475,12 +434,11 @@ class FirstArticleReader {
       if (this.stopped) return { failure: 'read-error', why: 'stopped' };
       let socket: net.Socket | tls.TLSSocket | undefined;
       try {
-        socket = await this.pool.acquire(provider);
-        if (this.stopped) { socket.destroy(); return { failure: 'read-error', why: 'stopped' }; }
+        socket = await this.connectionTo(provider, held);
+        if (this.stopped) { this.giveBack(held); return { failure: 'read-error', why: 'stopped' }; }
         this.inFlight.add(socket);
         const got = await askTwice(socket, messageId);
         this.inFlight.delete(socket);
-        this.pool.release(provider, socket);
         if ('missing' in got) { missing = `${provider.name}: ${got.missing}`; continue; }
         const volume = readRar5VolumeNumber(got.data);
         if (volume === null) return { failure: 'not-rar5', why: 'not a RAR5 volume' };
@@ -489,9 +447,9 @@ class FirstArticleReader {
       } catch (err) {
         if (socket) {
           this.inFlight.delete(socket);
-          // A status line came back: the connection itself is fine.
-          if (err instanceof ArticleAnswerError) this.pool.release(provider, socket);
-          else socket.destroy();
+          // A status line came back: the connection itself is fine, and kept. After any other failure it may hold half
+          // an answer: closed.
+          if (!(err instanceof ArticleAnswerError)) this.close(held);
         }
         failed = `${provider.name}: ${err instanceof ArticleAnswerError ? err.answer : (err as Error).message}`;
       }
@@ -500,11 +458,41 @@ class FirstArticleReader {
     return { failure: 'missing-article', why: missing };
   }
 
+  /**
+   * The reader's connection to `provider`: the one it holds, or a new one from the pool in its place. A reader holds at
+   * most one at a time, so it never waits for a slot while it holds one.
+   */
+  private async connectionTo(provider: UsenetProvider, held: Held): Promise<net.Socket | tls.TLSSocket> {
+    const { socket } = held;
+    if (socket && held.provider === provider && !socket.destroyed && socket.writable) return socket;
+    this.giveBack(held);
+    const fresh = await this.pool.acquire(provider);
+    held.provider = provider;
+    held.socket = fresh;
+    return fresh;
+  }
+
+  /** Give the held connection back to the pool, or close it when the reader was stopped. */
+  private giveBack(held: Held): void {
+    const { provider, socket } = held;
+    held.provider = undefined;
+    held.socket = undefined;
+    if (!provider || !socket) return;
+    if (this.stopped) socket.destroy();
+    else this.pool.release(provider, socket);
+  }
+
+  /** Close the held connection. */
+  private close(held: Held): void {
+    held.socket?.destroy();
+    held.provider = undefined;
+    held.socket = undefined;
+  }
+
   stop(): void {
     this.stopped = true;
     for (const s of this.inFlight) s.destroy();
     this.inFlight.clear();
-    // A lent pool (the Walk's) goes on serving its checks: only the reader's own pool is closed.
-    if (this.ownsPool) this.pool.destroyAll();
+    this.pool.destroyAll();
   }
 }

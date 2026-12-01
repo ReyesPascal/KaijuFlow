@@ -50,10 +50,11 @@ KaijuFlow going over its own connection cap (#245's first test).
 
 ## Fix
 
-None yet. [unscramble-read-error](unscramble-read-error.md)'s fix (#245) keeps such a Source from being uploaded, but not the read from failing. #403 does not fix the reads either: it records how each one failed, and it moves a Scrambled RAR set's first-article reads into the Play-time check (kept for Unscramble), so the prepare reads only what the check could not.
+None yet. [unscramble-read-error](unscramble-read-error.md)'s fix (#245) keeps such a Source from being uploaded, but not the read from failing. #403 does not fix the reads either: it records how each one failed. #411 takes the reads out of the Play-time check again and has each of Unscramble's readers keep its connection from part to part, so far fewer connections are opened; whether that ends these read-errors is not known (History, 2026-12-01, #411).
 
 ## History
 
 - 2026-11-24: converted from the casebook sweep (draft D1).
 - 2026-11-24: a `check miss` sign added (#283): the Source passed its Play-time check before AltMount refused it, so Diagnosis fingerprints the failure as a check miss when the play still ended in video (a fallback that hides a check miss, README "Not signs").
 - 2026-12-01: #403 records the failed read (`why` on the `unscramble` step line, dev switch on) and moves the first-article reads into the Play-time check. Pan's Labyrinth's 4K4U set (check `2026-12-01T133841Z-before-381-pans-labyrinth`, Case log `check-miss-unscramble-4195e7e9`) ended `read-error` twice although all 133 of its first articles read intact 13 minutes later: not a missing article. The cause stays open.
+- 2026-12-01: #411 found a lead, not proved. While the same Walk's checks hold connections, Unscramble's readers outnumber the slots left, and a connection given back while anyone waits for one is closed (`nntpConnection.ts`), so every part's read opened a new connection, with its DNS lookup and login (138 reads on 138 connections in the scrambled-set suite); #245's retry, with the Walk's checks stopped, has the cap to itself and opens few. A new connection's DNS lookup failed in both of Pan's Labyrinth's runs while first articles were read (`getaddrinfo EAI_AGAIN news.newshosting.com`: the 7z check's header read at 13:38:58 in `2026-12-01T133841Z-before-381-pans-labyrinth`, its STATs at 15:23:00 in `2026-12-01T152238Z-drill-down`). #411 has each reader keep its connection; the next `read-error`'s `why` will show whether its reads fail on new connections.
