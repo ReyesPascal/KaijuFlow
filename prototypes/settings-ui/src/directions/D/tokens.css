@@ -1,0 +1,62 @@
+/* PROTOTYPE, throwaway. Direction D "Keyboard-first": role tokens.
+   Values from Radix Colors gray (true neutral) + indigo; status colours darkened so words pass 4.5:1 on their soft backgrounds.
+   The body gets the same tokens so the page background is ours too. */
+[data-direction="D"],
+html:has([data-direction="D"]) body {
+  --d-bg: #f9f9f9;            /* gray-2 */
+  --d-surface: #ffffff;
+  --d-raised: #ffffff;        /* floating things: palette */
+  --d-sunken: #f0f0f0;        /* gray-3: hover, inputs' read-only, kbd */
+  --d-text: #202020;          /* gray-12 */
+  --d-text-muted: #5e5e5e;    /* 6.4:1 on white */
+  --d-border: #e0e0e0;        /* gray-5: hairlines between panes */
+  --d-border-strong: #8d8d8d; /* gray-9: control outlines, 3.3:1 */
+  --d-accent: #3e63dd;        /* indigo-9 */
+  --d-accent-hover: #3358d4;
+  --d-accent-text: #3a5bc7;   /* indigo-11 */
+  --d-accent-soft: #edf2fe;   /* indigo-3: selected row */
+  --d-on-accent: #ffffff;
+  --d-ok: #1b6e4a;      --d-ok-soft: #e6f6eb;
+  --d-warn: #855000;    --d-warn-soft: #fff7c2;
+  --d-danger: #b4232a;  --d-danger-soft: #feebec;
+  --d-focus: #3e63dd;
+  --d-shadow: 0 12px 32px rgb(0 0 0 / 0.16), 0 0 0 1px rgb(0 0 0 / 0.08);
+  --d-scrim: rgb(0 0 0 / 0.28);
+  --d-radius-s: 4px;          /* keycaps, chips */
+  --d-radius: 6px;            /* controls, rows */
+  --d-radius-l: 10px;         /* palette */
+  --d-font: "Inter Variable", system-ui, sans-serif;
+
+  /* The Play mock is not KaijuFlow: plain neutral greys, whatever the theme. */
+  --dn-bg: #e8e8e8; --dn-row: #f9f9f9; --dn-text: #202020; --dn-muted: #5e5e5e; --dn-line: #d9d9d9;
+
+  background: var(--d-bg);
+  color: var(--d-text);
+  color-scheme: light;
+}
+
+html[data-theme="dark"]:has([data-direction="D"]) body,
+[data-theme="dark"] [data-direction="D"] {
+  --d-bg: #111111;            /* gray-1 */
+  --d-surface: #191919;       /* gray-2 */
+  --d-raised: #222222;        /* gray-3 */
+  --d-sunken: #2a2a2a;        /* gray-4 */
+  --d-text: #eeeeee;
+  --d-text-muted: #b4b4b4;    /* gray-11, 8:1 on surface */
+  --d-border: #313131;
+  --d-border-strong: #7b7b7b; /* 3.6:1 on surface */
+  --d-accent: #3e63dd;
+  --d-accent-hover: #5472e4;
+  --d-accent-text: #9eb1ff;   /* indigo-11 */
+  --d-accent-soft: #182449;   /* indigo-3 */
+  --d-on-accent: #ffffff;
+  --d-ok: #3dd68c;      --d-ok-soft: #132d21;
+  --d-warn: #ffca16;    --d-warn-soft: #302008;
+  --d-danger: #ff9592;  --d-danger-soft: #3b1219;
+  --d-focus: #9eb1ff;
+  --d-shadow: 0 16px 40px rgb(0 0 0 / 0.6), 0 0 0 1px #3a3a3a;
+  --d-scrim: rgb(0 0 0 / 0.55);
+
+  --dn-bg: #2a2a2a; --dn-row: #1f1f1f; --dn-text: #e8e8e8; --dn-muted: #b0b0b0; --dn-line: #3a3a3a;
+  color-scheme: dark;
+}

@@ -1,0 +1,30 @@
+{
+  "D": {
+    "name": "Keyboard-first",
+    "votes": {
+      "Layout": "down",
+      "Controls": "down",
+      "Density": "down",
+      "Colour": "down",
+      "Type": "down",
+      "Navigation": "down"
+    },
+    "notes": {},
+    "overall": "i like the search but not how it was set up keyboard first",
+    "savedAt": "2026-12-01T01:07:24.193Z"
+  },
+  "E": {
+    "name": "Brand-forward",
+    "votes": {
+      "Layout": "up",
+      "Controls": "up",
+      "Density": "up",
+      "Colour": "up",
+      "Type": "up",
+      "Navigation": "up"
+    },
+    "notes": {},
+    "overall": "i like conosole and brand forward, maybe brand forward most",
+    "savedAt": "2026-12-01T01:09:41.050Z"
+  }
+}

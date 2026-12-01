@@ -1,0 +1,68 @@
+/* PROTOTYPE, throwaway. Direction A "Console": role tokens.
+   Values come from Radix Colors 3 (slate, blue, grass, amber, red); light and dark are separate builds, not an inversion. */
+
+[data-direction="A"] {
+  --a-font: "Public Sans Variable", system-ui, sans-serif;
+
+  --a-bg: #fcfcfd;            /* slate-1: content */
+  --a-surface: #f6f7f9;       /* between slate-2 and -3: sidebar, table head */
+  --a-raised: #ffffff;        /* drawer, popups, inputs */
+  --a-hover: #eef0f3;         /* row and nav hover */
+  --a-text: #1c2024;          /* slate-12 */
+  --a-text-muted: #5b5f67;    /* slate-11, nudged for 6:1 on surface */
+  --a-border: #e0e1e6;        /* slate-5: hairlines between rows */
+  --a-border-strong: #80838d; /* slate-10: control outlines, 3:1+ */
+  --a-accent: #0b68bb;        /* blue, between -11 and -12: fills */
+  --a-accent-hover: #0a5aa3;
+  --a-accent-text: #0b68bb;   /* links and selected nav text */
+  --a-accent-soft: #e6f4fe;   /* blue-3: selected nav */
+  --a-on-accent: #ffffff;
+  --a-ok: #23702f;            /* grass-11, darkened for 4.5:1 on soft */
+  --a-ok-soft: #e9f6e9;
+  --a-warn: #8f5200;          /* amber-11, darkened */
+  --a-warn-soft: #fff7c2;
+  --a-danger: #c0262c;        /* red-11 */
+  --a-danger-soft: #feebec;
+  --a-focus: #0b68bb;
+  --a-overlay: rgb(28 32 36 / 0.32);
+  --a-shadow: 0 8px 32px rgb(28 32 36 / 0.16), 0 0 0 1px rgb(28 32 36 / 0.08);
+  --a-radius: 4px;
+
+  /* The player mock on the Play screen: plain greys, not part of the direction. */
+  --a-mock-bg: #f2f2f2;
+  --a-mock-row: #ffffff;
+  --a-mock-text: #1a1a1a;
+  --a-mock-muted: #555555;
+  --a-mock-line: #dcdcdc;
+}
+
+[data-theme="dark"] [data-direction="A"] {
+  --a-bg: #111113;            /* slate-1 dark */
+  --a-surface: #18191b;       /* slate-2 */
+  --a-raised: #212225;        /* slate-3 */
+  --a-hover: #272a2d;         /* slate-4 */
+  --a-text: #edeef0;          /* slate-12 */
+  --a-text-muted: #b0b4ba;    /* slate-11 */
+  --a-border: #2e3135;        /* slate-5 */
+  --a-border-strong: #777b84; /* slate-10: 4:1 on bg */
+  --a-accent: #3b9eff;        /* blue-10 dark: fills, with dark text */
+  --a-accent-hover: #70b8ff;
+  --a-accent-text: #70b8ff;   /* blue-11 dark */
+  --a-accent-soft: #0d2847;   /* blue-3 dark */
+  --a-on-accent: #0d1520;
+  --a-ok: #71d083;            /* grass-11 dark */
+  --a-ok-soft: #1b2a1e;
+  --a-warn: #ffca16;          /* amber-11 dark */
+  --a-warn-soft: #302008;
+  --a-danger: #ff9592;        /* red-11 dark */
+  --a-danger-soft: #3b1219;
+  --a-focus: #70b8ff;
+  --a-overlay: rgb(0 0 0 / 0.55);
+  --a-shadow: 0 8px 32px rgb(0 0 0 / 0.5), 0 0 0 1px #363a3f;
+
+  --a-mock-bg: #1e1e1e;
+  --a-mock-row: #2a2a2a;
+  --a-mock-text: #ececec;
+  --a-mock-muted: #b4b4b4;
+  --a-mock-line: #3a3a3a;
+}

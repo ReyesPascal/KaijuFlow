@@ -1,0 +1,96 @@
+/* PROTOTYPE, throwaway. Direction E "Brand-forward": role tokens.
+   Greys: Radix sage (green-tinted). Accent: Radix orange. Status: jade / amber / red.
+   Dark is rebuilt from the dark scales, not inverted. */
+@import '@fontsource-variable/bricolage-grotesque/standard.css';
+@import '@fontsource-variable/public-sans';
+
+[data-direction='E'] {
+  --e-bg: #f7f9f8;            /* sage-2 */
+  --e-surface: #fbfdfc;       /* sage-1 */
+  --e-raised: #eef1f0;        /* sage-3 */
+  --e-sunken: #e6e9e8;        /* sage-4 */
+  --e-text: #1a211e;          /* sage-12 */
+  --e-text-muted: #5f6563;    /* sage-11, 5.9:1 on surface */
+  --e-border: #d7dad9;        /* sage-6, decorative dividers */
+  --e-border-strong: #868e8b; /* sage-9, 3.3:1: control borders */
+  --e-accent: #f76b15;        /* orange-9 */
+  --e-accent-soft: #ffefd6;   /* orange-3 */
+  --e-accent-text: #b84300;   /* orange-11 darkened, 5.3:1 */
+  --e-on-accent: #1a211e;     /* ink on orange, 5.6:1 */
+  --e-ok: #1a7a5e;            /* jade-11, darkened for 5:1 */
+  --e-ok-soft: #e6f7ed;
+  --e-warn: #8f5300;          /* amber-11, darkened for 5:1 */
+  --e-warn-soft: #fff4d5;
+  --e-danger: #c62a2f;        /* red-11 */
+  --e-danger-soft: #feebec;
+  --e-focus: #b84300;
+  --e-radius: 10px;
+  --e-radius-sm: 6px;
+  --e-font: 'Public Sans Variable', system-ui, sans-serif;
+  --e-display: 'Bricolage Grotesque Variable', 'Public Sans Variable', sans-serif;
+  /* the neutral player mock, unbranded whatever the theme */
+  --e-mock-bg: #e8e8e8;
+  --e-mock-row: #f5f5f5;
+  --e-mock-text: #202020;
+  --e-mock-muted: #555555;
+  --e-mock-line: #cfcfcf;
+  --e-mock-play: #ffffff;
+
+  color-scheme: light;
+  background: var(--e-bg);
+  color: var(--e-text);
+  font-family: var(--e-font);
+  font-size: 15px;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+[data-theme='dark'] [data-direction='E'] {
+  --e-bg: #101211;            /* sage-1 */
+  --e-surface: #171918;       /* sage-2 */
+  --e-raised: #202221;        /* sage-3 */
+  --e-sunken: #272a29;        /* sage-4 */
+  --e-text: #eceeed;          /* sage-12 */
+  --e-text-muted: #adb5b2;    /* sage-11, 8.6:1 on surface */
+  --e-border: #2e3130;        /* sage-5 */
+  --e-border-strong: #6f7a76; /* between sage-9 and -10, 3.6:1 */
+  --e-accent: #f76b15;
+  --e-accent-soft: #331e0b;   /* orange-3 dark */
+  --e-accent-text: #ff9a52;
+  --e-on-accent: #101211;
+  --e-ok: #3fd4a3;
+  --e-ok-soft: #0f2722;
+  --e-warn: #f5c443;
+  --e-warn-soft: #2a1d07;
+  --e-danger: #ff9592;
+  --e-danger-soft: #3b1219;
+  --e-focus: #ff9a52;
+  --e-mock-bg: #1c1c1c;
+  --e-mock-row: #262626;
+  --e-mock-text: #ededed;
+  --e-mock-muted: #b0b0b0;
+  --e-mock-line: #3a3a3a;
+  --e-mock-play: #303030;
+  color-scheme: dark;
+}
+
+[data-direction='E'] :focus-visible {
+  outline: 2px solid var(--e-focus);
+  outline-offset: 2px;
+}
+
+[data-direction='E'] .e-display {
+  font-family: var(--e-display);
+  font-optical-sizing: auto;
+}
+
+@keyframes e-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .55 } }
+[data-direction='E'] .e-skel { background: var(--e-sunken); border-radius: var(--e-radius-sm); animation: e-pulse 1.6s ease-in-out infinite; }
+
+[data-direction='E'] .e-pop { transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1), transform 200ms cubic-bezier(0.2, 0, 0, 1); }
+[data-direction='E'] .e-pop[data-starting-style],
+[data-direction='E'] .e-pop[data-ending-style] { opacity: 0; transform: translateY(6px); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-direction='E'] * { animation: none !important; transition-duration: 1ms !important; }
+}
