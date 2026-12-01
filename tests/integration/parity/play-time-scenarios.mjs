@@ -2393,14 +2393,14 @@ export const scrambledSetScenarios = [
       assert.equal(uploaded.length, 1, 'one upload');
       assert.equal(w.backend.rarVolumeCheck(uploaded[0]), null, 'AltMount gets the parts renamed in real order');
       const firstIds = new Set(top.set.parts.map(p => p.firstId));
-      const asks = w.news.state.asks.filter(a => firstIds.has(a.id));
       const times = new Map();
-      for (const a of asks) times.set(a.id, (times.get(a.id) ?? 0) + 1);
+      for (const id of w.news.state.reads.filter(id => firstIds.has(id))) times.set(id, (times.get(id) ?? 0) + 1);
       assert.equal(times.size, top.set.parts.length, `every part's first article is read (${times.size} of ${top.set.parts.length})`);
-      assert.deepEqual([...new Set(times.values())], [1], 'each first article is read once in all');
+      assert.deepEqual([...new Set(times.values())], [1], 'each first article is read (BODY) once in all');
       const check = stepsOf(lines).find(s => s.step === 'play_check' && s.title === top.item.title);
       assert.equal(check?.status, 'verified_stored', 'the check passes it');
       const checkedAt = Date.parse(check.t);
+      const asks = w.news.state.asks.filter(a => firstIds.has(a.id)); // its reads, and the check's STAT samples
       assert.ok(asks.every(a => a.answered !== null && a.answered <= checkedAt), 'the check read them before it answered');
       assert.deepEqual(stepsOf(lines).filter(s => s.step === 'unscramble' && s.title === top.item.title).map(s => s.result), ['unscrambled']);
     },
