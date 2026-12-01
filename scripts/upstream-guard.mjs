@@ -10,15 +10,17 @@
 // with its reason and, where it can, the one line it allows. `npm run check` runs both.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const S = '[\\s_.-]*'; // any separator, or none
+const S = '(?:[\\s_.-]|%[0-9a-f]{2})*'; // any separator (URL-encoded too, as in a Markdown link), or none
+const S1 = '(?:[\\s_.-]|%[0-9a-f]{2})+'; // at least one separator
 export const PATTERNS = [
   ['upstream\'s name', new RegExp(`usenet${S}ultimate`, 'i')],
   ['upstream\'s play feature', new RegExp(`ultimate${S}fallback`, 'i')],
   ['upstream\'s owner', /dsmart33/i],
-  ['a support link', /discord|\bko-?fi\b|paypal|patreon|buy-?me-?a-?coffee/i],
+  ['a support link', new RegExp(`discord|\\bko${S}fi\\b|paypal|\\bpay${S1}pal\\b|patreon|buy${S}me${S}a${S}coffee`, 'i')],
   ['the crown', /👑/u],
 ];
 
@@ -117,4 +119,6 @@ function main(argv) {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.argv.slice(2)));
+// Run as a script: compared as URLs, so a path with a space, an accent or a symlink still runs it (r2: a plain
+// 'file://' + path never matched those, and the guard exited 0 having checked nothing).
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) process.exit(main(process.argv.slice(2)));

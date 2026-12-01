@@ -70,11 +70,14 @@ try {
     assert.match(await page.getByRole('navigation', { name: 'Pages' }).getByRole('link').first().textContent(), /^Setup\s*1 of 3$/);
   });
 
-  await check('creating the login goes on to Connect, and the sidebar says Setup 2 of 3', async () => {
+  await check('creating the login shows its recovery key once, then goes on to Connect, and the sidebar says Setup 2 of 3', async () => {
     await page.getByLabel('Username').fill(LOGIN.username);
     await page.getByLabel('Password', { exact: true }).fill(LOGIN.password);
-    await page.getByLabel('Password again').fill(LOGIN.password);
+    await page.getByLabel('Password again', { exact: true }).fill(LOGIN.password);
     await page.getByRole('button', { name: 'Create login' }).click();
+    // Its recovery key shows once, to keep, before setup goes on (owner, 2026-12-01).
+    assert.match(await page.getByLabel('Recovery key', { exact: true }).textContent(), /^[A-Z0-9]{5}(-[A-Z0-9]{5}){4}$/);
+    await page.getByRole('button', { name: 'I kept it, go on' }).click();
     await at('/setup/connect', 'Connect');
     assert.match(await page.getByRole('navigation', { name: 'Pages' }).getByRole('link').first().textContent(), /^Setup\s*2 of 3$/);
   });
@@ -208,6 +211,23 @@ try {
     await p.goto(upgraded.base + '/');
     await p.locator('main h1').filter({ hasText: 'Status' }).waitFor();
     assert.equal(new URL(p.url()).pathname, '/status');
+    await c.close();
+  });
+
+  await check('seam 2: an upgraded install that plays without a TMDB key, through Prowlarr only, still gets its Install page (second review #10)', async () => {
+    await upgraded.stop();
+    upgraded = await createUiWorld({ root, config: { indexers: [], indexManager: 'prowlarr', prowlarrUrl: 'http://127.0.0.1:1', prowlarrApiKey: 'synthetic',
+      syncedIndexers: [{ id: '1', name: 'Synced', enabledForSearch: true }] } });
+    const { token } = await (await fetch(upgraded.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(LOGIN) })).json();
+    const state = await (await fetch(upgraded.base + '/api/setup/state', { headers: { Authorization: `Bearer ${token}` } })).json();
+    assert.equal(state.finished, true);
+    assert.equal(state.installUnlocked, true, JSON.stringify(state));
+    const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await c.addInitScript((t) => localStorage.setItem('auth_token', t), token);
+    const p = await c.newPage();
+    await p.goto(upgraded.base + '/install');
+    await p.getByText("This machine's address", { exact: true }).or(p.getByRole('textbox', { name: 'Manifest link' })).first().waitFor();
+    assert.equal(await p.getByRole('region', { name: 'Locked' }).count(), 0, 'not locked');
     await c.close();
   });
 

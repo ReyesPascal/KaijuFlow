@@ -45,6 +45,34 @@ test('every spelling of upstream\'s names, its owner, its support links and the 
   }
 });
 
+test('the spellings the first guard let through are refused too: spaced, underscored and URL-encoded (r2 #3)', () => {
+  for (const bad of ['Buy Me a Coffee', 'buy_me_a_coffee', 'Ko fi', 'ko_fi', 'Ko-Fi', 'Pay Pal', 'pay_pal',
+    '[notes](Usenet%20Ultimate%20v1.4.1.pdf)', 'Ultimate%20Fallback', 'Usenet%2DUltimate']) {
+    const r = guard({ 'docs/notes.md': `line one\nsays ${bad} here\n` });
+    assert.equal(r.status, 1, `${bad}: ${r.out}`);
+  }
+  // Words that merely contain the letters stay allowed.
+  assert.equal(guard({ 'docs/notes.md': 'a kofinger, a payload, palpable text, repay palettes\n' }).status, 0);
+});
+
+test('the guard runs from a checkout path with a space in it, and still refuses (r2 #2: it exited 0 having checked nothing)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kf guard with space-'));
+  try {
+    const copy = join(dir, 'upstream-guard.mjs');
+    writeFileSync(copy, readFileSync(GUARD));
+    const repo = join(dir, 'my repo');
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    spawnSync('git', ['init', '-q'], { cwd: repo });
+    writeFileSync(join(repo, 'docs/notes.md'), 'says Usenet Ultimate here\n');
+    spawnSync('git', ['add', '-A'], { cwd: repo });
+    const r = spawnSync(process.execPath, [copy, repo], { encoding: 'utf8' });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /docs\/notes\.md:1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a file named after upstream is refused', () => {
   const r = guard({ 'changelogs/Usenet Ultimate v1.4.1.txt': 'notes\n' });
   assert.equal(r.status, 1, r.out);

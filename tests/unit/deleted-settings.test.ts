@@ -20,6 +20,8 @@ test('the deleted settings are dropped; providers, the connection cap, TLS and t
     },
     play: { whenToResolve: 'on-results', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 },
     syncedIndexers: [{ name: 'Ninja', enabledForSearch: true, enabledForHealthCheck: false }],
+    // The old Dashboard's card order and its Addon switch, gone with the old app (#341; r2).
+    cardOrder: ['health', 'play'], addonEnabled: false,
   };
   assert.equal(dropDeletedSettings(c), true);
   assert.deepEqual(c, {

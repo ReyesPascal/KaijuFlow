@@ -2,12 +2,14 @@
  * The address the Install page builds the manifest link from (spec #323, #328): the link a player on another device
  * adds, so it must be one that device reaches.
  *
- * 1. The configured base URL (BASE_URL), when one is set.
+ * 1. The configured base URL (BASE_URL), when one is set; else the address saved on the Install page (below).
  * 2. Else the address the viewer opened these settings at, when that is a network address: the browser reached it, and
  *    the port is the one published to the network (the compose file may map KaijuFlow's 1337 to another).
  * 3. Else, opened at localhost on the machine itself, the machine's LAN address with that port.
  * Never localhost, and never a container-internal address: inside a container KaijuFlow's own addresses are the
- * container network's, so when the browser gives no network address the answer is that it cannot tell, in words.
+ * container network's, so when the browser gives no network address the answer is that it cannot tell, in words,
+ * and the Install page asks for the address (owner, 2026-12-01): `typedAddress` checks it, the route tests that
+ * KaijuFlow answers there and saves it as config's `baseUrl`.
  */
 
 import fs from 'node:fs';
@@ -15,6 +17,8 @@ import os from 'node:os';
 
 export interface AddressFacts {
   baseUrl?: string;
+  /** The address saved on the Install page (config's `baseUrl`). */
+  savedUrl?: string;
   /** The Host the viewer's browser asked for, such as "192.168.1.20:1337". */
   requestHost?: string;
   protocol: string;
@@ -25,7 +29,7 @@ export interface AddressFacts {
 }
 
 export type InstallAddress =
-  | { base: string; from: 'base-url' | 'browser' | 'lan' }
+  | { base: string; from: 'base-url' | 'saved' | 'browser' | 'lan' }
   | { base: null; why: string };
 
 const isLoopback = (host: string) =>
@@ -58,6 +62,7 @@ function lanAddress(interfaces: AddressFacts['interfaces']): string | undefined 
 
 export function installAddress(f: AddressFacts): InstallAddress {
   if (f.baseUrl) return { base: f.baseUrl.replace(/\/+$/, ''), from: 'base-url' };
+  if (f.savedUrl) return { base: f.savedUrl.replace(/\/+$/, ''), from: 'saved' };
   const asked = f.requestHost ? splitHost(f.requestHost) : undefined;
   if (asked && !isLoopback(asked.host) && !(f.inContainer && ownAddresses(f.interfaces).includes(asked.host))) {
     const host = asked.host.includes(':') ? `[${asked.host}]` : asked.host;
@@ -67,12 +72,33 @@ export function installAddress(f: AddressFacts): InstallAddress {
   if (!f.inContainer) {
     const ip = lanAddress(f.interfaces);
     if (ip) return { base: `http://${ip}:${port}`, from: 'lan' };
-    return { base: null, why: 'This machine has no network address other devices can reach. Connect it to your network, or set BASE_URL to the address players should use, then open this page again.' };
+    return { base: null, why: 'KaijuFlow can\'t see a network address other devices reach this machine at. Type the address below, or open these settings from it.' };
   }
   return {
     base: null,
-    why: "KaijuFlow runs in a container, so it can't see this machine's address on your network. Open these settings from that address (for example http://192.168.1.20:1337), or set BASE_URL, and the link appears here.",
+    why: "KaijuFlow runs in a container, so it can't see this machine's address on your network. Type the address below (for example http://192.168.1.20:1337), or open these settings from it.",
   };
+}
+
+/**
+ * The address typed on the Install page, as a base URL: http or https, a host that isn't this machine's loopback, an
+ * optional port and path, no query. Its problem in words otherwise.
+ */
+export function typedAddress(typed: unknown): { base: string } | { error: string } {
+  const raw = typeof typed === 'string' ? typed.trim() : '';
+  if (!raw) return { error: 'Type the address other devices open KaijuFlow at, such as http://192.168.1.20:1337.' };
+  let u: URL;
+  try {
+    u = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`);
+  } catch {
+    return { error: 'That isn\'t an address. Type it as http://192.168.1.20:1337.' };
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { error: 'The address starts with http:// or https://.' };
+  if (u.search || u.hash || u.username) return { error: 'Type only the address and port, such as http://192.168.1.20:1337.' };
+  if (isLoopback(u.hostname.replace(/^\[|\]$/g, ''))) {
+    return { error: 'That address only works on this machine. Type the one other devices use, such as http://192.168.1.20:1337.' };
+  }
+  return { base: `${u.origin}${u.pathname}`.replace(/\/+$/, '') };
 }
 
 /** Whether KaijuFlow runs in a container (Docker or Podman), where its own addresses are the container network's. */

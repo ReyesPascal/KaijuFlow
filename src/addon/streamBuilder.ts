@@ -24,20 +24,25 @@ import { encodeTileEnvelope, toContentType } from '../play/redirectHelpers.js';
 import { episodeForTile, type PlayContext } from '../play/playContext.js';
 import { buildStreamDisplay } from './streamDisplay.js';
 import { getSelfUrl } from '../utils/selfUrl.js';
+import { configuredBaseUrl } from '../utils/urlHelpers.js';
 
 // The Play entry (GLOSSARY): the Play-time check's way in (#190).
 const PLAY_ENTRY_PATH = 'play-entry';
 
-/** The Play entry's name chip and detail text (GLOSSARY: Play entry; spec #323, #333). */
+/**
+ * The Play entry's name chip and detail text (GLOSSARY: Play entry; spec #323, #333). The ▶ carries U+FE0E, the text
+ * presentation selector, so players draw it as text, never as an emoji (owner, 2026-12-01). Tools find the entry by its
+ * address (PLAY_ENTRY_PATH), not this name.
+ */
 function playEntryDisplay(): { name: string; title: string } {
-  return { name: 'KaijuFlow ▶ Play', title: 'Plays the first release that is checked and ready' };
+  return { name: 'KaijuFlow \u25B6\uFE0E Play', title: 'Plays the first release that is checked and ready' };
 }
 
 
 /** Resolve the base URL for stream/proxy URLs — uses the request's origin when available,
- *  falls back to BASE_URL env or loopback (127.0.0.1) for background tasks (health checks). */
+ *  falls back to the configured base URL (BASE_URL or the Install page's) or loopback (127.0.0.1) for background tasks (health checks). */
 function getBaseUrl(): string {
-  return requestContext.getStore()?.baseUrl || process.env.BASE_URL || getSelfUrl(1337);
+  return requestContext.getStore()?.baseUrl || configuredBaseUrl() || getSelfUrl(1337);
 }
 
 /** Get the path prefix for manifest-key routes (empty for legacy root, '/stremio' for prefixed path). */

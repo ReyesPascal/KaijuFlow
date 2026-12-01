@@ -17,7 +17,9 @@ import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
 import { proxyFetch } from './proxy.js';
 import { fetchIndexerCaps } from './parsers/newznabClient.js';
 import { prefetchIndexerCaps } from './addon/searchOrchestrator.js';
-import { hasAnyUsers, createUser, authenticateUser, changePassword, generateToken, verifyToken, getUserById, getManifests } from './auth/auth.js';
+import { hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById, getManifests } from './auth/auth.js';
+import * as login from './auth/auth.js';
+import { createRecovery } from './auth/recovery.js';
 import { requireAuth, validateManifestKey } from './auth/authMiddleware.js';
 import { requestContext } from './requestContext.js';
 import { answerRouteErrors } from './routeErrors.js';
@@ -32,7 +34,7 @@ const _require = createRequire(import.meta.url);
 const { version: APP_VERSION } = _require('../package.json');
 
 // Route modules
-import { createAuthRoutes, createPasswordRoute } from './routes/auth.js';
+import { createAuthRoutes, createAccountRoutes } from './routes/auth.js';
 import { createIndexerRoutes } from './routes/indexers.js';
 import { createIndexerTableRoutes } from './routes/indexerTable.js';
 import { createIntegrationRoutes } from './routes/integrations.js';
@@ -42,7 +44,7 @@ import { createEasynewsProxyRoutes } from './routes/easynewsProxy.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
 import { builtInAltmountError, ensureBuiltInAltmount, isAltmountBuiltIn, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
 import { getActiveBackend } from './backends/index.js';
-import { configData, saveConfigFile } from './config/index.js';
+import { configData, saveConfigFile, changeConfig } from './config/index.js';
 import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
 import { createStatusRoutes } from './routes/status.js';
 import { clearReadyCache, forgetDeadSources } from './play/index.js';
@@ -110,13 +112,14 @@ app.use('/api', createAuthRoutes({
   verifyToken,
   getUserById,
   onFirstUserCreated: markSetupStarted,
+  login: { ...login, recovery: createRecovery({ providerPasswords: () => (config.healthChecks?.providers ?? []).map(p => p.password) }) },
 }));
 
 // --- Auth middleware for all remaining /api/* routes ---
 app.use('/api', requireAuth);
 
-// --- Change the password (protected; the Account page) ---
-app.use('/api', createPasswordRoute({ changePassword, generateToken }));
+// --- Change the login, or turn sign-in on or off (protected; the Account page) ---
+app.use('/api', createAccountRoutes(login));
 
 // --- Protected API routes ---
 
@@ -181,7 +184,11 @@ app.use('/api/setup', createSetupRoutes({
   finish: markSetupFinished,
 }));
 
-app.use('/api/install', createInstallRoutes({ manifestKeyOf: (userId) => getManifests(userId)[0]?.id }));
+app.use('/api/install', createInstallRoutes({
+  manifestKeyOf: (userId) => getManifests(userId)[0]?.id,
+  savedAddress: () => configData.baseUrl,
+  saveAddress: (base) => changeConfig(() => { configData.baseUrl = base; saveConfigFile(configData); }),
+}));
 
 app.use('/api/lookups', createTitleLookupRoutes({
   getSearchConfig: () => config.searchConfig ?? {},

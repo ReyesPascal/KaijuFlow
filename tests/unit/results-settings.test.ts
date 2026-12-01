@@ -58,13 +58,24 @@ test('a config that never set Results is left as it is; an old one with no order
   assert.deepEqual(bare, { filters: { sortOrder: PREFER_DEFAULT, enabledPriorities: { resolution: {} } } });
 });
 
-test('a save is refused in words when the three are not what the page sends', () => {
-  assert.throws(() => validateResultsSettings({ sortOrder: ['size'], enabledPriorities: { resolution: {} } }), /What to prefer must list resolution, source, size, HDR and audio/);
-  assert.throws(() => validateResultsSettings({ sortOrder: PREFER_DEFAULT, enabledPriorities: { resolution: { '8k': false } } }), /Unknown resolution "8k"/);
-  assert.throws(() => validateResultsSettings({ sortOrder: PREFER_DEFAULT, enabledPriorities: { resolution: {} }, maxStreamsPerResolution: 0 }), /Entries per resolution must be a whole number from 1 to 50/);
+/** A save as updateSettings handles it: folded first, then checked (settingsUpdater.ts). */
+const save = (filters: Record<string, unknown>) => {
+  const c: Record<string, unknown> = { filters };
+  foldResultsSettings(c);
+  validateResultsSettings(c.filters as Record<string, unknown>);
+  return c.filters;
+};
+
+test('a save is folded before it is checked: a partial order is completed, an unknown resolution and an old limit above 50 are mended, and only hiding every resolution is refused', () => {
+  // r2: these two were asserted as refusals on the check alone, which no save reaches; the fold mends them first.
+  assert.deepEqual((save({ sortOrder: ['size'] }) as { sortOrder: string[] }).sortOrder, ['size', ...PREFER_DEFAULT.filter((k) => k !== 'size')]);
+  assert.deepEqual(save({ sortOrder: PREFER_DEFAULT, enabledPriorities: { resolution: { '8k': false, '720p': 'no' } } }),
+    { sortOrder: PREFER_DEFAULT, enabledPriorities: { resolution: {} } });
+  assert.equal((save({ sortOrder: PREFER_DEFAULT, maxStreamsPerResolution: 100 }) as { maxStreamsPerResolution: number }).maxStreamsPerResolution, 50);
+  assert.equal('maxStreamsPerResolution' in (save({ sortOrder: PREFER_DEFAULT, maxStreamsPerResolution: 0 }) as object), false, '0 is no limit');
   const all = Object.fromEntries(['4k', '1440p', '1080p', '720p', 'Unknown', '576p', '540p', '480p', '360p', '240p', '144p'].map((r) => [r, false]));
-  assert.throws(() => validateResultsSettings({ sortOrder: PREFER_DEFAULT, enabledPriorities: { resolution: all } }), /Show at least one resolution/);
-  assert.doesNotThrow(() => validateResultsSettings({ sortOrder: [...PREFER_DEFAULT].reverse(), enabledPriorities: { resolution: { '720p': false } }, maxStreamsPerResolution: 2 }));
+  assert.throws(() => save({ sortOrder: PREFER_DEFAULT, enabledPriorities: { resolution: all } }), /Show at least one resolution/);
+  assert.doesNotThrow(() => save({ sortOrder: [...PREFER_DEFAULT].reverse(), enabledPriorities: { resolution: { '720p': false } }, maxStreamsPerResolution: 2 }));
 });
 
 // What the indexers found, as the list pipeline gets them.

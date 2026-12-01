@@ -44,6 +44,12 @@ for (const [what, line] of [
   ['an hsl colour', '<p style={{ color: "hsl(10 50% 50%)" }}>x</p>'],
   ['an oklch colour', '<p style={{ color: "oklch(0.7 0.1 30)" }}>x</p>'],
   ['a named CSS colour in a style', '<p style={{ background: "orange" }}>x</p>'],
+  // r2: these passed the first check.
+  ['a hex colour inside a border value', '<p style={{ border: "1px solid #c62a2f" }}>x</p>'],
+  ['a hex colour inside a shadow value', '<p style={{ boxShadow: "0 0 0 2px #fff" }}>x</p>'],
+  ['a hex colour inside a gradient', '<p style={{ background: "linear-gradient(#fff, #000)" }}>x</p>'],
+  ['a hex colour in a constant', 'const danger = "#c62a2f"; <p style={{ color: danger }}>x</p>'],
+  ['a named colour in an SVG attribute', '<svg><path fill="white" /></svg>'],
 ] as const) {
   test(`the check refuses ${what} in a component, naming the file and line`, () => {
     const r = checkTree({ 'parts/B.tsx': `export const B = () => (\n  ${line}\n);\n` });

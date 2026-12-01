@@ -63,7 +63,7 @@ try {
 
     await step('an old config\'s ultimateFallback group loads under its new key, play, with its settings', async () => {
       const c = (await api('/api/config')).json;
-      assert.deepEqual(c.play, { whenToResolve: 'on-tile-selection', healthCheckIndexers: { 'Old indexer': false } });
+      assert.deepEqual(c.play, { whenToResolve: 'on-tile-selection' }, 'the page shows the Head start only (the reduced shape)');
       assert.equal('ultimateFallback' in c, false, 'the old key in the config the UI reads');
       const d = diskConfig();
       assert.deepEqual(d.play, { whenToResolve: 'on-tile-selection', healthCheckIndexers: { 'Old indexer': false } });
@@ -104,7 +104,7 @@ try {
       const { streams } = await r.json();
       report.streams = streams;
       assert.ok(streams.length >= 2, 'the Play entry above the episode: ' + JSON.stringify(streams));
-      assert.equal(streams[0].name, 'KaijuFlow ▶ Play');
+      assert.equal(streams[0].name, 'KaijuFlow \u25B6\uFE0E Play', 'the Play entry, its ▶ drawn as text (U+FE0E)');
       for (const s of streams) assert.equal(s.behaviorHints?.bingeGroup, 'kaijuflow', `${s.name}: ${JSON.stringify(s.behaviorHints)}`);
       assert.doesNotMatch(JSON.stringify(streams), UPSTREAM);
     });

@@ -51,11 +51,26 @@ try {
   const { base } = world;
   const user = await world.setupUser();
   browser = await chromium.launch();
+  const pendingCalls = new WeakMap(); // page → its API calls not yet answered
   const open = async (width = 1440, colorScheme = 'light') => {
     const ctx = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, colorScheme, reducedMotion: 'reduce' });
-    return { ctx, page: await ctx.newPage() };
+    const page = await ctx.newPage();
+    const calls = new Set();
+    pendingCalls.set(page, calls);
+    page.on('request', (r) => { if (new URL(r.url()).pathname.startsWith('/api/')) calls.add(r); });
+    for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => calls.delete(r));
+    return { ctx, page };
   };
   const heading = (page) => page.locator('main h1');
+  /** The page's content, not only its h1: every API call answered and no loading line left in the page. */
+  const settled = async (page) => {
+    await heading(page).waitFor();
+    const loading = () => page.evaluate(() => /\b(Loading|Checking)\b[^.…]*…/.test(document.querySelector('main')?.innerText ?? ''));
+    for (let quiet = 0, t = Date.now(); quiet < 2; await page.waitForTimeout(60)) {
+      if (Date.now() - t > 10_000) throw new Error(`${page.url()} never settled`);
+      quiet = pendingCalls.get(page).size === 0 && !(await loading()) ? quiet + 1 : 0;
+    }
+  };
 
   await check('every page address answers with the app on a direct request', async () => {
     for (const [path] of [...EVERY, ['/setup', ''], ['/', '']]) {
@@ -130,7 +145,7 @@ try {
       const xs = new Map();
       for (const [path] of EVERY) {
         await page.goto(base + path);
-        await heading(page).waitFor();
+        await settled(page);
         const m = await page.evaluate(() => {
           const w = document.documentElement.clientWidth;
           const over = [...document.querySelectorAll('body *')]
@@ -155,7 +170,7 @@ try {
       const { ctx, page } = await open(width, scheme);
       for (const [path] of EVERY) {
         await page.goto(base + path);
-        await heading(page).waitFor();
+        await settled(page);
         const r = await new AxeBuilder({ page }).analyze();
         for (const v of r.violations) found.push(`${path} ${width} ${scheme}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`);
       }
@@ -167,15 +182,20 @@ try {
   await check('every control on every page is reached by Tab, each with a visible focus ring', async () => {
     for (const width of [1440, 390]) {
       const { ctx, page } = await open(width);
+      // CI's runner answers slower than a desk: /indexers and /status render their controls after their API call, so a
+      // walk that starts at the h1 lists controls that are then replaced (#343's red integration job). Every API answer
+      // here comes 250 ms late, as on a slow runner, and the walk waits for the page's content (settled), not the h1.
+      await page.route('**/api/**', async (r) => { await new Promise((ok) => setTimeout(ok, 250)); await r.continue(); });
       for (const [path] of EVERY) {
         await page.goto(base + path);
-        await heading(page).waitFor();
+        await settled(page);
         const controls = await page.evaluate(() => {
           const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
           return [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden')
-            .map((e, i) => { e.dataset.kbControl = String(i); return i; });
+            .map((e, i) => { e.dataset.kbControl = String(i); return `${i} ${e.tagName.toLowerCase()} "${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 30)}"`; });
         });
         await page.evaluate(() => { document.activeElement?.blur(); window.getSelection()?.removeAllRanges(); });
+        await page.waitForTimeout(300); // and the walk starts after the API would have answered, as on CI
         const reached = new Set();
         const rings = [];
         for (let i = 0; i < 80; i++) {
@@ -190,7 +210,7 @@ try {
           if (f.id !== null) reached.add(f.id);
           if (!f.ring) rings.push(f.what);
         }
-        const missed = controls.filter((c) => !reached.has(String(c)));
+        const missed = controls.filter((c) => !reached.has(c.split(' ')[0]));
         assert.deepEqual(missed, [], `${path} at ${width}: controls Tab never reached`);
         assert.deepEqual(rings, [], `${path} at ${width}: focused with no visible ring`);
       }

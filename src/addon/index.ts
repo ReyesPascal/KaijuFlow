@@ -73,7 +73,7 @@ const manifest = {
   id: 'com.kaijuflow.addon',
   version: APP_VERSION,
   name: 'KaijuFlow',
-  description: 'Your own Usenet streams: KaijuFlow searches your indexers, checks each release before it plays, and streams it through AltMount. "KaijuFlow ▶ Play" plays the first release that is checked and ready.',
+  description: 'Your own Usenet streams: KaijuFlow searches your indexers, checks each release before it plays, and streams it through AltMount. "KaijuFlow \u25B6\uFE0E Play" plays the first release that is checked and ready.',
   logo: '/icon-512.png',
   resources: ['stream'],           // We only provide streams
   types: ['movie', 'series'],      // Support movies and TV shows
@@ -216,12 +216,6 @@ builder.defineStreamHandler(({ type, id }) => withStepRef(id, async () => {
 
 async function streamList(type: string, id: string, listLine: ListLine): Promise<{ streams: any[] }> {
   try {
-    // Check if addon is disabled
-    if (!config.addonEnabled) {
-      console.log('⏸️  Addon is disabled — returning no streams');
-      return { streams: [] };
-    }
-
     // Parse the ID: check for anime ID prefixes first, then tvdb:, then IMDB
     const animeId = parseAnimeId(id);
     let imdbId: string;

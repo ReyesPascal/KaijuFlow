@@ -99,7 +99,6 @@ export interface SearchConfig {
 
 // Our app configuration
 export interface Config {
-  addonEnabled: boolean;
   /** The dev switch (#280): diagnostic lines and fields, for the owner's test copies only; off in a release. */
   devDiagnostics: boolean;
   indexers: UsenetIndexer[];
@@ -108,7 +107,6 @@ export interface Config {
   proxyUrl?: string;           // HTTP proxy URL (e.g. http://localhost:8888)
   proxyIndexers?: Record<string, boolean>;  // Per-indexer proxy toggle
   searchConfig?: SearchConfig; // The title lookups' keys
-  cardOrder?: string[];        // Dashboard card order
   filters?: FilterConfig;       // Sorting and filtering options (default/fallback)
   healthChecks?: HealthCheckConfig; // Health check settings for NZB verification
   play?: PlayConfig; // How KaijuFlow plays: the Play entry, the Head start, walking on
@@ -213,12 +211,18 @@ export interface User {
   createdAt: string;
   /** When the password last changed, in whole seconds (a JWT's `iat`): tokens issued before it no longer work (#338). */
   passwordChangedAt?: number;
+  /** Counts login changes; a token carries the count it was issued at and stops working when it moves on. */
+  loginVersion?: number;
+  /** The recovery key's bcrypt hash: shown once when a login is made, it resets a forgotten login. */
+  recoveryKeyHash?: string;
 }
 
 // Persisted users data file structure
 export interface UsersData {
   jwtSecret: string;
   users: User[];
+  /** False when this KaijuFlow has no sign-in (setup's "No sign-in", or turned off on Account). Absent: on. */
+  signIn?: boolean;
 }
 
 // Synced indexer from Prowlarr or NZBHydra (distinct from manually-added UsenetIndexer)

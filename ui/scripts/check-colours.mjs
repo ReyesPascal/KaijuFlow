@@ -6,17 +6,22 @@
 // Usage: node scripts/check-colours.mjs [folder]   (exit 1 lists each problem as file:line)
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|mauve|olive|mist|taupe';
 const PREFIX = String.raw`(?:bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|outline|fill|stroke|from|via|to|decoration|divide|placeholder|caret|accent|shadow|inset-shadow|inset-ring|drop-shadow|text-shadow)`;
 const paletteClass = new RegExp(String.raw`(?<![\w-])${PREFIX}-(?:(?:${PALETTE})-\d{2,3}|black|white)(?:\/\d+)?(?![\w-])`);
 const colourFn = /(?<![a-zA-Z0-9-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
 const anyHex = /#[0-9a-f]{3,8}(?![\w-])/i;
-// In code a hex is a colour where one goes: an arbitrary Tailwind value, a style value, an SVG colour attribute.
-const codeHex = new RegExp(String.raw`(?:\[[^\]\s]*${anyHex.source}|:\s*['"\`]${anyHex.source}|(?:fill|stroke|color|stopColor|floodColor)=['"{]+${anyHex.source})`, 'i');
+// In code a hex is a colour where one goes: an arbitrary Tailwind value, or anywhere inside a string (a style value
+// such as "1px solid #c62a2f" or a gradient, a constant, an SVG colour attribute; r2 found the first check caught only
+// a string that starts with the hex).
+const codeHex = new RegExp(String.raw`(?:\[[^\]\s]*${anyHex.source}|['"\`][^'"\`]*${anyHex.source})`, 'i');
 const NAMED = 'black|white|red|orange|yellow|green|blue|purple|pink|brown|gray|grey|silver|gold|navy|teal|olive|maroon|lime|aqua|cyan|magenta|fuchsia|indigo|violet|coral|salmon|tomato|crimson|khaki|beige|ivory|tan|plum|orchid|turquoise|chocolate|firebrick|darkred|darkgreen|darkblue|lightgray|lightgrey|darkgray|darkgrey|whitesmoke|gainsboro';
 const COLOUR_PROPS = 'color|background|backgroundColor|background-color|borderColor|border-color|border|fill|stroke|outline|outlineColor|outline-color|boxShadow|box-shadow|textDecorationColor|caretColor|caret-color|accentColor|accent-color';
 const namedInStyle = new RegExp(String.raw`(?:${COLOUR_PROPS})\s*:\s*['"\`]?[^'"\`;,}]*\b(?:${NAMED})\b`, 'i');
+// A named colour in an SVG colour attribute (fill="white"); currentColor and none are not colours of their own.
+const namedInSvg = new RegExp(String.raw`\b(?:fill|stroke|color|stopColor|floodColor)=['"{]+(?:${NAMED})\b`, 'i');
 
 /** Blank out comments, keeping line breaks so line numbers still match. */
 function withoutComments(text) {
@@ -36,7 +41,7 @@ export function colourProblems(text, file) {
     if ((css ? anyHex : codeHex).test(line)) say('raw hex colour: use a role token');
     const f = line.match(colourFn);
     if (f) say(`raw colour "${f[0]}…)": use a role token`);
-    if (namedInStyle.test(line)) say('named CSS colour: use a role token');
+    if (namedInStyle.test(line) || (!css && namedInSvg.test(line))) say('named CSS colour: use a role token');
   });
   return problems;
 }
@@ -58,7 +63,8 @@ export function checkFolder(dir) {
   return out;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a script: compared as URLs, so a checkout path with a space or a symlink still runs the check.
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const dir = path.resolve(process.argv[2] ?? 'src/app');
   const out = checkFolder(dir);
   if (out.length) {

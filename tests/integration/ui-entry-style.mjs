@@ -137,7 +137,7 @@ try {
 
   await check('zero axe violations, light and dark, desktop and phone; no horizontal overflow; every control reached by Tab with a ring', async () => {
     const found = [];
-    for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark'], [1280, 'light'], [1920, 'dark']]) {
+    for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark'], [1280, 'light'], [1366, 'light'], [1920, 'dark']]) {
       const { ctx, page } = await open(width, scheme);
       await style(page, 'Release name').check();
       await page.getByText('Unsaved changes').waitFor();
@@ -172,6 +172,27 @@ try {
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.activeElement?.matches('input[type=radio]') && location.pathname === '/results');
     await ctx.close();
+  });
+
+  await check('with another style saved, landing on the picker focuses the picked style; / opens the search from a checkbox (r2 nit 14)', async () => {
+    await setStyle('compact');
+    try {
+      const { ctx, page } = await open();
+      await page.getByRole('radio', { name: /^Compact/ }).waitFor();
+      // A checkbox is not a text field: / goes to the search box.
+      await page.getByRole('checkbox', { name: '720p' }).focus();
+      await page.keyboard.press('/');
+      assert.equal(await page.getByRole('combobox', { name: /Search pages, indexers/ }).evaluate((e) => e === document.activeElement), true, '/ from a checkbox');
+      await page.keyboard.type('entry style');
+      await page.getByRole('option', { name: /Entry style/ }).waitFor();
+      while (!(await page.getByRole('option', { name: /Entry style/, selected: true }).count())) await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.activeElement?.matches('input[type=radio]'));
+      assert.match(await page.evaluate(() => document.activeElement.closest('label').textContent), /^Compact/, 'the picked style, not the first');
+      await ctx.close();
+    } finally {
+      await setStyle('detailed');
+    }
   });
 
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';

@@ -7,7 +7,7 @@
 
 import type { UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
-import { configData, saveConfigFile } from './schema.js';
+import { changeConfig, configData, saveConfigFile } from './schema.js';
 import { dropDeletedSettings } from './deletedSettingsMigration.js';
 import { foldResultsSettings, validateResultsSettings } from './resultsSettings.js';
 import { foldEntryStyle, validateEntryStyle, type EntryStyle } from './entryStyle.js';
@@ -39,8 +39,7 @@ function logTimeoutChange(
   }
 }
 
-export function updateSettings(settings: {
-  addonEnabled?: boolean;
+function applySettings(settings: {
   indexManager?: 'newznab' | 'prowlarr' | 'nzbhydra';
   prowlarrUrl?: string;
   prowlarrApiKey?: string;
@@ -60,7 +59,6 @@ export function updateSettings(settings: {
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
   useTextSearch?: boolean;
-  cardOrder?: string[];
   filters?: any;
   syncedIndexers?: SyncedIndexer[];
   easynewsEnabled?: boolean;
@@ -98,9 +96,6 @@ export function updateSettings(settings: {
   if (settings.streamDisplayConfig === undefined) delete display.streamDisplayConfig;
   foldEntryStyle(display);
   if (display.entryStyle !== undefined) validateEntryStyle(display.entryStyle);
-  if (settings.addonEnabled !== undefined) {
-    configData.addonEnabled = settings.addonEnabled;
-  }
   if (settings.indexManager !== undefined) {
     configData.indexManager = settings.indexManager;
   }
@@ -201,9 +196,6 @@ export function updateSettings(settings: {
     // The search switches an old page still sends are dropped below (dropDeletedSettings, #335).
     configData.searchConfig = settings.searchConfig;
   }
-  if (settings.cardOrder !== undefined) {
-    configData.cardOrder = settings.cardOrder;
-  }
   if (results) configData.filters = results.filters;
   if (settings.autoPlay !== undefined) {
     configData.autoPlay = settings.autoPlay;
@@ -278,4 +270,9 @@ export function updateSettings(settings: {
   }
 
   saveConfigFile(configData);
+}
+
+/** Save settings all or nothing: a save whose write fails leaves KaijuFlow's settings as they were (changeConfig). */
+export function updateSettings(settings: Parameters<typeof applySettings>[0]): void {
+  changeConfig(() => applySettings(settings));
 }

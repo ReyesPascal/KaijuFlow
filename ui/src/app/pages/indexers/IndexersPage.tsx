@@ -26,11 +26,13 @@ function summaryOf(t: IndexerTable): string {
 }
 
 function Indexers({
-  load, now, removed, onSwitch, onEdit, onRemove, onUndo,
+  load, now, removed, removeError, onSwitch, onEdit, onRemove, onUndo,
 }: {
   load: Load;
   now: number;
   removed: Removed[];
+  /** Why the last Remove didn't happen, in words (r2: it said nothing). */
+  removeError: string | null;
   onSwitch: (ix: IndexerRow, on: boolean) => Promise<string | null>;
   onEdit: (ix: IndexerRow) => void;
   onRemove: (ix: IndexerRow) => void;
@@ -53,6 +55,11 @@ function Indexers({
       {load.phase === 'failed' && !load.signedOut && (
         <div role="alert" className={row}>
           <StateLine tone="danger">Couldn’t read your indexers: {load.error}</StateLine>
+        </div>
+      )}
+      {removeError && (
+        <div role="alert" className={row}>
+          <StateLine tone="danger">Not removed: {removeError}</StateLine>
         </div>
       )}
       {table && table.indexers.length === 0 && removed.length === 0 && (
@@ -148,6 +155,7 @@ export function IndexersPage() {
   const [load, setLoad] = useState<Load>({ phase: 'loading' });
   const [now, setNow] = useState(() => Date.now());
   const [removed, setRemoved] = useState<Removed[]>([]);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [editing, setEditing] = useState<IndexerRow | null>(null);
   const [lookup, setLookup] = useState<'tmdb' | 'tvdb' | null>(null);
   const live = useRef(true);
@@ -183,8 +191,13 @@ export function IndexersPage() {
   };
 
   const onRemove = async (ix: IndexerRow) => {
+    setRemoveError(null);
     const r = await removeIndexer(ix.name);
-    if (!r.ok || !r.undo) return setLoad((l) => (l.phase === 'ready' ? l : { phase: 'failed', error: r.message, signedOut: false }));
+    if (!r.ok || !r.undo) {
+      // Said in words, and the table read again: it may have changed elsewhere (removed in another tab).
+      setRemoveError(r.message ?? `KaijuFlow didn't remove ${ix.name}. Try again.`);
+      return void reload();
+    }
     setRemoved((list) => [...list, { name: ix.name, undo: r.undo!, at: Date.now(), busy: false }]);
     await reload();
     // The row and its buttons are gone: focus goes to its Undo.
@@ -218,6 +231,7 @@ export function IndexersPage() {
             load={load}
             now={now}
             removed={removed}
+            removeError={removeError}
             onSwitch={onSwitch}
             onEdit={setEditing}
             onRemove={(ix) => void onRemove(ix)}

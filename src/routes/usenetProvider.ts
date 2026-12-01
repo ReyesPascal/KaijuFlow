@@ -102,7 +102,9 @@ export function createUsenetProviderRoutes(deps: UsenetProviderDeps): Router {
       return res.json({ ok: false, state: 'Not answering', builtIn,
         detail: 'KaijuFlow can\'t reach the built-in AltMount. Check that it is running beside KaijuFlow (docker compose ps), then check again.' });
     }
-    res.json({ ok: false, state: a.setupError ? 'Not set up' : 'Not ready', builtIn,
+    // KaijuFlow's own setup error names the fix (a restart repeats a failed setup, r2); "restart" fits only Not ready.
+    if (a.setupError) return res.json({ ok: false, state: 'Not set up', builtIn, detail: a.setupError });
+    res.json({ ok: false, state: 'Not ready', builtIn,
       detail: 'The built-in AltMount answers but doesn\'t take KaijuFlow\'s streams. Restart KaijuFlow so it sets AltMount up again, then check again.' });
   });
 

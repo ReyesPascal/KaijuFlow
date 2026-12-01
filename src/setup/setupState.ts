@@ -17,6 +17,7 @@ export interface SetupState {
   passed: Record<SetupPart, boolean>;
   /** Required parts not passed yet, in Connect's order. */
   needed: SetupPart[];
+  /** Install's link may show: setup's required parts passed, or setup is done. */
   installUnlocked: boolean;
   finished: boolean;
   /** Where setup goes on: the first unfinished step, or Status once setup is done. */
@@ -37,8 +38,11 @@ export function getSetupState(hasLogin: boolean): SetupState {
     tvdb: !!configData.searchConfig?.tvdbApiKey,
   };
   const needed = REQUIRED.filter(p => !passed[p]);
-  const installUnlocked = hasLogin && needed.length === 0;
   const finished = hasLogin && configData.setupFinished !== false;
+  // Locked only while setup runs (story 14). An install that is set up already plays, though it may have no TMDB key or
+  // search through Prowlarr or NZBHydra only (an upgrade): its Install page must give the link (second review #10;
+  // #340's new addon id means old installs reinstall from there).
+  const installUnlocked = hasLogin && (needed.length === 0 || finished);
   const next = !hasLogin ? '/setup/login'
     : finished ? '/status'
     : needed.length > 0 ? '/setup/connect'

@@ -18,7 +18,8 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
 const outAt = args.indexOf('--out');
 const out = path.resolve(outAt >= 0 ? args.splice(outAt, 2)[1] : path.join(REPO, 'ui/.shots'));
-const PATHS = args.length ? args : ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/setup/login', '/setup/connect', '/setup/try', '/account'];
+// Create login first: it shows its form only on a fresh install, before any page below signs in (r2 nit 10).
+const PATHS = args.length ? args : ['/setup/login', '/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/setup/connect', '/setup/try', '/account'];
 const CASES = [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark'], [1280, 'light'], [1920, 'dark']];
 
 for (const need of ['dist/server.js', 'ui/dist/index.html']) {
@@ -34,26 +35,70 @@ fs.copyFileSync(path.join(REPO, 'package.json'), path.join(root, 'package.json')
 fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(root, 'node_modules'));
 const { createUiWorld } = await import(path.join(root, 'ui-world/world.mjs'));
 
-const world = await createUiWorld({ root });
-const browser = await chromium.launch();
+let world, browser;
 const summary = [];
 try {
+  // Inside the try: when Chromium is missing, launch throws and the server and the copy still go (r2 nit 11).
+  world = await createUiWorld({ root });
+  browser = await chromium.launch();
   fs.mkdirSync(out, { recursive: true });
   // A page that needs a state sets it up here (#326): Connect needs a signed-in viewer, so its login is made the first
-  // time it is shot; pages are shot one at a time in PATHS order, so Create login (before it) is shot on a fresh install.
+  // time it is shot; pages are shot one at a time in PATHS order, so Create login (first) is shot on a fresh install.
   let login = null;
+  const call = (p, body) => fetch(world.base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${login.token}` }, body: JSON.stringify(body) }).then((r) => r.json());
   const signIn = async (page) => {
     login ??= await world.setupUser();
+    // Account's "sign-in off" state (below) turned it off: on again, with a new token.
+    if ((await (await fetch(world.base + '/api/auth/status')).json()).signIn === false) {
+      login.token = (await call('/api/account/sign-in', { on: true, username: login.username, password: login.password })).token;
+    }
     await page.goto(world.base + '/status');
     await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
   };
   // #338: Account's password form is for a signed-in viewer; /account is shot last, after Create login.
   // The Usenet page (#331) shows the saved provider to a signed-in viewer.
-  const before = { '/setup/connect': signIn, '/results': signIn, '/account': signIn, '/usenet': signIn, '/setup/try': signIn, '/install': signIn, '/indexers': signIn };
+  // Install shows its link (or asks for this machine's address, as at 127.0.0.1 here) once setup's parts passed: the
+  // world has the provider and an indexer, so the fake TMDB key is saved first.
+  const withTmdb = async (page) => {
+    await signIn(page);
+    await call('/api/lookups/tmdb', { key: 'synthetic-tmdb-key' }); // the world's fake TMDB key (ui/world.mjs TMDB_KEY)
+  };
+  const before = { '/setup/connect': signIn, '/results': signIn, '/account': signIn, '/usenet': signIn, '/setup/try': signIn, '/install': withTmdb, '/indexers': signIn };
   // A page's extra states, each shot after the page itself as `<page>-<state>-<theme>-<width>`.
   // Indexers (#330): a second indexer that refuses its key (the world's key-checking indexer), added once.
   let refusing = false;
   const states = {
+    // The login (owner, 2026-12-01): the recovery key after a change, "Forgot your login?" signed out, and sign-in off.
+    '/account': {
+      'new-key': async (page) => {
+        const form = page.locator('form[data-search-target="password"]');
+        await form.getByLabel('Current password', { exact: true }).fill(login.password);
+        await form.getByRole('button', { name: 'Save login' }).click();
+        await page.getByLabel('Recovery key', { exact: true }).waitFor();
+        login.token = await page.evaluate(() => localStorage.getItem('auth_token'));
+      },
+      forgot: async (page) => {
+        await page.evaluate(() => localStorage.removeItem('auth_token'));
+        await page.reload();
+        await page.getByRole('button', { name: 'Forgot your login?' }).click();
+        await page.getByRole('dialog').waitFor();
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('[role=dialog]')).opacity === '1'); // its fade-in
+      },
+      'sign-in-off': async (page) => {
+        await call('/api/account/sign-in', { on: false, currentPassword: login.password });
+        await page.reload();
+        await page.getByText('Sign-in is off', { exact: true }).waitFor();
+      },
+    },
+    // Install with no address to tell (a container opened at localhost, no BASE_URL): the page asks for it.
+    '/install': {
+      'address-box': async (page) => {
+        await page.route('**/api/install/link', (r) => r.fulfill({ json: { url: null, askAddress: true,
+          why: "KaijuFlow runs in a container, so it can't see this machine's address on your network. Type the address below (for example http://192.168.1.20:1337), or open these settings from it." } }));
+        await page.reload();
+        await page.getByLabel("This machine's address", { exact: true }).waitFor();
+      },
+    },
     '/indexers': {
       failing: async (page) => {
         if (!refusing) {
@@ -112,8 +157,8 @@ try {
     }
   }
 } finally {
-  await browser.close();
-  await world.stop();
+  await browser?.close();
+  await world?.stop();
   fs.rmSync(root, { recursive: true, force: true });
 }
 fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify(summary, null, 2));

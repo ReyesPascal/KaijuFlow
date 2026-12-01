@@ -1,7 +1,8 @@
 // Search with nothing to set (#335): the search switches are fixed at today's defaults and Zyclops is deleted. An old
 // config holding every search switch (each set off its default) and Zyclops (its endpoint and an indexer routed
 // through it) loads, loses them on disk, and searches the same fakes with the same results as a config that never
-// had them: the indexer is asked directly, with the same queries, and the player gets the same stream list.
+// had them: the indexer is asked directly, with the same queries, and the player gets the same stream list. An old
+// config with the addon switched off (the old Dashboard's switch, gone with #341) lists the same too.
 // Each config runs in its own KaijuFlow process (parity/search-child.mjs), as a config is loaded once per start.
 // The indexer, TVDB, Cinemeta and Zyclops are fakes on loopback.
 import assert from 'node:assert/strict';
@@ -125,6 +126,14 @@ try {
   assert.equal('zyclops' in d.indexers[0], false);
   assert.equal(d.indexers[0].url, indexer + '/api');
   report.results.push({ id: 'the old config loses the search switches and Zyclops on disk', status: 'pass' });
+
+  // r2: the old Dashboard's "Addon" switch is gone (#341) and nothing in the app sets it again, so an old config with the
+  // addon switched off would empty every list for good. The setting goes like the other deleted ones.
+  const off = await search({ ...fresh, addonEnabled: false });
+  assert.deepEqual(off.streams, before.streams, 'the player gets the same stream list');
+  assert.doesNotMatch(off.out, /Addon is disabled/);
+  assert.equal('addonEnabled' in diskConfig(), false, 'gone from disk');
+  report.results.push({ id: 'an old config with the addon switched off lists as a fresh one and loses the switch', status: 'pass' });
   report.status = 'pass';
 } catch (e) {
   Object.assign(report, { status: 'fail', error: String(e?.stack || e) });

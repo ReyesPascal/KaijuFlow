@@ -50,7 +50,10 @@ const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', '
   'deadNzbDbMode', 'deadNzbDbTTL', 'deadNzbDbMaxSizeMB',
   'streamingMode', 'nzbdavProxyEnabled', 'nzbdavStreamingMethod', 'nzbdavStreamBufferMB', 'nzbdavPipeBufferMB', 'nzbdavCacheTimeouts',
   // The AltMount prepare cap (#332): env only (ALTMOUNT_PREPARE_TIMEOUT).
-  'altmountPrepareTimeout'];
+  'altmountPrepareTimeout',
+  // The old Dashboard's "Addon" switch (r2 of spec #323): its card went with #341 and nothing sets it again, so an old
+  // false would empty every list for good. The addon is always on. Its card order went with the same Dashboard.
+  'addonEnabled', 'cardOrder'];
 
 /** Env vars of the deleted settings: set, they are ignored (startup says so). */
 export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_BACKUPS', 'ULTIMATE_FALLBACK_BACKUP_PROCESSING_LIMIT',

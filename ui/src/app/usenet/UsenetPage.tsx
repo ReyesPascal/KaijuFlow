@@ -19,7 +19,7 @@ function AltmountLine() {
   }, []);
   useEffect(check, [check]);
   return (
-    <Block title="AltMount" note="Prepares each release to play">
+    <Block title="AltMount" note="Streams each Source KaijuFlow plays">
       <div className="flex flex-col gap-1.5 px-4 py-3" role="status" aria-live="polite">
         {!s ? (
           <StateLine tone="checking">Checking AltMount…</StateLine>
@@ -61,7 +61,7 @@ export function UsenetPage() {
   const tlsLandings = useTlsLandings();
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title="Usenet" sub="Your Usenet provider, and AltMount, which plays its releases." />
+      <PageHead title="Usenet" sub="Your Usenet provider, and AltMount, which streams from it." />
       {status === 'setup_required' ? (
         <p className="m-0">
           This KaijuFlow has no login yet.{' '}

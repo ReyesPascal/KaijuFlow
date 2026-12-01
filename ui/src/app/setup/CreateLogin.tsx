@@ -1,4 +1,6 @@
-// Setup step 1, Create login (#326): the login for this KaijuFlow, made with KaijuFlow's own account creation.
+// Setup step 1, Create login (#326): the login for this KaijuFlow, made with KaijuFlow's own account creation, and
+// shown its recovery key once; or "No sign-in" beside it (owner, 2026-12-01): anyone on the network then opens the
+// settings, and Account can turn a sign-in on later.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useForm } from 'react-hook-form';
@@ -8,6 +10,8 @@ import { Block, MainAndRail, PageHead } from '@/components/layout';
 import { Button, FormFooter, StateLine, TextField, type SaveResult } from '@/components/form';
 import { useAuth } from '@/auth/auth';
 import { SignInForm } from '@/auth/SignIn';
+import { PasswordField } from '@/components/PasswordField';
+import { RecoveryKey } from '@/auth/RecoveryKey';
 import { api } from '@/lib/api';
 import { SetupRail } from './SetupRail';
 import { useSetupState } from './useSetupState';
@@ -25,9 +29,10 @@ const schema = z
 type Values = z.infer<typeof schema>;
 
 function CreateLoginForm() {
-  const { signedIn } = useAuth();
+  const { signedIn, signInTurnedOff } = useAuth();
   const navigate = useNavigate();
   const [result, setResult] = useState<SaveResult>({ phase: 'idle' });
+  const [made, setMade] = useState<{ token: string; key: string } | null>(null);
   const {
     register,
     handleSubmit,
@@ -38,11 +43,13 @@ function CreateLoginForm() {
   });
   const submit = handleSubmit(async (v) => {
     setResult({ phase: 'busy' });
-    const r = await api<{ token?: string; error?: string; message?: string }>('/api/auth/setup', {
+    const r = await api<{ token?: string; recoveryKey?: string; error?: string; message?: string }>('/api/auth/setup', {
       method: 'POST',
       body: { username: v.username, password: v.password },
     });
     if (r.status === 200 && r.body.token) {
+      // The page goes on once the key is kept: signing in first would swap this form for "already has its login".
+      if (r.body.recoveryKey) return setMade({ token: r.body.token, key: r.body.recoveryKey });
       signedIn(r.body.token);
       navigate('/setup/connect');
       return;
@@ -53,23 +60,44 @@ function CreateLoginForm() {
       text: r.body.error ?? r.body.message ?? `KaijuFlow answered ${r.status}.`,
     });
   });
+  const noSignIn = async () => {
+    setResult({ phase: 'busy' });
+    const r = await api<{ signIn?: boolean; error?: string; message?: string }>('/api/auth/setup', { method: 'POST', body: { noSignIn: true } });
+    if (r.status === 200 && r.body.signIn === false) {
+      signInTurnedOff();
+      navigate('/setup/connect');
+      return;
+    }
+    setResult({ phase: 'done', ok: false, text: r.body.error ?? r.body.message ?? `KaijuFlow answered ${r.status}.` });
+  };
+  if (made) {
+    return (
+      <RecoveryKey
+        value={made.key}
+        doneText="I kept it, go on"
+        onDone={() => {
+          signedIn(made.token);
+          navigate('/setup/connect');
+        }}
+      />
+    );
+  }
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-4 p-4">
       <TextField label="Username" autoComplete="username" wrapClass="sm:max-w-[360px]" error={errors.username?.message} {...register('username')} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          label="Password"
-          type="password"
-          autoComplete="new-password"
-          hint="At least 4 characters"
-          error={errors.password?.message}
-          {...register('password')}
-        />
-        <TextField label="Password again" type="password" autoComplete="new-password" error={errors.again?.message} {...register('again')} />
+        <PasswordField label="Password" autoComplete="new-password" hint="At least 4 characters" error={errors.password?.message} {...register('password')} />
+        <PasswordField label="Password again" autoComplete="new-password" error={errors.again?.message} {...register('again')} />
       </div>
-      <FormFooter result={result} busyText="Creating your login…">
+      <p className="m-0 text-[13px] text-text-muted">
+        Or choose No sign-in: anyone on your network can then open these settings. Account can add a login later.
+      </p>
+      <FormFooter result={result} busyText="Saving…">
         <Button kind="primary" type="submit" disabled={result.phase === 'busy'}>
           Create login
+        </Button>
+        <Button onClick={noSignIn} disabled={result.phase === 'busy'}>
+          No sign-in
         </Button>
       </FormFooter>
     </form>
@@ -78,12 +106,12 @@ function CreateLoginForm() {
 
 /** A login exists: say so, and go on (signed in) or sign in first. */
 function AlreadyMade() {
-  const { status } = useAuth();
+  const { status, signIn } = useAuth();
   const { state } = useSetupState();
   return (
     <Block title="Your login" note="Already made">
       <div className="flex flex-col gap-3 px-4 pt-3">
-        <StateLine tone="ok">This KaijuFlow already has its login.</StateLine>
+        <StateLine tone="ok">{signIn ? 'This KaijuFlow already has its login.' : 'This KaijuFlow is set up with no sign-in.'}</StateLine>
         {status === 'authenticated' && (
           <Link
             to={state?.next ?? '/setup/connect'}

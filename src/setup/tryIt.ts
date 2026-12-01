@@ -26,7 +26,7 @@ export interface TryDeps {
   isHealthy: (result: HealthCheckResult) => boolean;
 }
 
-const releases = (n: number) => `${n} release${n === 1 ? '' : 's'}`;
+const sources = (n: number) => `${n} Source${n === 1 ? '' : 's'}`; // GLOSSARY: one indexer's NZB is a Source
 
 export async function tryIt(deps: TryDeps): Promise<TryResult> {
   let found: Awaited<ReturnType<TryDeps['find']>>;
@@ -39,7 +39,7 @@ export async function tryIt(deps: TryDeps): Promise<TryResult> {
   const title = found.title ? `${found.title}${found.year ? ` (${found.year})` : ''}` : fallbackTitle;
   const n = found.sources.length;
   if (n === 0) {
-    return { title, found: 0, ok: false, message: `Your indexers found no releases of ${title}. Check your indexer on Connect, then try again.` };
+    return { title, found: 0, ok: false, message: `Your indexers found no Sources of ${title}. Check your indexer on Connect, then try again.` };
   }
   const source = found.sources[0];
   let result: HealthCheckResult;
@@ -49,11 +49,11 @@ export async function tryIt(deps: TryDeps): Promise<TryResult> {
     result = { status: 'error', message: (e as Error).message, playable: false };
   }
   const healthy = deps.isHealthy(result);
-  const top = { title: source.title ?? 'The top release', indexer: source.indexerName, healthy, message: result.message };
+  const top = { title: source.title ?? 'The top Source', indexer: source.indexerName, healthy, message: result.message };
   return {
     title, found: n, top, ok: healthy,
     message: healthy
-      ? `Found ${releases(n)}. The top one checked healthy, so KaijuFlow can play it.`
-      : `Found ${releases(n)}, but the top one did not pass its check: ${result.message}. When you press Play, KaijuFlow skips a release that fails and plays the next.`,
+      ? `Found ${sources(n)}. The top one checked healthy, so KaijuFlow can play it.`
+      : `Found ${sources(n)}, but the top one did not pass its check: ${result.message}. When you press Play, KaijuFlow skips a Source that fails and plays the next.`,
   };
 }

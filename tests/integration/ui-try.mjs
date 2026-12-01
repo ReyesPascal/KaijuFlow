@@ -90,6 +90,7 @@ try {
     root,
     config: { healthChecks: { providers: [] }, indexers: [] },
     redirects: { 'https://v3-cinemeta.strem.io': cinemeta.url },
+    selfAliases: ['http://192.168.1.20:1337'],
   });
   const { base, backend, news } = world;
   // Releases with NZBs whose articles the fake news server holds (a healthy one on top), and one whose are missing.
@@ -153,7 +154,7 @@ try {
     await page.goto(lanBase + '/setup/try');
     const tryIt = page.getByRole('region', { name: 'Try it' });
     await tryIt.getByText('The Matrix (1999)').first().waitFor();
-    await tryIt.getByRole('status').getByText('Found 2 releases. The top one checked healthy, so KaijuFlow can play it.').waitFor({ timeout: 30_000 });
+    await tryIt.getByRole('status').getByText('Found 2 Sources. The top one checked healthy, so KaijuFlow can play it.').waitFor({ timeout: 30_000 });
     await tryIt.getByText(top.title).waitFor();
     await tryIt.getByText('Healthy', { exact: true }).waitFor();
     assert.equal(await page.getByRole('region', { name: 'Locked' }).count(), 0);
@@ -212,7 +213,7 @@ try {
         for (const path of ['/setup/try', '/install']) {
           await p.goto(lanBase + path);
           await p.locator('main h1').waitFor();
-          if (path === '/setup/try') await p.getByRole('region', { name: 'Try it' }).getByRole('status').getByText(/Found 2 releases/).waitFor({ timeout: 30_000 });
+          if (path === '/setup/try') await p.getByRole('region', { name: 'Try it' }).getByRole('status').getByText(/Found 2 Sources/).waitFor({ timeout: 30_000 });
           else await p.getByRole('textbox', { name: 'Manifest link' }).waitFor();
           const axe = await new AxeBuilder({ page: p }).analyze();
           assert.deepEqual(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`), [], `${path} ${colorScheme} ${width}`);
@@ -223,6 +224,31 @@ try {
       }
     }
   });
+  await check('opened at localhost with no address to tell, Install asks for this machine\'s address: prefilled from the browser, a local or silent address refused in words, one KaijuFlow answers at saved as the base URL, and the link shows', async () => {
+    const { ctx, page: p } = await open();
+    await p.goto(`http://localhost:${port}/install`);
+    const box = p.getByLabel("This machine's address", { exact: true });
+    assert.equal(await box.inputValue(), `http://localhost:${port}`, 'prefilled from what the browser shows');
+    const save = p.getByRole('button', { name: 'Test and save' });
+    await save.click();
+    await p.getByText('That address only works on this machine.', { exact: false }).waitFor();
+    await box.fill('192.168.1.21:1337');
+    await save.click();
+    await p.getByText("Not saved: KaijuFlow didn't answer at http://192.168.1.21:1337.", { exact: false }).waitFor();
+    assert.equal(JSON.parse(fs.readFileSync(root + '/config/config.json', 'utf8')).baseUrl, undefined, 'nothing saved');
+    await box.fill('http://192.168.1.20:1337/');
+    await save.click();
+    const link = p.getByRole('textbox', { name: 'Manifest link' });
+    await link.waitFor();
+    assert.equal(await link.inputValue(), `http://192.168.1.20:1337/stremio/${manifestKey}/manifest.json`);
+    await p.getByText('Built from the address you saved, http://192.168.1.20:1337', { exact: false }).waitFor();
+    assert.equal(JSON.parse(fs.readFileSync(root + '/config/config.json', 'utf8')).baseUrl, 'http://192.168.1.20:1337', 'saved as the base URL');
+    // The saved address counts as BASE_URL does: the link is the same from any address.
+    const anyHost = await getWithHost(base, '/api/install/link', '10.0.0.9:1337', token);
+    assert.equal(anyHost.json.url, `http://192.168.1.20:1337/stremio/${manifestKey}/manifest.json`);
+    await ctx.close();
+  });
+
   await check('seam 2: with BASE_URL set the link uses it, whatever address the viewer reached', async () => {
     // The same install restarted with BASE_URL (one server at a time: they share config/ and users.json).
     await world.stop();

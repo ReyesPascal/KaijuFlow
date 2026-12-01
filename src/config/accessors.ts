@@ -46,9 +46,6 @@ function envEnum<T extends string>(name: string, allowed: T[]): T | undefined {
 
 // Export config in the format expected by the rest of the app
 export const config: Config = {
-  get addonEnabled() {
-    return configData.addonEnabled !== false;
-  },
   get devDiagnostics() {
     return configData.devDiagnostics === true;
   },
@@ -83,9 +80,6 @@ export const config: Config = {
   /** The TMDB and TVDB keys. The search switches are fixed (searchSwitches.ts). */
   get searchConfig(): SearchConfig {
     return configData.searchConfig || {};
-  },
-  get cardOrder() {
-    return configData.cardOrder;
   },
   get filters(): FilterConfig {
     return configData.filters || { sortOrder: PREFER_DEFAULT, enabledPriorities: { resolution: {} } };
