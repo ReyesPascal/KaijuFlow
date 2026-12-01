@@ -1,8 +1,8 @@
-// The one delivery against fake AltMount (#23, #334): KaijuFlow serves the video itself, inline. Pipe and direct are
-// deleted (#334): an old config that chose one of them, with its buffer sizes, User-Agents and cache and Source memory
-// settings, loads without them and plays through the one delivery, and so does an old env naming a delivery.
-// Application modules are real; the Backend is fake. Ultimate Fallback off (the owner's setup, with it on, is
-// parity-play-time-check). Checks what the player receives, and that seeking works.
+// The one delivery against fake AltMount (#23, #334): KaijuFlow serves the video itself. Pipe and direct are deleted
+// (#334): an old config that chose one of them, with its buffer sizes, User-Agents and cache and Source memory settings,
+// loads without them and plays through the one delivery, and so does an old env naming a delivery. The Play entry has
+// no switch since #332, so the delivery answers a list entry with a 302 to its video route (/v), which a player follows
+// (playThrough). Application modules are real; the Backend is fake. Checks what the player receives, and that seeking works.
 // Every Source is checked when it is played (#191): the fake news server holds their articles.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -50,6 +50,17 @@ try {
   const results = [];
   const check = async (id, fn) => { const before = backend.requests.length; try { await fn(); results.push({ id, status: 'pass' }); } catch (e) { results.push({ id, status: 'fail', error: String(e), requests: backend.requests.slice(before).slice(-15) }); } };
   const get = (url, range) => fetch(url, { headers: range ? { Range: range } : {}, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+  /** What a player gets from KaijuFlow's own delivery: the 302 to KaijuFlow's video route, followed with the same Range. */
+  const playThrough = async (url, range) => {
+    const r = await get(url, range);
+    assert.equal(r.status, 302, 'KaijuFlow\'s own delivery redirects to its video route');
+    await r.arrayBuffer();
+    const loc = new URL(r.headers.get('location'), url);
+    assert.equal(loc.origin, new URL(url).origin, 'to KaijuFlow, not the Backend');
+    assert.match(loc.pathname, /\/play\/v$/, 'to the video route');
+    assert.ok(!leaks(loc.href), 'key must not appear in the redirect');
+    return get(loc.href, range);
+  };
 
   await check('an-old-config-loses-the-delivery-buffer-user-agent-and-cache-settings', async () => {
     for (const k of Object.keys(OLD)) assert.equal(k in loaded, false, `${k} loaded`);
@@ -60,16 +71,16 @@ try {
   await check('the-one-delivery-plays-seeks-hides-key', async () => {
     const media = mediaFor('one'), title = 'KaijuFlow.Delivery.one.2026.1080p.WEB-DL.H264';
     const url = tileUrl(backend.addMovie('one', title, media), title);
-    const full = await get(url);
-    assert.equal(full.status, 200, 'should play inline, not redirect to AltMount');
+    const full = await playThrough(url);
+    assert.equal(full.status, 200, 'should play through KaijuFlow, not AltMount');
     assertBytes(Buffer.from(await full.arrayBuffer()), media);
     assert.ok(!leaks(headerText(full.headers)), 'key must not appear in headers the player receives');
-    const seek = await get(url, 'bytes=10-29');
+    const seek = await playThrough(url, 'bytes=10-29');
     assert.equal(seek.status, 206, 'seek should return 206');
     assertBytes(Buffer.from(await seek.arrayBuffer()), media.subarray(10, 30));
     assert.equal(seek.headers.get('content-range'), `bytes 10-29/${media.length}`);
     assert.ok(!leaks(headerText(seek.headers)), 'key must not appear in seek headers');
-    const tail = await get(url, 'bytes=40-');
+    const tail = await playThrough(url, 'bytes=40-');
     assert.equal(tail.status, 206, 'an open range returns 206');
     assertBytes(Buffer.from(await tail.arrayBuffer()), media.subarray(40));
     assert.equal(backend.submitsFor('one'), 1, 'seek should not resubmit');

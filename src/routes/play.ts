@@ -23,7 +23,7 @@ import { userAgent } from '../userAgent.js';
 
 interface PlayDeps {
   config: Config;
-  handleStream: (req: any, res: any, proxyFn?: (req: any, res: any, videoPath: string) => Promise<void>) => Promise<void>;
+  handleStream: (req: any, res: any) => Promise<void>;
   isStreamCached: (nzbUrl: string, title: string) => boolean;
 }
 
@@ -80,7 +80,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
 
     // Delegate to the stream handler (caching, Backend prepare, streaming, fallback)
     try {
-      await handleStream(req, res, proxyVideoStream);
+      await handleStream(req, res);
     } catch (error) {
       if (!res.headersSent) {
         res.status(500).json({ error: 'Stream handler failed' });

@@ -175,11 +175,24 @@ function assertFailureVideo(r) {
   assert.ok(r.body.length > 10_000, 'failure video is not Backend media');
 }
 
-/** Run fn with these Ultimate Fallback settings on top of the suite's, then put the suite's back. */
+/** The owner's tuning, env only since #332: a setting's env name. */
+const TUNING_ENV = { candidateCount: 'ULTIMATE_FALLBACK_CANDIDATE_COUNT', priorityMoviesTimeoutSeconds: 'ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT' };
+
+/** Run fn with these env vars set (undefined: unset), then put the old values back. */
+async function withEnv(vars, fn) {
+  const saved = Object.fromEntries(Object.keys(vars).map(k => [k, process.env[k]]));
+  const set = vs => { for (const [k, v] of Object.entries(vs)) { if (v === undefined) delete process.env[k]; else process.env[k] = String(v); } };
+  set(vars);
+  try { return await fn(); } finally { set(saved); }
+}
+
+/** Run fn with these Ultimate Fallback settings on top of the suite's (the owner's tuning through its env), then put
+ *  the suite's back. */
 async function withSettings(w, patch, fn) {
-  const saved = w.configData.ultimateFallback;
-  w.configData.ultimateFallback = { ...saved, ...patch };
-  try { return await fn(); } finally { w.configData.ultimateFallback = saved; }
+  const env = {}, saved = w.configData.ultimateFallback, rest = {};
+  for (const [k, v] of Object.entries(patch)) { if (TUNING_ENV[k]) env[TUNING_ENV[k]] = v; else rest[k] = v; }
+  w.configData.ultimateFallback = { ...saved, ...rest };
+  try { return await withEnv(env, fn); } finally { w.configData.ultimateFallback = saved; }
 }
 
 /** Per Source tag, when the fake news server was first asked for one of its articles and when it last answered. */
@@ -2094,11 +2107,9 @@ function assertWithinExoPlayerBudget(r) {
   assert.ok(r.at >= 7000 && r.at < 10500, `it answered after ${r.at} ms, within the 8 s ExoPlayer budget`);
 }
 
-/** Run fn with AltMount's prepare timeout (seconds) set, then put the suite's back. */
+/** Run fn with AltMount's prepare timeout (seconds) set through its env (env only since #332), then put the suite's back. */
 async function withPrepareTimeout(w, sec, fn) {
-  const saved = w.configData.altmountPrepareTimeout;
-  w.configData.altmountPrepareTimeout = sec;
-  try { return await fn(); } finally { w.configData.altmountPrepareTimeout = saved; }
+  return withEnv({ ALTMOUNT_PREPARE_TIMEOUT: sec }, fn);
 }
 
 /** One request of a play, its redirect not followed: { status, location, at } (at: ms it took). */

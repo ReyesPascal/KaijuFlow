@@ -106,7 +106,6 @@ export interface Config {
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
-  altmountPrepareTimeout?: number;
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
   easynewsPassword?: string;
@@ -129,7 +128,7 @@ export interface IndexerPreset {
 export type Tab = 'dashboard' | 'install';
 
 
-export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'filters' | 'healthChecks' | 'ultimateFallback' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
+export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'filters' | 'healthChecks' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
 
 export interface LogEntry {
   timestamp: string;

@@ -43,7 +43,7 @@ KaijuFlow's address a Stream's play link points at (`/play/stream/...`, and `/pl
 _Avoid_: nzbdav route, stream proxy (unqualified)
 
 **Delivery**:
-How a Play route gets the video to the player: through KaijuFlow's own buffer, inline or by a redirect to `/play/v`. There is one way and no setting (#334: `pipe` and `direct`, the `playDeliveryMethod` setting and both buffer sizes were deleted); KaijuFlow always plays through the Backend. The UI never names it.
+How a Play route gets the video to the player: through KaijuFlow's own buffer, by a redirect to its video route `/play/v` (the inline path, used only with the fallback off, went with #332). There is one way and no setting (#334: `pipe` and `direct`, the `playDeliveryMethod` setting and both buffer sizes were deleted); KaijuFlow always plays through the Backend. The UI never names it.
 _Avoid_: delivery method, streaming method, streaming mode, proxy (as a choice)
 
 **Parity**:

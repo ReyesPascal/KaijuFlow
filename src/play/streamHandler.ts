@@ -23,7 +23,7 @@ import { requireHealthySource } from './playTimeCheck.js';
 import { WalkLimits, WALK_MAX_GRABS } from './walk.js';
 import { grabRelease, refusedBy } from './releaseGrab.js';
 import { encodeTileEnvelope, parseTilePayload } from './redirectHelpers.js';
-import { serveVideo, type InlineProxy } from './delivery.js';
+import { serveVideo } from './delivery.js';
 import { keepAlive } from './keepAlive.js';
 import { ProxyCircuitAbortError } from '../proxy.js';
 import { resolveBaseUrl } from '../utils/urlHelpers.js';
@@ -414,7 +414,6 @@ function dedupKey(backend: Backend, candidate: { nzbUrl: string; title: string }
 export async function handleStream(
   req: Request,
   res: ExpressResponse,
-  proxyFn?: InlineProxy,
 ): Promise<void> {
   const backend = getActiveBackend();
   // Express returns string[] for repeated query keys (`?t=a&t=b`). Take the
@@ -519,8 +518,7 @@ export async function handleStream(
     const group = getFallbackGroup(fallbackGroupId);
     if (group) {
       // Walk from clicked index through end of group, then wrap to top through
-      // clicked-1 — every untried candidate gets a turn. Same wrap-from-clicked
-      // walk for both userPickFallback='fallback-chain' and 'uf-lobby' modes.
+      // clicked-1 — every untried candidate gets a turn.
       candidates.length = 0;
       const clickedIdx = group.candidates.findIndex(
         c => c.nzbUrl === nzbUrl && c.title === title
@@ -578,7 +576,7 @@ export async function handleStream(
         // to a fresh candidate loop via the live videoPathExists gate above.
         if (verbose) console.log(`📦 Stream dedup hit (delivered ${Math.round((Date.now() - cached.timestamp) / 1000)}s ago)`);
         logPlayedOnce(req, cached.played, cached.streamData.videoPath);
-        await serveVideo(req, res, cached.streamData, proxyFn);
+        await serveVideo(req, res, cached.streamData);
         return;
       }
     }
@@ -631,7 +629,7 @@ export async function handleStream(
           const fromGroup = fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.candidates.find(c => c.title === streamData.sourceTitle) : undefined;
           logPlayedOnce(req, { title: streamData.sourceTitle, indexerName: fromGroup?.indexerName, flow: fromGroup?.flow, proof: fromGroup?.proof }, streamData.videoPath);
         }
-        await serveVideo(req, res, streamData, proxyFn);
+        await serveVideo(req, res, streamData);
         return;
       } catch (err) {
         // Two reasons we land here:
@@ -664,7 +662,7 @@ export async function handleStream(
     if (usable) {
       const idxTag = usable.candidateIndex !== undefined ? `#${usable.candidateIndex} ` : '';
       console.log(`👑 Ultimate-Fallback [${sessionKey}] Primary path no longer available — falling back to backup: ${idxTag}${usable.title} [${usable.indexerName}]`);
-      await serveVideo(req, res, usable, proxyFn);
+      await serveVideo(req, res, usable);
       return;
     }
     if (walkFoundNoSource) {
@@ -718,22 +716,16 @@ export async function handleStream(
   const logDeadSkips = !deadSkipLoggedGroups.has(deadSkipKey);
 
   // Build candidate order.
-  // user_pick + UF enabled: honor the click, try only that NZB, fall into UF lobby on failure.
-  // Otherwise (UF tile click / lobby fall-through): prefer UF's pre-vetted backups, then
+  // user_pick: a failed list entry walks on down the list, the only way (#190, #332).
+  // Otherwise (UF tile click): prefer UF's pre-vetted backups, then
   // resume sequential from after the last vetted URL.
-  const ufLobbyAvailable = isUltimateFallbackActive();
   const sessionBackups = sessionKey ? getSessionBackups(sessionKey) : null;
-  // What a failed list entry does: walk on down the list (the default, #190) or fall into the Best entry.
-  const userPickMode = globalConfig.ultimateFallback?.userPickFallback ?? 'fallback-chain';
   if (userPick && redirectCount === 0) {
-    console.log(`🎯 User-pick attempt: userPickFallback=${userPickMode}, sk=${sessionKey || 'none'}, fbg=${fallbackGroupId || 'none'}`);
+    console.log(`🎯 User-pick attempt: sk=${sessionKey || 'none'}, fbg=${fallbackGroupId || 'none'}`);
   }
   const candidateOrder: number[] = [];
-  if (userPick && ufLobbyAvailable && userPickMode !== 'fallback-chain') {
-    candidateOrder.push(candidateStart);
-  } else if (userPick && userPickMode === 'fallback-chain') {
-    // Walk results from clicked through end. Skip the vetted-backup-priority
-    // branch — sequential order is what the user opted into.
+  if (userPick) {
+    // Walk results from clicked through end. Skip the vetted-backup-priority branch.
     for (let i = candidateStart; i < maxCandidates; i++) candidateOrder.push(i);
   } else if (sessionBackups?.backupUrls?.size && candidates.length > 0) {
     for (let i = candidateStart; i < maxCandidates; i++) {
@@ -767,7 +759,7 @@ export async function handleStream(
       recentDeliveries.set(dedupKey(backend, candidate, play), { streamData, timestamp: Date.now(), played: candidate });
     }
     logPlayedOnce(req, candidate, streamData.videoPath);
-    await serveVideo(req, res, streamData, proxyFn);
+    await serveVideo(req, res, streamData);
   };
 
   // The first Source the first-Source switch left preparing (#192), to go back to if every later one fails.
@@ -871,36 +863,13 @@ export async function handleStream(
       const err = error as Error;
       console.error(`\u274C Stream failed [${i + 1}/${maxCandidates}] ${candidate.title}: ${err.message}`);
       logPlayFailed(candidate.title, candidate.indexerName, err);
-
-      // User-pick failure: fall straight into the UF lobby instead of walking the candidate chain.
-      // The user explicitly chose this NZB; when it fails, UF's pre-vetted pool is the fallback.
-      if (
-        userPick
-        && sessionKey
-        && isUltimateFallbackActive()
-        && userPickMode === 'uf-lobby'
-        && keep.canRedirect()
-        && !res.headersSent
-      ) {
-        // Site 4 of 6: build a fresh UF envelope so sk + fbg + rc all survive
-        // iOS handoff (single `t` query param, no `&` after the path).
-        const lobbyT = encodeTileEnvelope({
-          sk: sessionKey,
-          ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
-          rc: redirectCount + 1,
-        });
-        const lobbyUrl = new URL(`${resolveBaseUrl(req)}${req.baseUrl}/stream/ultimate-fallback?t=${lobbyT}`);
-        console.log(`👑 User-pick failed — redirecting to UF lobby (rc=${redirectCount + 1})`);
-        res.redirect(302, lobbyUrl.href);
-        return;
-      }
     }
   }
 
   // In walk-on mode, every Source after the first-Source switch failed while the clicked Source is still preparing
   // (or became ready meanwhile): go back to it instead of the failure video. Wait for it in this request's time,
-  // else a self-redirect resumes at it. The UF-lobby order below keeps its redirect behavior.
-  if (userPick && userPickMode === 'fallback-chain' && (candidateStart > 0 || warming !== undefined)
+  // else a self-redirect resumes at it.
+  if (userPick && (candidateStart > 0 || warming !== undefined)
     && !circuitAborted && !res.headersSent && !req.socket.destroyed) {
     const first = candidates[0];
     const recalled = recall(first, play);
@@ -920,29 +889,6 @@ export async function handleStream(
         logPlayFailed(first.title, first.indexerName, error);
       }
     }
-  }
-
-  // User-pick loop exhausted without serving (e.g. the clicked NZB was dead-cached and
-  // `continue`d past the catch-block's lobby redirect). Fall into the UF lobby as the
-  // final fallback before the failure video. Only fires when userPickFallback='uf-lobby'.
-  if (
-    userPick
-    && sessionKey
-    && isUltimateFallbackActive()
-    && userPickMode === 'uf-lobby'
-    && keep.canRedirect()
-    && !res.headersSent
-  ) {
-    // Site 5 of 6: same fresh-envelope pattern as site 4.
-    const lobbyT = encodeTileEnvelope({
-      sk: sessionKey,
-      ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
-      rc: redirectCount + 1,
-    });
-    const lobbyUrl = new URL(`${resolveBaseUrl(req)}${req.baseUrl}/stream/ultimate-fallback?t=${lobbyT}`);
-    console.log(`👑 User-pick exhausted — redirecting to UF lobby (rc=${redirectCount + 1})`);
-    res.redirect(302, lobbyUrl.href);
-    return;
   }
 
   // All candidates exhausted -- serve the 3-hour failure video. The long duration

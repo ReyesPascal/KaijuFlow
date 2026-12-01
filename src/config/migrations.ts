@@ -266,11 +266,11 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
 {
   if (dropDeletedSettings(configData as unknown as Record<string, unknown>)) {
     saveConfigFile(configData);
-    console.log('✅ Removed deleted settings: the list-time health checks (#191), Auto-queue (#226), backups (#192), the search methods (#285), the search switches and Zyclops (#335)');
+    console.log('✅ Removed deleted settings: the list-time health checks (#191), Auto-queue (#226), backups (#192), the search methods (#285), the search switches and Zyclops (#335), the old Ultimate Fallback group (#332)');
   }
   const ignored = DELETED_ENV.filter(name => process.env[name] !== undefined && process.env[name] !== '');
   if (ignored.length > 0) {
-    console.warn(`⚠️  Deprecated env vars set but ignored: ${ignored.join(', ')}. A Source is always checked when it is played, only the Source being played is prepared, and a failed list entry walks the whole list.`);
+    console.warn(`⚠️  Deprecated env vars set but ignored: ${ignored.join(', ')}. A Source is always checked when it is played, only the Source being played is prepared, a failed list entry walks the whole list, and the Play entry is always on.`);
   }
   const fixed = FIXED_ENV.filter(name => process.env[name] !== undefined && process.env[name] !== '');
   if (fixed.length > 0) {
@@ -286,9 +286,8 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
   }
 }
 
-// Migrate NZB Fallback → Ultimate Fallback. UF fully replaces fallback semantics;
-// migrants land on the UF default baseline (on-results, the Head start, #206)
-// rather than deriving from prior NZB Fallback toggles — fresh start.
+// Remove the legacy NZB Fallback fields. Ultimate Fallback (the Play entry, the Head start, walking on) fully replaces
+// it and is always on (#332), so there is nothing to carry over.
 {
   const c = configData as any;
   const hadFallback = c.nzbdavFallbackEnabled !== undefined
@@ -298,28 +297,13 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
     || c.autoResolveTargets !== undefined;
 
   if (hadFallback) {
-    const fallbackWasEnabled = c.nzbdavFallbackEnabled === true;
-    const userHasUR = c.ultimateFallback?.enabled !== undefined;
-    if (fallbackWasEnabled && !userHasUR) {
-      const ur = (c.ultimateFallback ??= {});
-      ur.enabled = true;
-      ur.candidateCount = 1;
-      ur.preferenceMode = 'priority';
-      ur.whenToResolve = 'on-results';
-      // 'uf-lobby' = "Use Ultimate Fallback to Resolve From Top of List"
-      // — closest 1:1 to NZB Fallback's v1.3.0 behavior (auto-iterate
-      // candidates from the start of the list when a stream tile fails).
-      ur.userPickFallback = 'uf-lobby';
-    }
     delete c.nzbdavFallbackEnabled;
     delete c.nzbdavMaxFallbacks;
     delete c.nzbdavFallbackOrder;
     delete c.autoResolveOnSearch;
     delete c.autoResolveTargets;
     saveConfigFile(configData);
-    console.log(fallbackWasEnabled && !userHasUR
-      ? '✅ Migrated NZB Fallback → Ultimate Fallback (sequential, lobby-from-top on tile failure, no health checks, no backups)'
-      : '✅ Removed legacy NZB Fallback config fields');
+    console.log('✅ Removed legacy NZB Fallback config fields');
   }
 
   const removedEnv = ['NZBDAV_FALLBACK_ENABLED', 'NZBDAV_MAX_FALLBACKS', 'NZBDAV_FALLBACK_ORDER', 'AUTO_RESOLVE_ON_SEARCH', 'AUTO_RESOLVE_TARGETS'];
@@ -339,7 +323,7 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
 
 // Rebrand: Ultimate Fallback → Ultimate Fallback. Pure rename; feature stays
 // enabled. Translates the config object key + the userPickFallback 'uf-lobby'
-// value, and warns about deprecated env vars.
+// value. The env vars of the deleted settings are warned about with DELETED_ENV (#332).
 {
   const c = configData as any;
   const hadOldUR = c.ultimateFallback !== undefined;
@@ -361,8 +345,4 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
     }
   }
 
-  const stillSetUR = Object.keys(process.env).filter(k => k.startsWith('ULTIMATE_FALLBACK_'));
-  if (stillSetUR.length > 0) {
-    console.warn(`⚠️  Deprecated env vars set but ignored: ${stillSetUR.join(', ')}. Ultimate Fallback was renamed to Ultimate Fallback — use ULTIMATE_FALLBACK_* instead.`);
-  }
 }

@@ -12,8 +12,6 @@ interface StreamingOverlayProps {
   setAltmountApiKey: React.Dispatch<React.SetStateAction<string>>;
   altmountCategory: string;
   setAltmountCategory: React.Dispatch<React.SetStateAction<string>>;
-  altmountPrepareTimeout: number;
-  setAltmountPrepareTimeout: React.Dispatch<React.SetStateAction<number>>;
   backendMessage: string;
   backendConnectionStatus: 'connected' | 'disconnected' | 'unconfigured' | 'checking' | null;
   checkBackendConnection: () => Promise<void>;
@@ -27,8 +25,6 @@ export function StreamingOverlay({
   setAltmountApiKey,
   altmountCategory,
   setAltmountCategory,
-  altmountPrepareTimeout,
-  setAltmountPrepareTimeout,
   backendMessage,
   backendConnectionStatus,
   checkBackendConnection,
@@ -63,10 +59,6 @@ export function StreamingOverlay({
                   <div>
                     <label className="block text-sm font-medium text-slate-300 mb-2">Category</label>
                     <input type="text" value={altmountCategory} onChange={(e) => setAltmountCategory(e.target.value)} placeholder="kaijuflow" className="input" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-300 mb-2">Prepare Timeout (seconds)</label>
-                    <input type="number" min={1} value={altmountPrepareTimeout} onChange={(e) => setAltmountPrepareTimeout(Math.max(1, parseInt(e.target.value, 10) || 300))} className="input" />
                   </div>
                 </div>
               </div>
