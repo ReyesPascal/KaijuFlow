@@ -13,7 +13,7 @@ import { grabNzb } from './nzbGrab.js';
 import { unscrambleNzb, type UnscrambleResult } from '../archive/unscramble.js';
 import { DEFAULT_HEALTH_CHECK_CONNECTION_CAP } from '../health/nntpConnection.js';
 import { logStep, timeStep } from '../utils/stepTiming.js';
-import type { BackendSource } from './types.js';
+import { sourceFailure, type BackendSource } from './types.js';
 
 /** Most time one Unscramble may read, from the start of its turn (#119); the prepare budget still caps it. */
 export const UNSCRAMBLE_TIME_LIMIT_MS = 15000;
@@ -31,7 +31,8 @@ export interface SourceNzb {
  * after the step's own work past the grab.
  * Throws Source failures from the grab, as before, and a plain error (not a
  * Source failure) when Unscramble's retry of a read-error gets one too: nothing
- * is uploaded then. `stopChecks` stops the Walk's other checks for that retry
+ * is uploaded then. A part's first article missing (`missing-article`) is a
+ * Source failure, and nothing is uploaded either (#403). `stopChecks` stops the Walk's other checks for that retry
  * and returns the function that starts them again. `stop` (the Walk's, when it
  * ends) cuts the grab or the Unscramble under way off: their connections close
  * at once and the original NZB comes back unchanged (the caller stops then).
@@ -66,6 +67,12 @@ export async function grabSourceNzb(
       throw new Error('Unscramble could not read the Scrambled RAR set (read-error, retried once): not uploaded');
     }
   }
+  if (r?.reason === 'missing-article') {
+    // ADR 0005 (amended for #403): a part's first article is on no provider, so the set can never be put in order and
+    // AltMount refuses its original as it does every Scrambled RAR set. Nothing is uploaded. A missing article is a fact
+    // about the post: a Source failure, the same dead mark AltMount's refusal gave it after a wasted import (ADR 0004).
+    throw sourceFailure('Unscramble found a part\'s first article missing (missing-article): not uploaded', false, true);
+  }
   const remainingMs = budgetMs > 0 ? Math.max(1, budgetMs - (Date.now() - afterGrab)) : 0;
   return { nzb: r ? r.nzb : nzb, remainingMs };
 }
@@ -86,7 +93,7 @@ async function unscramble(nzb: string, budgetMs: number, logPrefix: string, sour
     logStep({ ...step, ms: r.ms, wait_ms: r.waitMs, result: r.changed ? 'unscrambled' : r.reason, parts: r.parts });
     if (r.changed) console.log(`${logPrefix}  \u{1F9E9} Unscrambled RAR set: ${r.parts} parts renamed in volume order (${r.ms} ms)`);
     else if (r.reason === 'stopped') console.log(`${logPrefix}  \u{1F9E9} Unscramble stopped: its Walk ended (${r.ms} ms)`);
-    else if (r.reason !== 'not-scrambled' && r.reason !== 'read-error') console.log(`${logPrefix}  \u{1F9E9} Unscramble skipped (${r.reason}, ${r.parts} parts, ${r.ms} ms): uploading the original NZB`);
+    else if (r.reason !== 'not-scrambled' && r.reason !== 'read-error' && r.reason !== 'missing-article') console.log(`${logPrefix}  \u{1F9E9} Unscramble skipped (${r.reason}, ${r.parts} parts, ${r.ms} ms): uploading the original NZB`);
     return r;
   } catch (err) {
     logStep({ ...step, ok: false, ms: Date.now() - t0, result: 'failed' });

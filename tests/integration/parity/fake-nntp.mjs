@@ -109,6 +109,34 @@ export function scrambledRarSet({ base, parts, startAt = 10, width = 2, seed = 7
 }
 
 /**
+ * A Scrambled RAR set captured on Brain (`xml`: an NZB from tests/fixtures/nzbs, scrubbed by scrub.py there), made
+ * servable for one scenario (#403): its message ids get `tag` in front, so two scenarios never share an article; a
+ * kf-tag meta names it for the fake Backends; each number-named part gets a real RAR5 volume number (shuffled with
+ * `seed`: the capture keeps no article) and a stored video's file header in its first article; every other article
+ * is filler. Returns what scrambledRarSet returns: { nzb, articles, parts: [{ name, volume, firstId }] }.
+ */
+export function capturedScrambledSet(xml, { tag, seed = 7 }) {
+  const nzb = xml
+    .replace(/(<segment\b[^>]*>)([^<]+@fixture)(<\/segment>)/g, `$1${tag}-$2$3`)
+    .replace(/(<nzb\b[^>]*>)/, `$1<head><meta type="kf-tag">${xmlEscape(tag)}</meta></head>`);
+  const files = [...nzb.matchAll(/<file\b[^>]*\bsubject="([^"]*)"[^>]*>([\s\S]*?)<\/file>/g)].map(m => {
+    const subject = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    const segs = [...m[2].matchAll(/<segment\b[^>]*\bnumber="(\d+)"[^>]*>([^<]+)<\/segment>/g)]
+      .map(s => ({ n: Number(s[1]), id: s[2].trim() })).sort((a, b) => a.n - b.n);
+    return { name: /"([^"]+)"/.exec(subject)?.[1] ?? subject, ids: segs.map(s => s.id) };
+  });
+  const numbered = files.filter(f => /^.+\.\d{2,3}$/.test(f.name));
+  const volumes = shuffled([...numbered.keys()], seed);
+  const articles = new Map();
+  for (const f of files) for (const id of f.ids) articles.set(id, Buffer.alloc(200, 0x41));
+  const parts = numbered.map((f, i) => {
+    articles.set(f.ids[0], rar5VideoFirstArticle(volumes[i]));
+    return { name: f.name, volume: volumes[i], firstId: f.ids[0] };
+  });
+  return { nzb, articles, parts };
+}
+
+/**
  * Start a fake news server and make it KaijuFlow's only health-check provider
  * (Parity harnesses). `config` is KaijuFlow's config accessor (for defaults).
  */

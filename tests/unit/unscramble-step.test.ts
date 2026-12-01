@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { configData } from '../../src/config/index.ts';
 import { cacheNzbContent } from '../../src/health/nzbContentCache.ts';
 import { grabSourceNzb } from '../../src/backends/sourceNzb.ts';
-import { scrambledRarSet, startFakeNntp } from '../integration/parity/fake-nntp.mjs';
+import { scrambledRarSet, startFakeNntp, rar4FirstArticle } from '../integration/parity/fake-nntp.mjs';
+import { isSourceFailure } from '../../src/backends/types.ts';
 import { captureLogs } from './capture-logs.ts';
 import { sevenZipSet } from './health-nzb.ts';
 import { parseStepLine } from '../../src/utils/stepTiming.ts';
@@ -30,6 +31,9 @@ function cachedSource(nzb: string) {
   return { nzbUrl, title: `Step Test ${n}`, indexerName: 'Parity' };
 }
 
+/** The step lines among the captured logs, parsed. */
+const stepRecs = (logs: string) => logs.split('\n').map(l => parseStepLine(l)).filter((r): r is NonNullable<typeof r> => r !== null);
+
 test('a Scrambled RAR set is Unscrambled on the health-check providers and logged with parts and ms', async () => {
   const set = scrambledRarSet({ base: 'step', parts: 5 });
   const news = await startFakeNntp({ articles: set.articles });
@@ -43,15 +47,33 @@ test('a Scrambled RAR set is Unscrambled on the health-check providers and logge
 });
 
 test('when Unscramble cannot finish, the original goes up and the reason and ms are logged', async () => {
-  const set = scrambledRarSet({ base: 'stepmissing', parts: 5 });
-  set.articles.delete(set.parts[0].firstId);
+  const set = scrambledRarSet({ base: 'steprar4', parts: 5, firstArticle: () => rar4FirstArticle() });
   const news = await startFakeNntp({ articles: set.articles });
   servers.push(news);
   useProviders([news.provider()]);
   let nzb = '';
   const logs = await captureLogs(async () => { ({ nzb } = await grabSourceNzb(cachedSource(set.nzb), { budgetMs: 60000 })); });
   assert.equal(nzb, set.nzb, 'the original NZB should be uploaded unchanged');
-  assert.match(logs, /Unscramble skipped \(missing-article, 5 parts, \d+ ms\)/);
+  assert.match(logs, /Unscramble skipped \(not-rar5, 5 parts, \d+ ms\)/);
+});
+
+test('a part\'s first article missing: nothing goes up, a Source failure (dead), the step line says missing-article (#403)', async () => {
+  // ADR 0005, amended for #403: the set can never be put in order, and AltMount refuses its original as it does every
+  // Scrambled RAR set, a refusal that marked it dead anyway after a wasted import.
+  const set = scrambledRarSet({ base: 'stepmissing', parts: 5 });
+  set.articles.delete(set.parts[0].firstId);
+  const news = await startFakeNntp({ articles: set.articles });
+  servers.push(news);
+  useProviders([news.provider()]);
+  let thrown: unknown;
+  const logs = await captureLogs(async () => {
+    try { await grabSourceNzb(cachedSource(set.nzb), { budgetMs: 60000 }); } catch (err) { thrown = err; }
+  });
+  assert.ok(thrown instanceof Error, 'the grab step throws: there is no NZB to upload');
+  assert.equal(isSourceFailure(thrown), true, 'a Source failure: the Source is marked dead');
+  assert.match(thrown.message, /missing-article.*not uploaded/);
+  assert.deepEqual(stepRecs(logs).filter(r => r.step === 'unscramble').map(r => r.result), ['missing-article'], 'one Unscramble, no retry');
+  assert.doesNotMatch(logs, /uploading the original NZB/);
 });
 
 test('without a health-check provider, the original goes up and no-provider is logged', async () => {
@@ -87,8 +109,7 @@ test('a plain Source is not logged as skipped', async () => {
   assert.doesNotMatch(logs, /Unscrambl/);
 });
 
-// Step timing (#61): the grab and Unscramble each log one step line per prepare.
-const stepRecs = (logs: string) => logs.split('\n').map(l => parseStepLine(l)).filter((r): r is NonNullable<typeof r> => r !== null);
+// Step timing (#61): the grab and Unscramble each log one step line per prepare (stepRecs, above).
 
 test('the grab logs one nzb_fetch line and Unscramble one unscramble line with its answer', async () => {
   const set = scrambledRarSet({ base: 'steptime', parts: 5 });

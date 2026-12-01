@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { assertBytes } from './bytes.mjs';
-import { scrambledRarSet } from './fake-nntp.mjs';
+import { scrambledRarSet, capturedScrambledSet } from './fake-nntp.mjs';
 
 const mediaFor = tag => Buffer.from(`KaijuFlow play-time bytes for ${tag}: 0123456789abcdefghijklmnopqrstuvwxyz`);
 const GB = 1024 ** 3;
@@ -2267,6 +2267,35 @@ export const goBackReadyScenarios = [
   },
 ];
 
+/**
+ * A Scrambled RAR set missing a part's first article (#403: Pan's Labyrinth, drill-down
+ * 2026-12-01T133841Z-before-381-pans-labyrinth), played through the Play entry on the set captured there
+ * (tests/fixtures/nzbs/scrambled-set-framestor.nzb: 139 parts `.10` to `.148`). They run in a suite of their own
+ * (parity-scrambled-set.mjs), since the Play-time check's suite is near its 120 s.
+ */
+export const scrambledSetScenarios = [
+  {
+    // Lead A: a part's first article is on no provider, so the set can never be put in order and AltMount refuses it
+    // (its names `.10` up leave volumes 1-9 missing). Nothing is uploaded for it: the Walk moves on and the next Healthy
+    // Source plays. A missing article is a fact about the post (ADR 0004), so the set is dead: its title's next list
+    // no longer offers it.
+    id: 'a-scrambled-set-missing-a-first-article-is-not-uploaded-and-the-next-source-plays',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-a');
+      const next = healthyBelow(w, 'pans-a-next', 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      w.news.articles.delete(top.firstIdOf('.19'));
+      const { result: r } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+      assert.equal(r.status, 200, 'The Play entry plays');
+      assertBytes(r.body, next.media, 'the next Healthy Source plays');
+      assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
+      const again = (await w.list('movie', top.id)).filter(s => !isPlayEntry(s)).map(entryTitle);
+      assert.ok(!again.includes(top.item.title), 'the set is dead: its title\'s next list no longer offers it');
+      assert.ok(again.includes(next.title), 'the next Source is still offered');
+    },
+  },
+];
+
 /** The tile envelope a play URL carries (its `t`). */
 const envelopeOf = url => JSON.parse(Buffer.from(new URL(url).searchParams.get('t'), 'base64url').toString());
 
@@ -2372,6 +2401,22 @@ function offerScrambled(w, tag) {
   for (const [articleId, bytes] of set.articles) w.news.articles.set(articleId, bytes);
   const link = w.backend.addScrambled(tag, title, media, set);
   return { id, tag, dropAt: `${tag}-v7-s1@`, item: { tag, title, media, link, size: 20 * GB } };
+}
+
+/**
+ * The Scrambled RAR set captured in #403's drill-down (Pan's Labyrinth, FraMeSToR: 139 parts `.10` to `.148`, the
+ * header read from `.10`), for a new movie title, every article on the news server; to offer on top of the list.
+ * `firstIdOf(suffix)`: the first article of the part whose name ends so (`.19`).
+ */
+function offerCaptured(w, tag) {
+  const id = `tt${nextImdb++}`;
+  const title = `KaijuFlow.PlayTime.${tag}.2026.2160p.WEB-DL.H265-GRP`;
+  const media = mediaFor(tag);
+  const set = capturedScrambledSet(w.nzbFixture('scrambled-set-framestor.nzb'), { tag });
+  for (const [articleId, bytes] of set.articles) w.news.articles.set(articleId, bytes);
+  const link = w.backend.addScrambled(tag, title, media, set);
+  const firstIdOf = suffix => set.parts.find(p => p.name.endsWith(suffix)).firstId;
+  return { id, tag, set, firstIdOf, item: { tag, title, media, link, size: 20 * GB } };
 }
 
 /** A Healthy Source to offer below, `sizeGb` big. */
