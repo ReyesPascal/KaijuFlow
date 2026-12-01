@@ -108,7 +108,7 @@ export function DashboardTab({
               const isDragging = draggedCard === cardId;
               const isOver = dragOverCard === cardId;
 
-              const cardComponents: Record<string, JSX.Element> = {
+              const cardComponents: Record<string, React.JSX.Element> = {
                 power: (
                   <div
                     key="power"

@@ -34,3 +34,7 @@ npm-debug.log*
 /a4-*results.json
 /ui/.a4-hook.cjs
 __pycache__/
+
+# TypeScript incremental build info
+*.tsbuildinfo
+ui/.shots/
