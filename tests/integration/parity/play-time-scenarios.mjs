@@ -1505,7 +1505,9 @@ export const playTimeScenarios = [
       const r = await play(streams[1].url);
       assert.equal(r.status, 200);
       assertBytes(r.body, ssee.media, 'the click plays S04E07 from the S0407 pack');
-      assert.deepEqual(w.backend.submitted.slice(before), [ssee.tag], 'the pack is the one Source AltMount gets');
+      // The list's Head start may upload the pack too: every upload is the pack's, none the next Source's.
+      const sent = w.backend.submitted.slice(before);
+      assert.ok(sent.length > 0 && sent.every(t => t === ssee.tag), `only the pack reaches AltMount, no fallback: ${sent}`);
     },
   },
   {
