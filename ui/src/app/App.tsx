@@ -12,6 +12,8 @@ import { CreateLoginStep } from '@/setup/CreateLogin';
 import { ConnectStep } from '@/setup/Connect';
 import { UsenetPage } from '@/usenet/UsenetPage';
 import { PlaybackPage } from '@/pages/playback/PlaybackPage';
+import { InstallPage } from '@/pages/install/InstallPage';
+import { TryItStep } from '@/setup/TryIt';
 import { AccountPage } from '@/pages/Account';
 
 /** The pages built so far; the others are stubs saying what will be there. */
@@ -20,6 +22,7 @@ const built: Partial<Record<PageId, (p: Page) => ReactNode>> = {
   results: (p) => <ResultsPage page={p} />,
   usenet: () => <UsenetPage />,
   playback: () => <PlaybackPage />,
+  install: () => <InstallPage />,
   account: () => <AccountPage />,
 };
 
@@ -27,6 +30,7 @@ const built: Partial<Record<PageId, (p: Page) => ReactNode>> = {
 const builtSteps: Record<string, () => React.JSX.Element> = {
   '/setup/login': CreateLoginStep,
   '/setup/connect': ConnectStep,
+  '/setup/try': TryItStep,
 };
 
 export function App() {

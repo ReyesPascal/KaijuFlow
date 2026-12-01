@@ -1,0 +1,81 @@
+/**
+ * The address the Install page builds the manifest link from (spec #323, #328): the link a player on another device
+ * adds, so it must be one that device reaches.
+ *
+ * 1. The configured base URL (BASE_URL), when one is set.
+ * 2. Else the address the viewer opened these settings at, when that is a network address: the browser reached it, and
+ *    the port is the one published to the network (the compose file may map KaijuFlow's 1337 to another).
+ * 3. Else, opened at localhost on the machine itself, the machine's LAN address with that port.
+ * Never localhost, and never a container-internal address: inside a container KaijuFlow's own addresses are the
+ * container network's, so when the browser gives no network address the answer is that it cannot tell, in words.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+
+export interface AddressFacts {
+  baseUrl?: string;
+  /** The Host the viewer's browser asked for, such as "192.168.1.20:1337". */
+  requestHost?: string;
+  protocol: string;
+  /** The port KaijuFlow listens on, for a Host without one. */
+  port: number;
+  interfaces: ReturnType<typeof os.networkInterfaces>;
+  inContainer: boolean;
+}
+
+export type InstallAddress =
+  | { base: string; from: 'base-url' | 'browser' | 'lan' }
+  | { base: null; why: string };
+
+const isLoopback = (host: string) =>
+  host === 'localhost' || host.endsWith('.localhost') || /^127\./.test(host) || host === '::1' || host === '0.0.0.0' || host === '::';
+
+/** Split "host:port", "[v6]:port" or a bare host. */
+function splitHost(hostHeader: string): { host: string; port?: string } {
+  const h = hostHeader.split(',')[0].trim();
+  const v6 = /^\[([^\]]+)\](?::(\d+))?$/.exec(h);
+  if (v6) return { host: v6[1], port: v6[2] };
+  const m = /^([^:]+)(?::(\d+))?$/.exec(h);
+  return m ? { host: m[1].toLowerCase(), port: m[2] } : { host: h };
+}
+
+const privateV4 = (a: string) => /^10\./.test(a) || /^192\.168\./.test(a) || /^172\.(1[6-9]|2\d|3[01])\./.test(a);
+/** Docker's and Podman's bridges: an address on one is the host's side of a container network, not the LAN. */
+const bridgeName = (name: string) => /^(docker|br-|veth|cni|podman|virbr|lxc|lxd)/.test(name);
+
+function ownAddresses(interfaces: AddressFacts['interfaces']): string[] {
+  return Object.values(interfaces).flatMap(list => (list ?? []).map(i => i.address.toLowerCase()));
+}
+
+/** The machine's LAN address: a non-internal IPv4 on a real interface, a private one first. */
+function lanAddress(interfaces: AddressFacts['interfaces']): string | undefined {
+  const found = Object.entries(interfaces)
+    .filter(([name]) => !bridgeName(name))
+    .flatMap(([, list]) => (list ?? []).filter(i => i.family === 'IPv4' && !i.internal).map(i => i.address));
+  return found.find(privateV4) ?? found[0];
+}
+
+export function installAddress(f: AddressFacts): InstallAddress {
+  if (f.baseUrl) return { base: f.baseUrl.replace(/\/+$/, ''), from: 'base-url' };
+  const asked = f.requestHost ? splitHost(f.requestHost) : undefined;
+  if (asked && !isLoopback(asked.host) && !(f.inContainer && ownAddresses(f.interfaces).includes(asked.host))) {
+    const host = asked.host.includes(':') ? `[${asked.host}]` : asked.host;
+    return { base: `${f.protocol}://${host}${asked.port ? `:${asked.port}` : ''}`, from: 'browser' };
+  }
+  const port = asked?.port ?? String(f.port);
+  if (!f.inContainer) {
+    const ip = lanAddress(f.interfaces);
+    if (ip) return { base: `http://${ip}:${port}`, from: 'lan' };
+    return { base: null, why: 'This machine has no network address other devices can reach. Connect it to your network, or set BASE_URL to the address players should use, then open this page again.' };
+  }
+  return {
+    base: null,
+    why: "KaijuFlow runs in a container, so it can't see this machine's address on your network. Open these settings from that address (for example http://192.168.1.20:1337), or set BASE_URL, and the link appears here.",
+  };
+}
+
+/** Whether KaijuFlow runs in a container (Docker or Podman), where its own addresses are the container network's. */
+export function runsInContainer(): boolean {
+  return fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv');
+}

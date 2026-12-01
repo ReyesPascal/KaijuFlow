@@ -46,6 +46,12 @@ export function getSetupState(hasLogin: boolean): SetupState {
   return { passed, needed, installUnlocked, finished, next };
 }
 
+/** Setup's last step was reached (#328): from now on `/` opens Status. */
+export function markSetupFinished(): void {
+  configData.setupFinished = true;
+  saveConfigFile(configData);
+}
+
 /** A fresh install's login was just made: setup has begun and is not finished until its last step. */
 export function markSetupStarted(): void {
   configData.setupFinished = false;

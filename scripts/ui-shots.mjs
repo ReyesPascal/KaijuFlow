@@ -49,7 +49,7 @@ try {
   };
   // #338: Account's password form is for a signed-in viewer; /account is shot last, after Create login.
   // The Usenet page (#331) shows the saved provider to a signed-in viewer.
-  const before = { '/setup/connect': signIn, '/results': signIn, '/account': signIn, '/usenet': signIn };
+  const before = { '/setup/connect': signIn, '/results': signIn, '/account': signIn, '/usenet': signIn, '/setup/try': signIn, '/install': signIn };
   // A page's extra states, each shot after the page itself as `<page>-<state>-<theme>-<width>`.
   const states = {
     '/results': { draft: async (page) => {

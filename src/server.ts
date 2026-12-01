@@ -11,7 +11,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import addonSDK from 'stremio-addon-sdk';
-import addon, { clearSearchCache, addonManifest } from './addon/index.js';
+import addon, { clearSearchCache, addonManifest, findSources } from './addon/index.js';
 import { config, getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, reorderSyncedIndexers, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
 import { getLogBuffer, subscribeToLogs } from './logBuffer.js';
 import { getAllStats, getIndexerStats, resetIndexerStats, resetAllStats, runStaleIndexerStatsCleanup } from './statsTracker.js';
@@ -55,7 +55,10 @@ import { createUsenetProviderRoutes } from './routes/usenetProvider.js';
 import { createTitleLookupRoutes } from './routes/titleLookups.js';
 import { testTmdbKey, testTvdbKey } from './lookups/keyTests.js';
 import { clearTvdbToken } from './idResolver.js';
-import { getSetupState, markSetupStarted } from './setup/setupState.js';
+import { getSetupState, markSetupStarted, markSetupFinished } from './setup/setupState.js';
+import { tryIt } from './setup/tryIt.js';
+import { checkSource, isHealthy } from './play/playTimeCheck.js';
+import { createInstallRoutes } from './routes/install.js';
 import { testUsenetLogin } from './health/usenetLoginTest.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -190,7 +193,13 @@ app.use('/api/usenet', createUsenetProviderRoutes({
   },
 }));
 
-app.use('/api/setup', createSetupRoutes({ getSetupState: () => getSetupState(hasAnyUsers()) }));
+app.use('/api/setup', createSetupRoutes({
+  getSetupState: () => getSetupState(hasAnyUsers()),
+  tryIt: () => tryIt({ find: findSources, check: checkSource, isHealthy }),
+  finish: markSetupFinished,
+}));
+
+app.use('/api/install', createInstallRoutes({ manifestKeyOf: (userId) => getManifests(userId)[0]?.id }));
 
 app.use('/api/search-config', createExternalApiRoutes());
 

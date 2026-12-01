@@ -128,8 +128,10 @@ async function startFakeUsenetLogin() {
  *   the stateful fake of AltMount's setup API (`altmount.state.providers` holds what KaijuFlow wrote).
  * - `keyedIndexer` (#327): a Newznab indexer that checks the key (INDEXER_KEY); not in the config. `presetHosts`
  *   (origins such as 'https://api.nzbgeek.info') are sent to it, so an indexer preset's real address reaches it.
+ * - `redirects` (#328): more fixed https origins sent to fakes the suite runs ({ 'https://v3-cinemeta.strem.io': url }).
+ * - `env` (#328): more environment for the server, such as BASE_URL.
  */
-export async function createUiWorld({ root, config = {}, altmountBuiltIn = false, presetHosts = [] }) {
+export async function createUiWorld({ root, config = {}, altmountBuiltIn = false, presetHosts = [], redirects = {}, env = {} }) {
   const servers = [];
   const listen = async (handler) => {
     const s = http.createServer(handler);
@@ -165,8 +167,8 @@ export async function createUiWorld({ root, config = {}, altmountBuiltIn = false
   const app = spawn(process.execPath, ['--import', root + '/ui-world/redirect-lookups.mjs', root + '/dist/server.js'], {
     cwd: root,
     env: { ...process.env, PORT: String(port), UI_WORLD_TMDB: tmdb.url, UI_WORLD_TVDB: tvdb.url,
-      UI_WORLD_REDIRECTS: JSON.stringify(Object.fromEntries(presetHosts.map((h) => [h, keyedIndexer.url]))),
-      ...(altmountBuiltIn ? { ALTMOUNT_BUILT_IN: 'true', ALTMOUNT_URL: altmountUrl } : {}) },
+      UI_WORLD_REDIRECTS: JSON.stringify({ ...Object.fromEntries(presetHosts.map((h) => [h, keyedIndexer.url])), ...redirects }),
+      ...(altmountBuiltIn ? { ALTMOUNT_BUILT_IN: 'true', ALTMOUNT_URL: altmountUrl } : {}), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   app.stdout.on('data', (d) => { out += d; });
