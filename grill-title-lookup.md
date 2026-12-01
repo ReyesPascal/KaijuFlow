@@ -19,4 +19,8 @@ Started from the owner's questions: do we want Stremio's catalogue (Cinemeta), a
 13. **Cap:** anime is searched by at most 3 other names (most common first: English, romaji, the next) plus the absolute number; the allowance's searches per title rise to match.
 14. **Late answers:** a source that answers after the limit is kept for the title's next request, never waited for.
 15. **No setting:** the limit, the cap and the source order are fixed values (rule "Owner-only tuning stays out of the release UI").
-16. **Remember what worked** (owner: "when you find one that works for an anime it should remember to do that first for the next episode"): open below.
+16. **Search memory** (owner: "when you find one that works for an anime it should remember to do that first for the next episode"): per show, KaijuFlow remembers the other name and the numbering (SxxEyy or absolute) that found the Source that played.
+17. **"First":** for the next episode the remembered way always takes one of the 3 name slots, and what it finds counts as sure, so Play tries it first.
+18. **Every show**, not only anime (a foreign show's native title, an alias).
+19. **When it is wrong:** a remembered way that finds nothing, or whose Source fails, is forgotten at once; the normal order comes back and whatever works next is remembered.
+20. **Term:** Search memory (GLOSSARY).

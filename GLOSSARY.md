@@ -264,6 +264,10 @@ _Avoid_: title resolution, metadata fetch
 Every name a title is searched by besides its main one: alternative and native-language titles, and for anime its romaji, English and alternative titles. Kaiju Search asks by each, and a maybe whose name fits one is sure (Search Flow).
 _Avoid_: aliases, alt titles
 
+**Search memory**:
+What KaijuFlow remembers of how a show's played Sources were found, the other name and the numbering (in its season, or counted straight through), so the show's next episode always asks that way and tries what it finds first. One miss (nothing found that way, or its Source failed) forgets it.
+_Avoid_: name cache, preferred alias
+
 **Search Flow**:
 What Kaiju Search does with each result: the loose rule (the inherited name match) decides what stays, and nothing the strict rule passes is dropped (#282); the strict rule (the right title, with only seen tags between the name and the year or episode) only sorts, never removes, into **sure** (passes strict) and **maybe** (loose only); **extra proof** makes a maybe sure (#286): the ID search returned it too, the video file name inside its NZB fits (read when the Play-time check fetches it), its own runtime fits the title's or its size is a sure Source's, or it fits another TMDB/TVDB name of the title. No proof makes sure a name that says another year, season or episode. Best tries sure Sources first. A maybe that played the right title offers its **odd word** (the one word that kept the strict rule from passing it) as a new allowed word, with that release as proof.
 _Avoid_: Name rule, name filter, strict filter
