@@ -80,8 +80,6 @@ export interface StreamDisplayConfig {
 export interface Config {
   addonEnabled?: boolean;
   indexers: Indexer[];
-  cacheEnabled: boolean;
-  cacheTTL: number;
   indexManager: 'newznab' | 'prowlarr' | 'nzbhydra';
   proxyMode?: 'disabled' | 'http';
   proxyUrl?: string;
@@ -89,12 +87,6 @@ export interface Config {
   searchConfig?: SearchConfig;
   useTextSearch?: boolean;
   cardOrder?: string[];
-  userAgents?: {
-    indexerSearch?: string;
-    nzbDownload?: string;
-    webdavOperations?: string;
-    general?: string;
-  };
   healthChecks?: {
     providers: UsenetProvider[];
     maxTotalConnections?: number;
@@ -114,10 +106,6 @@ export interface Config {
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
-  altmountPrepareTimeout?: number;
-  playStreamBufferMB?: number;
-  playPipeBufferMB?: number;
-  playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
   easynewsPassword?: string;
@@ -140,7 +128,7 @@ export interface IndexerPreset {
 export type Tab = 'dashboard' | 'install';
 
 
-export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'userAgent' | 'filters' | 'healthChecks' | 'ultimateFallback' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
+export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'filters' | 'healthChecks' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
 
 export interface LogEntry {
   timestamp: string;
@@ -252,13 +240,6 @@ export interface ElementDragOverState {
   targetGroupId?: string;
   targetElementId?: string;
   position: 'before' | 'after';
-}
-
-export interface UserAgents {
-  indexerSearch: string;
-  nzbDownload: string;
-  webdavOperations: string;
-  general: string;
 }
 
 export type ApiFetch = (url: string, options?: RequestInit) => Promise<Response>;

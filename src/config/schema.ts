@@ -23,8 +23,6 @@ export interface ConfigData {
    */
   devDiagnostics?: boolean;
   indexers: UsenetIndexer[];
-  cacheEnabled: boolean;
-  cacheTTL: number;
   indexManager: 'newznab' | 'prowlarr' | 'nzbhydra';
   prowlarrUrl?: string;
   prowlarrApiKey?: string;
@@ -36,27 +34,14 @@ export interface ConfigData {
   nzbhydraPassword?: string;
   nzbhydraTimeoutEnabled?: boolean;
   nzbhydraTimeout?: number;
-  playCacheTimeouts?: boolean;
-  playStreamBufferMB?: number;
-  playPipeBufferMB?: number;
-  playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
-  /** Seconds AltMount may take to prepare a Source. */
-  altmountPrepareTimeout?: number;
   /**
    * The built-in AltMount's login KaijuFlow made on first start (#325, ADR 0011), the id of the provider it wrote
    * there and a digest of what it wrote (AltMount never returns a provider's password). Never sent to the UI.
    */
   altmountBuiltIn?: { username: string; password: string; providerId?: string; providerSig?: string };
-  healthyNzbDbMode?: 'time' | 'storage';
-  healthyNzbDbTTL?: number;
-  healthyNzbDbMaxSizeMB?: number;
-  filterDeadNzbs?: boolean;
-  deadNzbDbMode?: 'time' | 'storage';
-  deadNzbDbTTL?: number;
-  deadNzbDbMaxSizeMB?: number;
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
   easynewsPassword?: string;
@@ -71,12 +56,6 @@ export interface ConfigData {
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
   cardOrder?: string[];
-  userAgents?: {
-    indexerSearch?: string;
-    nzbDownload?: string;
-    webdavOperations?: string;
-    general?: string;
-  };
   syncedIndexers?: SyncedIndexer[];
   autoPlay?: AutoPlayConfig;
   streamDisplayConfig?: StreamDisplayConfig;
@@ -96,20 +75,10 @@ export interface ConfigData {
     maxTotalConnections?: number;
     verifyTlsCertificates?: boolean;
   };
+  // The old group's other settings (main switch, presets, preference mode, wait times, Sources checked at once,
+  // articles to sample, archive switch) were deleted in #332; an old config loses them at startup.
   ultimateFallback?: {
-    enabled: boolean;
     whenToResolve?: 'on-results' | 'on-tile-selection';
-    userPickFallback?: 'uf-lobby' | 'failure-video' | 'fallback-chain';  // 'failure-video' (old configs) is read as 'fallback-chain'
-    candidateCount?: number;
-    preferenceMode?: 'priority' | 'speed';
-    archiveInspection?: boolean;
-    sampleCount?: 3 | 7;
-    priorityMoviesTimeoutSeconds?: number;
-    priorityTvTimeoutSeconds?: number;
-    prioritySeasonPackTimeoutSeconds?: number;
-    speedMoviesTimeoutSeconds?: number;
-    speedTvTimeoutSeconds?: number;
-    speedSeasonPackTimeoutSeconds?: number;
     healthCheckIndexers?: Record<string, boolean>;
   };
 
@@ -135,8 +104,6 @@ function loadConfigFile(): ConfigData {
   // Default config
   return {
     indexers: [],
-    cacheEnabled: true,
-    cacheTTL: 9000,
     indexManager: 'newznab',
   };
 }
@@ -198,22 +165,19 @@ if (!fs.existsSync(CONFIG_FILE)) {
 // Log active environment variable overrides at startup
 const ENV_OVERRIDES: readonly string[] = [
   'INDEX_MANAGER',
-  'PLAY_DELIVERY_METHOD',
-  'PLAY_STREAM_BUFFER_MB', 'STREAM_BUFFER_MB', 'PLAY_PIPE_BUFFER_MB', 'PLAY_STREAM_MAX_RECONNECTS', 'STREAM_MAX_RECONNECTS', 'PLAY_MAX_SELF_REDIRECTS',
+  'KAIJUFLOW_USER_AGENT',
+  'PLAY_STREAM_MAX_RECONNECTS', 'STREAM_MAX_RECONNECTS', 'PLAY_MAX_SELF_REDIRECTS',
   'SEARCH_TIMEOUT',
   'PROWLARR_URL', 'PROWLARR_API_KEY',
   'NZBHYDRA_URL', 'NZBHYDRA_API_KEY', 'NZBHYDRA_USERNAME', 'NZBHYDRA_PASSWORD',
   'EASYNEWS_ENABLED', 'EASYNEWS_USERNAME', 'EASYNEWS_PASSWORD',
   'PROXY_MODE', 'PROXY_URL',
-  'INCLUDE_TIMEOUTS_AS_DEAD_NZBS', 'FILTER_DEAD_NZBS',
   'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',
-  'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_CANDIDATE_COUNT', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
-  'ULTIMATE_FALLBACK_SAMPLE_COUNT',
-  'ULTIMATE_FALLBACK_WHEN_TO_RESOLVE', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK',
+  'ULTIMATE_FALLBACK_CANDIDATE_COUNT', 'ULTIMATE_FALLBACK_WHEN_TO_RESOLVE',
   'ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_TV_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_SEASON_PACK_TIMEOUT',
-  'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT',
+  'ALTMOUNT_PREPARE_TIMEOUT',
 ] as const;
 const active = ENV_OVERRIDES.filter(name => process.env[name] !== undefined && process.env[name] !== '');
 if (active.length > 0) {

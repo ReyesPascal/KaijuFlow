@@ -10,6 +10,7 @@
 
 import { Router } from 'express';
 import type { Config, User, Manifest } from '../types.js';
+import { userAgent } from '../userAgent.js';
 
 interface AuthDeps {
   config: Config;
@@ -19,12 +20,11 @@ interface AuthDeps {
   generateToken: (user: User) => string;
   verifyToken: (token: string) => { userId: string; username: string } | null;
   getUserById: (id: string) => User | null;
-  getLatestVersions: () => { chrome: string };
 }
 
 export function createAuthRoutes(deps: AuthDeps): Router {
   const router = Router();
-  const { config, hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById, getLatestVersions } = deps;
+  const { config, hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById } = deps;
 
   router.get('/auth/status', (req, res) => {
     if (!hasAnyUsers()) {
@@ -117,8 +117,8 @@ export function createAuthRoutes(deps: AuthDeps): Router {
         return res.status(400).json({ error: 'Private/internal URLs are not allowed' });
       }
 
-      const userAgent = config.userAgents?.general || getLatestVersions().chrome;
-      const headers = { 'User-Agent': userAgent };
+      const ua = userAgent();
+      const headers = { 'User-Agent': ua };
       const response = await fetch(url, { headers, redirect: 'follow' });
       if (!response.ok) {
         return res.status(response.status).json({ error: 'Failed to fetch favicon' });

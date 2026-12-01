@@ -9,14 +9,12 @@ import {
   Play,
   Shield,
   Zap,
-  Globe,
   Filter,
   FastForward,
   Monitor,
   ScrollText,
   Trophy,
   Heart,
-  Crown,
   GripVertical,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -31,7 +29,6 @@ import type {
   FiltersState,
 } from '../types';
 import { MOCK_STREAM_DATA } from '../constants';
-import { formatTTL } from '../utils/ttl';
 import { renderStreamPreview } from '../utils/streamPreview';
 
 export interface DashboardTabProps {
@@ -44,24 +41,12 @@ export interface DashboardTabProps {
   enabledIndexersCount: number;
   syncedIndexers: SyncedIndexer[];
   backendConnectionStatus: 'connected' | 'disconnected' | 'unconfigured' | 'checking' | null;
-  playDeliveryMethod: 'pipe' | 'proxy' | 'direct';
   proxyMode: 'disabled' | 'http';
   proxyStatus: 'connected' | 'disconnected' | 'checking' | null;
-  userAgents: {
-    indexerSearch: string;
-    nzbDownload: string;
-    webdavOperations: string;
-    general: string;
-  };
   filters: FiltersState;
   autoPlay: AutoPlayState;
   streamDisplayConfig: StreamDisplayConfig;
   healthChecks: HealthChecksState;
-  ultimateFallback: {
-    enabled: boolean;
-    candidateCount: number;
-    preferenceMode: 'priority' | 'speed';
-  };
   statsData: any;
   fetchStats: () => void;
   hasIndexers: boolean;
@@ -84,15 +69,12 @@ export function DashboardTab({
   enabledIndexersCount,
   syncedIndexers,
   backendConnectionStatus,
-  playDeliveryMethod,
   proxyMode,
   proxyStatus,
-  userAgents,
   filters,
   autoPlay,
   streamDisplayConfig,
   healthChecks,
-  ultimateFallback,
   statsData,
   fetchStats,
   hasIndexers,
@@ -104,8 +86,6 @@ export function DashboardTab({
   handleCardDrop,
   handleCardDragEnd,
 }: DashboardTabProps) {
-  // Ultimate Fallback, the Play-time check's engine, is on for AltMount since #190.
-  const ufActive = ultimateFallback.enabled;
   // Each Source is checked when it is played (#191): that needs an enabled health-check provider.
   const hasHealthProvider = healthChecks.providers.some(p => p.enabled);
 
@@ -230,7 +210,7 @@ export function DashboardTab({
                       <span className="text-slate-400 text-sm">Streaming</span>
                     </div>
                     <div className="text-3xl font-bold group-hover:text-purple-400 group-active:text-purple-400 transition-colors">
-                      AltMount<span className="text-lg font-normal text-purple-400 ml-2">+ {playDeliveryMethod === 'pipe' ? 'Pipe' : playDeliveryMethod === 'direct' ? 'Direct' : 'Dual-Stage Proxy'}</span>
+                      AltMount
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       {backendConnectionStatus && (
@@ -356,39 +336,9 @@ export function DashboardTab({
                       <div className="w-7 h-7 rounded-lg bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center group-hover:scale-110 group-active:scale-110 transition-transform">
                         <Zap className="w-4 h-4 text-yellow-400" />
                       </div>
-                      <span className="text-slate-400 text-sm">Search Cache TTL</span>
+                      <span className="text-slate-400 text-sm">Search Cache</span>
                     </div>
-                    <div className="text-3xl font-bold group-hover:text-yellow-400 group-active:text-yellow-400 transition-colors">{formatTTL(config.cacheTTL)}</div>
-                    <div className="text-xs text-slate-500 mt-1 group-hover:text-slate-400 group-active:text-slate-400 transition-colors">Click to configure &rarr;</div>
-                  </div>
-                ),
-                userAgent: (
-                  <div
-                    key="userAgent"
-                    draggable
-                    onDragStart={() => handleCardDragStart('userAgent')}
-                    onDragOver={(e) => handleCardDragOver(e, 'userAgent')}
-                    onDrop={(e) => handleCardDrop(e, 'userAgent')}
-                    onDragEnd={handleCardDragEnd}
-                    className={clsx(
-                      "card p-4 cursor-move group hover:!border-indigo-400/50 hover:!shadow-indigo-400/30 active:!border-indigo-400/50 active:!shadow-indigo-400/30 transition-all",
-                      isDragging && "opacity-50 scale-95",
-                      isOver && "ring-2 ring-indigo-400 scale-105"
-                    )}
-                    onClick={() => {
-                      if (!draggedCard) setActiveOverlay('userAgent');
-                    }}
-                  >
-                    <div className="flex items-center gap-3 mb-2">
-                      <GripVertical className="w-4 h-4 text-slate-600" />
-                      <div className="w-7 h-7 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center group-hover:scale-110 group-active:scale-110 transition-transform">
-                        <Globe className="w-4 h-4 text-indigo-400" />
-                      </div>
-                      <span className="text-slate-400 text-sm">User-Agent</span>
-                    </div>
-                    <div className="text-3xl font-bold group-hover:text-indigo-400 group-active:text-indigo-400 transition-colors">
-                      {userAgents.indexerSearch?.split('/')[0] || 'Default'}
-                    </div>
+                    <div className="text-3xl font-bold group-hover:text-yellow-400 group-active:text-yellow-400 transition-colors">Clear cache</div>
                     <div className="text-xs text-slate-500 mt-1 group-hover:text-slate-400 group-active:text-slate-400 transition-colors">Click to configure &rarr;</div>
                   </div>
                 ),
@@ -602,59 +552,6 @@ export function DashboardTab({
                             return `${parts.join(', ')} of ${total} provider${total !== 1 ? 's' : ''} · each Source checked when played`;
                           })()
                         : 'Click to add a provider →'}
-                    </div>
-                  </div>
-                ),
-                ultimateFallback: (
-                  <div
-                    key="ultimateFallback"
-                    draggable
-                    onDragStart={() => handleCardDragStart('ultimateFallback')}
-                    onDragOver={(e) => handleCardDragOver(e, 'ultimateFallback')}
-                    onDrop={(e) => handleCardDrop(e, 'ultimateFallback')}
-                    onDragEnd={handleCardDragEnd}
-                    className={clsx(
-                      "card p-4 group transition-all relative overflow-hidden cursor-move hover:!border-amber-400/50 hover:!shadow-amber-500/30 active:!border-amber-400/50 active:!shadow-amber-500/30",
-                      isDragging && "opacity-50 scale-95",
-                      isOver && "ring-2 ring-amber-400 scale-105",
-                      ufActive && "!border-amber-500/30"
-                    )}
-                    onClick={() => {
-                      if (!draggedCard) setActiveOverlay('ultimateFallback');
-                    }}
-                  >
-                    {ufActive && (
-                      <div className="absolute inset-0 bg-gradient-to-r from-amber-500/5 via-transparent to-yellow-500/5" />
-                    )}
-                    <div className="relative flex items-center gap-3 mb-2">
-                      <GripVertical className="w-4 h-4 text-slate-600" />
-                      <div className={clsx(
-                        "w-6 h-6 rounded-lg flex items-center justify-center",
-                        ufActive
-                          ? "bg-gradient-to-br from-amber-500 to-yellow-600 shadow-lg shadow-amber-500/25"
-                          : "bg-slate-700"
-                      )}>
-                        <Crown className="w-3.5 h-3.5 text-white" />
-                      </div>
-                      <span className={clsx(
-                        "text-sm font-medium",
-                        ufActive
-                          ? "bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-400 bg-clip-text text-transparent"
-                          : "text-slate-400"
-                      )}>Ultimate Fallback</span>
-                    </div>
-                    <div className={clsx(
-                      "relative text-3xl font-bold transition-colors",
-                      ufActive
-                        ? "bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-400 bg-clip-text text-transparent"
-                        : "group-hover:text-amber-400 group-active:text-amber-400"
-                    )}>
-                      {ufActive ? 'Enabled' : 'Disabled'}
-                    </div>
-                    <div className="relative text-xs text-slate-500 mt-1">
-                      {ufActive
-                        ? `${ultimateFallback.candidateCount} candidate${ultimateFallback.candidateCount !== 1 ? 's' : ''} · ${ultimateFallback.preferenceMode === 'priority' ? 'Priority' : 'Speed'} mode`
-                        : 'Click to configure \u2192'}
                     </div>
                   </div>
                 ),

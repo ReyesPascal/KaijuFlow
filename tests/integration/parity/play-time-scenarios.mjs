@@ -175,11 +175,24 @@ function assertFailureVideo(r) {
   assert.ok(r.body.length > 10_000, 'failure video is not Backend media');
 }
 
-/** Run fn with these Ultimate Fallback settings on top of the suite's, then put the suite's back. */
+/** The owner's tuning, env only since #332: a setting's env name. */
+const TUNING_ENV = { candidateCount: 'ULTIMATE_FALLBACK_CANDIDATE_COUNT', priorityMoviesTimeoutSeconds: 'ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT' };
+
+/** Run fn with these env vars set (undefined: unset), then put the old values back. */
+async function withEnv(vars, fn) {
+  const saved = Object.fromEntries(Object.keys(vars).map(k => [k, process.env[k]]));
+  const set = vs => { for (const [k, v] of Object.entries(vs)) { if (v === undefined) delete process.env[k]; else process.env[k] = String(v); } };
+  set(vars);
+  try { return await fn(); } finally { set(saved); }
+}
+
+/** Run fn with these Ultimate Fallback settings on top of the suite's (the owner's tuning through its env), then put
+ *  the suite's back. */
 async function withSettings(w, patch, fn) {
-  const saved = w.configData.ultimateFallback;
-  w.configData.ultimateFallback = { ...saved, ...patch };
-  try { return await fn(); } finally { w.configData.ultimateFallback = saved; }
+  const env = {}, saved = w.configData.ultimateFallback, rest = {};
+  for (const [k, v] of Object.entries(patch)) { if (TUNING_ENV[k]) env[TUNING_ENV[k]] = v; else rest[k] = v; }
+  w.configData.ultimateFallback = { ...saved, ...rest };
+  try { return await withEnv(env, fn); } finally { w.configData.ultimateFallback = saved; }
 }
 
 /** Per Source tag, when the fake news server was first asked for one of its articles and when it last answered. */
@@ -553,8 +566,6 @@ export const playTimeScenarios = [
     id: 'a-list-served-from-the-cache-while-a-slow-indexer-is-out-takes-its-late-sources',
     run: w => withSettings(w, { whenToResolve: 'on-tile-selection' }, async () => {
       const { id, fast: [dead], slow: [late] } = offerFastAndSlow(w, 'latecache', [{ tag: 'latecache-fast', kind: 'dead' }], [{ tag: 'latecache-slow' }]);
-      const saved = { cacheEnabled: w.configData.cacheEnabled, cacheTTL: w.configData.cacheTTL };
-      Object.assign(w.configData, { cacheEnabled: true, cacheTTL: 600 });
       try {
         await withIndexer(w, w.second.entry, async () => {
           const t0 = Date.now();
@@ -570,7 +581,6 @@ export const playTimeScenarios = [
           assertBytes(r.body, late.media, 'the cached list\'s entry walks on to the slow indexer\'s Source');
         });
       } finally {
-        Object.assign(w.configData, saved);
         w.second.slow(0);
       }
     }),
@@ -1873,39 +1883,6 @@ export const playTimeScenarios = [
     },
   },
   {
-    // The Delivery method as it is now serves every request of a play (#248): the player's next request of a list
-    // entry (a seek or probe, which the Stremio dedup answers without a new prepare) goes out with the method set
-    // since its first request, not the one that first request was served with.
-    id: 'a-play-s-next-request-uses-the-delivery-method-as-it-is-now',
-    async run(w) {
-      const { id, sources } = offerMovie(w, [{ tag: 'dlvnow' }]);
-      const saved = w.configData.playDeliveryMethod;
-      try {
-        w.configData.playDeliveryMethod = 'proxy';
-        const { result: streams } = await withLogs(async lines => {
-          const out = await w.list('movie', id);
-          await bestDone(lines, id);
-          return out;
-        });
-        const entry = streams.find(s => !isBest(s) && entryTitle(s) === sources[0].title);
-        const first = await askOnce(entry.url);
-        assert.equal(first.status, 302, 'with the fallback on, proxy answers with a redirect');
-        assert.match(first.location, /\/play\/v\?/, 'proxy goes through KaijuFlow\'s video route');
-        const imports = w.backend.submitsFor('dlvnow');
-        w.configData.playDeliveryMethod = 'direct';
-        const second = await askOnce(entry.url);
-        assert.equal(second.status, 302);
-        assert.match(second.location, /\/api\/files\/stream\?/, 'the next request goes direct, the method set now');
-        assert.equal(w.backend.submitsFor('dlvnow'), imports, 'the next request makes no new import');
-        const r = await play(second.location);
-        assert.equal(r.status, 200);
-        assertBytes(r.body, sources[0].media, 'the direct link plays the Source');
-      } finally {
-        w.configData.playDeliveryMethod = saved;
-      }
-    },
-  },
-  {
     // Keep-alive (#248): a request that comes after a self-redirect answers within the ExoPlayer budget (8 s; more
     // and ExoPlayer on Android gives up). A list entry still preparing answers with another self-redirect, and the
     // player that follows it gets the video once it is ready.
@@ -2130,11 +2107,9 @@ function assertWithinExoPlayerBudget(r) {
   assert.ok(r.at >= 7000 && r.at < 10500, `it answered after ${r.at} ms, within the 8 s ExoPlayer budget`);
 }
 
-/** Run fn with AltMount's prepare timeout (seconds) set, then put the suite's back. */
+/** Run fn with AltMount's prepare timeout (seconds) set through its env (env only since #332), then put the suite's back. */
 async function withPrepareTimeout(w, sec, fn) {
-  const saved = w.configData.altmountPrepareTimeout;
-  w.configData.altmountPrepareTimeout = sec;
-  try { return await fn(); } finally { w.configData.altmountPrepareTimeout = saved; }
+  return withEnv({ ALTMOUNT_PREPARE_TIMEOUT: sec }, fn);
 }
 
 /** One request of a play, its redirect not followed: { status, location, at } (at: ms it took). */

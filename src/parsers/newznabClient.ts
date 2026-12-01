@@ -9,7 +9,7 @@ import axios from 'axios';
 import { parseStringPromise } from 'xml2js';
 import { NZBSearchResult, IndexerCaps } from '../types.js';
 import { config } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { getAxiosProxyConfig } from '../proxy.js';
 import { CAPS_VERSION } from '../config/capsMigration.js';
 
@@ -116,12 +116,12 @@ export async function fetchIndexerCaps(
   apiKey: string,
   indexerName?: string,
 ): Promise<IndexerCaps> {
-  const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+  const ua = userAgent();
 
   const response = await axios.get(url, {
     params: { t: 'caps', apikey: apiKey },
     timeout: 10000,
-    headers: { 'User-Agent': userAgent },
+    headers: { 'User-Agent': ua },
     ...getAxiosProxyConfig(url, indexerName),
   });
 

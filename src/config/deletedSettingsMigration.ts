@@ -13,7 +13,13 @@ const DELETED: Record<string, string[]> = {
     'autoQueueMode'],
   // Backups (#192): only the Source being played is prepared, the next only when it fails. The list entry's attempts
   // cap (#228): a failed list entry walks on through the whole list, as the cap's default did.
-  ultimateFallback: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts'],
+  ultimateFallback: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts',
+    // The old Ultimate Fallback group (#332): the main switch (the Play entry is always on), "when a clicked entry
+    // fails" (walking on is the only way), the preference mode and both sets of wait times (env only), the Sources
+    // checked at once (env only), the articles to sample (fixed at 3) and the archive switch.
+    'enabled', 'userPickFallback', 'preferenceMode', 'candidateCount', 'sampleCount', 'archiveInspection',
+    'priorityMoviesTimeoutSeconds', 'priorityTvTimeoutSeconds', 'prioritySeasonPackTimeoutSeconds',
+    'speedMoviesTimeoutSeconds', 'speedTvTimeoutSeconds', 'speedSeasonPackTimeoutSeconds'],
   // The old global search methods (Kaiju Search, #285: every indexer is asked by ID and by name at once).
   // The priority dedup (#299: an upload on several indexers is one Release).
   searchConfig: ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime', 'indexerPriorityDedup',
@@ -33,14 +39,31 @@ const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
 
 /** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), the priority
  *  dedup's order of indexers (#299), the legacy season-pack switch and Zyclops's address (#335). */
-const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', 'zyclopsEndpoint'];
+const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', 'zyclopsEndpoint',
+  // Fixed values (#334): one delivery (pipe, direct and both buffers deleted), one User-Agent, a fixed search cache and
+  // Source memory. The play settings' names before #200 go too, with the old proxy switch and the streaming mode.
+  'playDeliveryMethod', 'playStreamBufferMB', 'playPipeBufferMB', 'playCacheTimeouts', 'userAgents',
+  'cacheEnabled', 'cacheTTL', 'filterDeadNzbs', 'healthyNzbDbMode', 'healthyNzbDbTTL', 'healthyNzbDbMaxSizeMB',
+  'deadNzbDbMode', 'deadNzbDbTTL', 'deadNzbDbMaxSizeMB',
+  'streamingMode', 'nzbdavProxyEnabled', 'nzbdavStreamingMethod', 'nzbdavStreamBufferMB', 'nzbdavPipeBufferMB', 'nzbdavCacheTimeouts',
+  // The AltMount prepare cap (#332): env only (ALTMOUNT_PREPARE_TIMEOUT).
+  'altmountPrepareTimeout'];
 
 /** Env vars of the deleted settings: set, they are ignored (startup says so). */
 export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_BACKUPS', 'ULTIMATE_FALLBACK_BACKUP_PROCESSING_LIMIT',
   'ULTIMATE_FALLBACK_MAX_ATTEMPTS',
   // The search switches' and Zyclops's (#335).
   'URL_DEDUP', 'JUNK_FILTER', 'CACHE_EMPTY_RESULTS', 'ABSOLUTE_EPISODE_FALLBACK', 'PARALLEL_ALTERNATE_TITLE_SEARCH',
-  'TVDB_PREFER_ENGLISH_TITLE', 'ALIAS_TITLE_FALLBACK', 'ZYCLOPS_ENDPOINT'];
+  'TVDB_PREFER_ENGLISH_TITLE', 'ALIAS_TITLE_FALLBACK', 'ZYCLOPS_ENDPOINT',
+  // The old Ultimate Fallback group (#332); its wait times and Sources checked at once stay as env.
+  'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
+  'ULTIMATE_FALLBACK_SAMPLE_COUNT', 'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT',
+  'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT'];
+
+/** Env vars of the settings fixed in #334 (and their names before #200): set, they are ignored (startup says so). */
+export const FIXED_ENV = ['PLAY_DELIVERY_METHOD', 'PLAY_STREAM_BUFFER_MB', 'STREAM_BUFFER_MB', 'PLAY_PIPE_BUFFER_MB',
+  'CACHE_TTL', 'FILTER_DEAD_NZBS', 'INCLUDE_TIMEOUTS_AS_DEAD_NZBS',
+  'STREAMING_MODE', 'NZBDAV_PROXY_ENABLED', 'NZBDAV_STREAMING_METHOD', 'NZBDAV_STREAM_BUFFER_MB', 'NZBDAV_PIPE_BUFFER_MB'];
 
 /** Drop every deleted setting from a config (or from the sections a save sends). True when anything changed. */
 export function dropDeletedSettings(c: Record<string, unknown>): boolean {

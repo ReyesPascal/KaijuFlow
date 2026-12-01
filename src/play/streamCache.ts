@@ -11,12 +11,12 @@ import { isBadGrab } from '../backends/nzbGrab.js';
 import type { WalkLimits } from './walk.js';
 import { config as globalConfig } from '../config/index.js';
 import { clearFallbackGroups } from './fallbackManager.js';
-import { clearDeliveryLog } from './utils.js';
+import { clearDeliveryLog, isUltimateFallbackActive } from './utils.js';
 import { remember, recall, keyOf, isRemembered, expireRemembered, forgetEntry, memoryStats, type RememberedSource } from './sourceMemory.js';
 
 export {
   saveCacheToDisk, evictReadyByVideoPath, recalculateTTLExpirations, clearTimeoutEntries, clearReadyCache, forgetDeadSources,
-  clearMultiEpisodeDeadEntries, clearTimeoutDeadEntries, getCacheEntries,
+  clearMultiEpisodeDeadEntries, getCacheEntries,
 } from './sourceMemory.js';
 
 /** A Source as a play prepares it. */
@@ -136,13 +136,8 @@ export async function getOrCreateStream(
   // subsequent requests can retry instead of hanging forever.  When UF is
   // off (no budget), the promise handlers (.then/.catch) clean up the entry so
   // no TTL-based expiry is needed.
-  const ur = globalConfig.ultimateFallback;
-  const maxTimeout = ur?.enabled === true
-    ? Math.max(
-        ur.priorityMoviesTimeoutSeconds, ur.priorityTvTimeoutSeconds, ur.prioritySeasonPackTimeoutSeconds,
-        ur.speedMoviesTimeoutSeconds, ur.speedTvTimeoutSeconds, ur.speedSeasonPackTimeoutSeconds,
-      )
-    : 0;
+  const wait = globalConfig.ultimateFallback?.waitTimes;
+  const maxTimeout = isUltimateFallbackActive() && wait ? Math.max(wait.movies, wait.tv, wait.seasonPack) : 0;
   const pendingTTLMs = maxTimeout > 0 ? (maxTimeout + 30) * 1000 : Infinity;
   pendingCache.set(cacheKey, { promise, expiresAt: Date.now() + pendingTTLMs, source: keyOf(source) });
 

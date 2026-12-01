@@ -3,7 +3,6 @@
  * dead-mark helpers).
  */
 
-import { config as globalConfig } from '../config/index.js';
 import { backendCapabilities } from '../backends/capabilities.js';
 
 /**
@@ -37,11 +36,12 @@ export function buildDateEpisodePattern(episodeAired: string | undefined): strin
 }
 
 /**
- * Ultimate Fallback needs the Backend's ultimateFallback capability (on for AltMount since #190): without it, it acts as
- * off even if the saved setting is enabled. When on, it is the Play-time check (playTimeCheck.ts). Use instead of reading `ultimateFallback.enabled`.
+ * Ultimate Fallback (the Play entry, the Head start, walking on) is just how KaijuFlow plays (#332): it has no switch,
+ * and runs whenever the Backend has the ultimateFallback capability (on for AltMount since #190). When on, it is the
+ * Play-time check (playTimeCheck.ts).
  */
 export function isUltimateFallbackActive(): boolean {
-  return globalConfig.ultimateFallback?.enabled === true && backendCapabilities().ultimateFallback;
+  return backendCapabilities().ultimateFallback;
 }
 
 /**
@@ -63,10 +63,10 @@ export function encodeWebdavPath(rawPath: string): string {
 // Lives here (rather than streamHandler) to avoid a circular dependency
 // between streamCache and streamHandler.
 
-const lastDeliveryLog = new Map<string, { mode: 'pipe' | 'proxy' | 'direct'; at: number }>();
+const lastDeliveryLog = new Map<string, { at: number }>();
 
 /** Get the delivery log map (used by streamHandler for dedup + TTL eviction) */
-export function getDeliveryLog(): Map<string, { mode: 'pipe' | 'proxy' | 'direct'; at: number }> {
+export function getDeliveryLog(): Map<string, { at: number }> {
   return lastDeliveryLog;
 }
 

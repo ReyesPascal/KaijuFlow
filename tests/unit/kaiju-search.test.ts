@@ -195,7 +195,7 @@ test('an NZBHydra sync whose caps reply holds no <searching> block keeps its ind
   const app = express();
   app.use(express.json());
   app.use(createIntegrationRoutes({ config: { ...configData, syncedIndexers: [] } as never,
-    updateSettings: s => saved.push(s), reorderSyncedIndexers: () => {}, getLatestVersions: () => ({ chrome: '1' }) }));
+    updateSettings: s => saved.push(s), reorderSyncedIndexers: () => {} }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(r => server.once('listening', r));
   servers.push(server);

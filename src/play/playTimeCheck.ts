@@ -11,7 +11,7 @@
  */
 
 import { config as globalConfig } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { performHealthCheck } from '../health/healthCheckPipeline.js';
 import type { NntpConnectionPool } from '../health/nntpConnection.js';
 import type { HealthCheckResult } from '../health/types.js';
@@ -55,8 +55,8 @@ export async function checkSource(source: SourceToCheck, pool?: NntpConnectionPo
   const result: HealthCheckResult = providers.length === 0
     ? { status: 'error', message: 'No health-check provider: a Source is checked before it is played', playable: false }
     : await performHealthCheck(
-      source.nzbUrl, providers, globalConfig.userAgents?.nzbDownload || getLatestVersions().chrome,
-      { archiveInspection: true, sampleCount: globalConfig.ultimateFallback?.sampleCount ?? 3, episodePattern: source.episodePattern },
+      source.nzbUrl, providers, userAgent(),
+      { archiveInspection: true, sampleCount: 3, episodePattern: source.episodePattern },
       pool, source.indexerName, source.searchExitIp,
     );
   // With the dev switch on (#280), the line names the video file inside the NZB (`video`, Search Flow's extra proof, #286).

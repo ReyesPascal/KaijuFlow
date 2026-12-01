@@ -47,7 +47,7 @@ try {
   const {handleStream}=await load('play/streamHandler');
   const {createPlayStreamRoutes}=await load('routes/play');
   const app=express();
-  app.use('/stremio/:manifestKey/play',createPlayStreamRoutes({config,handleStream,getLatestVersions:()=>({chrome:'synthetic'})}));
+  app.use('/stremio/:manifestKey/play',createPlayStreamRoutes({config,handleStream}));
   const base=await listen(app);
   const {requestContext}=await load('requestContext');
   const {buildStreams}=await load('addon/streamBuilder');

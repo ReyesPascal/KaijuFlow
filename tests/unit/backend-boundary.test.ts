@@ -81,7 +81,7 @@ test('only the shared step calls grabNzb', () => {
 
 // #200: the code stops saying NzbDAV. Only the code that reads what older versions
 // saved may name it: the config migrations and the dead marks' old flag name.
-const OLD_NAME_READERS = ['config/migrations.ts', 'config/playSettingsMigration.ts'];
+const OLD_NAME_READERS = ['config/migrations.ts', 'config/deletedSettingsMigration.ts'];
 
 test('no NzbDAV name in src/ outside the readers of old saved data', () => {
   const violations: string[] = [];

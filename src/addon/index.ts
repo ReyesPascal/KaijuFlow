@@ -26,6 +26,7 @@ import NodeCache from 'node-cache';
 import { withStepRef, logStep, timeStepSync } from '../utils/stepTiming.js';
 import { startProcessTrace } from '../utils/processTrace.js';
 import { config } from '../config/index.js';
+import { SEARCH_CACHE_TTL_SECONDS } from '../config/fixedValues.js';
 import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { clearFallbackGroups, addToFallbackGroup, clearTimeoutEntries, headStart, listAsked, isUltimateFallbackActive, clearResolvedSessions, type FallbackCandidate } from '../play/index.js';
 import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
@@ -311,7 +312,6 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
 
     // === SHARED: Filter dead NZBs from raw results ===
     const filterDeadFromRaw = (results: any[], play: PlayContext, quiet = false) => {
-      if (!config.filterDeadNzbs) return results;
       const SELF_URL = getSelfUrl(); // must match the EasyNews NZB URLs the play side marks dead
       const manifestKey = requestContext.getStore()?.manifestKey || '';
       const isDead = (nzbUrl: string, title: string, sources?: ReleaseSource[]) => recall({ nzbUrl, title, sources }, play).dead !== undefined;
@@ -406,8 +406,8 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       return { streams, fallbackCandidates, fallbackGroupId, play };
     };
 
-    // Check cache first (cacheTTL of 0 means disabled)
-    if (config.cacheEnabled && config.cacheTTL > 0) {
+    // Check cache first (always on, a fixed time: #334)
+    {
       const cached = cache.get<{ rawResults: any[]; deprioritizedPacks: any[]; _meta: { type: string; season?: number; episode?: number; episodesInSeason?: number; episodeAired?: string; runtime?: number; flow?: FlowTitle } }>(cacheKey);
       if (cached) {
         console.log(`💾 Cache hit for ${type} ${imdbId}`);
@@ -467,13 +467,13 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // Cache raw results + deprioritized packs (filters, sorts and marks reapply on cache hits).
     const cacheList = (rawResults: any[], deprioritizedPacks: any[]) => {
       const skipEmptyCache = !SEARCH_SWITCHES.cacheEmptyResults && rawResults.length === 0;
-      if (config.cacheEnabled && config.cacheTTL > 0 && !skipEmptyCache) {
+      if (!skipEmptyCache) {
         cache.set(cacheKey, {
           rawResults,
           deprioritizedPacks,
           _meta: { type, season, episode, episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, runtime: titleInfo.runtime, flow: flowTitle },
-        }, config.cacheTTL);
-      } else if (skipEmptyCache && config.cacheEnabled && config.cacheTTL > 0) {
+        }, SEARCH_CACHE_TTL_SECONDS);
+      } else {
         console.log(`⏭️  Skipping cache write — 0 results for ${type} ${imdbId}`);
       }
     };
