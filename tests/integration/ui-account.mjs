@@ -148,7 +148,7 @@ try {
     const logo = page.getByRole('img', { name: 'TMDB' });
     assert.equal(await logo.count(), 1, 'TMDB\'s logo, once');
     assert.ok(await logo.evaluate((img) => img.complete && img.naturalWidth > 0), 'the logo loads (bundled, not fetched from TMDB)');
-    assert.match(await logo.getAttribute('src'), /^\/assets\//);
+    assert.match(await logo.getAttribute('src'), /^(\/assets\/|data:image\/svg)/, 'bundled, not fetched from TMDB');
     assert.equal(await page.locator('a[href="https://www.themoviedb.org"]').count(), 1, 'a link to TMDB');
     const tvdb = page.locator('a[href="https://thetvdb.com"]');
     assert.equal(await tvdb.count(), 1, 'a direct link to TheTVDB.com, once');
