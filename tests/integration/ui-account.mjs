@@ -118,7 +118,7 @@ try {
   await check('two new passwords that differ, or one too short, say so and send nothing', async () => {
     const { ctx, page } = await open({ token: user.token });
     const asked = [];
-    page.on('request', (r) => { if (r.url().endsWith('/api/auth/password')) asked.push(r.method()); });
+    page.on('request', (r) => { if (r.url().endsWith('/api/account/password')) asked.push(r.method()); });
     const f = form(page);
     await f.current.fill(user.password);
     await f.next.fill('synthetic-password-5');

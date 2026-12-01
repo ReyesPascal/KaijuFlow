@@ -72,7 +72,7 @@ function PasswordForm({ onSignedOut }: { onSignedOut: () => void }) {
   const submit = async (v: Values) => {
     setResult({ phase: 'busy' });
     try {
-      const r = await api('/api/auth/password', { method: 'POST', body: JSON.stringify({ currentPassword: v.currentPassword, newPassword: v.newPassword }) });
+      const r = await api('/api/account/password', { method: 'POST', body: JSON.stringify({ currentPassword: v.currentPassword, newPassword: v.newPassword }) });
       if (r.status === 401) return onSignedOut();
       const j = await r.json().catch(() => ({}));
       if (!r.ok) return setResult({ phase: 'done', ok: false, text: j.error ?? 'Not changed: KaijuFlow could not save the new password. Try again.' });

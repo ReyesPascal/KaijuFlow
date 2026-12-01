@@ -8,7 +8,7 @@
  *   GET  /api/favicon      — Proxy external favicons (loaded by <img> tags, can't send JWT)
  *
  * Protected (mounted after requireAuth), createPasswordRoute:
- *   POST /api/auth/password — Change the signed-in user's password (the Account page, #338)
+ *   POST /api/account/password — Change the signed-in user's password (the Account page, #338)
  */
 
 import { Router } from 'express';
@@ -148,12 +148,12 @@ interface PasswordDeps {
 }
 
 /**
- * POST /api/auth/password { currentPassword, newPassword }: checks the current password, changes it, and answers with a
+ * POST /api/account/password { currentPassword, newPassword }: checks the current password, changes it, and answers with a
  * new token for this session (tokens from before the change stop working). Errors say in words what to do.
  */
 export function createPasswordRoute(deps: PasswordDeps): Router {
   const router = Router();
-  router.post('/auth/password', async (req, res) => {
+  router.post('/account/password', async (req, res) => {
     const { currentPassword, newPassword } = req.body ?? {};
     if (typeof currentPassword !== 'string' || !currentPassword || typeof newPassword !== 'string') {
       return res.status(400).json({ error: 'Not changed: enter your current password and a new one.' });
