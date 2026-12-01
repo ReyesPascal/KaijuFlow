@@ -387,6 +387,33 @@ const scenarios = [
       return { seen, askedAnilist };
     }),
   },
+  {
+    // #385: no match, or more than one, leaves AniList out, and the list still comes. Dragon Ball Super: AniList finds
+    // nothing for TMDB's original title "ドラゴンボール超（スーパー）" (captured). Solo Leveling: AniList made to answer two
+    // TV entries named "俺だけレベルアップな件" of 2024 (its captured entry and a copy), so neither is taken, and its
+    // season 2 is not asked by AniList's "Ore dake Level Up na Ken: Season 2 - Arise from the Shadow".
+    name: 'an anime AniList finds no match or more than one for is asked without AniList, and its list still comes',
+    run: async w => withTmdb(w, async () => {
+      const anilistWays = ways => Object.keys(ways).filter(k => k.startsWith('name:anilist'));
+      const dbs = 'Dragon.Ball.Super.S01E02.1080p.WEB.H264-KFNone';
+      offerNamed(w, 'Dragon Ball Super S01E02', [dbs]);
+      const missing = await searched(w, 'series', 'tt4644488:1:2');
+      assert.deepEqual(anilistWays(missing.ways), [], JSON.stringify(missing.ways));
+      assert.ok(missing.ways['name:main:season']?.some(([r]) => r === dbs), `the list still comes: ${JSON.stringify(missing.ways)}`);
+      w.anilist.copy(151807, 990001);
+      const undo = w.anilist.answerSearch('俺だけレベルアップな件', [151807, 990001, 176496]);
+      const solo = 'Solo.Leveling.S02E03.1080p.WEB.H264-KFTwo';
+      w.indexer.offer('tt21209876', [{ title: solo, link: w.indexer.nzbLink('KFTwo-3'), size: 1900 * 1024 ** 2 }]);
+      const asked = w.anilist.asked.length;
+      let ambiguous;
+      try { ambiguous = await searched(w, 'series', 'tt21209876:2:3'); } finally { undo(); }
+      assert.ok(w.anilist.asked.slice(asked).some(a => a.variables?.search === '俺だけレベルアップな件'), 'AniList was asked');
+      assert.ok(!ambiguous.names.some(n => n.includes('Season 2')), `not asked by AniList's season name: ${JSON.stringify(ambiguous.names)}`);
+      assert.deepEqual(anilistWays(ambiguous.ways), [], JSON.stringify(ambiguous.ways));
+      assert.ok(Object.values(ambiguous.ways).flat().some(([r]) => r === solo), `the list still comes: ${JSON.stringify(ambiguous.ways)}`);
+      return { missing, ambiguous };
+    }),
+  },
 ];
 
 try {
