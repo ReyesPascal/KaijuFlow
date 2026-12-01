@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-world.mjs';
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
@@ -119,6 +120,20 @@ const episodeRelease = (w, name, episode, tag, mb) => ({
   title: `${name.replaceAll(' ', '.')}.S01E${String(episode).padStart(2, '0')}.1080p.WEB.H264-${tag}`,
   link: w.indexer.nzbLink(`${tag}-${episode}`), size: mb * 1024 ** 2,
 });
+
+/** KaijuFlow started again over the same folder, its stores kept (parity/title-lookup-child.mjs), asked for one episode:
+ *  { names, anilist } its list asked. */
+async function restartedAsk(episode) {
+  const child = spawn(process.execPath, [root + '/parity/title-lookup-child.mjs'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, EPISODE: episode } });
+  let out = '', err = '';
+  child.stdout.on('data', d => { out += d; });
+  child.stderr.on('data', d => { err += d; });
+  const code = await new Promise(r => child.on('close', r));
+  const line = out.split('\n').find(l => l.startsWith('TITLE LOOKUP CHILD RESULT '));
+  assert.ok(code === 0 && line, `the restarted KaijuFlow answered (exit ${code}): ${err.slice(-2000)}`);
+  return JSON.parse(line.slice('TITLE LOOKUP CHILD RESULT '.length));
+}
 
 /** The title lookup's fixed limit per source (spec #369): 2 s. A list waits no longer than it, plus the search's own time. */
 const LIMIT_MS = 2000, SEARCH_MS = 800;
@@ -409,6 +424,76 @@ const scenarios = [
       assert.equal(namesAsked(squid.names)[0], 'KaijuFlow TVDB Squid Game', JSON.stringify(squid.names));
       assert.ok(!namesAsked(squid.names).includes('Ojingeo Geim'), `no TMDB alternative title with TVDB's answer: ${JSON.stringify(squid.names)}`);
       return { names: result.names, marks, squid: squid.names };
+    }),
+  },
+  {
+    // #385: AniList is asked for every anime title: TMDB's original title against AniList's native title, the year (±1)
+    // and TV agreeing, for the show's first season; the requested season's entry reached by SEQUEL links over TV entries
+    // (Frieren's season 2: one link, to "Sousou no Frieren 2nd Season", AniList 182255, past the mini-anime ONAs). That
+    // entry's romaji is an other name, and it is asked in the entry's own numbering ("Sousou no Frieren 2nd Season 05",
+    // as fansubs name it); found-by names AniList as the origin.
+    name: 'a later season of an anime is asked by its AniList season name, and found-by names AniList',
+    run: async w => withTmdb(w, async () => {
+      const fansub = '[SubsPlease] Sousou no Frieren 2nd Season - 05 (1080p) [E5F6A7B8].mkv';
+      offerNamed(w, 'Sousou no Frieren 2nd Season 05', [fansub]);
+      const anilist = w.anilist.asked.length;
+      const seen = await searched(w, 'series', 'tt22248376:2:5');
+      const askedAnilist = w.anilist.asked.slice(anilist);
+      assert.ok(seen.names.includes('Sousou no Frieren 2nd Season S02E05'), `asked by the season's AniList name: ${JSON.stringify(seen.names)}`);
+      assert.ok(seen.names.includes('Sousou no Frieren 2nd Season 05'), `in the season's own numbering: ${JSON.stringify(seen.names)}`);
+      assert.ok(askedAnilist.some(a => a.variables?.id === 182255), `the season's entry asked by its id: ${JSON.stringify(askedAnilist)}`);
+      assert.deepEqual(seen.ways['name:anilist:own "Sousou no Frieren 2nd Season"'], [[fansub, 'sure', 'episode number']], JSON.stringify(seen.ways));
+      return { seen, askedAnilist };
+    }),
+  },
+  {
+    // #385: no match, or more than one, leaves AniList out, and the list still comes. Dragon Ball Super: AniList finds
+    // nothing for TMDB's original title "ドラゴンボール超（スーパー）" (captured). Solo Leveling: AniList made to answer two
+    // TV entries named "俺だけレベルアップな件" of 2024 (its captured entry and a copy), so neither is taken, and its
+    // season 2 is not asked by AniList's "Ore dake Level Up na Ken: Season 2 - Arise from the Shadow".
+    name: 'an anime AniList finds no match or more than one for is asked without AniList, and its list still comes',
+    run: async w => withTmdb(w, async () => {
+      const anilistWays = ways => Object.keys(ways).filter(k => k.startsWith('name:anilist'));
+      const dbs = 'Dragon.Ball.Super.S01E02.1080p.WEB.H264-KFNone';
+      offerNamed(w, 'Dragon Ball Super S01E02', [dbs]);
+      const missing = await searched(w, 'series', 'tt4644488:1:2');
+      assert.deepEqual(anilistWays(missing.ways), [], JSON.stringify(missing.ways));
+      assert.ok(missing.ways['name:main:season']?.some(([r]) => r === dbs), `the list still comes: ${JSON.stringify(missing.ways)}`);
+      w.anilist.copy(151807, 990001);
+      const undo = w.anilist.answerSearch('俺だけレベルアップな件', [151807, 990001, 176496]);
+      const solo = 'Solo.Leveling.S02E03.1080p.WEB.H264-KFTwo';
+      w.indexer.offer('tt21209876', [{ title: solo, link: w.indexer.nzbLink('KFTwo-3'), size: 1900 * 1024 ** 2 }]);
+      const asked = w.anilist.asked.length;
+      let ambiguous;
+      try { ambiguous = await searched(w, 'series', 'tt21209876:2:3'); } finally { undo(); }
+      assert.ok(w.anilist.asked.slice(asked).some(a => a.variables?.search === '俺だけレベルアップな件'), 'AniList was asked');
+      assert.ok(!ambiguous.names.some(n => n.includes('Season 2')), `not asked by AniList's season name: ${JSON.stringify(ambiguous.names)}`);
+      assert.deepEqual(anilistWays(ambiguous.ways), [], JSON.stringify(ambiguous.ways));
+      assert.ok(Object.values(ambiguous.ways).flat().some(([r]) => r === solo), `the list still comes: ${JSON.stringify(ambiguous.ways)}`);
+      return { missing, ambiguous };
+    }),
+  },
+  {
+    // #385: AniList is asked once per show and season. Jujutsu Kaisen S03E03: the show matched by its first season, then
+    // two TV sequels to season 3's entry ("Jujutsu Kaisen: Shimetsu Kaiyuu - Zenpen", AniList 172463, the Anime-Lists'
+    // third own entry). The next episode asks AniList nothing, and neither does KaijuFlow started again with its stores
+    // kept, in a check's order: both still ask by the season's AniList name.
+    name: 'AniList is asked once per show and season, and its match is kept across a restart',
+    run: async w => withTmdb(w, async () => {
+      const zenpen = n => names => names.some(q => q.endsWith(`Shimetsu Kaiyuu - Zenpen ${n}`));
+      let at = w.anilist.asked.length;
+      const first = await searched(w, 'series', 'tt12343534:3:3');
+      const firstAsked = w.anilist.asked.slice(at);
+      assert.deepEqual(firstAsked.map(a => a.variables), [{ search: '呪術廻戦' }, { id: 145064 }, { id: 172463 }], JSON.stringify(firstAsked));
+      assert.ok(zenpen('03')(first.names), JSON.stringify(first.names));
+      at = w.anilist.asked.length;
+      const next = await searched(w, 'series', 'tt12343534:3:4');
+      assert.deepEqual(w.anilist.asked.slice(at), [], 'the next episode asks AniList nothing');
+      assert.ok(zenpen('04')(next.names), JSON.stringify(next.names));
+      const restarted = await restartedAsk('tt12343534:3:5');
+      assert.deepEqual(restarted.anilist, [], 'KaijuFlow started again asks AniList nothing');
+      assert.ok(zenpen('05')(restarted.names), JSON.stringify(restarted.names));
+      return { first: first.names, next: next.names, restarted };
     }),
   },
 ];

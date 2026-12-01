@@ -83,15 +83,15 @@ export function nameWay(name: string, numbering?: Numbering): FoundBy {
   return from ? `${way} "${name}"` : way;
 }
 
-/** The way of asking by an anime's own cour's name in that cour's numbering (#384, its Manami name), or Search memory's
- *  when it remembered that numbering for the show (#387). */
-export function ownCourWay(name: string): FoundBy {
+/** The way of asking by an anime's own cour's name in that cour's numbering (#384, its Manami name; a later season's
+ *  AniList name, #385), or Search memory's when it remembered that numbering for the show (#387). */
+export function ownCourWay(name: string, from: 'manami' | 'anilist' = 'manami'): FoundBy {
   const n = naming.getStore();
   if (n?.remembered?.numbering === 'own') {
     n.asked = true;
     return `memory:${n.remembered.from}:own "${name}"`;
   }
-  return `name:manami:own "${name}"`;
+  return `name:${from}:own "${name}"`;
 }
 
 /** Ways in their order on a Source: ID ways first, then name ways, each kept in the order found. */

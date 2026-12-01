@@ -47,9 +47,10 @@ export function groupArchiveParts(archiveFiles: NzbFile[]): NzbFile[][] {
       if (zipSplit) { baseName = zipSplit[1]; partNum = parseInt(zipSplit[2]); }
     }
 
-    // Generic split: .001, .002, etc. (including obfuscated hex names)
+    // Generic split: .001, .002, etc. (including obfuscated hex names), and a Scrambled RAR set's two- and three-digit
+    // names (.10 to .148) as one set: with three digits only, its .10 to .99 made no group (#403)
     if (!baseName) {
-      const generic = filename.match(/^(.+)\.(\d{3})$/);
+      const generic = filename.match(/^(.+)\.(\d{2,3})$/);
       if (generic) { baseName = generic[1]; partNum = parseInt(generic[2]); }
     }
 

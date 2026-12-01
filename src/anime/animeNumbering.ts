@@ -9,8 +9,8 @@
 import { getAnimeListsByTvdbId, getManamiByAnidbId } from './animeDatabase.js';
 
 /** An anime's own entry for the requested episode: AniDB's anime (a cour or season of its own), its name (Manami's),
- *  and the episode in it. */
-export interface OwnNumbering { anidbId: number; name: string; episode: number }
+ *  and the episode in it; or, when the Anime-Lists give none, AniList's season entry (`from: 'anilist'`, #385). */
+export interface OwnNumbering { anidbId?: number; name: string; episode: number; from?: 'manami' | 'anilist' }
 
 export interface AnimeNumbers {
   /** The episode counted straight through, when known. */
@@ -52,4 +52,29 @@ export function animeNumbers(n: Parameters<typeof absoluteOf>[0] & { tvdbId?: nu
   const absolute = absoluteOf(n);
   const own = n.tvdbId && n.season !== undefined && n.episode !== undefined ? ownNumbering(n.tvdbId, n.season, n.episode) : undefined;
   return { ...(absolute !== undefined ? { absolute } : {}), ...(own && own.episode !== absolute ? { own } : {}) };
+}
+
+/** An anime's own entry for an episode, as AniList's season pick needs it (#385): how many own entries (seasons and
+ *  cours, TVDB's specials left out) come before it, and the episode in it. */
+export interface SeasonEntry { before: number; episode: number }
+
+/**
+ * Which of the anime's own entries holds TVDB's season and episode, from the Anime-Lists offsets: the entries of every
+ * season, in order (season, then offset), and the episode within its entry. A show numbered straight through on TVDB
+ * (Anime-Lists' season "a") is one entry. A season the Anime-Lists do not hold is one entry.
+ */
+export function seasonEntry(tvdbId: number | undefined, season: number, episode: number): SeasonEntry {
+  const all = tvdbId ? getAnimeListsByTvdbId(tvdbId) : [];
+  if (all.some(e => e.defaultTvdbSeason !== undefined && Number.isNaN(e.defaultTvdbSeason))) return { before: 0, episode };
+  const own = all.filter(e => (e.defaultTvdbSeason ?? 0) > 0)
+    .sort((a, b) => a.defaultTvdbSeason! - b.defaultTvdbSeason! || (a.episodeOffset ?? 0) - (b.episodeOffset ?? 0));
+  const offsetOf = (e: { episodeOffset?: number }) => e.episodeOffset ?? 0;
+  const entry = own.filter(e => e.defaultTvdbSeason === season && offsetOf(e) < episode).sort((a, b) => offsetOf(b) - offsetOf(a))[0];
+  if (!entry) {
+    // A season the lists do not hold yet: the entries before it, and one for each earlier season they do not hold.
+    const earlier = own.filter(e => e.defaultTvdbSeason! < season);
+    const seasons = new Set(earlier.map(e => e.defaultTvdbSeason)).size;
+    return { before: earlier.length + Math.max(0, season - 1 - seasons), episode };
+  }
+  return { before: own.indexOf(entry), episode: episode - offsetOf(entry) };
 }

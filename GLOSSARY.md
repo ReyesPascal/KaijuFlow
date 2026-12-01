@@ -57,7 +57,7 @@ A Source whose RAR parts are named only by numbers that do not match their real 
 _Avoid_: obfuscated release (obfuscated names can still be in order), broken RAR, shuffled parts
 
 **Unscramble**:
-Renaming the parts of a Scrambled RAR set into a normal RAR volume series in their real volume order, before the Source goes to the Backend. When its reads fail for connection trouble it is tried once more, and a set it still can't unscramble that way is not sent to the Backend (ADR 0005).
+Renaming the parts of a Scrambled RAR set into a normal RAR volume series in their real volume order, before the Source goes to the Backend. When its reads fail for connection trouble it is tried once more, and a set it still can't unscramble that way is not sent to the Backend; nor is a set missing a part's first article, a bad Source. The Play-time check reads those first articles first, and Unscramble reuses its reads (ADR 0005).
 _Avoid_: reorder, repair, fix names
 
 **Auto-queue** (deleted, #226):
@@ -261,11 +261,11 @@ KaijuFlow's whole search: every indexer asked by ID (the IDs each indexer's capa
 _Avoid_: Ultimate text search, search method, text search (one way of asking only)
 
 **Title lookup**:
-What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through). Every place it asks (Cinemeta, TMDB, TVDB, the anime lists) is asked at once, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out.
+What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through). Every place it asks (Cinemeta, TMDB, TVDB, the anime lists, AniList) is asked at once, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out.
 _Avoid_: title resolution, metadata fetch
 
 **Other names**:
-Every name a title is searched by besides its main one: alternative and native-language titles, and for anime its romaji, English and alternative titles. Kaiju Search asks by each, and a maybe whose name fits one is sure (Search Flow).
+Every name a title is searched by besides its main one: alternative and native-language titles, and for anime its romaji, English and alternative titles, a later season's from AniList's entry for that season. Kaiju Search asks by each, and a maybe whose name fits one is sure (Search Flow).
 _Avoid_: aliases, alt titles
 
 **Search memory**:

@@ -185,6 +185,8 @@ async function resolveTitleAndBuildSearchCtx(args: {
   const numbers = titleInfo.isAnime && type === 'series'
     ? animeNumbers({ season, episode, absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber, tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount, priorSeasonsEpisodeCount: titleInfo.priorSeasonsEpisodeCount, tvdbId: showTvdbId })
     : undefined;
+  // A later season the Anime-Lists give no own entry for: AniList's season entry in its own numbering (#385).
+  if (numbers && !numbers.own && titleInfo.anilistSeason) numbers.own = { ...titleInfo.anilistSeason, from: 'anilist' };
 
   // Search memory (#387): the way that found the show's last played Source. Its name takes one of the 3 name slots of
   // a title asked by its other names (an anime, a foreign title, #386), the last one's, even when outside this

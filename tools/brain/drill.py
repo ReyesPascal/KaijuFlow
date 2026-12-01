@@ -21,8 +21,10 @@ confirming recipe of Clues runs on every failure of the drill's play (diagnosis.
 A drill with no verdict (the cap rule, a stop, a failure) marks nothing. The marks go into the drill folder's
 `diagnosis.json` (`drill`); `diagnosis.py record <drill folder>` marks the drill again with the Casebook as it is then
 and writes the marks onto the entries (fixing.record_drill), as a check's fixes are, so the repository stays clean for
-the next preflight. Formats: tools/brain/docs/formats.md, "Drill-down".
+the next preflight. A title no earlier evidence folder names is named by TMDB, or for an episode TMDB does not
+know, from Cinemeta as a Stremio viewer numbers it (name_title, #401). Formats: tools/brain/docs/formats.md, "Drill-down".
 """
+import json
 import os
 import re
 import sys
@@ -90,16 +92,20 @@ def suspects(found, named=()):
     return list(out.values())
 
 
+class Unknown(pool.TmdbError):
+    """TMDB answered, and does not know the show or its episode (HTTP 404, or no such show): Cinemeta may (#401)."""
+
+
 def tmdb_title(get, imdb, episode=None):
     """The title ([type, id, label, kind, date], as the draw writes it) from TMDB by its IMDb id, for a title no earlier
     evidence folder names: a film's name and release date, an episode's show name with `S01E02` and its air date.
-    pool.TmdbError when TMDB did not answer or does not know it."""
+    pool.TmdbError when TMDB did not answer or does not know it (Unknown for a show or episode it does not know)."""
     vid = title_id(imdb, episode)
 
     def answer(path):
         status, data = get(path)
         if status != 200:
-            raise pool.TmdbError(f'TMDB answered HTTP {status} to {path.split("?")[0]}')
+            raise (Unknown if status == 404 else pool.TmdbError)(f'TMDB answered HTTP {status} to {path.split("?")[0]}')
         return data or {}
     found = answer(f'/find/{imdb}?external_source=imdb_id')
     if not episode:
@@ -110,18 +116,68 @@ def tmdb_title(get, imdb, episode=None):
         return ['movie', vid, hit.get('title') or '', KIND, hit.get('release_date') or None]
     hit = (found.get('tv_results') or [None])[0]
     if not hit:
-        raise pool.TmdbError(f'TMDB knows no show {imdb}')
+        raise Unknown(f'TMDB knows no show {imdb}')
     _, season, number = vid.split(':')
     ep = answer(f"/tv/{hit['id']}/season/{season}/episode/{number}")
     return ['series', vid, f"{hit.get('name') or ''} S{int(season):02d}E{int(number):02d}", KIND, ep.get('air_date') or None]
 
 
-def prepare(runs_root, imdb, episode, named, tmdb):
-    """(title, suspects) of a Drill-down, before it plays: the title as its newest earlier evidence folder names it
-    (else `tmdb(imdb, episode)`), and the entries to mark."""
+CINEMETA = 'https://v3-cinemeta.strem.io/meta/series/{}.json'  # public, no key; it redirects
+
+
+def cinemeta_getter(http=pool.real_http):
+    """get(imdb) -> (status, JSON) of Cinemeta's meta for a show (#401); pool.TmdbError when it did not answer."""
+    def get(imdb):
+        try:
+            status, body = http(CINEMETA.format(imdb), {'User-Agent': 'kaijuflow-brain'})
+        except pool.TmdbError:
+            raise pool.TmdbError('Cinemeta did not answer') from None
+        try:
+            return status, json.loads(body)
+        except ValueError:
+            return status, None
+    return get
+
+
+def cinemeta_title(get, imdb, episode):
+    """An episode's title from Cinemeta's meta for the show, numbered as a Stremio viewer numbers it: the show's name with
+    `S01E02` and the episode's `released` date. pool.TmdbError when Cinemeta does not know it."""
+    vid = title_id(imdb, episode)
+    season, number = (int(x) for x in vid.split(':')[1:])
+    tag = f'S{season:02d}E{number:02d}'
+    status, data = get(imdb)
+    meta = (data or {}).get('meta') if status == 200 and isinstance(data, dict) else None
+    if not meta:
+        raise pool.TmdbError(f'Cinemeta has no {tag} of {imdb} (' + (f'HTTP {status})' if status != 200 else 'no such show)'))
+    ep = next((v for v in meta.get('videos') or [] if v.get('season') == season
+               and (v.get('episode') if v.get('episode') is not None else v.get('number')) == number), None)
+    if not ep:
+        raise pool.TmdbError(f"Cinemeta has no {tag} of {meta.get('name') or imdb}")
+    return ['series', vid, f"{meta.get('name') or ''} {tag}", KIND, (ep.get('released') or '')[:10] or None]
+
+
+def name_title(tmdb_get, cinemeta_get, imdb, episode=None):
+    """(title, named_by) of a Drill-down no earlier evidence folder names (#401): TMDB names every title it knows
+    (`tmdb`); an episode TMDB does not know (Unknown) is named from Cinemeta (`cinemeta`), as a Stremio viewer numbers
+    it. The request stays `imdb:season:episode` as given. pool.TmdbError naming both when neither knows it."""
+    try:
+        return tmdb_title(tmdb_get, imdb, episode), 'tmdb'
+    except Unknown as e:
+        if not episode:
+            raise
+        tmdb_said = str(e)
+    try:
+        return cinemeta_title(cinemeta_get, imdb, episode), 'cinemeta'
+    except pool.TmdbError as e:
+        raise pool.TmdbError(f'{tmdb_said}, and {e}') from None
+
+
+def prepare(runs_root, imdb, episode, named, name):
+    """(title, suspects, named_by) of a Drill-down, before it plays: the title as its newest earlier evidence folder names
+    it (named_by None), else `name(imdb, episode)` -> (title, `tmdb` or `cinemeta`) (name_title); and the entries to mark."""
     found = earlier(runs_root, title_id(imdb, episode))
-    title = list(found[0]['meta']['title']) if found else tmdb(imdb, episode)
-    return title, suspects(found, named)
+    title, named_by = (list(found[0]['meta']['title']), None) if found else name(imdb, episode)
+    return title, suspects(found, named), named_by
 
 
 def _runnable(fields, library):

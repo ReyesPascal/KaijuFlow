@@ -459,7 +459,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                   tasks.push(byNumber(name, absolute, 'absolute').then(r => foundByName(r, name, 'absolute')));
                 }
               }
-              if (own) tasks.push(byNumber(own.name, own.episode, 'own cour').then(r => foundBy(r, ownCourWay(own.name))));
+              if (own) tasks.push(byNumber(own.name, own.episode, 'own cour').then(r => foundBy(r, ownCourWay(own.name, own.from ?? 'manami'))));
             }
 
             // Search memory (#387): the remembered way, when none of the queries above asks it (a show that is not

@@ -191,5 +191,7 @@ export async function createPlayTimeWorld({ root, listen }) {
   };
   // KaijuFlow's stats (config/stats.json): a scenario that sets which indexer's NZB downloads were fastest starts them fresh.
   const stats = await load('statsTracker');
-  return { kaijuflow, backend, news, indexer, second, refusing, limited, tvdb, cinemeta, tmdb, anilist, animeLists, list, config, configData, stats };
+  // NZBs captured on Brain (tests/fixtures/nzbs, scrubbed), copied next to the scenarios by in-namespace.sh (#403).
+  const nzbFixture = name => fs.readFileSync(`${root}/fixtures/nzbs/${name}`, 'utf8');
+  return { kaijuflow, backend, news, indexer, second, refusing, limited, tvdb, cinemeta, tmdb, anilist, animeLists, list, config, configData, stats, nzbFixture };
 }

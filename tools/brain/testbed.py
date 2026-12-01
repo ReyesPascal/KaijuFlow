@@ -14,6 +14,8 @@
     python3 -I tools/brain/testbed.py indexer list   names, switches and limits
         Every indexer write backs each changed file up into backups/, switches the test copy of AltMount's indexers off,
         and prints no key or address.
+    python3 -I tools/brain/testbed.py tvdb off|on|status   (#399) stop KaijuFlow's test copy, back its config up and move
+        its TVDB key (and PIN) aside into the test folder, or put back exactly that; status says which. Prints no key.
 
 Sides: altmount-kf (KaijuFlow's AltMount copy, the Backend) and kaijuflow (its health/dead caches): the one setup a run
 plays (#185). The other test copies of the runs before #185 (Upstream, NzbDAV, AltMount direct) stay stopped and
@@ -931,6 +933,100 @@ def indexer_command(test_dir, args, stamp=None):
     return out
 
 
+# --------------------------------------------------------------------------- switching the TVDB key off and on (#399)
+
+TVDB_ASIDE = "tvdb-moved-aside.json"  # in the test folder, readable only by its owner: what `tvdb off` moved
+TVDB_NAMES = ("tvdbApiKey", "tvdbPin")  # under KaijuFlow's searchConfig
+TVDB_ON = "python3 -I tools/brain/testbed.py tvdb on"
+TVDB_OFF_SENTENCE = ("TVDB is off: KaijuFlow's TVDB key is moved aside (testbed.py tvdb off), so its plays look titles up "
+                     "without TVDB; put it back with %s unless the check plays without TVDB on purpose." % TVDB_ON)
+TVDB_USAGE = "usage: testbed.py tvdb off|on|status"
+
+
+class TvdbError(ValueError):
+    pass
+
+
+def _kf_config(test_dir):
+    path = os.path.join(test_dir, JSON_CONFIGS["kaijuflow"])
+    text = _read_text(path)
+    if text is None:
+        raise TvdbError("KaijuFlow's config %s cannot be read" % JSON_CONFIGS["kaijuflow"])
+    return path, text, json.loads(text)
+
+
+def _kf_dump(data, like):
+    """The config's text in the layout of `like` (KaijuFlow's: JSON.stringify(data, null, 2), whatever ends it)."""
+    second = like.split("\n", 2)[1] if "\n" in like.strip() else None
+    indent = len(second) - len(second.lstrip(" ")) if second is not None else None
+    return json.dumps(data, indent=indent or None, ensure_ascii=False) + like[len(like.rstrip()):]
+
+
+def tvdb_state(test_dir):
+    """'off' when `tvdb off` moved the key aside, 'on' when KaijuFlow's config holds a TVDB key, else 'none'."""
+    if os.path.exists(os.path.join(test_dir, TVDB_ASIDE)):
+        return "off"
+    data = br.read_json(os.path.join(test_dir, JSON_CONFIGS["kaijuflow"]))
+    search = data.get("searchConfig") if isinstance(data, dict) else None
+    return "on" if isinstance(search, dict) and search.get("tvdbApiKey") else "none"
+
+
+def tvdb_command(test_dir, args, stop=None, stamp=None):
+    """Runs `tvdb off|on|status`; returns the lines to print (never a key or a PIN). `off` stops KaijuFlow's test copy
+    (`stop`, so a running copy cannot write the key it holds back), backs its config up into backups/ and moves
+    searchConfig.tvdbApiKey (and tvdbPin) into TVDB_ASIDE, remembering where each stood; `on` puts back exactly that, in
+    its place, and removes the file. KaijuFlow reads its config at start: the check's reset starts the copy again.
+    TvdbError (nothing written) when it cannot be done."""
+    if not args or args[0] not in ("off", "on", "status") or len(args) > 1:
+        raise TvdbError("choose off, on or status (%s)" % TVDB_USAGE)
+    verb, aside = args[0], os.path.join(test_dir, TVDB_ASIDE)
+    state = tvdb_state(test_dir)
+    rel = JSON_CONFIGS["kaijuflow"]
+    if verb == "status":
+        return [{"off": TVDB_OFF_SENTENCE,
+                 "on": "TVDB is on: KaijuFlow's config holds a TVDB key.",
+                 "none": "TVDB is off: KaijuFlow's config holds no TVDB key, and nothing is moved aside."}[state]]
+    if verb == "off" and state == "off":
+        return ["TVDB is already off: its key is in %s; nothing moved. %s puts it back." % (TVDB_ASIDE, TVDB_ON)]
+    if verb == "off" and state == "none":
+        return ["KaijuFlow's config holds no TVDB key: nothing to move."]
+    if verb == "on" and state != "off":
+        return ["TVDB is on: nothing to put back (no %s in the test folder)." % TVDB_ASIDE]
+    path, text, data = _kf_config(test_dir)
+    search = data.get("searchConfig")
+    if verb == "off":
+        order = list(search)
+        moved = {n: {"value": search[n], "at": order.index(n)} for n in TVDB_NAMES if n in search}
+        data["searchConfig"] = {k: v for k, v in search.items() if k not in moved}
+    else:
+        moved = br.read_json(aside)
+        if not isinstance(moved, dict) or not all(isinstance(m, dict) and "value" in m for m in moved.values()):
+            raise TvdbError("%s is not what tvdb off writes; put the key back in KaijuFlow's settings by hand" % TVDB_ASIDE)
+        items = [(k, v) for k, v in (search if isinstance(search, dict) else {}).items() if k not in moved]
+        for name, m in sorted(moved.items(), key=lambda nm: nm[1].get("at", len(items))):
+            items.insert(min(int(m.get("at", len(items))), len(items)), (name, m["value"]))
+        data["searchConfig"] = dict(items)
+    stop = stop or (lambda: _run(compose_cmd(test_dir, "stop", "kaijuflow")))
+    if stop() != 0:
+        raise TvdbError("KaijuFlow's test copy could not be stopped, so it could write its config over the switch; nothing "
+                        "moved: run python3 -I tools/brain/testbed.py stop kaijuflow, then testbed.py tvdb %s again" % verb)
+    out = ["KaijuFlow's test copy stopped, so it cannot write its config over the switch."]
+    out.append("%s backed up to %s." % (rel, _backup(test_dir, "kaijuflow", path, stamp or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))))
+    what = " and ".join({"tvdbApiKey": "key", "tvdbPin": "PIN"}[n] for n in TVDB_NAMES if n in moved)
+    if verb == "off":
+        _write_private(aside, json.dumps(moved, indent=2) + "\n")
+        with open(path, "w") as f:
+            f.write(_kf_dump(data, text))
+        out.append("TVDB is off: KaijuFlow's TVDB %s moved out of %s into %s (readable only by you)." % (what, rel, TVDB_ASIDE))
+    else:
+        with open(path, "w") as f:
+            f.write(_kf_dump(data, text))
+        os.remove(aside)
+        out.append("TVDB is on: KaijuFlow's TVDB %s put back into %s; %s removed." % (what, rel, TVDB_ASIDE))
+    out.append("KaijuFlow reads it at start: the next check's reset starts the copy (or python3 -I tools/brain/testbed.py up kaijuflow).")
+    return out
+
+
 def json_same(was, now, rel):
     """Whether a file's new text says what the old one said (JSON compared as data, so a rewrite in another layout is no change)."""
     if rel.endswith(".json"):
@@ -955,6 +1051,13 @@ def main(argv):
         try:
             print("\n".join(indexer_command(test_dir, argv[2:])))
         except ValueError as e:  # IndexerError, or a file that is not JSON: nothing was written
+            print("Nothing changed: %s." % e)
+            return 1
+        return 0
+    if len(argv) >= 2 and argv[1] == "tvdb":
+        try:
+            print("\n".join(tvdb_command(test_dir, argv[2:])))
+        except ValueError as e:  # TvdbError, or a config that is not JSON: nothing was written
             print("Nothing changed: %s." % e)
             return 1
         return 0

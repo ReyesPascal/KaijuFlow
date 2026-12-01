@@ -8,7 +8,9 @@
 // does, it answers only the fields a query selects (aliases too). A field no capture holds anywhere is AniList's 400
 // "Cannot query field"; a field captured for other entries but not this one answers 500 naming it: capture it.
 // tests/unit/fake-anilist-shape.test.ts holds the fake to the captured replies.
-// Contract: { url, asked[] ({ query, variables }) }.
+// A scenario may make AniList answer a search otherwise, with captured entries and copies of them under ids of their own
+// (`copy(id, newId)`, `answerSearch(search, ids)`, which returns the undo): an ambiguous match, as no capture holds one.
+// Contract: { url, asked[] ({ query, variables }), copy, answerSearch }.
 
 const MEDIA_ARGS = new Set(['id', 'idMal', 'search', 'type', 'format', 'format_in']);
 
@@ -163,5 +165,11 @@ export async function createFakeAnilist(listen, calls) {
     }
     return json(200, { data });
   });
-  return { url, asked };
+  const copy = (id, newId) => { full.set(newId, { ...full.get(id), id: newId }); };
+  const answerSearch = (search, ids) => {
+    const before = searches.get(search);
+    searches.set(search, ids);
+    return () => { if (before) searches.set(search, before); else searches.delete(search); };
+  };
+  return { url, asked, copy, answerSearch };
 }

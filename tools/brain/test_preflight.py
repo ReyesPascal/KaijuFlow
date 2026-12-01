@@ -16,7 +16,7 @@ import unittest
 from unittest import mock
 
 import brainrun
-from test_settings import HOST_IP, SECRET, make_copies, rules, tempdir
+from test_settings import HOST_IP, SECRET, make_copies, put_altmount_users, rules, tempdir
 
 COMMIT = 'a' * 40
 OLDER = 'b' * 40
@@ -100,6 +100,13 @@ class FakeWorld(brainrun.RealIO):
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tests', 'fixtures', 'indexer-answers',
                        'ninjacentral-search-girlfriends-s04e04.xml'), 'rb') as _f:
     SEARCH_ANSWER = _f.read()  # a real indexer's search answer
+
+
+def rewrite(path, change):
+    with open(path) as f:
+        text = f.read()
+    with open(path, 'w') as f:
+        f.write(change(text))
 
 
 def answer(addresses):
@@ -208,6 +215,37 @@ class PreflightTest(unittest.TestCase):
                       "10.x and the indexer allowance holds the check's requests, and every indexer answered its search", text)
         self.assertIn('CPU probe: 950 ms (governor powersave, energy preference performance).', text)
 
+    def test_a_copy_reaching_altmount_with_an_api_key_records_its_peaks_without_a_warning(self):
+        code, text = run_command(self.cfg, self.world())  # the fixture: altmountApiKey, no altmountBuiltIn (#405)
+        self.assertEqual(code, 0, text)
+        self.assertNotIn('connection peaks', text)
+
+    def test_an_altmount_that_cannot_be_read_is_a_warning_naming_its_fix(self):
+        for name, spoil, fix in (
+                ('no JWT_SECRET', lambda: rewrite(os.path.join(self.td, '.env'), lambda t: re.sub(r'(?m)^JWT_SECRET=.*\n', '', t)),
+                 "the test folder's .env holds no JWT_SECRET, the secret AltMount's test copy signs its logins with: put AltMount's "
+                 'JWT_SECRET back in .env'),
+                ('no user', lambda: put_altmount_users(self.td, [('someone-else', 'another-key')]),
+                 'templates/altmount/altmount.db, the AltMount database the reset puts back, holds no user with KaijuFlow\'s '
+                 "AltMount API key (altmountApiKey): set KaijuFlow's altmountApiKey to its user's API key")):
+            with self.subTest(name):
+                self.td = make_copies(self)
+                self.cfg = make_cfg(self.td)
+                spoil()
+                code, text = run_command(self.cfg, self.world())
+                self.assertEqual(code, 0, text)  # a warning: the check may go
+                self.assertIn("AltMount's connection peaks will not be recorded: " + fix, text)
+                self.assertIn('Setup is right', text)
+                self.assertNotIn(SECRET, text)
+                seen = {}
+                self.assertEqual(brainrun.preflight(self.cfg, self.world(), seen), [])
+                self.assertIn(fix, seen['altmount_peaks'])
+
+    def test_an_altmount_that_cannot_be_read_stops_a_full_check(self):
+        self.cfg['full_check'] = True
+        put_altmount_users(self.td, [('someone-else', 'another-key')])
+        self.assert_stops(self.world(), "AltMount's connection peaks will not be recorded", "set KaijuFlow's altmountApiKey")
+
     def test_a_machine_on_battery_stops_a_check(self):
         self.assert_stops(self.world(power='battery'), 'The machine runs on battery', 'plug it in')
 
@@ -215,7 +253,8 @@ class PreflightTest(unittest.TestCase):
         world, seen = self.world(probe=1234), {}
         self.assertEqual(brainrun.preflight(self.cfg, world, seen), [])
         self.assertEqual(seen, {'load': 0.3, 'machine': {'power': 'ac', 'governor': 'powersave', 'energy_preference': 'performance',
-                                                         'cpu_probe_ms': 1234}})
+                                                         'cpu_probe_ms': 1234},
+                                'tvdb': 'none'})  # the fixture's KaijuFlow has no TVDB key (#399)
         self.assertEqual(world.asked, ['load', 'probe'])
 
     def test_a_cpu_policy_that_cannot_be_read_is_left_out_of_the_machine(self):
