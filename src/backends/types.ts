@@ -98,9 +98,6 @@ export interface Backend {
   /** Where to fetch a prepared video from, with the headers it needs. */
   mediaRequest(mediaPath: string): MediaRequest;
 
-  /** URL handed to the player in direct (redirect) mode. May carry Backend credentials. */
-  directUrl(mediaPath: string): string;
-
   /** Reachability/config check. `settings` are unsaved values from the UI form; defaults to the saved ones. */
   status(settings?: Record<string, unknown>): Promise<BackendStatus>;
 }

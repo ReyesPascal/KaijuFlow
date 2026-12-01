@@ -40,6 +40,12 @@ const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
 /** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), the priority
  *  dedup's order of indexers (#299), the legacy season-pack switch and Zyclops's address (#335). */
 const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', 'zyclopsEndpoint',
+  // Fixed values (#334): one delivery (pipe, direct and both buffers deleted), one User-Agent, a fixed search cache and
+  // Source memory. The play settings' names before #200 go too, with the old proxy switch and the streaming mode.
+  'playDeliveryMethod', 'playStreamBufferMB', 'playPipeBufferMB', 'playCacheTimeouts', 'userAgents',
+  'cacheEnabled', 'cacheTTL', 'filterDeadNzbs', 'healthyNzbDbMode', 'healthyNzbDbTTL', 'healthyNzbDbMaxSizeMB',
+  'deadNzbDbMode', 'deadNzbDbTTL', 'deadNzbDbMaxSizeMB',
+  'streamingMode', 'nzbdavProxyEnabled', 'nzbdavStreamingMethod', 'nzbdavStreamBufferMB', 'nzbdavPipeBufferMB', 'nzbdavCacheTimeouts',
   // The AltMount prepare cap (#332): env only (ALTMOUNT_PREPARE_TIMEOUT).
   'altmountPrepareTimeout'];
 
@@ -53,6 +59,11 @@ export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_B
   'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
   'ULTIMATE_FALLBACK_SAMPLE_COUNT', 'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT',
   'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT'];
+
+/** Env vars of the settings fixed in #334 (and their names before #200): set, they are ignored (startup says so). */
+export const FIXED_ENV = ['PLAY_DELIVERY_METHOD', 'PLAY_STREAM_BUFFER_MB', 'STREAM_BUFFER_MB', 'PLAY_PIPE_BUFFER_MB',
+  'CACHE_TTL', 'FILTER_DEAD_NZBS', 'INCLUDE_TIMEOUTS_AS_DEAD_NZBS',
+  'STREAMING_MODE', 'NZBDAV_PROXY_ENABLED', 'NZBDAV_STREAMING_METHOD', 'NZBDAV_STREAM_BUFFER_MB', 'NZBDAV_PIPE_BUFFER_MB'];
 
 /** Drop every deleted setting from a config (or from the sections a save sends). True when anything changed. */
 export function dropDeletedSettings(c: Record<string, unknown>): boolean {

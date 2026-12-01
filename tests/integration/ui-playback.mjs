@@ -3,7 +3,7 @@
 // start off and on. Checked: the switch's cost line names the NZBs a Head start grabs (the server's Sources checked at
 // once, set here to 4 by its env), each change saves at once and says Saved, reaches KaijuFlow's config and survives a
 // reload; a save that doesn't reach KaijuFlow says so in words and the switch goes back; the page shows the Play entry
-// as a player lists it; signed out it asks to sign in. Plus axe, keyboard and overflow on this page, signed in.
+// as a player lists it; signed out it asks to sign in, in place. Plus axe, keyboard and overflow on this page, signed in.
 // What a list request does with the switch off or on is seam 2, in parity/play-time-scenarios.mjs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -101,10 +101,15 @@ try {
     await ctx.close();
   });
 
-  await check('signed out, the page asks to sign in and shows no switch', async () => {
+  await check('signed out, the page asks to sign in and shows no switch; signing in there shows it', async () => {
     const { ctx, page } = await open({ signedIn: false });
-    await page.getByText(/Sign in/).first().waitFor();
+    await page.getByText('Sign in to change this.').waitFor();
     assert.equal(await headStart(page).count(), 0);
+    await page.getByLabel('Username').fill(user.username);
+    await page.getByLabel('Password').fill(user.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await headStart(page).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/playback', 'still on Playback');
     await ctx.close();
   });
 

@@ -15,7 +15,6 @@ import addon, { clearSearchCache, addonManifest } from './addon/index.js';
 import { config, getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, reorderSyncedIndexers, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
 import { getLogBuffer, subscribeToLogs } from './logBuffer.js';
 import { getAllStats, getIndexerStats, resetIndexerStats, resetAllStats, runStaleIndexerStatsCleanup } from './statsTracker.js';
-import { fetchLatestVersions, getLatestVersions } from './versionFetcher.js';
 import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
 import { proxyFetch, testProxyConnection } from './proxy.js';
 import { fetchIndexerCaps } from './parsers/newznabClient.js';
@@ -48,6 +47,10 @@ import { createExternalApiRoutes } from './routes/externalApis.js';
 import { createStatsRoutes } from './routes/stats.js';
 import { createLogRoutes } from './routes/logs.js';
 import { createRulesRoutes } from './routes/rules.js';
+import { createSetupRoutes } from './routes/setup.js';
+import { createUsenetProviderRoutes } from './routes/usenetProvider.js';
+import { getSetupState, markSetupStarted } from './setup/setupState.js';
+import { testUsenetLogin } from './health/usenetLoginTest.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -103,7 +106,7 @@ app.use('/api', createAuthRoutes({
   generateToken,
   verifyToken,
   getUserById,
-  getLatestVersions,
+  onFirstUserCreated: markSetupStarted,
 }));
 
 // --- Auth middleware for all remaining /api/* routes ---
@@ -125,7 +128,6 @@ const playDeps = {
   config,
   handleStream,
   isStreamCached,
-  getLatestVersions,
 };
 
 app.use('/api/indexers', createIndexerRoutes({
@@ -137,21 +139,17 @@ app.use('/api/indexers', createIndexerRoutes({
   reorderIndexers,
   fetchIndexerCaps,
   proxyFetch,
-  getLatestVersions,
 }));
 
 app.use('/api', createIntegrationRoutes({
   config,
   updateSettings,
   reorderSyncedIndexers,
-  getLatestVersions,
 }));
 
 app.use('/api', createSettingsRoutes({
   config,
   updateSettings,
-  fetchLatestVersions,
-  getLatestVersions,
   testProxyConnection,
   clearSearchCache,
 }));
@@ -166,6 +164,16 @@ app.use('/api/health-check', createHealthCheckRoutes({
   reorderProviders,
   onProvidersChanged: ensureBuiltInAltmount,
 }));
+
+app.use('/api/usenet', createUsenetProviderRoutes({
+  getProviders,
+  addProvider,
+  updateProvider,
+  testLogin: testUsenetLogin,
+  onProviderSaved: ensureBuiltInAltmount,
+}));
+
+app.use('/api/setup', createSetupRoutes({ getSetupState: () => getSetupState(hasAnyUsers()) }));
 
 app.use('/api/search-config', createExternalApiRoutes());
 
@@ -194,7 +202,7 @@ app.get(OLD_UI_PATH, sendUiPage('old/index.html'));
 // --- Key-protected proxy routes (no JWT auth, validated by manifest key) ---
 // Mounted at both /:manifestKey/ (legacy) and /stremio/:manifestKey/ (recommended for reverse proxy setups)
 
-const easynewsRoutes = createEasynewsProxyRoutes({ config, getLatestVersions });
+const easynewsRoutes = createEasynewsProxyRoutes({ config });
 const playRoutes = createPlayStreamRoutes(playDeps);
 const stremioRouter = express.Router({ mergeParams: false });
 // Serve manifest with absolute logo URL (Stremio doesn't resolve relative paths correctly)

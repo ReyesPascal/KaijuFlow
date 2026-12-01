@@ -3,20 +3,20 @@
 import { useEffect, useState } from 'react';
 import { Block, MainAndRail, PageHead } from '@/components/layout';
 import { SavingSwitch } from '@/components/SavingSwitch';
+import { useAuth } from '@/auth/auth';
+import { SignInForm } from '@/auth/SignIn';
 import { loadPlayback, saveHeadStart, type Playback } from './api';
 
 type Load = { state: 'loading' } | { state: 'signed-out' } | { state: 'failed'; why: string } | { state: 'ready'; playback: Playback };
-
-const link = 'font-medium text-accent-text underline decoration-1 underline-offset-[3px] hover:decoration-2';
 
 function HeadStart({ load, setPlayback }: { load: Load; setPlayback: (p: Playback) => void }) {
   if (load.state === 'loading') return <p className="m-0 px-4 py-3 text-text-muted">Loading…</p>;
   if (load.state === 'signed-out') {
     return (
-      <p className="m-0 px-4 py-3">
-        Sign in to change this. {/* A full page load: the sign-in is in the old settings app for now. */}
-        <a href="/old/" className={link}>Sign in</a>
-      </p>
+      <>
+        <p className="m-0 px-4 pt-3">Sign in to change this.</p>
+        <SignInForm />
+      </>
     );
   }
   if (load.state === 'failed') return <p className="m-0 px-4 py-3 text-danger">Couldn't load the setting: {load.why}</p>;
@@ -50,13 +50,19 @@ function PlayEntry() {
 }
 
 export function PlaybackPage() {
+  const { status } = useAuth();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   useEffect(() => {
+    if (status === 'loading') return;
+    if (status === 'unreachable') return setLoad({ state: 'failed', why: "KaijuFlow didn't answer. Check it is running, then reload." });
+    if (status === 'setup_required') return setLoad({ state: 'failed', why: 'this KaijuFlow has no login yet. Finish setup first.' });
+    if (status !== 'authenticated') return setLoad({ state: 'signed-out' });
+    setLoad({ state: 'loading' });
     loadPlayback().then(
-      (p) => setLoad(p ? { state: 'ready', playback: p } : { state: 'signed-out' }),
+      (playback) => setLoad({ state: 'ready', playback }),
       (e: Error) => setLoad({ state: 'failed', why: e.message }),
     );
-  }, []);
+  }, [status]);
   return (
     <div className="flex flex-col gap-6">
       <PageHead title="Playback" sub="How KaijuFlow starts a play." />
