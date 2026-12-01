@@ -39,6 +39,16 @@ async function asked(w, type, id) {
   return { names: w.indexer.names.slice(names).map(n => n.q), tmdb: w.tmdb.asked.slice(tmdb) };
 }
 
+/** What one stream list asked, and how long it took (ms). */
+async function timed(w, type, id) {
+  const at = Date.now();
+  const seen = await asked(w, type, id);
+  return { ...seen, ms: Date.now() - at };
+}
+
+/** The title lookup's fixed limit per source (spec #369): 2 s. A list waits no longer than it, plus the search's own time. */
+const LIMIT_MS = 2000, SEARCH_MS = 800;
+
 const scenarios = [
   {
     // #378: the seam every later ticket of spec #369 tests through. KaijuFlow is unchanged: it downloads the lists
@@ -58,6 +68,23 @@ const scenarios = [
       assert.ok(film.tmdb.includes('GET /3/movie/496243?append_to_response=release_dates%2Calternative_titles'), JSON.stringify(film.tmdb));
       assert.deepEqual(film.names, ['Parasite 2019', 'Parasite'], 'the film asked by TMDB\'s name and year');
       return { anime, film };
+    }),
+  },
+  {
+    // #382: TMDB held past its 2 s does not hold the list; its late answer is kept and used by the next request at once.
+    name: 'a source held past its 2 s leaves its facts out, and the next request uses its late answer at once',
+    run: async w => withTmdb(w, async () => {
+      w.tmdb.source.hold(4000);
+      let held;
+      try { held = await timed(w, 'movie', 'tt0457430'); } finally { w.tmdb.source.hold(0); }
+      assert.ok(held.ms < LIMIT_MS + SEARCH_MS, `the list took ${held.ms} ms with TMDB held 4 s`);
+      assert.deepEqual(held.names, ["Pan's Labyrinth 2007", "Pan's Labyrinth"], 'asked by Cinemeta\'s name and year, TMDB\'s left out');
+      await w.tmdb.source.answered();
+      const next = await timed(w, 'movie', 'tt0457430');
+      assert.ok(next.ms < SEARCH_MS, `the next list took ${next.ms} ms`);
+      assert.deepEqual(next.tmdb, [], 'TMDB is not asked again: its late answer was kept');
+      assert.deepEqual(next.names, ["Pan's Labyrinth 2006", "Pan's Labyrinth"], 'asked by TMDB\'s year');
+      return { held, next };
     }),
   },
 ];
