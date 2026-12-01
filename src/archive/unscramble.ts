@@ -253,7 +253,7 @@ function applyRenames(nzb: string, renames: Map<Part, string>): string {
   return out;
 }
 
-function xmlUnescape(s: string): string {
+export function xmlUnescape(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) => {
     const k = e.toLowerCase();
     if (k === 'amp') return '&';
@@ -265,7 +265,7 @@ function xmlUnescape(s: string): string {
   });
 }
 
-function xmlEscape(s: string): string {
+export function xmlEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
