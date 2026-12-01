@@ -36,7 +36,7 @@
       "kind": "check miss",
       "step": "import_wait",
       "whose": "AltMount",
-      "status": "open",
+      "status": "proved fixed",
       "match": [
         {
           "rules": 2,
@@ -195,7 +195,7 @@
       "kind": "nothing to play",
       "step": "search",
       "whose": "KaijuFlow",
-      "status": "fix in progress",
+      "status": "proved fixed",
       "match": [
         {
           "rules": 2,

@@ -4,7 +4,7 @@ title: AltMount v0.4.0 cannot pick an episode out of a pack whose files are name
 kind: check miss
 step: import_wait
 whose: AltMount
-status: open
+status: proved fixed
 match:
   - rules: 2
     sign: "* | import_wait not ok | AltMount returned no ready file for this Source"
@@ -60,3 +60,4 @@ AltMount's: a workaround, no ticket. The viewer is not left without video: the W
 ## History
 
 - 2026-12-01: written up from Case log `check-miss-import-wait-f98e6990` (proved) by the diagnosing agent (#287).
+- 2026-12-01: proved fixed by the Drill-down 2026-12-01T040845Z-drill-down: The Wire S04E07 played with no failure (evidence/01-the-wire-s04e07). (Drill-down, #272)
