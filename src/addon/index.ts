@@ -56,12 +56,15 @@ const cache = new NodeCache({ stdTTL: 0 });
 type LateRaw = { rawResults: any[]; deprioritizedPacks: any[] };
 const pendingLate = new Map<string, Promise<LateRaw | undefined>>();
 
-export function clearSearchCache(): void {
+/** Forget every saved search (and what hangs on them); returns how many searches were saved. */
+export function clearSearchCache(): number {
+  const searches = cache.keys().length;
   cache.flushAll();
   pendingLate.clear();
   clearFallbackGroups();
   clearTimeoutEntries();
   clearResolvedSessions();
+  return searches;
 }
 
 // Define addon manifest - tells Stremio what we support
