@@ -496,6 +496,20 @@ const scenarios = [
       return { first: first.names, next: next.names, restarted };
     }),
   },
+  {
+    // #388: the allowance (tools/brain/docs/rules.md, quickcheck.SEARCHES_OF_A_TITLE) charges a title the name queries
+    // of the title that asks most: an anime episode past its first season, with 3 other names and a cour of its own,
+    // that nothing is found for. Attack on Titan S04E19 (77 + 1 counted straight through, episode 3 of "The Final Season
+    // Part 2"), asked by name: in its season and counted straight through by its main name and 3 other names (8), by its
+    // own cour's name (1), its season pack and the series pack from season 1 (2), then each other name again in its
+    // season with its 2 packs (9): 20 name queries, beside its ID searches.
+    name: 'an anime episode that finds nothing asks the name queries the allowance charges a title',
+    run: async w => {
+      const seen = await searched(w, 'series', 'tt2560140:4:19');
+      assert.equal(seen.names.length, 20, `the name queries the allowance counts: ${JSON.stringify(seen.names)}`);
+      return seen;
+    },
+  },
 ];
 
 try {
