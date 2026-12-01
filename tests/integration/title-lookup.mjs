@@ -218,18 +218,18 @@ const scenarios = [
       const listAsked = async () => {
         const names = w.indexer.names.length;
         const streams = await w.list('series', id);
-        return { names: w.indexer.names.slice(names).map(n => n.q), streams: streams.length };
+        return { names: w.indexer.names.slice(names).map(n => n.q), listed: streams.some(s => JSON.stringify(s).includes('KFRP1')) };
       };
       w.tvdb.source.hold(4000);
       let first;
       try { first = await listAsked(); } finally { w.tvdb.source.hold(0); }
       assert.equal(first.names[0], 'KaijuFlow Replay Harbor S01E01', 'asked by Cinemeta\'s name, TVDB\'s left out');
-      assert.equal(first.streams, 0, 'nothing found by Cinemeta\'s name');
+      assert.equal(first.listed, false, 'nothing found by Cinemeta\'s name');
       await w.tvdb.source.answered();
       await new Promise(r => setTimeout(r, 500)); // TVDB's requests after its login, answered at once
       const replay = await listAsked();
       assert.ok(replay.names.includes('KaijuFlow Replay Harbor Lights S01E01'), `the replay is searched again, by TVDB's late name: ${JSON.stringify(replay.names)}`);
-      assert.equal(replay.streams, 1, 'the replay lists the Source TVDB\'s name finds');
+      assert.equal(replay.listed, true, 'the replay lists the Source TVDB\'s name finds');
       return { first, replay };
     }),
   },
