@@ -21,6 +21,7 @@ export const UI_WORLD_BOUNDARIES = [
 
 export const TMDB_KEY = 'synthetic-tmdb-key';
 export { TVDB_KEY };
+export { TVDB_SUBSCRIBER } from '../parity/fake-tvdb.mjs';
 
 /** A Newznab indexer that answers caps and finds nothing; `asked` lists each request's `t`. */
 async function createFakeIndexer(listen) {
@@ -35,6 +36,30 @@ async function createFakeIndexer(listen) {
       : '<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response total="0" offset="0"/></channel></rss>');
   });
   return { url: url + '/api', asked };
+}
+
+/** The viewer's key at the key-checking indexer (#327). */
+export const INDEXER_KEY = 'synthetic-indexer-viewer-key';
+
+/**
+ * A Newznab indexer that checks the key (#327), as a real one does: a wrong key gets Newznab's error 100 with HTTP 200;
+ * the right one gets caps and a search result with one release. `asked` lists each request as { t, apikey, path }.
+ */
+async function createKeyedIndexer(listen) {
+  const asked = [];
+  const url = await listen((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    const t = u.searchParams.get('t'), apikey = u.searchParams.get('apikey');
+    asked.push({ t, apikey, path: u.pathname });
+    res.writeHead(200, { 'Content-Type': 'application/xml' });
+    if (apikey !== INDEXER_KEY) return res.end('<?xml version="1.0" encoding="UTF-8"?><error code="100" description="Incorrect user credentials"/>');
+    res.end(t === 'caps'
+      ? '<?xml version="1.0" encoding="UTF-8"?><caps><searching><search available="yes" supportedParams="q"/>'
+        + '<movie-search available="yes" supportedParams="q,imdbid"/><tv-search available="yes" supportedParams="q,tvdbid,season,ep"/></searching></caps>'
+      : '<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response total="1" offset="0"/>'
+        + '<item><title>Synthetic.Test.Release.1080p</title><guid>synthetic-1</guid></item></channel></rss>');
+  });
+  return { url, asked };
 }
 
 /** TMDB's API v3 as far as KaijuFlow uses it: the key check (configuration) and finding a title by IMDb id (nothing). */
@@ -101,8 +126,10 @@ async function startFakeUsenetLogin() {
  * - `usenet`: a provider that checks the login (USENET_LOGIN); not in the config.
  * - `altmountBuiltIn: true` (#326): KaijuFlow runs as with the compose file's ALTMOUNT_BUILT_IN, against `altmount`,
  *   the stateful fake of AltMount's setup API (`altmount.state.providers` holds what KaijuFlow wrote).
+ * - `keyedIndexer` (#327): a Newznab indexer that checks the key (INDEXER_KEY); not in the config. `presetHosts`
+ *   (origins such as 'https://api.nzbgeek.info') are sent to it, so an indexer preset's real address reaches it.
  */
-export async function createUiWorld({ root, config = {}, altmountBuiltIn = false }) {
+export async function createUiWorld({ root, config = {}, altmountBuiltIn = false, presetHosts = [] }) {
   const servers = [];
   const listen = async (handler) => {
     const s = http.createServer(handler);
@@ -118,6 +145,7 @@ export async function createUiWorld({ root, config = {}, altmountBuiltIn = false
   const tmdb = await createFakeTmdb(listen);
   const tvdb = await createFakeTvdb(listen);
   const usenet = await startFakeUsenetLogin();
+  const keyedIndexer = await createKeyedIndexer(listen);
   const altmount = createAltmountSetupFake();
   const altmountUrl = altmountBuiltIn ? await listen(altmount.handler) : null;
 
@@ -137,6 +165,7 @@ export async function createUiWorld({ root, config = {}, altmountBuiltIn = false
   const app = spawn(process.execPath, ['--import', root + '/ui-world/redirect-lookups.mjs', root + '/dist/server.js'], {
     cwd: root,
     env: { ...process.env, PORT: String(port), UI_WORLD_TMDB: tmdb.url, UI_WORLD_TVDB: tvdb.url,
+      UI_WORLD_REDIRECTS: JSON.stringify(Object.fromEntries(presetHosts.map((h) => [h, keyedIndexer.url]))),
       ...(altmountBuiltIn ? { ALTMOUNT_BUILT_IN: 'true', ALTMOUNT_URL: altmountUrl } : {}) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -150,7 +179,7 @@ export async function createUiWorld({ root, config = {}, altmountBuiltIn = false
   }
 
   return {
-    base, backend, news, indexer, tmdb, tvdb, usenet, altmount,
+    base, backend, news, indexer, tmdb, tvdb, usenet, altmount, keyedIndexer,
     /** Create KaijuFlow's first user through its API; returns { token, manifestKey }. */
     async setupUser(username = 'viewer', password = 'synthetic-password') {
       const r = await fetch(base + '/api/auth/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
