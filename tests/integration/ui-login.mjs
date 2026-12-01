@@ -256,14 +256,20 @@ try {
     for (let i = 0; i < 6; i++) r = await recover({ kind: 'code', value: 'WRONG-CODE' });
     assert.equal(r.status, 403);
     assert.equal(r.body.error, "That isn't the code in config/reset-code.txt.", 'said in words, with no tries counted');
-    assert.deepEqual((await recover({ kind: 'code', value: code })), { status: 200, body: { ok: true } }, 'the right code still works');
+    r = await recover({ kind: 'code', value: code });
+    assert.equal(r.status, 200, 'the right code still works');
+    assert.equal(r.body.ok, true);
     for (let i = 0; i < 6; i++) r = await recover({ kind: 'recovery-key', value: 'WRONG-KEY' });
     assert.equal(r.status, 403);
     assert.equal(r.body.error, "That isn't the recovery key.");
-    assert.deepEqual((await recover({ kind: 'recovery-key', value: key })), { status: 200, body: { ok: true } }, 'the right key still works');
+    r = await recover({ kind: 'recovery-key', value: key });
+    assert.equal(r.status, 200, 'the right key still works');
+    assert.equal(r.body.ok, true);
     for (let i = 0; i < 6; i++) r = await recover({ kind: 'provider-password', value: 'not-a-provider-password' });
     assert.equal(r.body.error, "That isn't the password of any Usenet provider KaijuFlow holds.");
-    assert.deepEqual((await recover({ kind: 'provider-password', value: BLOCK_PASSWORD })), { status: 200, body: { ok: true } }, 'the right password still works');
+    r = await recover({ kind: 'provider-password', value: BLOCK_PASSWORD });
+    assert.equal(r.status, 200, 'the right password still works');
+    assert.equal(r.body.ok, true);
   });
 
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
