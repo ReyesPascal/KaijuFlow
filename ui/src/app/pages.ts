@@ -9,9 +9,14 @@ export interface Page {
   title: string;
   /** One line under the title. */
   summary: string;
-  /** What the page will hold, said on its stub until its ticket builds it. */
-  coming: string[];
+  /**
+   * What the page will hold, said on its stub until its ticket builds it. An item with a `target` stands in for that
+   * setting, so a search result for it (#339) lands there until the page is built.
+   */
+  coming: Coming[];
 }
+
+export type Coming = string | { text: string; target: string };
 
 export const pages: Page[] = [
   {
@@ -20,7 +25,7 @@ export const pages: Page[] = [
   },
   {
     id: 'indexers', path: '/indexers', title: 'Indexers', summary: 'Where KaijuFlow searches for releases.',
-    coming: ['Your indexers, failing first, each with its state and use of today\'s limits', 'Title lookups: the TMDB and TVDB keys', 'Add indexer from a list of popular indexers, or by hand', 'Advanced: the indexer proxy'],
+    coming: ['Your indexers, failing first, each with its state and use of today\'s limits', 'Title lookups: the TMDB and TVDB keys', 'Add indexer from a list of popular indexers, or by hand', { text: 'Advanced: the indexer proxy', target: 'indexer-proxy' }],
   },
   {
     id: 'usenet', path: '/usenet', title: 'Usenet', summary: 'Your Usenet provider and the built-in AltMount.',
