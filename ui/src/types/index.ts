@@ -128,7 +128,7 @@ export interface IndexerPreset {
 export type Tab = 'dashboard' | 'install';
 
 
-export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'filters' | 'healthChecks' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
+export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'healthChecks' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
 
 export interface LogEntry {
   timestamp: string;
@@ -146,60 +146,6 @@ export interface AutoPlayState {
   enabled: boolean;
   method: string;
   attributes: string[];
-}
-
-export interface FiltersState {
-  sortOrder: string[];
-  enabledSorts: Record<string, boolean>;
-  sortDirections?: Record<string, 'asc' | 'desc'>;
-  enabledPriorities: Record<string, Record<string, boolean>>;
-  minFileSize: number | undefined;
-  maxFileSize: number | undefined;
-  minSeasonPackSize: number | undefined;
-  maxSeasonPackSize: number | undefined;
-  minSeasonPackEpisodeSize: number | undefined;
-  maxSeasonPackEpisodeSize: number | undefined;
-  maxStreams: number | undefined;
-  maxStreamsPerResolution: number | undefined;
-  maxStreamsPerQuality: number | undefined;
-  maxSeasonPacks: number | undefined;
-  resolutionPriority: string[];
-  videoPriority: string[];
-  encodePriority: string[];
-  visualTagPriority: string[];
-  audioTagPriority: string[];
-  languagePriority: string[];
-  editionPriority: string[];
-  preferNonStandardEdition?: boolean;
-  preferSeasonPacks?: boolean;
-  enableRemakeFiltering?: boolean;
-  allowMultiEpisodeFiles?: boolean;
-  rules?: RulesBlock;
-}
-
-export interface RankedRegexRule {
-  id: string;
-  name: string;
-  pattern: string;
-  flags?: string;
-  score: number;
-  enabled?: boolean;
-  mode?: 'score' | 'keep' | 'drop';
-}
-
-export interface RankedSelRule {
-  id: string;
-  name: string;
-  expression: string;
-  score: number;
-  enabled?: boolean;
-}
-
-export interface RulesBlock {
-  rankedRegexPatterns?: RankedRegexRule[];
-  rankedStreamExpressions?: RankedSelRule[];
-  remoteRankedRegexUrls?: string[];
-  remoteRankedStreamExpressionUrls?: string[];
 }
 
 export interface NewIndexerForm {

@@ -13,8 +13,6 @@
 import { Router } from 'express';
 import type { Config } from '../types.js';
 import { configData } from '../config/schema.js';
-import { getTvAllowMultiEpisode } from '../config/accessors.js';
-import { clearMultiEpisodeDeadEntries } from '../play/streamCache.js';
 
 interface SettingsDeps {
   config: Config;
@@ -69,8 +67,6 @@ function buildConfigResponse(config: Config) {
     searchConfig: config.searchConfig,
     cardOrder: config.cardOrder,
     filters: config.filters,
-    movieFilters: config.movieFilters,
-    tvFilters: config.tvFilters,
     healthChecks: config.healthChecks,
     // Only the saved settings (#332): the wait times and the Sources checked at once are env only.
     ultimateFallback: { whenToResolve: config.ultimateFallback?.whenToResolve, healthCheckIndexers: config.ultimateFallback?.healthCheckIndexers },
@@ -92,12 +88,7 @@ export function createSettingsRoutes(deps: SettingsDeps): Router {
   // Shared handler for PUT and POST /settings
   function handleSettingsUpdate(req: any, res: any) {
     try {
-      const wasMultiEpAllowed = getTvAllowMultiEpisode(config);
       updateSettings(req.body);
-      // Flush dead NZB entries blocked for multi-episode files when the effective TV value transitions false → true
-      if (!wasMultiEpAllowed && getTvAllowMultiEpisode(config)) {
-        clearMultiEpisodeDeadEntries();
-      }
       res.json(buildConfigResponse(config));
     } catch (error) {
       res.status(400).json({ error: (error as Error).message });

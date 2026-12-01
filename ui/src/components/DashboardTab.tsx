@@ -9,7 +9,6 @@ import {
   Play,
   Shield,
   Zap,
-  Filter,
   FastForward,
   Monitor,
   ScrollText,
@@ -26,7 +25,6 @@ import type {
   OverlayType,
   HealthChecksState,
   AutoPlayState,
-  FiltersState,
 } from '../types';
 import { MOCK_STREAM_DATA } from '../constants';
 import { renderStreamPreview } from '../utils/streamPreview';
@@ -43,7 +41,6 @@ export interface DashboardTabProps {
   backendConnectionStatus: 'connected' | 'disconnected' | 'unconfigured' | 'checking' | null;
   proxyMode: 'disabled' | 'http';
   proxyStatus: 'connected' | 'disconnected' | 'checking' | null;
-  filters: FiltersState;
   autoPlay: AutoPlayState;
   streamDisplayConfig: StreamDisplayConfig;
   healthChecks: HealthChecksState;
@@ -71,7 +68,6 @@ export function DashboardTab({
   backendConnectionStatus,
   proxyMode,
   proxyStatus,
-  filters,
   autoPlay,
   streamDisplayConfig,
   healthChecks,
@@ -339,36 +335,6 @@ export function DashboardTab({
                       <span className="text-slate-400 text-sm">Search Cache</span>
                     </div>
                     <div className="text-3xl font-bold group-hover:text-yellow-400 group-active:text-yellow-400 transition-colors">Clear cache</div>
-                    <div className="text-xs text-slate-500 mt-1 group-hover:text-slate-400 group-active:text-slate-400 transition-colors">Click to configure &rarr;</div>
-                  </div>
-                ),
-                filters: (
-                  <div
-                    key="filters"
-                    draggable
-                    onDragStart={() => handleCardDragStart('filters')}
-                    onDragOver={(e) => handleCardDragOver(e, 'filters')}
-                    onDrop={(e) => handleCardDrop(e, 'filters')}
-                    onDragEnd={handleCardDragEnd}
-                    className={clsx(
-                      "card p-4 cursor-move group hover:!border-purple-400/50 hover:!shadow-purple-400/30 active:!border-purple-400/50 active:!shadow-purple-400/30 transition-all",
-                      isDragging && "opacity-50 scale-95",
-                      isOver && "ring-2 ring-purple-400 scale-105"
-                    )}
-                    onClick={() => {
-                      if (!draggedCard) setActiveOverlay('filters');
-                    }}
-                  >
-                    <div className="flex items-center gap-3 mb-2">
-                      <GripVertical className="w-4 h-4 text-slate-600" />
-                      <div className="w-7 h-7 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center group-hover:scale-110 group-active:scale-110 transition-transform">
-                        <Filter className="w-4 h-4 text-purple-400" />
-                      </div>
-                      <span className="text-slate-400 text-sm">Filters, Rules & Sorting</span>
-                    </div>
-                    <div className="text-3xl font-bold group-hover:text-purple-400 group-active:text-purple-400 transition-colors">
-                      {filters.sortOrder?.[0] === 'quality' ? 'Resolution First' : filters.sortOrder?.[0] === 'size' ? 'Size First' : filters.sortOrder?.[0] === 'videoTag' ? 'Quality First' : 'Resolution First'}
-                    </div>
                     <div className="text-xs text-slate-500 mt-1 group-hover:text-slate-400 group-active:text-slate-400 transition-colors">Click to configure &rarr;</div>
                   </div>
                 ),

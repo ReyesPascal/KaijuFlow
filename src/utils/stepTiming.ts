@@ -51,14 +51,6 @@ export function withStepRef<T>(ref: string, fn: () => T): T {
   return refStore.run(ref, fn);
 }
 
-type StepListener = (rec: Record<string, unknown> & { step: StepName; ms: number }) => void;
-const listeners: StepListener[] = [];
-
-/** Hear every step line as it is written (the Status page's plays, #329). A listener never changes or stops the line. */
-export function onStepLine(listener: StepListener): void {
-  listeners.push(listener);
-}
-
 /** Write one step line. */
 export function logStep(fields: StepFields & { ms: number }): void {
   const { step, source, ms, ok = true, title, ...extra } = fields;
@@ -66,11 +58,6 @@ export function logStep(fields: StepFields & { ms: number }): void {
   const rec: Record<string, unknown> = { step, source, ms: Math.round(ms), ok, t: new Date().toISOString(), ref, title, ...extra };
   if (devSwitchOn()) rec.dev = true;
   console.log(`${STEP_LOG_TAG} ${JSON.stringify(rec)}`);
-  for (const listener of listeners) {
-    try {
-      listener(rec as Record<string, unknown> & { step: StepName; ms: number });
-    } catch { /* a listener never stops the work */ }
-  }
 }
 
 /** Run `fn`, then log one line with the elapsed time (ok=false when it throws). Never changes the result. */

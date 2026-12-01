@@ -17,7 +17,7 @@ export type { ConfigData } from './schema.js';
 import './migrations.js';
 
 // 3. Accessors — the main `config` object consumed by the app
-export { config, getTvRemakeFiltering, getTvAllowMultiEpisode } from './accessors.js';
+export { config } from './accessors.js';
 import { config as loadedConfig } from './accessors.js';
 import { bindHealthCheckConnectionCap } from '../health/nntpConnection.js';
 import { bindDevSwitch } from '../utils/stepTiming.js';

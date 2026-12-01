@@ -26,7 +26,6 @@ import { CacheTTLOverlay } from './components/overlays/CacheTTLOverlay';
 import { StreamingOverlay } from './components/overlays/StreamingOverlay';
 import { AutoPlayOverlay } from './components/overlays/AutoPlayOverlay';
 import { StatsOverlay } from './components/overlays/StatsOverlay';
-import FiltersOverlay from './components/overlays/FiltersOverlay';
 import HealthChecksOverlay from './components/overlays/HealthChecksOverlay';
 import { StreamDisplayOverlay } from './components/overlays/StreamDisplayOverlay';
 import { LogsOverlay } from './components/overlays/LogsOverlay';
@@ -600,20 +599,6 @@ function App() {
         />
       )}
 
-      {/* Filters Overlay */}
-      {ac.activeOverlay === 'filters' && (
-        <FiltersOverlay
-          onClose={() => ac.setActiveOverlay(null)}
-          filters={ac.filters}
-          setFilters={ac.setFilters}
-          movieFilters={ac.movieFilters}
-          setMovieFilters={ac.setMovieFilters}
-          tvFilters={ac.tvFilters}
-          setTvFilters={ac.setTvFilters}
-          apiFetch={apiFetch}
-        />
-      )}
-
       {/* Health Checks Overlay */}
       {ac.activeOverlay === 'healthChecks' && (
         <HealthChecksOverlay
@@ -783,7 +768,6 @@ function App() {
             backendConnectionStatus={ac.backendConnectionStatus}
             proxyMode={ac.proxyMode}
             proxyStatus={ac.proxyStatus}
-            filters={ac.filters}
             autoPlay={ac.autoPlay}
             streamDisplayConfig={ac.streamDisplayConfig}
             healthChecks={ac.healthChecks}

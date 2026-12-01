@@ -7,7 +7,7 @@
  */
 
 import axios from 'axios';
-import { config, getTvRemakeFiltering } from '../config/index.js';
+import { config } from '../config/index.js';
 import { resolveTitleFromTmdb, resolveTitleFromTvdb, resolveEpisodeCountFromTvdb, resolveEpisodeCountFromTvdbId, resolveRuntimeFromTmdb, getCachedPremiereYear, getCachedAlternativeTitles, detectRemake, fetchTvdbRecordById } from '../idResolver.js';
 import { isStylizedTitle } from '../parsers/titleMatching.js';
 import { isAnimeByImdbId, lookupByImdbId, lookupByTvdbId, getKitsuImdbEntries } from '../anime/animeDatabase.js';
@@ -315,7 +315,8 @@ export async function resolveTitle(
   // Empty/whitespace title can happen when both Cinemeta and TVDB fail to
   // resolve; without the trim guard, detectRemake('') hits TMDB with an empty
   // query and returns a 400.
-  const hasRemake = (type === 'series' && getTvRemakeFiltering(config) && title?.trim())
+  // Remake detection is always on (fixed, #336).
+  const hasRemake = (type === 'series' && title?.trim())
     ? await detectRemake(title)
     : undefined;
 
