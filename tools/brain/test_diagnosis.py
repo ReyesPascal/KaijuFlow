@@ -33,6 +33,9 @@ WIRE_S0407 = os.path.join(FIX_EPISODES, '04-the-wire-s04e07')  # files named S04
 SOUL_MATE = os.path.join(FIX_EPISODES, '05-soul-mate-s01e71')  # another show's 8-episode pack: no episode 71 (#287)
 CTRLHD = 'The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD'
 BLOOM = 'Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM'
+YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
+HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to play; a yearless search found the film (#287)
+GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
 
 
 def answers(folder):
@@ -180,6 +183,7 @@ CLUE_CAPTURES = [
     ('log-cut-at-press', LOG_CUT, None, READ_ERROR, HHWEB),  # the play's own failure (no Source failed); the log goes on
     ('altmount-episode-name-unread', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
     ('pack-lacks-episode', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),  # The Wire's S0407 is episode 7, unread by AltMount
+    ('search-missed-yearless-release', HEAVENS, None, GHOST, None),  # asked live, the answers kept in live.json
 ]
 # Every confirming recipe that runs (all its Clues built), the same way.
 RECIPE_CAPTURES = [
