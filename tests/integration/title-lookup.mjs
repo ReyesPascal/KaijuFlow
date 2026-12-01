@@ -60,6 +60,19 @@ const scenarios = [
       return { anime, film };
     }),
   },
+  {
+    // #398: Fribb's list keeps an entry's IMDb ids in a list and its TVDB id as tvdb_id now. An anime asked by its IMDb
+    // id is found there (its Kitsu title names it), and a kitsu: request, which takes the IMDb id from Fribb, no longer
+    // crashes.
+    name: 'an anime asked by its IMDb id or its Kitsu id is found in Fribb\'s list',
+    run: async w => {
+      const byImdb = await asked(w, 'series', 'tt22248376:1:3');
+      assert.ok(byImdb.names.length > 0 && byImdb.names.every(n => n.startsWith('Sousou no Frieren')), JSON.stringify(byImdb.names));
+      const byKitsu = await asked(w, 'series', 'kitsu:46474:5');
+      assert.ok(byKitsu.names.length > 0 && byKitsu.names.every(n => n.startsWith('Sousou no Frieren')), JSON.stringify(byKitsu.names));
+      return { byImdb, byKitsu };
+    },
+  },
 ];
 
 try {
