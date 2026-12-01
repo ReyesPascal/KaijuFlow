@@ -326,18 +326,25 @@ NO_EPISODE = 'msg="No media file in Stremio release matched the requested episod
 # slog quotes a value only when it holds a space, = or " (then with Go's escapes): `available_files=[a.mkv]` for one file
 WANTED = re.compile(r'\bseason=(\d+) episode=(\d+) available_files=("(?:[^"\\]|\\.)*"|\[[^\]]*\])')
 MEDIA = r'(?:mkv|mp4|m4v|avi|ts|m2ts|mts|wmv|mov|webm|mpg|mpeg|vob|iso|flv|divx|xvid|3gp|ogm|rmvb)'
-FILE = re.compile(rf'\S.*?\.{MEDIA}(?= |$)|\S.*$', re.IGNORECASE)  # %v of a []string joins names by spaces; a name may hold one
+OTHER = r'(?:srt|sub|idx|ass|ssa|vtt|sup|nfo|txt|jpe?g|png|sfv|md5|par2|rar|r\d{2}|zip|7z|strm|nzb)'  # a release's other files
+# %v of a []string joins names by spaces; a name may hold one, so a name ends at a space after a file's extension
+FILE = re.compile(rf'\S.*?\.(?:{MEDIA}|{OTHER})(?= |$)|\S.*$', re.IGNORECASE | re.DOTALL)
+GO_ESCAPE = re.compile(r'\\(x[0-9a-f]{2}|u[0-9a-f]{4}|U[0-9a-f]{8}|.)', re.IGNORECASE | re.DOTALL)  # as strconv.Quote writes
+GO_CHARS = {'a': '\a', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v'}
 NO_E = re.compile(r'(?<![A-Za-z0-9])S(\d{2})(\d{2,3})(?!\d)', re.IGNORECASE)  # S0407: season 4 episode 7, no E
 
 
+def _go_char(m):
+    e = m.group(1)
+    return chr(int(e[1:], 16)) if len(e) > 1 else GO_CHARS.get(e, e)
+
+
 def available_files(value):
-    """The file names of AltMount's available_files value as its log writes it (`[a b]`, or quoted when it holds a
-    space): split at a space that follows a media file's extension, so a name holding a space stays whole."""
+    """The file names of AltMount's available_files value as its log writes it (`[a b]`, or quoted with Go's escapes
+    when it holds a space, = or "): split at a space that follows a video's or another release file's extension, so a
+    name holding a space stays whole. Both episode Clues read the list here."""
     if value.startswith('"'):
-        try:
-            value = json.loads(value)  # Go's strconv.Quote: the escapes a file name holds are JSON's too
-        except ValueError:
-            value = value[1:-1]
+        value = GO_ESCAPE.sub(_go_char, value[1:-1])
     return FILE.findall(value[1:-1])
 
 
@@ -386,12 +393,6 @@ def altmount_episode_name_unread(evidence, failure):
 # with spaces of its own left as it is. pack-lacks-episode reads those names in every naming a release uses, wider than
 # AltMount's matcher (which cannot read S0407), to tell a pack without the episode from one whose name AltMount missed.
 
-AVAILABLE = re.compile(r'\bavailable_files="((?:[^"\\]|\\.)*)"')
-ASKED = re.compile(r'\bseason=(\d+) episode=(\d+)\b')
-FILE_END = re.compile(r'\.(?:mkv|mp4|m4v|avi|ts|m2ts|mts|wmv|mov|webm|mpe?g|iso|flv|vob|divx|ogm|rmvb'  # a video
-                      r'|srt|sub|idx|ass|ssa|vtt|sup|nfo|txt|jpe?g|png|sfv|md5|par2|rar|r\d{2}|zip|7z|strm|nzb)$', re.I)
-GO_ESCAPE = re.compile(r'\\(x[0-9a-f]{2}|u[0-9a-f]{4}|U[0-9a-f]{8}|.)', re.I)  # as Go's strconv.Quote writes a string
-GO_CHARS = {'a': '\a', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v'}
 SXXEYY = re.compile(r'(?<![a-z0-9])s0*(\d{1,2})[ ._-]*e0*(\d{1,3})(?!\d)'
                     r'((?:[ ._-]*e0*\d{1,3}(?!\d)|[ ._]*-[ ._]*0*\d{1,3}(?![a-z0-9]))*)', re.I)  # S01E01, S01E01E02, S01E01-03
 MORE_EPISODES = re.compile(r'(-)?[ ._]*e?0*(\d+)', re.I)
@@ -402,32 +403,6 @@ SEASON_TOKEN = re.compile(r'\b(?:season|series|s)[ ._-]*0*(\d{1,2})(?!\d)', re.I
 SEASON_RANGE_AFTER = re.compile(r'[ ._]*-[ ._]*(?:season|series|s)?[ ._]*\d', re.I)  # S01-S05, Season 1-3
 SEASON_RANGE_BEFORE = re.compile(r'-[ ._]*$')
 EPISODE_TOKEN = re.compile(r'\b(?:episode|ep|e)[ ._-]*0*(\d{1,3})(?!\d)', re.I)
-
-
-def _go_char(m):
-    e = m.group(1)
-    return chr(int(e[1:], 16)) if len(e) > 1 else GO_CHARS.get(e, e)
-
-
-def _listed_files(line):
-    """The file names of an AltMount `available_files="[...]"` field, or None when the line has none. Names are rejoined
-    across the spaces of a name with spaces of its own: a name ends at a video's, subtitle's or other release file's
-    extension."""
-    m = AVAILABLE.search(line)
-    if not m:
-        return None
-    text = GO_ESCAPE.sub(_go_char, m.group(1)).strip()
-    if not (text.startswith('[') and text.endswith(']')):
-        return None
-    names, part = [], []
-    for word in text[1:-1].split(' '):
-        part.append(word)
-        if FILE_END.search(word):
-            names.append(' '.join(part))
-            part = []
-    if part and ''.join(part):
-        names.append(' '.join(part))
-    return names
 
 
 def episodes_named(name):
@@ -492,10 +467,10 @@ def pack_lacks_episode(evidence, failure):
         return NO, [f"none of AltMount's {len(lines)} lines while {release} was prepared says no media file matched the "
                     'requested episode']
     line = said[-1]
-    asked, files = ASKED.search(line), _listed_files(line)
-    if not asked or files is None:
+    asked = WANTED.search(line)
+    if not asked:
         return CANT, [line, "AltMount's line gives no season and episode or no available_files to read"]
-    want = (int(asked.group(1)), int(asked.group(2)))
+    want, files = (int(asked.group(1)), int(asked.group(2))), available_files(asked.group(3))
     named = {name: episodes_named(name) for name in files}
     hits = [(name, eps[want]) for name, eps in named.items() if want in eps]
     if hits:
