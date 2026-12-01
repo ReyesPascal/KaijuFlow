@@ -4,9 +4,10 @@
  * (a maybe that fits one is sure).
  *
  * The order, the most common first: the English name (TVDB's, else TMDB's, else Cinemeta's: the facts' precedence),
- * then the romaji (Manami's title), then the names the most places give, among as many in the order the places give
- * them (TVDB's aliases, TMDB's alternative titles, Manami's synonyms), never the shortest first: that took Manami's
- * abbreviations ("OneP", "db s6"), which no release is named by (r2-6). A name is one spelling: two that differ only in
+ * then the romaji (Manami's title), then the names given most (once by each place, by TMDB once per country that
+ * gives it, as for a foreign title), among as many in the order the places give them (TVDB's aliases, TMDB's
+ * alternative titles, Manami's synonyms), never the shortest first: that took Manami's abbreviations ("OneP", "db s6"),
+ * which no release is named by (r2-6). A name is one spelling: two that differ only in
  * accents, case or punctuation are one ("Sōsō no Frieren", "Soso no Frieren"), the first place that gave it its
  * origin; a spelling of the main name is not another name ("SPY × FAMILY" for "Spy x Family", TVDB's "One Piece
  * (1998)"). Only names in Latin letters of 4 or more count: a release is named in them ("葬送のフリーレン" or "sl" finds
@@ -46,20 +47,23 @@ export const isReleaseName = (name: string): boolean =>
 export function rankOtherNames(main: string, english: OtherName[], romaji: OtherName[], more: OtherName[]): { asked: OtherName[]; known: OtherName[] } {
   const usable = (n: OtherName) => !!n.name && isReleaseName(n.name) && !spellsMain(n.name, main);
   const all = [...english, ...romaji, ...more].filter(usable);
-  // Each spelling: its first name and origin, and every place that gave it.
+  // Each spelling: its first name and origin, and how often it is given: once by each place, by TMDB once per country.
   const first = new Map<string, OtherName>();
   const places = new Map<string, Set<NameFrom>>();
+  const given = new Map<string, number>();
   for (const n of all) {
     const key = spelling(n.name);
     if (!first.has(key)) first.set(key, { name: unaccented(n.name), from: n.from });
-    (places.get(key) ?? places.set(key, new Set()).get(key)!).add(n.from);
+    const from = places.get(key) ?? places.set(key, new Set()).get(key)!;
+    if (n.from === 'tmdb' || !from.has(n.from)) given.set(key, (given.get(key) ?? 0) + 1);
+    from.add(n.from);
   }
   const ranked: string[] = [];
   const take = (n: OtherName | undefined) => { if (n) { const key = spelling(n.name); if (!ranked.includes(key)) ranked.push(key); } };
   take(english.find(usable));
   take(romaji.find(usable));
   const rest = [...first.keys()].filter(k => !ranked.includes(k));
-  rest.sort((a, b) => places.get(b)!.size - places.get(a)!.size); // a stable sort: as many places, the places' order
+  rest.sort((a, b) => given.get(b)! - given.get(a)!); // a stable sort: given as often, the places' order
   ranked.push(...rest);
   const others = ranked.map(k => first.get(k)!);
   return { asked: others.slice(0, ASKED_OTHER_NAMES), known: others.slice(ASKED_OTHER_NAMES) };
