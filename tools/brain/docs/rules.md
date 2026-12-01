@@ -8,10 +8,10 @@ Rules name no indexer: which indexers are switched on, and their daily limits, a
 
 ### Suites take turns
 
-Up to two test suites run at once, each in one of the suite lock's two slots and its own 6G scope (`kf-suite-lock "<command>"`), and no builder works while a full check plays.
+Up to three test suites run at once, each in one of the suite lock's three slots and its own 6G scope (`kf-suite-lock "<command>"`), on trial until `kf-suite-trial` says PASS (back to two on its FAIL), and no builder works while a full check plays.
 
-- **Why:** "should we allow more to run instead of queue", then "yes" to two slots (owner, 2026-11-30; one at a time had about ten runs queued across two parallel builds, and the machine's 15 GB fits two 6G-capped runs, not three). Before: #279's and #286's build plans (parallel builders' suites and builds load the machine a check measures on).
-- **Enforced by:** `~/.local/bin/kf-suite-lock` (slot 1 is the old `suite.lock`, slot 2 `suite2.lock`; `~/.local/share/kf-run/implementer-brief.md` gives it); no builder by hand.
+- **Why:** "CPU and memory are good should we try 3 slots", then "yes trial" (owner, 2026-11-30; the trial fails on a run killed for memory, under 1 GB available while three run, or a run red only while three ran, and passes after 10 three-wide runs with none). Before: "should we allow more to run instead of queue", then "yes" to two slots (owner, 2026-11-30; one at a time had about ten runs queued across two parallel builds, and the machine's 15 GB fits two 6G-capped runs, not three). Before: #279's and #286's build plans (parallel builders' suites and builds load the machine a check measures on).
+- **Enforced by:** `~/.local/bin/kf-suite-lock` (slot 1 is the old `suite.lock`, then `suite2.lock`, `suite3.lock`; it logs every run to `~/.local/share/kf-run/suite-runs.log`, which `~/.local/bin/kf-suite-trial` judges; `~/.local/share/kf-run/implementer-brief.md` gives it); no builder by hand.
 
 ### The test image holds the commit's code
 
