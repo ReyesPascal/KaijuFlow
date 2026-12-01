@@ -23,7 +23,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 import { parseStringPromise } from 'xml2js';
 import type {
-  FribbEntry, KitsuImdbEntry, ManamiEntry,
+  FribbEntry, FribbRawEntry, KitsuImdbEntry, ManamiEntry,
   AnitraktMovieEntry, AnitraktTvEntry, AnimeListEntry,
   AnimeDatabaseStatus
 } from './types.js';
@@ -145,17 +145,44 @@ function saveToDisk(filename: string, data: any): void {
 
 // ─── Indexing (all write to a new indexes object, not the active one) ───────
 
-function indexFribb(entries: FribbEntry[], idx: AnimeIndexes): number {
-  for (const e of entries) {
+/** The first id of a value Fribb gives as one id or a list of them. */
+function firstId(v: number | number[] | undefined): number | undefined {
+  const id = Array.isArray(v) ? v[0] : v;
+  return typeof id === 'number' && id > 0 ? id : undefined;
+}
+
+/** Read a Fribb entry in either layout (types.ts, FribbRawEntry). */
+export function readFribbEntry(e: FribbRawEntry): FribbEntry {
+  const imdb = Array.isArray(e.imdb_id) ? e.imdb_id : e.imdb_id ? [e.imdb_id] : [];
+  const tmdb = e.themoviedb_id;
+  const tmdbMovieId = typeof tmdb === 'number' ? firstId(tmdb) : firstId(tmdb?.movie);
+  const tmdbTvId = typeof tmdb === 'object' && tmdb ? firstId(tmdb.tv) : undefined;
+  return {
+    anidb_id: e.anidb_id, anilist_id: e.anilist_id, kitsu_id: e.kitsu_id, mal_id: e.mal_id, type: e.type, season: e.season,
+    imdbIds: imdb.filter(id => typeof id === 'string' && /^tt\d+$/.test(id)),
+    tvdbId: firstId(e.tvdb_id ?? e.thetvdb_id),
+    tmdbMovieId,
+    tmdbTvId,
+  };
+}
+
+/** A key's first entry is kept: Fribb lists an anime's seasons in order under one IMDb or TVDB id, the first season first. */
+function setFirst<K, V>(map: Map<K, V>, key: K, value: V): void {
+  if (!map.has(key)) map.set(key, value);
+}
+
+function indexFribb(raw: FribbRawEntry[], idx: AnimeIndexes): number {
+  for (const r of raw) {
+    const e = readFribbEntry(r);
     if (e.kitsu_id) idx.fribbByKitsu.set(e.kitsu_id, e);
     if (e.mal_id) idx.fribbByMal.set(e.mal_id, e);
     if (e.anilist_id) idx.fribbByAnilist.set(e.anilist_id, e);
     if (e.anidb_id) idx.fribbByAnidb.set(e.anidb_id, e);
-    if (e.imdb_id) idx.fribbByImdb.set(e.imdb_id, e);
-    if (e.themoviedb_id) idx.fribbByTmdb.set(e.themoviedb_id, e);
-    if (e.thetvdb_id) idx.fribbByTvdb.set(e.thetvdb_id, e);
+    for (const imdb of e.imdbIds) setFirst(idx.fribbByImdb, imdb, e);
+    if (e.tmdbMovieId) setFirst(idx.fribbByTmdb, e.tmdbMovieId, e);
+    if (e.tvdbId) setFirst(idx.fribbByTvdb, e.tvdbId, e);
   }
-  return entries.length;
+  return raw.length;
 }
 
 function indexKitsuImdb(entries: KitsuImdbEntry[], idx: AnimeIndexes): number {
@@ -287,7 +314,7 @@ export async function initAnimeDatabase(): Promise<void> {
 
   const results = await Promise.all([
     loadAndIndex('Fribb', 'fribb.json',
-      () => downloadJson<FribbEntry[]>(SOURCES.fribb, 'Fribb'),
+      () => downloadJson<FribbRawEntry[]>(SOURCES.fribb, 'Fribb'),
       indexFribb, 'fribb', newDb),
 
     loadAndIndex('Manami', 'manami.json',
