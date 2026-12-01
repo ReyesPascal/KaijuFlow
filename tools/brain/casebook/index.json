@@ -171,7 +171,7 @@
       "kind": "nothing to play",
       "step": "search",
       "whose": "KaijuFlow",
-      "status": "open",
+      "status": "fix in progress",
       "match": [
         {
           "rules": 2,
@@ -793,7 +793,7 @@
       "kind": "fail",
       "step": "search",
       "whose": "KaijuFlow",
-      "status": "open",
+      "status": "fix in progress",
       "match": [
         {
           "rules": 2,
