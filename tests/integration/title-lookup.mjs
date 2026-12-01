@@ -22,6 +22,13 @@ async function withTmdb(w, fn) {
   try { return await fn(); } finally { w.configData.searchConfig = saved; }
 }
 
+/** Run `fn` with the fake TVDB's key set (TVDB knows only the shows a scenario adds). */
+async function withTvdb(w, fn) {
+  const saved = w.configData.searchConfig;
+  w.configData.searchConfig = { ...saved, tvdbApiKey: w.tvdb.key };
+  try { return await fn(); } finally { w.configData.searchConfig = saved; }
+}
+
 const LIST_DOWNLOADS = [
   'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json',
   'https://api.github.com/repos/manami-project/anime-offline-database/releases/latest',
@@ -71,21 +78,25 @@ const scenarios = [
     }),
   },
   {
-    // #382: TMDB held past its 2 s does not hold the list; its late answer is kept and used by the next request at once.
+    // #382: TVDB held past its 2 s does not hold the list; its late answer is kept, and the show's next episode is named
+    // by it at once.
     name: 'a source held past its 2 s leaves its facts out, and the next request uses its late answer at once',
-    run: async w => withTmdb(w, async () => {
-      w.tmdb.source.hold(4000);
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const show = 'tt0382101';
+      w.cinemeta.add(show, { name: 'KaijuFlow Lookup Harbor', year: '2026', type: 'series' });
+      w.tvdb.addShow(show, 'KaijuFlow Lookup Harbor Lights', [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-01-0${e}` })));
+      w.tvdb.source.hold(4000);
       let held;
-      try { held = await timed(w, 'movie', 'tt0457430'); } finally { w.tmdb.source.hold(0); }
-      assert.ok(held.ms < LIMIT_MS + SEARCH_MS, `the list took ${held.ms} ms with TMDB held 4 s`);
-      assert.deepEqual(held.names, ['Pans Labyrinth 2007', 'Pans Labyrinth'], 'asked by Cinemeta\'s name and year, TMDB\'s left out');
-      await w.tmdb.source.answered();
-      const next = await timed(w, 'movie', 'tt0457430');
+      try { held = await timed(w, 'series', `${show}:1:1`); } finally { w.tvdb.source.hold(0); }
+      assert.ok(held.ms < LIMIT_MS + SEARCH_MS, `the list took ${held.ms} ms with TVDB held 4 s`);
+      assert.equal(held.names[0], 'KaijuFlow Lookup Harbor S01E01', 'asked by Cinemeta\'s name, TVDB\'s left out');
+      await w.tvdb.source.answered();
+      await new Promise(r => setTimeout(r, 500)); // TVDB's requests after its login, answered at once
+      const next = await timed(w, 'series', `${show}:1:2`);
       assert.ok(next.ms < SEARCH_MS, `the next list took ${next.ms} ms`);
-      assert.deepEqual(next.tmdb, [], 'TMDB is not asked again: its late answer was kept');
-      assert.deepEqual(next.names, ['Pans Labyrinth 2006', 'Pans Labyrinth'], 'asked by TMDB\'s year');
+      assert.equal(next.names[0], 'KaijuFlow Lookup Harbor Lights S01E02', 'the next episode asked by TVDB\'s late name');
       return { held, next };
-    }),
+    })),
   },
 ];
 
