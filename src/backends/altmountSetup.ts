@@ -13,14 +13,24 @@
  */
 
 import crypto from 'node:crypto';
-import { config, configData, saveConfigFile } from '../config/index.js';
-import type { UsenetProvider } from '../types.js';
+import { config, configData, saveConfigFile, kaijuFlowProvider } from '../config/index.js';
+import { healthCheckConnectionCap } from '../health/nntpConnection.js';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const FIRST_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
-/** AltMount's max_connections when KaijuFlow's provider names none. */
+/** The plan's connections when KaijuFlow's provider names none (the Usenet form shows the same 20). */
 export const ALTMOUNT_DEFAULT_CONNECTIONS = 20;
+
+/**
+ * AltMount's max_connections: the plan's connections less what KaijuFlow's own checks may hold at once (their cap, 8
+ * unless set), so the two together stay within the plan (rules.md, "Connection caps"; spec #323's second review, item
+ * 6). Never under 1. A plan no bigger than the cap can't keep the rule; how to split one is the owner's to say.
+ */
+function altmountConnections(plan: number | undefined): number {
+  return Math.max(1, (plan && plan > 0 ? plan : ALTMOUNT_DEFAULT_CONNECTIONS) - healthCheckConnectionCap());
+}
+
 const USERNAME = 'kaijuflow';
 
 /** True when KaijuFlow owns its AltMount (the compose file sets ALTMOUNT_BUILT_IN). */
@@ -34,16 +44,16 @@ interface AltmountProviderBody {
   tls: boolean; insecure_tls: boolean; enabled: boolean; is_backup_provider: boolean;
 }
 
-/** What AltMount should hold: KaijuFlow's first switched-on main provider, or nothing. */
+/** What AltMount should hold: KaijuFlow's provider (`kaijuFlowProvider`, the one the Usenet page shows), or nothing. */
 function wantedProvider(): AltmountProviderBody | null {
-  const p: UsenetProvider | undefined = (configData.healthChecks?.providers ?? []).find(x => x.enabled && x.type !== 'backup');
-  if (!p?.host) return null;
+  const p = kaijuFlowProvider(configData.healthChecks?.providers ?? []);
+  if (!p) return null;
   return {
     host: p.host,
     port: p.port || 563,
     username: p.username ?? '',
     password: p.password ?? '',
-    max_connections: p.connections && p.connections > 0 ? p.connections : ALTMOUNT_DEFAULT_CONNECTIONS,
+    max_connections: altmountConnections(p.connections),
     tls: p.useTLS !== false,
     insecure_tls: configData.healthChecks?.verifyTlsCertificates === false,
     enabled: true,

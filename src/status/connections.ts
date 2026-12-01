@@ -7,7 +7,7 @@
  * came after the check: a wrong key often still answers caps, but not a search. Checks are kept for CHECK_TTL_MS, so the
  * page can be opened again and again without asking anyone; "Check again" asks at once.
  */
-import { config, getIndexers } from '../config/index.js';
+import { config, getIndexers, kaijuFlowProvider } from '../config/index.js';
 import { getActiveBackend } from '../backends/index.js';
 import { isAltmountBuiltIn } from '../backends/altmountSetup.js';
 import { connectToUsenet, closeGracefully } from '../health/nntpConnection.js';
@@ -57,8 +57,8 @@ async function checkAltmount(): Promise<Connections['altmount']> {
 }
 
 async function checkProvider(): Promise<Connections['provider']> {
-  const p = (config.healthChecks?.providers ?? []).find((x) => x.enabled && x.type !== 'backup');
-  if (!p?.host) return { tone: 'off', state: 'Not set up', detail: 'KaijuFlow needs your Usenet provider to read releases.' };
+  const p = kaijuFlowProvider(config.healthChecks?.providers ?? []);
+  if (!p) return { tone: 'off', state: 'Not set up', detail: 'KaijuFlow needs your Usenet provider to read releases.' };
   try {
     const socket = await connectToUsenet(p, AbortSignal.timeout(PROVIDER_TIMEOUT_MS));
     closeGracefully(socket);

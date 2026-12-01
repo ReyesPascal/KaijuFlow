@@ -28,6 +28,14 @@ function applySearchTimeoutOverride(indexer: UsenetIndexer): UsenetIndexer {
     : indexer;
 }
 
+/** One Newznab indexer's pass, kept as its last search (statsTracker), which Status and the Indexers page read: failed,
+ *  with the reason, when none of its requests was answered and one got an error (`UsenetSearcher.failure`), such as a
+ *  reset key's error reply; a pass that only timed out is not a failure. */
+function trackPass(name: string, searcher: UsenetSearcher, responseTime: number, found: number): void {
+  const failure = searcher.failure();
+  trackQuery(name, !failure, responseTime, found, failure);
+}
+
 export interface SearchContext {
   type: string;
   imdbId: string;
@@ -413,7 +421,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
 
             if (searcher.timedOut) timedOutIndexers.add(indexer.name);
             const responseTime = Date.now() - startTime;
-            trackQuery(indexer.name, true, responseTime, allMethodResults.length);
+            trackPass(indexer.name, searcher, responseTime, allMethodResults.length);
 
             return allMethodResults.map(r => ({ ...r, indexerName: indexer.name }));
           } catch (error) {
@@ -454,7 +462,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
               }
               if (searcher.timedOut) timedOutIndexers.add(indexer.name);
               const responseTime = Date.now() - startTime;
-              trackQuery(indexer.name, true, responseTime, altResults.length);
+              trackPass(indexer.name, searcher, responseTime, altResults.length);
               return altResults.map(r => ({ ...r, indexerName: indexer.name }));
             } catch (error) {
               if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -526,7 +534,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                   }
                   if (searcher.timedOut) timedOutIndexers.add(indexer.name);
                   const responseTime = Date.now() - startTime;
-                  trackQuery(indexer.name, true, responseTime, fbResults.length);
+                  trackPass(indexer.name, searcher, responseTime, fbResults.length);
                   return fbResults.map(r => ({ ...r, indexerName: indexer.name }));
                 } catch (error) {
                   if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -604,7 +612,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                   );
                   if (searcher.timedOut) timedOutIndexers.add(indexer.name);
                   const responseTime = Date.now() - startTime;
-                  trackQuery(indexer.name, true, responseTime, fbResults.length);
+                  trackPass(indexer.name, searcher, responseTime, fbResults.length);
                   return fbResults.map(result => ({ ...result, indexerName: indexer.name }));
                 } catch (error) {
                   if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -650,7 +658,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                 }
                 if (searcher.timedOut) timedOutIndexers.add(indexer.name);
                 const responseTime = Date.now() - startTime;
-                trackQuery(indexer.name, true, responseTime, r.length);
+                trackPass(indexer.name, searcher, responseTime, r.length);
                 return r.map(result => ({ ...result, indexerName: indexer.name }));
               } catch (error) {
                 if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -707,7 +715,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                     );
                     if (searcher.timedOut) timedOutIndexers.add(indexer.name);
                     const responseTime = Date.now() - startTime;
-                    trackQuery(indexer.name, true, responseTime, fbResults.length);
+                    trackPass(indexer.name, searcher, responseTime, fbResults.length);
                     return fbResults.map(result => ({ ...result, indexerName: indexer.name }));
                   } catch (error) {
                     if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -746,7 +754,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
           try {
             const r = await searcher.searchMovieYearless(title, year, country, additionalTitles, titleYear);
             if (searcher.timedOut) timedOutIndexers.add(indexer.name);
-            trackQuery(indexer.name, true, Date.now() - startTime, r.length);
+            trackPass(indexer.name, searcher, Date.now() - startTime, r.length);
             return foundBy(r, 'name').map(result => ({ ...result, indexerName: indexer.name }));
           } catch (error) {
             if (searcher.timedOut) timedOutIndexers.add(indexer.name);

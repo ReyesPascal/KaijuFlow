@@ -7,13 +7,15 @@
  *                               `verifyTlsCertificates` (the Usenet page's Advanced, #331), when sent, is tested and
  *                               saved with it; left out, the saved setting is used and kept.
  *   GET  /api/usenet/altmount — AltMount's state in words for the Usenet page's status line (#331).
- * KaijuFlow's provider is its first switched-on main provider; a save changes that one, or adds it when there is none.
+ * KaijuFlow's provider is `kaijuFlowProvider` (its first switched-on main provider with an address); a save changes
+ * that one, or adds it when there is none.
  * A save with no password keeps the saved one, so the form never needs it back.
  */
 
 import { Router } from 'express';
 import type { UsenetProvider } from '../types.js';
 import type { LoginResult, UsenetLogin } from '../health/usenetLoginTest.js';
+import { kaijuFlowProvider } from '../config/providerCrud.js';
 
 interface UsenetProviderDeps {
   getProviders: () => UsenetProvider[];
@@ -47,7 +49,7 @@ const wholeNumber = (v: unknown, min: number, max: number): number | null => {
 
 export function createUsenetProviderRoutes(deps: UsenetProviderDeps): Router {
   const router = Router();
-  const mainProvider = () => deps.getProviders().find(p => p.enabled && p.type !== 'backup' && !!p.host);
+  const mainProvider = () => kaijuFlowProvider(deps.getProviders());
 
   router.get('/provider', (_req, res) => {
     const p = mainProvider();

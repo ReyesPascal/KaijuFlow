@@ -11,6 +11,7 @@ import { Router } from 'express';
 import type { UsenetIndexer } from '../types.js';
 import { userAgent } from '../userAgent.js';
 import { runTestSearch } from '../parsers/indexerTestSearch.js';
+import { trackQuery } from '../statsTracker.js';
 
 /**
  * Validate timeoutEnabled/timeout fields on an indexer payload.
@@ -106,6 +107,7 @@ export function createIndexerRoutes(deps: IndexerDeps): Router {
       return refuse(409, `You already have an indexer called ${name}.`);
     }
 
+    const started = Date.now();
     const tested = await runTestSearch(proxyFetch, url, apiKey, name, userAgent());
     if (!tested.ok) return res.status(422).json({ ok: false, message: tested.message });
 
@@ -113,6 +115,8 @@ export function createIndexerRoutes(deps: IndexerDeps): Router {
     const caps = await fetchIndexerCaps(url, apiKey, name).catch(() => undefined);
     try {
       const added = addIndexer({ name, url, apiKey, website, ...(caps ? { caps } : {}) });
+      // Its passing test search is its last search: a removed indexer of the same name may have left failed ones.
+      trackQuery(added.name, true, Date.now() - started, tested.results ?? 0);
       res.json({ ok: true, message: `${added.name} is added. ${tested.message}`, indexer: { name: added.name, url: added.url } });
     } catch (error) {
       refuse(400, (error as Error).message);
