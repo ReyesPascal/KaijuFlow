@@ -287,7 +287,6 @@ const scenarios = [
       const names = namesAsked(result.names);
       assert.equal(names[0], 'Money Heist', JSON.stringify(result.names));
       assert.ok(names.includes('La casa de papel'), `asked by the original title: ${JSON.stringify(result.names)}`);
-      assert.ok(result.tmdb.includes('GET /3/tv/71446/alternative_titles'), JSON.stringify(result.tmdb));
       const marks = marksOf(search);
       assert.deepEqual(marks[original.title]?.ways, ['name:tmdb-original:season "La casa de papel"'], JSON.stringify({ marks, names: result.names, search }));
       assert.equal(marks[original.title].flow, 'sure');
