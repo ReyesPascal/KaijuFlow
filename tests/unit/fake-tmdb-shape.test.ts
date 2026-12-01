@@ -22,7 +22,7 @@ const fake = await createFakeTmdb(net.listen, captured);
 async function ask(path: string, key: string | null = TMDB_KEY) {
   const sep = path.includes('?') ? '&' : '?';
   const res = await fetch(`${fake.url}/3${path}${key === null ? '' : `${sep}api_key=${key}`}`);
-  return { status: res.status, json: await res.json() };
+  return { status: res.status, json: (await res.json()) as any };
 }
 
 for (const [path, [status, body]] of Object.entries(captured)) {
@@ -36,7 +36,7 @@ for (const [path, [status, body]] of Object.entries(captured)) {
 test('a request with a v4 read token (Bearer) is answered as with the v3 key', async () => {
   const res = await fetch(`${fake.url}/3/find/tt22248376?external_source=imdb_id`, { headers: { Authorization: `Bearer ${TMDB_KEY}` } });
   assert.equal(res.status, 200);
-  assert.equal((await res.json()).tv_results[0].original_name, '葬送のフリーレン');
+  assert.equal(((await res.json()) as any).tv_results[0].original_name, '葬送のフリーレン');
 });
 
 test('a wrong key and no key: refused as TMDB refuses them', async () => {

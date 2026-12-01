@@ -36,11 +36,11 @@ for (const [real, file] of LISTS) {
 test('Manami\'s latest release: the captured layout, and its minified download served', async () => {
   const captured = JSON.parse(fixture('manami-releases-latest.json'));
   const res = await fetch(fake.rewrite('https://api.github.com/repos/manami-project/anime-offline-database/releases/latest'));
-  const body = await res.json();
+  const body = (await res.json()) as { assets: { name: string; browser_download_url: string }[] };
   assert.equal(res.status, captured.status);
   assertLayout(body, captured.body);
-  const asset = body.assets.find((a: { name: string }) => a.name === 'anime-offline-database-minified.json');
-  const download = await fetch(fake.rewrite(asset.browser_download_url));
+  const asset = body.assets.find(a => a.name === 'anime-offline-database-minified.json');
+  const download = await fetch(fake.rewrite(asset!.browser_download_url));
   assert.equal(download.status, 200);
   assert.ok((await download.text()) === fixture('manami-anime-offline-database-minified.json'));
 });

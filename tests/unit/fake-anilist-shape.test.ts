@@ -19,7 +19,7 @@ const fake = await createFakeAnilist(net.listen, calls);
 
 async function ask(query: string, variables: Record<string, unknown> = {}) {
   const res = await fetch(fake.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
-  return { status: res.status, json: await res.json() };
+  return { status: res.status, json: (await res.json()) as any };
 }
 
 calls.forEach((c, i) => {
