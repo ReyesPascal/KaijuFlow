@@ -1,0 +1,74 @@
+// #315: AltMount v0.4.0's Stremio episode matcher reads `S0407` as season 40,
+// so a season pack that names the asked episode only as SSEE / SSEEE (no E)
+// never serves it (Casebook altmount-ssee-episode-names, kipsilabs/altmount#1096).
+// The Play-time check does not pass such a pack for that episode. Built from
+// The Wire's capture (tools/brain/fixtures/2026-12-01-episode-match/04-the-wire-s04e07):
+// the file names AltMount listed for the CtrlHD pack. Goes through the
+// Play-time check's call (checkSource) and the fake news server.
+// Run: npm run test:unit
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { configData } from '../../src/config/index.ts';
+import { checkSource } from '../../src/play/playTimeCheck.ts';
+import { buildEpisodePattern } from '../../src/play/utils.ts';
+import { nzbWithNews } from './health-nzb.ts';
+
+const savedHealthChecks = configData.healthChecks;
+after(() => { configData.healthChecks = savedHealthChecks; });
+
+// The CtrlHD pack's video files, as AltMount listed them when it found none for S4E7.
+const altmountLog = readFileSync(new URL(
+  '../../tools/brain/fixtures/2026-12-01-episode-match/04-the-wire-s04e07/logs/altmount-kf-test.log', import.meta.url), 'utf8');
+const CTRLHD = /available_files="\[([^\]]+)\]"/.exec(altmountLog)![1].split(' ');
+
+/** The Play-time check of an NZB of these video files, every article on the fake news server. */
+async function check(names: string[], season: number, episode: number, allowMulti = false) {
+  const { url, provider } = await nzbWithNews(names.map(name => ({ name, segs: 3 })));
+  configData.healthChecks = { ...savedHealthChecks, providers: [provider] } as typeof savedHealthChecks;
+  return checkSource({ nzbUrl: url, title: 'The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD', indexerName: 'Parity',
+    episodePattern: buildEpisodePattern(season, episode, allowMulti) });
+}
+
+test('the capture holds the CtrlHD pack, S0407 among its files', () => {
+  assert.ok(CTRLHD.includes('The.Wire.S0407.1080p.BluRay.DD5.1.x264-CtrlHD.mkv'), CTRLHD.join(' '));
+  assert.ok(CTRLHD.length > 1);
+});
+
+test('the CtrlHD pack, naming S04E07 only as S0407, is not passed for S04E07, for that episode only', async () => {
+  for (const allowMulti of [false, true]) {
+    const result = await check(CTRLHD, 4, 7, allowMulti);
+    assert.equal(result.status, 'blocked', result.message);
+    assert.match(result.message, /AltMount v0\.4\.0/);
+    assert.equal(result.episodeOnly, true);
+  }
+});
+
+test('the same pack naming its files S04E07 passes', async () => {
+  const result = await check(CTRLHD.map(n => n.replace(/\.S04(\d\d)\./, '.S04E$1.')), 4, 7);
+  assert.equal(result.status, 'verified', result.message);
+  assert.equal(result.videoName, 'The.Wire.S04E07.1080p.BluRay.DD5.1.x264-CtrlHD.mkv');
+});
+
+test('a pack that also names the episode in a form AltMount reads passes', async () => {
+  for (const also of ['The.Wire.S04E07.1080p.BluRay.DD5.1.x264-CtrlHD.mkv', 'The.Wire.4x07.1080p.BluRay.DD5.1.x264-CtrlHD.mkv']) {
+    const result = await check([...CTRLHD.filter(n => !n.includes('S0407')), also, 'The.Wire.S0407.1080p.BluRay.DD5.1.x264-CtrlHD.mkv'], 4, 7);
+    assert.equal(result.status, 'verified', `${also}: ${result.message}`);
+  }
+});
+
+test('a single-episode release is untouched, even named S0407', async () => {
+  const result = await check(['The.Wire.S0407.1080p.BluRay.DD5.1.x264-CtrlHD.mkv'], 4, 7);
+  assert.equal(result.status, 'verified', result.message);
+});
+
+test('a three-digit episode named SSEEE only is not passed', async () => {
+  const names = [70, 71, 72].map(e => `Soul.Mate.S01${String(e).padStart(3, '0')}.720p.WEB-DL.mkv`);
+  const result = await check(names, 1, 71);
+  assert.equal(result.status, 'blocked', result.message);
+});
+
+test('a pack that does not name the asked episode at all is checked as before', async () => {
+  const result = await check(CTRLHD.filter(n => !n.includes('S0407')), 4, 7);
+  assert.equal(result.status, 'verified', result.message);
+});
