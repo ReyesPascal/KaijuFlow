@@ -10,3 +10,9 @@ Started from the owner's questions: do we want Stremio's catalogue (Cinemeta), a
 4. **Anime, with the lists already downloaded:** (a) Manami's synonyms (romaji, English, alternative) as other names; (b) the absolute episode number asked from the start for anime, beside SxxEyy, not only when nothing was found; (c) Search Flow: a maybe that fits a synonym or the absolute number is sure; (d) TVDB's and TMDB's other names no longer skipped for anime; (e) season mapping from the Anime-Lists offsets (split cours, seasons numbered differently), "for future proof".
 5. **Foreign without TVDB:** TMDB's original and alternative titles as other names for foreign films, and for TV when TVDB is skipped, "if it works" (proved by the before/after, below).
 6. **Proof:** 10 popular anime titles that will have a Source, played live before the build and after it.
+7. **Time limit:** each source of the title lookup has 2 s; the search starts when all have answered or the limit passed.
+8. **The 10 anime titles:** One Piece (a recent episode), Dragon Ball Super, Attack on Titan (Final Season part 2), Spy x Family (S01, second cour), Demon Slayer (a later season), Frieren, Solo Leveling, Jujutsu Kaisen, Chainsaw Man, Your Name (film).
+9. **Better means:** per title, the right episode plays and more sure Sources or a faster title to video; a wrong episode or a fail blocks the merge; fewer sure Sources than before is looked into before merging.
+10. **Foreign proof:** 5 popular foreign titles in the same before/after: 3 films (e.g. Korean, Spanish, French) and 2 shows played with TVDB switched off. No gain, no ship for answer 5.
+11. **Cost and timing:** all 15 titles in one day, one after another (owner: "do it all at once"), before and again after the build; the before runs after #323 merges. If the day's allowance runs out, the preflight refuses and the rest play the next day.
+12. **Terms:** Title lookup and Other names (GLOSSARY).
