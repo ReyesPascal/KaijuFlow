@@ -119,9 +119,9 @@ try {
     assert.equal(await verify().count(), 0, 'Advanced starts closed');
     await p.getByRole('button', { name: /Advanced/ }).click();
     assert.equal(await verify().getAttribute('aria-checked'), 'true');
-    assert.equal(await p.getByText(/anyone between KaijuFlow and your provider/).count(), 0, 'no warning while it is on');
+    assert.equal(await p.getByText(/Anyone between KaijuFlow and your provider/).count(), 0, 'no warning while it is on');
     await verify().click();
-    await p.getByText(/anyone between KaijuFlow and your provider/).waitFor();
+    await p.getByText(/Anyone between KaijuFlow and your provider/).waitFor();
     assert.equal(await verify().getAttribute('aria-describedby') !== null, true);
   });
 
@@ -135,7 +135,7 @@ try {
     await openUsenet();
     await provider().getByRole('button', { name: /Advanced/ }).click();
     assert.equal(await provider().getByRole('switch', { name: 'Verify TLS certificates' }).getAttribute('aria-checked'), 'false');
-    await provider().getByText(/anyone between KaijuFlow and your provider/).waitFor();
+    await provider().getByText(/Anyone between KaijuFlow and your provider/).waitFor();
   });
 
   await check('seam 2: a failed test leaves the TLS check as it was', async () => {
