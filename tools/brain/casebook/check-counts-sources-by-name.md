@@ -12,6 +12,7 @@ confirm:
   - clue: sources-counted-by-name
     answer: yes
 fix: "Workaround: read a fail whose why says only <n> of <n> Sources were checked, with sources-counted-by-name answering yes, as nothing to play. The cure is in quickcheck.judge: count the checked Sources per Source (one per play_check), not per release name."
+accepts: nothing to play
 seen:
   - check: 2026-12-01T043004Z-drill-down
     title: Soul Mate S01E71
@@ -60,3 +61,4 @@ Workaround: a fail whose why says `only <n> of <n> Sources were checked` while `
 ## History
 
 - 2026-12-01: written up from Case log `fail-play-check-2a72e9d4` (proved) by the diagnosing agent (#287).
+- 2026-12-01: accepts nothing to play: #359's acceptance is that Soul Mate S01E71's visit is judged nothing to play, every Source blocked by its check (#360 counts the checked Sources per Source). (#362)

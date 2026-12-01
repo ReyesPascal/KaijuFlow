@@ -149,7 +149,7 @@ After a check, its ticket texts are filed (one per fail and per check miss), `di
 
 ### A fix is proved by a drill-down
 
-A fix is proved by `brainrun.py drill` on that one title, live, once the fix is merged, which marks each suspected cause proved fixed (no failure at all), reopened (any failure) or not marked, and a cause proved on a play that froze is proved fixed only by a drill that watched (`--full`), the command its tickets give.
+A fix is proved by `brainrun.py drill` on that one title, live, once the fix is merged, which marks each suspected cause proved fixed (no failure at all, or only nothing to play, every Source failing its check, for an entry whose fix's acceptance counts that a pass: `accepts: nothing to play`, #362), reopened (any failure) or not marked, and a cause proved on a play that froze is proved fixed only by a drill that watched (`--full`), the command its tickets give.
 
 - **Why:** "Its fix is proven by drilling down on that title alone, played again live, not by a new full check" (ADR 0010); a fix that moves the problem does not count.
 - **Enforced by:** `brainrun.drill_all`, `drill.py`, `diagnosis.py` (`test_drill.py`); `fixing.drill_command`, `quickcheck.ticket_texts` (`test_fixing.py`, `test_fullcheck.py`).
