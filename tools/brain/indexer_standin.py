@@ -10,7 +10,7 @@ links rewritten to http://<host>:1340/<slug>/nzb/<token>, so a side never contac
 Config (outside the repo, holds the real keys): {"indexers": {"<slug>": {"url": "https://indexer.example", "apikey": "..."}}}
 Store layout: <store>/<list>/<slug>/<sha256>.body + .meta.json. Switch list while running: GET /_standin/list?name=X.
 Status: GET /_standin/status. A "limit reached" answer while recording writes <store>/LIMIT_REACHED.json, logs a
-LIMIT_REACHED line, shows in /_standin/status, is NOT stored, and makes the process exit with status 3 when stopped.
+LIMIT_REACHED line ("LIMIT_REACHED indexer=<slug> at=.. status=.. <request> from=.. t=..", counted by the allowance), shows in /_standin/status, is NOT stored, and makes the process exit with status 3 when stopped.
 No real indexer is contacted in replay mode; a request the recording lacks gets 503 "not recorded" (a refusal, not a 404,
 so KaijuFlow never marks a Source dead for a gap in a Recording: ADR 0004) and a MISS line.
 Indexer time (#73): each stored answer keeps the milliseconds the real indexer took ("ms" in .meta.json). Replay waits that
@@ -311,7 +311,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             st.limit_reached = info
             os.makedirs(st.store, exist_ok=True)
             wr(os.path.join(st.store, 'LIMIT_REACHED.json'), json.dumps(info))
-            st.log(f'LIMIT_REACHED indexer={slug} at={info["time"]} status={status}')
+            st.log(f'LIMIT_REACHED indexer={slug} at={info["time"]} status={status} {shown}{self.who()}')  # counted (#322)
             return self.reply(status, ctype, scrub(body, ix['apikey']))
         if not worth_storing(status, body):  # passed on to the side, not stored: a top-up asks again
             st.errors += 1
