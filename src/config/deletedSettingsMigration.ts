@@ -16,24 +16,31 @@ const DELETED: Record<string, string[]> = {
   ultimateFallback: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts'],
   // The old global search methods (Kaiju Search, #285: every indexer is asked by ID and by name at once).
   // The priority dedup (#299: an upload on several indexers is one Release).
-  searchConfig: ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime', 'indexerPriorityDedup'],
+  searchConfig: ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime', 'indexerPriorityDedup',
+    // The search switches, fixed at today's defaults (searchSwitches.ts), and the dead anime title switch (#335).
+    'includeSeasonPacks', 'seasonPackPagination', 'seasonPackAdditionalPages', 'skipAnimeTitleResolve', 'urlDedup', 'junkFilter',
+    'cacheEmptyResults', 'absoluteEpisodeFallback', 'parallelAlternateTitleSearch', 'tvdbPreferEnglishTitle', 'aliasTitleFallback',
+    'includeMultiSeasonPacks', 'seriesPackKeywords', 'seriesPackPagination', 'seriesPackAdditionalPages'],
 };
 
 /** Settings deleted from every indexer entry (direct `indexers` and synced `syncedIndexers`), and why. */
 const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
-  // The per-indexer search methods (Kaiju Search, #285).
-  indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod'],
+  // The per-indexer search methods (Kaiju Search, #285). Zyclops, deleted (#335).
+  indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'zyclops'],
   // The per-indexer list-time check choice (#191), and the search methods (#285).
   syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod'],
 };
 
-/** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), and the priority
- *  dedup's order of indexers (#299). */
-const DELETED_TOP = ['useTextSearch', 'indexerPriority'];
+/** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), the priority
+ *  dedup's order of indexers (#299), the legacy season-pack switch and Zyclops's address (#335). */
+const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', 'zyclopsEndpoint'];
 
 /** Env vars of the deleted settings: set, they are ignored (startup says so). */
 export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_BACKUPS', 'ULTIMATE_FALLBACK_BACKUP_PROCESSING_LIMIT',
-  'ULTIMATE_FALLBACK_MAX_ATTEMPTS'];
+  'ULTIMATE_FALLBACK_MAX_ATTEMPTS',
+  // The search switches' and Zyclops's (#335).
+  'URL_DEDUP', 'JUNK_FILTER', 'CACHE_EMPTY_RESULTS', 'ABSOLUTE_EPISODE_FALLBACK', 'PARALLEL_ALTERNATE_TITLE_SEARCH',
+  'TVDB_PREFER_ENGLISH_TITLE', 'ALIAS_TITLE_FALLBACK', 'ZYCLOPS_ENDPOINT'];
 
 /** Drop every deleted setting from a config (or from the sections a save sends). True when anything changed. */
 export function dropDeletedSettings(c: Record<string, unknown>): boolean {

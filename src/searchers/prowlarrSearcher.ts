@@ -27,6 +27,7 @@ import { parseNewznabXmlWithMeta } from '../parsers/newznabClient.js';
 import { stripDiacritics, tagSeasonPack, runSeriesPackQueries, buildSeriesPackPaginationAdditionalPages, buildSeasonPackPaginationAdditionalPages, extractSeasonTokens, normalizeTitle, extractTitleFromRelease } from '../parsers/titleMatching.js';
 import { slog, withSubBuffer } from '../parsers/searchLogger.js';
 import { config } from '../config/index.js';
+import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { getLatestVersions } from '../versionFetcher.js';
 import { timeIndexerPage } from '../utils/stepTiming.js';
 
@@ -107,7 +108,7 @@ export class ProwlarrSearcher {
 
     // Movie name queries run against every indexer (Kaiju Search, #285).
     const allTextIndexerIds = [...new Set(textMethodIds)];
-    const parallelAltEnabled = config.searchConfig?.parallelAlternateTitleSearch === true && !!additionalTitles?.length;
+    const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
     const animeFanoutEnabled = !!isAnime && !!additionalTitles?.length && !parallelAltEnabled;
 
     // Canonical text query
@@ -156,7 +157,7 @@ export class ProwlarrSearcher {
     }
 
     // Alias-title fallback: TVDB substring shortcuts.
-    if (allResults.length === 0 && !this.timedOut && config.searchConfig?.aliasTitleFallback !== false && searchAliases?.length) {
+    if (allResults.length === 0 && !this.timedOut && SEARCH_SWITCHES.aliasTitleFallback && searchAliases?.length) {
       const allIndexerIds = allTextIndexerIds;
       if (allIndexerIds.length === 0) {
         slog(`⚠️  No indexer enabled for search to ask by name, skipping alias-title fallback`);
@@ -268,15 +269,15 @@ export class ProwlarrSearcher {
     }
 
     const packIndexerIds = [...new Set([...textMethodIds, ...idSearchedIndexerIds])];
-    const parallelAltEnabled = config.searchConfig?.parallelAlternateTitleSearch === true && !!additionalTitles?.length;
+    const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
     const animeFanoutEnabled = !!isAnime && !!additionalTitles?.length && !parallelAltEnabled;
-    const includeMultiSeasonPacks = config.searchConfig?.includeMultiSeasonPacks ?? true;
+    const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
     // Mirrors the gates inside runTitleSearchTV: SxxExx text query needs an indexer asked by name,
     // pack work needs at least one pack feature enabled (and episodesInSeason for season packs).
     const hasAnyTextWork = textMethodIds.length > 0
       || (packIndexerIds.length > 0 && (
         includeMultiSeasonPacks
-        || (!!config.searchConfig?.includeSeasonPacks && !!episodesInSeason)
+        || (SEARCH_SWITCHES.includeSeasonPacks && !!episodesInSeason)
       ));
 
     // Canonical text + packs flow. epIndexerIds = asked by name only (canonical
@@ -320,7 +321,7 @@ export class ProwlarrSearcher {
             break;
           }
           // Per-alt absolute fallback: try absolute for this alt before moving to the next.
-          if (config.searchConfig?.absoluteEpisodeFallback !== false && textMethodIds.length > 0) {
+          if (SEARCH_SWITCHES.absoluteEpisodeFallback && textMethodIds.length > 0) {
             const absResults = await this.runAbsoluteSearchTV(altTitle, altTitle, season, episode, year, country, titleYear, textMethodIds, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount);
             if (absResults.length > 0) {
               allResults = absResults;
@@ -332,7 +333,7 @@ export class ProwlarrSearcher {
     }
 
     // Canonical absolute-episode fallback (and per-title in parallel/anime mode).
-    if (allResults.length === 0 && !this.timedOut && config.searchConfig?.absoluteEpisodeFallback !== false) {
+    if (allResults.length === 0 && !this.timedOut && SEARCH_SWITCHES.absoluteEpisodeFallback) {
       // Absolute-episode is a text-shaped query; restrict to indexers asked by name (mirrors movie-path alias fallback).
       const allIndexerIds = textMethodIds;
       if (allIndexerIds.length === 0) {
@@ -349,7 +350,7 @@ export class ProwlarrSearcher {
     }
 
     // Alias-title fallback: TVDB substring shortcuts (with date-numbered variant for daily/talk shows).
-    if (allResults.length === 0 && !this.timedOut && config.searchConfig?.aliasTitleFallback !== false && searchAliases?.length) {
+    if (allResults.length === 0 && !this.timedOut && SEARCH_SWITCHES.aliasTitleFallback && searchAliases?.length) {
       // Alias query is text-shaped; restrict to indexers asked by name.
       const allIndexerIds = textMethodIds;
       if (allIndexerIds.length === 0) {
@@ -451,8 +452,8 @@ export class ProwlarrSearcher {
       }));
     }
 
-    if (packIndexerIds.length > 0 && config.searchConfig?.includeSeasonPacks && episodesInSeason) {
-      const spOverride = buildSeasonPackPaginationAdditionalPages(config.searchConfig);
+    if (packIndexerIds.length > 0 && SEARCH_SWITCHES.includeSeasonPacks && episodesInSeason) {
+      const spOverride = buildSeasonPackPaginationAdditionalPages(SEARCH_SWITCHES);
       const packQuery = stripDiacritics(`${queryTitle} S${s}`);
       tasks.push(withSubBuffer(`Season pack: ${packQuery}`, async () => {
         const packResults = await this.doAggregateSearch(packIndexerIds, 'search', packQuery, ['5000'], spOverride);
@@ -466,9 +467,9 @@ export class ProwlarrSearcher {
       }));
     }
 
-    const includeMultiSeasonPacks = config.searchConfig?.includeMultiSeasonPacks ?? true;
+    const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
     if (packIndexerIds.length > 0 && season > 1 && includeMultiSeasonPacks) {
-      const fanoutOverride = buildSeriesPackPaginationAdditionalPages(config.searchConfig);
+      const fanoutOverride = buildSeriesPackPaginationAdditionalPages(SEARCH_SWITCHES);
       const fanoutQuery = stripDiacritics(`${queryTitle} S01`);
       tasks.push(withSubBuffer(`Multi-season fanout: ${fanoutQuery}`, async () => {
         const fanoutResults = await this.doAggregateSearch(packIndexerIds, 'search', fanoutQuery, ['5000'], fanoutOverride);
@@ -483,12 +484,12 @@ export class ProwlarrSearcher {
     }
 
     if (packIndexerIds.length > 0 && includeMultiSeasonPacks) {
-      const seriesOverride = buildSeriesPackPaginationAdditionalPages(config.searchConfig);
+      const seriesOverride = buildSeriesPackPaginationAdditionalPages(SEARCH_SWITCHES);
       tasks.push(withSubBuffer(`Series-pack keyword queries (${queryTitle})`, () => runSeriesPackQueries({
         searchFn: (q) => this.doAggregateSearch(packIndexerIds, 'search', q, ['5000'], seriesOverride),
         title: queryTitle, season, episodesInSeason,
         isTitleMatch: (rt) => nameKeeps(filterTitle, rt, year, country, additionalFilterTitles, titleYear),
-        searchConfig: config.searchConfig,
+        searchConfig: SEARCH_SWITCHES,
         logPrefix: 'Prowlarr',
       })));
     }

@@ -6,6 +6,7 @@
  */
 
 import { config } from '../config/index.js';
+import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { UsenetSearcher } from '../parsers/usenetSearcher.js';
 import { withBuffer, flushBuffer, withSubBuffer, slog, type LogEntry } from '../parsers/searchLogger.js';
 import { trackQuery } from '../statsTracker.js';
@@ -398,8 +399,8 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
 
             if (type === 'series' && season !== undefined) {
               // Mirror the gates inside searchTVShowPacks so the sub-buffer header doesn't print when no pack feature will run.
-              const includeMultiSeasonPacks = config.searchConfig?.includeMultiSeasonPacks ?? true;
-              const includeSeasonPacks = config.searchConfig?.includeSeasonPacks ?? config.includeSeasonPacks;
+              const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
+              const includeSeasonPacks = SEARCH_SWITCHES.includeSeasonPacks;
               const anyPackFeatureEnabled =
                 (includeMultiSeasonPacks && (season > 1 || !!episodesInSeason))
                 || (!!includeSeasonPacks && !!episodesInSeason);
@@ -431,7 +432,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     // instead of waiting for a zero-result fallback. UTS-only by intent;
     // anime is excluded because its inner loop above already runs Kitsu +
     // Cinemeta in parallel via the per-indexer text path.
-    const parallelAltEnabled = config.searchConfig?.parallelAlternateTitleSearch === true
+    const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch
       && !!additionalTitles?.length
       && !isAnime;
     if (parallelAltEnabled && enabledIndexers.length > 0) {
@@ -494,7 +495,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     if (
       results.length === 0
       && !isAnime
-      && config.searchConfig?.aliasTitleFallback !== false
+      && SEARCH_SWITCHES.aliasTitleFallback
       && !!searchAliases?.length
     ) {
       const retryIndexers = enabledIndexers.filter(i => !timedOutIndexers.has(i.name));
@@ -560,7 +561,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       && type === 'series'
       && season !== undefined
       && episode !== undefined
-      && config.searchConfig?.absoluteEpisodeFallback !== false
+      && SEARCH_SWITCHES.absoluteEpisodeFallback
     ) {
       const retryIndexers = enabledIndexers.filter(i => !timedOutIndexers.has(i.name));
       if (retryIndexers.length === 0 && enabledIndexers.length > 0) {
@@ -676,7 +677,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
           && type === 'series'
           && season !== undefined
           && episode !== undefined
-          && config.searchConfig?.absoluteEpisodeFallback !== false
+          && SEARCH_SWITCHES.absoluteEpisodeFallback
         ) {
           // Same three-tier source chain as the primary-title block above. The
           // values are imdbId-scoped on titleResolve so alt-title iterations

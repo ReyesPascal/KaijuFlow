@@ -47,10 +47,10 @@ export async function quiet<T>(fn: () => Promise<T>): Promise<T> {
 
 const saved = { indexManager: configData.indexManager, indexers: configData.indexers, searchConfig: configData.searchConfig, devDiagnostics: configData.devDiagnostics, easynewsEnabled: configData.easynewsEnabled };
 after(() => Object.assign(configData, saved));
-/** The settings every Kaiju Search test starts from: Newznab, no packs, no alias fallback, no EasyNews. */
+/** The settings every Kaiju Search test starts from: Newznab, no title lookup keys, no EasyNews (the search switches are fixed, #335). */
 export function plainSettings(): void {
   configData.indexManager = 'newznab';
-  configData.searchConfig = { includeSeasonPacks: false, includeMultiSeasonPacks: false, aliasTitleFallback: false };
+  configData.searchConfig = {};
   configData.devDiagnostics = false;
   configData.easynewsEnabled = false;
 }
