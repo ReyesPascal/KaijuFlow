@@ -2,7 +2,7 @@
  * Title Resolver
  *
  * Resolves IMDB IDs to titles, years, and metadata: Cinemeta, TVDB and TMDB asked at once, each within a fixed 2 s,
- * each fact from the best source that answered.
+ * each fact from the best source that answered; for an anime, AniList too, once TMDB names its original title (#385).
  * Also resolves episode counts per season and detects anime content.
  */
 
