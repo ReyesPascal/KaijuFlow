@@ -104,14 +104,14 @@ export class NzbhydraSearcher {
     // Movie name queries run against every indexer (Kaiju Search, #285).
     const allTextNames = [...new Set(textMethodNames)];
     const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
-    const animeFanoutEnabled = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
+    const otherNamesAtOnce = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
 
     const canonicalTextPromise = allTextNames.length > 0 && title
       ? this.runTitleSearchMovie(title, title, year, country, additionalTitles, titleYear, allTextNames)
       : Promise.resolve([] as (NZBSearchResult & { indexerName: string })[]);
 
     const altPromises: Promise<(NZBSearchResult & { indexerName: string })[]>[] = [];
-    if ((parallelAltEnabled || animeFanoutEnabled) && additionalTitles?.length && allTextNames.length > 0) {
+    if ((parallelAltEnabled || otherNamesAtOnce) && additionalTitles?.length && allTextNames.length > 0) {
       slog(parallelAltEnabled
         ? `🔀 NZBHydra parallel alt-title movie search: querying primary + ${additionalTitles.length} alt(s) concurrently`
         : `🎌 NZBHydra anime dual-title fan-out: querying primary + ${additionalTitles.length} alt(s)`);
@@ -127,7 +127,7 @@ export class NzbhydraSearcher {
     ]);
     let allResults: (NZBSearchResult & { indexerName: string })[] = [...idResults, ...canonicalResults, ...altResults.flat()];
 
-    const skipSequentialAlt = parallelAltEnabled || animeFanoutEnabled;
+    const skipSequentialAlt = parallelAltEnabled || otherNamesAtOnce;
     if (allResults.length === 0 && additionalTitles?.length && this.timedOut) {
       slog(`   ⏱️  NZBHydra: skipping alt-title retry (prior timeout)`);
     }
@@ -274,7 +274,7 @@ export class NzbhydraSearcher {
 
     const packIndexerNames = [...new Set([...textMethodNames, ...idSearchedNames])];
     const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
-    const animeFanoutEnabled = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
+    const otherNamesAtOnce = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
     const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
     // Mirrors the gates inside runTitleSearchTV: SxxExx text query needs an indexer asked by name,
     // pack work needs at least one pack feature enabled (and episodesInSeason for season packs).
@@ -292,7 +292,7 @@ export class NzbhydraSearcher {
       : Promise.resolve([] as (NZBSearchResult & { indexerName: string })[]);
 
     const altPromises: Promise<(NZBSearchResult & { indexerName: string })[]>[] = [];
-    if ((parallelAltEnabled || animeFanoutEnabled) && additionalTitles?.length && hasAnyTextWork) {
+    if ((parallelAltEnabled || otherNamesAtOnce) && additionalTitles?.length && hasAnyTextWork) {
       slog(parallelAltEnabled
         ? `🔀 NZBHydra parallel alt-title search: querying primary + ${additionalTitles.length} alt(s) concurrently`
         : `🎌 NZBHydra anime dual-title fan-out: querying primary + ${additionalTitles.length} alt(s)`);
@@ -308,7 +308,7 @@ export class NzbhydraSearcher {
     ]);
     let allResults: (NZBSearchResult & { indexerName: string })[] = [...idResults, ...canonicalResults, ...altResults.flat()];
 
-    const skipSequentialAlt = parallelAltEnabled || animeFanoutEnabled;
+    const skipSequentialAlt = parallelAltEnabled || otherNamesAtOnce;
     if (allResults.length === 0 && additionalTitles?.length && this.timedOut) {
       slog(`   ⏱️  NZBHydra: skipping alt-title retry (prior timeout)`);
     }
@@ -340,7 +340,7 @@ export class NzbhydraSearcher {
         slog(`⚠️  No indexer enabled for search to ask by name, skipping absolute-episode fallback`);
       }
       if (allNames.length > 0) {
-        const titlesToRetry = (parallelAltEnabled || animeFanoutEnabled) && additionalTitles?.length
+        const titlesToRetry = (parallelAltEnabled || otherNamesAtOnce) && additionalTitles?.length
           ? [title, ...additionalTitles]
           : [title];
         const absPromises = titlesToRetry.map(t => this.runAbsoluteSearchTV(t, t, season, episode, year, country, titleYear, allNames, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount));

@@ -170,6 +170,13 @@ function cinemetaFacts(meta: any, imdbId: string, season?: number): CinemetaFact
  *  alternative titles (a film's always; a show's when it is foreign, #386). */
 interface TmdbFacts { title?: string; year?: string; original?: TmdbOriginal; runtime?: number; premiereYear?: string; alternativeTitles?: string[] }
 
+/** Where each other name of an anime or a foreign title came from (#380), once its names are ranked (#383, #386): the
+ *  ranked names' places, the asked ones first, in place of every name before. */
+function rankedOrigins(origins: Record<string, NameFrom>, asked: OtherName[], known: OtherName[]): void {
+  for (const name of Object.keys(origins)) delete origins[name];
+  for (const n of [...asked, ...known]) if (!(n.name in origins)) origins[n.name] = n.from;
+}
+
 /** Whether TMDB's original title is in another language than English: the title is foreign (#386). */
 const isForeign = (original: TmdbOriginal | undefined): boolean => !!original?.language && original.language !== 'en';
 
@@ -513,9 +520,7 @@ export async function resolveTitle(
         ...(manami?.synonyms ?? []).map(name => ({ name, from: 'manami' as const }))]);
     additionalTitles = asked.length > 0 ? asked.map(n => n.name) : undefined;
     searchAliases = undefined;
-    for (const name of Object.keys(nameOrigins)) delete nameOrigins[name];
-    for (const n of asked) nameOrigins[n.name] = n.from;
-    for (const n of known) if (!(n.name in nameOrigins)) nameOrigins[n.name] = n.from;
+    rankedOrigins(nameOrigins, asked, known);
     const synonyms = (anilist?.synonyms ?? []).filter(isReleaseName);
     for (const name of synonyms) if (!(name in nameOrigins)) nameOrigins[name] = 'anilist';
     const proof = [...known.map(n => n.name), ...synonyms];
@@ -534,9 +539,7 @@ export async function resolveTitle(
       askOtherNames = true;
       additionalTitles = asked.map(n => n.name);
       searchAliases = undefined;
-      for (const name of Object.keys(nameOrigins)) delete nameOrigins[name];
-      for (const n of asked) nameOrigins[n.name] = n.from;
-      for (const n of known) if (!(n.name in nameOrigins)) nameOrigins[n.name] = n.from;
+      rankedOrigins(nameOrigins, asked, known);
       const proof = [...knownNames, ...before, ...known.map(n => n.name)].filter(n => n !== title && !additionalTitles!.includes(n));
       knownNames.splice(0, knownNames.length, ...new Set(proof));
       console.log(`🌐 Foreign other names: ${asked.map(n => `"${n.name}" (${n.from})`).join(', ')}${known.length ? `; ${known.length} more for Search Flow's proof` : ''}`);
