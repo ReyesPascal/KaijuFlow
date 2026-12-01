@@ -1,9 +1,10 @@
 /**
- * Title Resolver
+ * Title lookup (GLOSSARY: Title lookup; spec #369, #382)
  *
- * Resolves IMDB IDs to titles, years, and metadata: Cinemeta, TVDB and TMDB asked at once, each within a fixed 2 s,
- * each fact from the best source that answered; for an anime, AniList too, once TMDB names its original title (#385).
- * Also resolves episode counts per season and detects anime content.
+ * What KaijuFlow learns about a requested title before Kaiju Search asks the indexers, from its IMDb or TVDB id: its
+ * name and other names, year, episode counts and numbers, and whether it is anime. Cinemeta, TVDB and TMDB are asked
+ * at once, each within a fixed 2 s, each fact from the best source that answered; for an anime, AniList too, once TMDB
+ * names its original title (#385).
  */
 
 import axios from 'axios';

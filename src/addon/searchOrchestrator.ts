@@ -408,7 +408,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     };
 
     if (askAll && !!additionalTitles?.length && enabledIndexers.length > 0) {
-      console.log(`🎌 Newznab other-names fan-out: querying primary + ${additionalTitles!.length} alt(s)`);
+      console.log(`🎌 Newznab other names: the main name and ${additionalTitles!.length} other name(s) asked at once`);
     }
 
     // An anime episode is asked by its numbers from the first search (#384), so its zero-result absolute fallback goes.

@@ -13,7 +13,7 @@ import { createFakeTmdb } from './fake-tmdb.mjs';
 import { createFakeAnilist } from './fake-anilist.mjs';
 import { createFakeAnimeLists } from './fake-anime-lists.mjs';
 
-export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the Sources a scenario offers for that IMDB id or name query', 'Fake news server holds the articles of healthy Sources only', 'Fake TVDB knows only the shows a scenario adds', 'Fake TMDB, AniList and the offline anime lists answer from replies captured for the 15 proof titles (spec #369)', 'Fake AltMount prepares at once unless a scenario slows an import', 'Synthetic media bytes, not decodable video'];
+export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the Sources a scenario offers for that IMDB id or name query', 'Fake news server holds the articles of healthy Sources only', 'Fake TVDB knows the shows a scenario adds and the 15 proof titles of spec #369', 'Fake TMDB, AniList and the offline anime lists answer from replies captured for the 15 proof titles (spec #369)', 'Fake AltMount prepares at once unless a scenario slows an import', 'Synthetic media bytes, not decodable video'];
 
 /**
  * A Newznab indexer that answers a search with the Sources offered for its IMDB id, and a name query with those
