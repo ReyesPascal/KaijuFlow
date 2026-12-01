@@ -181,7 +181,7 @@ try {
           const sel = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
           return [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length > 0).map((e, i) => { e.dataset.kbControl = String(i); return String(i); });
         });
-        await page.evaluate(() => document.activeElement?.blur());
+        await page.evaluate(() => { document.activeElement?.blur(); window.getSelection()?.removeAllRanges(); });
         const reached = new Set(), rings = [];
         for (let i = 0; i < 80; i++) {
           await page.keyboard.press('Tab');
