@@ -428,7 +428,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                   tasks.push(byNumber(name, absolute, 'absolute').then(r => foundByName(r, name, 'absolute')));
                 }
               }
-              if (own) tasks.push(byNumber(own.name, own.episode, 'own cour').then(r => foundBy(r, `name:manami:own "${own.name}"`)));
+              if (own) tasks.push(byNumber(own.name, own.episode, 'own cour').then(r => foundBy(r, `name:${own.from ?? 'manami'}:own "${own.name}"`)));
             }
 
             if (type === 'series' && season !== undefined) {
