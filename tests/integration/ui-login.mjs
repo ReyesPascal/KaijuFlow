@@ -4,8 +4,8 @@
 // Chromium is the viewer. Checked: setup's "No sign-in" opens every settings page and API without a session while the
 // addon routes still need their manifest key; Account turns sign-in on (a login and its recovery key) and off (the
 // current password confirms); "Forgot your login?" takes the recovery key, a Usenet provider's password or the one-time
-// code KaijuFlow writes to config/reset-code.txt, says a wrong answer in words with limited tries, and leaves the
-// settings untouched.
+// code KaijuFlow writes to config/reset-code.txt, says a wrong answer in words (no limit on tries, owner 2026-12-01),
+// and leaves the settings untouched.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -155,7 +155,7 @@ try {
     await box.getByText('Your settings stay as they are', { exact: false }).first().waitFor();
     await box.getByLabel('Recovery key', { exact: true }).fill(firstKey);
     await box.getByRole('button', { name: 'Check' }).click();
-    await box.getByText(/That isn't the recovery key\. 4 more tries\./).waitFor();
+    await box.getByText(/^That isn't the recovery key\.$/).waitFor();
     await box.getByLabel('Recovery key', { exact: true }).fill(key.toLowerCase().replaceAll('-', ' '));
     await box.getByRole('button', { name: 'Check' }).click();
     await box.getByLabel('New username').fill('owner-again');
@@ -180,7 +180,7 @@ try {
     await box.getByRole('radio', { name: /Usenet provider's password/ }).check();
     await box.getByLabel('Usenet provider password', { exact: true }).fill('not-a-provider-password');
     await box.getByRole('button', { name: 'Check' }).click();
-    await box.getByText(/That isn't the password of any Usenet provider KaijuFlow holds\. \d more tr/).waitFor();
+    await box.getByText(/^That isn't the password of any Usenet provider KaijuFlow holds\.$/).waitFor();
     await box.getByLabel('Usenet provider password', { exact: true }).fill(BLOCK_PASSWORD);
     await box.getByRole('button', { name: 'Check' }).click();
     await box.getByRole('radio', { name: 'Turn sign-in off' }).check();
@@ -229,7 +229,7 @@ try {
     assert.match(world.log(), new RegExp(`Login reset code: ${code}`), 'the code is in the log too');
     await box.getByLabel('Code from config/reset-code.txt').fill('AAAA-AAAA');
     await box.getByRole('button', { name: 'Check' }).click();
-    await box.getByText(/That isn't the code in config\/reset-code\.txt\. 4 more tries\./).waitFor();
+    await box.getByText(/^That isn't the code in config\/reset-code\.txt\.$/).waitFor();
     await box.getByLabel('Code from config/reset-code.txt').fill(code);
     await box.getByRole('button', { name: 'Check' }).click();
     await box.getByLabel('New username').fill('owner-coded');
@@ -248,21 +248,22 @@ try {
     await ctx.close();
   });
 
-  await check('wrong answers are limited: five wrong codes void the code, five wrong keys lock the key (even the right one) with the reason in words', async () => {
+  await check('wrong answers have no limit (owner, 2026-12-01, #338): after a 6th wrong code the right one works, after a 6th wrong key the right key works; each wrong one is said in words', async () => {
     const recover = (proof) => call('/api/auth/recovery', { method: 'POST', body: { proof } });
     assert.equal((await call('/api/auth/recovery/code', { method: 'POST' })).status, 200);
     const code = fs.readFileSync(root + '/config/reset-code.txt', 'utf8').match(/reset code: (\S+)/)[1];
     let r;
-    for (let i = 0; i < 5; i++) r = await recover({ kind: 'code', value: 'WRONG-CODE' });
-    assert.equal(r.status, 429);
-    assert.match(r.body.error, /Too many wrong codes/);
-    assert.match((await recover({ kind: 'code', value: code })).body.error, /No code is waiting/, 'the right code no longer works');
-    for (let i = 0; i < 5; i++) r = await recover({ kind: 'recovery-key', value: 'WRONG-KEY' });
-    assert.equal(r.status, 429);
-    assert.match(r.body.error, /Too many wrong tries/);
-    const locked = await recover({ kind: 'recovery-key', value: key });
-    assert.equal(locked.status, 429, 'locked: the right key waits too');
-    assert.match(locked.body.error, /Try again in 15 minutes|try again in 15 minutes|Try again in \d+ minutes/);
+    for (let i = 0; i < 6; i++) r = await recover({ kind: 'code', value: 'WRONG-CODE' });
+    assert.equal(r.status, 403);
+    assert.equal(r.body.error, "That isn't the code in config/reset-code.txt.", 'said in words, with no tries counted');
+    assert.deepEqual((await recover({ kind: 'code', value: code })), { status: 200, body: { ok: true } }, 'the right code still works');
+    for (let i = 0; i < 6; i++) r = await recover({ kind: 'recovery-key', value: 'WRONG-KEY' });
+    assert.equal(r.status, 403);
+    assert.equal(r.body.error, "That isn't the recovery key.");
+    assert.deepEqual((await recover({ kind: 'recovery-key', value: key })), { status: 200, body: { ok: true } }, 'the right key still works');
+    for (let i = 0; i < 6; i++) r = await recover({ kind: 'provider-password', value: 'not-a-provider-password' });
+    assert.equal(r.body.error, "That isn't the password of any Usenet provider KaijuFlow holds.");
+    assert.deepEqual((await recover({ kind: 'provider-password', value: BLOCK_PASSWORD })), { status: 200, body: { ok: true } }, 'the right password still works');
   });
 
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
