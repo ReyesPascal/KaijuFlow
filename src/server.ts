@@ -50,6 +50,9 @@ import { createStatusRoutes } from './routes/status.js';
 import { clearReadyCache, forgetDeadSources } from './play/index.js';
 import { createSetupRoutes } from './routes/setup.js';
 import { createUsenetProviderRoutes } from './routes/usenetProvider.js';
+import { createTitleLookupRoutes } from './routes/titleLookups.js';
+import { testTmdbKey, testTvdbKey } from './lookups/keyTests.js';
+import { clearTvdbToken } from './idResolver.js';
 import { getSetupState, markSetupStarted } from './setup/setupState.js';
 import { testUsenetLogin } from './health/usenetLoginTest.js';
 
@@ -176,6 +179,17 @@ app.use('/api/usenet', createUsenetProviderRoutes({
 app.use('/api/setup', createSetupRoutes({ getSetupState: () => getSetupState(hasAnyUsers()) }));
 
 app.use('/api/search-config', createExternalApiRoutes());
+
+app.use('/api/lookups', createTitleLookupRoutes({
+  getSearchConfig: () => config.searchConfig ?? {},
+  saveSearchConfig: (keys) => {
+    updateSettings({ searchConfig: { ...config.searchConfig, ...keys } });
+    // A new PIN with the same key needs a new login too.
+    if ('tvdbPin' in keys) clearTvdbToken();
+  },
+  testTmdb: testTmdbKey,
+  testTvdb: testTvdbKey,
+}));
 
 app.use('/api/stats', createStatsRoutes({
   getAllStats,

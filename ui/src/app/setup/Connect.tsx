@@ -1,5 +1,5 @@
-// Setup step 2, Connect (#326): the Usenet provider, entered once and tested on Save. The TMDB key, the first indexer
-// and the optional TVDB key join this step in #327. The rail says what this step still needs, from the server.
+// Setup step 2, Connect (#326, #327): the Usenet provider (entered once), the TMDB key, the first indexer and the optional
+// TVDB key, each tested when it is saved. The rail says what this step still needs, from the server.
 import { useState } from 'react';
 import { Navigate } from 'react-router';
 import type { ReactNode } from 'react';
@@ -9,8 +9,10 @@ import { StateLine } from '@/components/form';
 import { useAuth } from '@/auth/auth';
 import { SignInForm } from '@/auth/SignIn';
 import { ProviderForm } from '@/usenet/ProviderForm';
+import { TmdbForm, TvdbForm } from '@/lookups/KeyForms';
 import { cn } from '@/lib/utils';
 import { SetupRail } from './SetupRail';
+import { FirstIndexer } from './FirstIndexer';
 import { useSetupState, type SetupPart } from './useSetupState';
 
 /** One part of Connect: a numbered head with its state at the right, then its box. */
@@ -34,30 +36,6 @@ function PartState({ passed, failed, optional }: { passed: boolean | undefined; 
   if (passed) return <StateLine tone="ok">Passed</StateLine>;
   if (failed) return <StateLine tone="danger">Test failed</StateLine>;
   return <span className="text-text-muted">{optional ? 'Optional' : 'Needed'}</span>;
-}
-
-/** A part #327 builds: said plainly, with where to enter it until then. */
-function Later({ what, passed }: { what: string; passed?: boolean }) {
-  if (passed) {
-    return (
-      <p className="m-0">
-        Added. This part of setup is being built; until it is, change it in{' '}
-        <a href="/old/" className="font-medium text-accent-text underline decoration-1 underline-offset-[3px] hover:decoration-2">
-          the old settings
-        </a>
-        .
-      </p>
-    );
-  }
-  return (
-    <p className="m-0">
-      This part of setup is being built. Until it is, add {what} in{' '}
-      <a href="/old/" className="font-medium text-accent-text underline decoration-1 underline-offset-[3px] hover:decoration-2">
-        the old settings
-      </a>
-      ; this step sees it when you come back.
-    </p>
-  );
 }
 
 export function ConnectStep() {
@@ -92,14 +70,20 @@ export function ConnectStep() {
               >
                 <ProviderForm onResult={heard('provider')} />
               </Part>
-              <Part n={2} title="TMDB key" lead="Free, about two minutes" end={<PartState passed={state?.passed.tmdb} />}>
-                <Later what="the TMDB key (Search settings)" passed={state?.passed.tmdb} />
+              <Part n={2} title="TMDB key" lead="Free, about two minutes" end={<PartState passed={state?.passed.tmdb} failed={failed.tmdb} />}>
+                <TmdbForm onResult={heard('tmdb')} />
               </Part>
-              <Part n={3} title="First indexer" lead="Pick yours, paste its key" end={<PartState passed={state?.passed.indexer} />}>
-                <Later what="your indexer (Indexers)" passed={state?.passed.indexer} />
+              <Part
+                n={3}
+                title="First indexer"
+                lead="Pick yours, paste its key"
+                end={<PartState passed={state?.passed.indexer} failed={failed.indexer} />}
+              >
+                <FirstIndexer onResult={heard('indexer')} />
               </Part>
               <Part n={4} title="TVDB key" lead="Finds more TV releases" end={<PartState passed={state?.passed.tvdb} optional />}>
-                <Later what="the TVDB key (Search settings)" passed={state?.passed.tvdb} />
+                {/* TVDB is optional: a failed test is said in its own footer, never marked as a part that blocks. */}
+                <TvdbForm onResult={() => refresh()} />
               </Part>
             </>
           )
