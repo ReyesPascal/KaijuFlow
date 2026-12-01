@@ -136,6 +136,19 @@ try {
     await row('Refusing indexer').getByText('Incorrect user credentials').waitFor();
   });
 
+  await check('used today: what the indexer reports in a search reply shows as searches and downloads of its limits', async () => {
+    await row('Limits indexer').getByText('Not reported').waitFor();
+    // The same search fails at the refusing indexer: a failed search that the key fix below must stop counting.
+    const r = await fetch(`${base}/${user.manifestKey}/stream/movie/tt0133093.json`, { signal: AbortSignal.timeout(60_000) });
+    assert.equal(r.status, 200, 'the stream list answered');
+    await page.reload();
+    await row('Refusing indexer').getByText('Incorrect user credentials').waitFor();
+    const used = row('Limits indexer');
+    await used.getByRole('meter', { name: 'Searches' }).waitFor();
+    assert.equal(await used.getByRole('meter', { name: 'Searches' }).getAttribute('aria-valuetext'), '16 of 100');
+    assert.equal(await used.getByRole('meter', { name: 'Downloads' }).getAttribute('aria-valuetext'), '3 of 25');
+  });
+
   await check('Update API key: a wrong key is refused in words and kept; the right one is saved after a test search, and the row answers', async () => {
     await row('Refusing indexer').getByRole('button', { name: 'Update API key' }).click();
     const dialog = page.getByRole('dialog', { name: 'Edit Refusing indexer' });
@@ -185,17 +198,6 @@ try {
     assert.equal(await table().getByText('Removed Limits indexer.').count(), 0);
     assert.deepEqual((await api('/api/indexers')).json, before);
     assert.equal(dialogs, 0, 'no alert or confirm');
-  });
-
-  await check('used today: what the indexer reports in a search reply shows as searches and downloads of its limits', async () => {
-    await row('Limits indexer').getByText('Not reported').waitFor();
-    const r = await fetch(`${base}/${user.manifestKey}/stream/movie/tt0133093.json`, { signal: AbortSignal.timeout(60_000) });
-    assert.equal(r.status, 200, 'the stream list answered');
-    await page.reload();
-    const used = row('Limits indexer');
-    await used.getByRole('meter', { name: 'Searches' }).waitFor();
-    assert.equal(await used.getByRole('meter', { name: 'Searches' }).getAttribute('aria-valuetext'), '16 of 100');
-    assert.equal(await used.getByRole('meter', { name: 'Downloads' }).getAttribute('aria-valuetext'), '3 of 25');
   });
 
   await check('adding from the rail works as in setup: pick a preset, paste the key, a test search, then it is in the table', async () => {
