@@ -76,7 +76,7 @@ try {
     await box(page).click();
     await results(page).waitFor();
     const shown = await groups(page);
-    assert.deepEqual(shown.map(([g]) => g), ['Pages', 'Actions'], 'an empty box lists the pages and the actions');
+    assert.deepEqual(shown.map(([g]) => g), ['Pages'], 'an empty box lists the pages');
     assert.deepEqual(shown[0][1].slice(0, 7), ['Status', 'Indexers', 'Usenet', 'Results', 'Playback', 'Install', 'Account']);
     await results(page).getByRole('option', { name: /Usenet/ }).click();
     await heading(page).filter({ hasText: 'Usenet' }).waitFor();

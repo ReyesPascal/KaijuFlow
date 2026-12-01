@@ -57,15 +57,12 @@ const cache = new NodeCache({ stdTTL: 0 });
 type LateRaw = { rawResults: any[]; deprioritizedPacks: any[] };
 const pendingLate = new Map<string, Promise<LateRaw | undefined>>();
 
-/** Forget every saved search (and what hangs on them); returns how many searches were saved. */
-export function clearSearchCache(): number {
-  const searches = cache.keys().length;
+export function clearSearchCache(): void {
   cache.flushAll();
   pendingLate.clear();
   clearFallbackGroups();
   clearTimeoutEntries();
   clearResolvedSessions();
-  return searches;
 }
 
 // Define addon manifest - tells Stremio what we support
@@ -357,7 +354,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // A list's raw results as the list holds them, dead marks and the user's filters and sort applied, without the
     // list's step lines or logs.
     const keptOf = (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta, play: PlayContext): any[] =>
-      applyUserFilters(filterDeadFromRaw(rawResults, play, true), type, titleMeta.now, titleMeta.runtime, filterDeadFromRaw(deprioritizedPacks, play, true), { quiet: true });
+      applyUserFilters(filterDeadFromRaw(rawResults, play, true), filterDeadFromRaw(deprioritizedPacks, play, true), { quiet: true });
     // The Walk's candidates of a list's raw results, with no fallback group made (#301: the late Sources).
     const candidatesFromRaw = (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta, play: PlayContext): FallbackCandidate[] =>
       candidatesOf(keptOf(rawResults, deprioritizedPacks, titleMeta, play));
@@ -385,7 +382,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       const filteredDeprioritizedPacks = filterDeadFromRaw(deprioritizedPacks, play);
 
       // Apply current user filter/sort preferences (deprioritized packs appended after sort)
-      allResults = applyUserFilters(allResults, type, titleMeta.now, titleMeta.runtime, filteredDeprioritizedPacks, { timings });
+      allResults = applyUserFilters(allResults, filteredDeprioritizedPacks, { timings });
       logStep({ step: 'list_filter', ms: performance.now() - filterStart - timings.sortMs, results: rawResults.length + deprioritizedPacks.length, kept: allResults.length });
       logStep({ step: 'list_sort', ms: timings.sortMs });
 

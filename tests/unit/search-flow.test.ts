@@ -117,7 +117,7 @@ test('a list from an indexer asked by name and by ID keeps every loose match, ma
     ];
     // The list path's steps: dedup, Search Flow's marks, the user's filters and sort.
     const pre = deduplicateAndPreFilter(found);
-    const list = applyUserFilters(markSources(pre.results, flowTitleOf(ctx)), 'movie', Date.now(), undefined, pre.deprioritizedPacks, { quiet: true });
+    const list = applyUserFilters(markSources(pre.results, flowTitleOf(ctx)), pre.deprioritizedPacks, { quiet: true });
     assert.deepEqual(new Map(list.map(s => [s.title, [s.flow, s.flowWhy]])), new Map([
       [nlSubs, ['maybe', 'the name "Joker" is not followed by a year (2019 wanted)']],
       [geneMige, ['sure', 'the name and year fit']],

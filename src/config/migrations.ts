@@ -17,6 +17,7 @@ import crypto from 'crypto';
 import { configData, saveConfigFile } from './schema.js';
 import { migrateLegacyCaps } from './capsMigration.js';
 import { dropDeletedSettings, DELETED_ENV, FIXED_ENV } from './deletedSettingsMigration.js';
+import { foldResultsSettings } from './resultsSettings.js';
 import { migrateToHeadStart } from './headStartMigration.js';
 
 // Migrate from .env if config is empty and .env has indexers
@@ -80,18 +81,6 @@ if ((configData as any).gluetunUrl !== undefined || configData.proxyMode === 'gl
   console.log(`✅ Migrated legacy Gluetun proxy config to generic proxy naming`);
 }
 
-// One-time filter reset: 540p was added in this release — its absence signals pre-update filters
-{
-  const needsReset = (configData.filters as any)?.resolutionPriority && !(configData.filters as any).resolutionPriority.includes('540p');
-  if (needsReset) {
-    delete (configData as any).filters;
-    delete (configData as any).movieFilters;
-    delete (configData as any).tvFilters;
-    saveConfigFile(configData);
-    console.log('✅ One-time reset: filter/sort configs reset to defaults');
-  }
-}
-
 // Migrate streamDisplayConfig: inject age/bitrate elements if missing
 if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.elements['age']) {
   configData.streamDisplayConfig.elements['age'] = { id: 'age', label: 'Post Age', enabled: false, prefix: '📅' };
@@ -105,134 +94,6 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
   }
   saveConfigFile(configData);
   console.log('✅ Migrated streamDisplayConfig: added age/bitrate display elements');
-}
-
-// Migrate enableRemakeFiltering / allowMultiEpisodeFiles from searchConfig to filters
-{
-  const sc = configData.searchConfig as any;
-  if (sc && (sc.enableRemakeFiltering !== undefined || sc.allowMultiEpisodeFiles !== undefined)) {
-    if (!configData.filters) configData.filters = { sortOrder: [] };
-    if (sc.enableRemakeFiltering !== undefined && configData.filters.enableRemakeFiltering === undefined) {
-      configData.filters.enableRemakeFiltering = sc.enableRemakeFiltering;
-    }
-    if (sc.allowMultiEpisodeFiles !== undefined && configData.filters.allowMultiEpisodeFiles === undefined) {
-      configData.filters.allowMultiEpisodeFiles = sc.allowMultiEpisodeFiles;
-    }
-    delete sc.enableRemakeFiltering;
-    delete sc.allowMultiEpisodeFiles;
-    saveConfigFile(configData);
-    console.log('✅ Migrated enableRemakeFiltering / allowMultiEpisodeFiles from searchConfig to filters');
-  }
-}
-
-// Append 'vvc' to encodePriority arrays that pre-date VVC/h.266 support.
-// VVC is the MPEG successor to HEVC and ranks at the top of the canonical
-// default order (highest priority). For upgrading users we append it at the
-// bottom of their existing list to preserve their customized ordering rather
-// than silently re-ranking codecs they already organized. New users and
-// Reset to Default get VVC at the top via the default constants.
-{
-  const needsVvc = (arr: string[] | undefined): boolean => !!arr && arr.length > 0 && !arr.includes('vvc');
-  let migrated = false;
-  for (const key of ['filters', 'movieFilters', 'tvFilters'] as const) {
-    const f = configData[key] as any;
-    if (needsVvc(f?.encodePriority)) {
-      f.encodePriority = [...f.encodePriority, 'vvc'];
-      migrated = true;
-    }
-  }
-  if (migrated) {
-    saveConfigFile(configData);
-    console.log('✅ Appended VVC (h.266) to encodePriority for upgrading users');
-  }
-}
-
-// Append 'vc1' to encodePriority arrays that pre-date VC-1 support.
-// VC-1 sits between AVC and VP8 in the canonical default order. For
-// upgrading users we append it at the bottom of their existing list to
-// preserve their customized ordering rather than silently re-ranking
-// codecs they already organized. New users and Reset to Default get
-// VC-1 at its canonical position via the default constants.
-{
-  const needsVc1 = (arr: string[] | undefined): boolean => !!arr && arr.length > 0 && !arr.includes('vc1');
-  let migrated = false;
-  for (const key of ['filters', 'movieFilters', 'tvFilters'] as const) {
-    const f = configData[key] as any;
-    if (needsVc1(f?.encodePriority)) {
-      f.encodePriority = [...f.encodePriority, 'vc1'];
-      migrated = true;
-    }
-  }
-  if (migrated) {
-    saveConfigFile(configData);
-    console.log('✅ Appended VC-1 to encodePriority for upgrading users');
-  }
-}
-
-// Append 'DCP' (Digital Cinema Package leaks) to videoPriority arrays that
-// pre-date DCP support. DCP ranks just above WEBCap in the canonical default
-// order (theatrical-master transcodes sit between standard web/BDRip sources
-// and screener-grade captures). For upgrading users we append it at the
-// bottom rather than re-ranking their customized list. New users and Reset
-// to Default get DCP at its canonical position via the default constants.
-{
-  const needsDcp = (arr: string[] | undefined): boolean => !!arr && arr.length > 0 && !arr.includes('DCP');
-  let migrated = false;
-  for (const key of ['filters', 'movieFilters', 'tvFilters'] as const) {
-    const f = configData[key] as any;
-    if (needsDcp(f?.videoPriority)) {
-      f.videoPriority = [...f.videoPriority, 'DCP'];
-      migrated = true;
-    }
-  }
-  if (migrated) {
-    saveConfigFile(configData);
-    console.log('✅ Appended DCP to videoPriority for upgrading users');
-  }
-}
-
-// Migrate audioTagPriority from coarse library-style tokens ('DDP', 'DTS Lossless'
-// etc.) to fine-grained canonical tokens that match community template rules
-// ('DD+', 'DTS-HD MA', 'DTS:X', etc.). Parser now emits the fine-grained form.
-{
-  const AUDIO_RENAME: Record<string, string> = {
-    'DDP': 'DD+',
-    'Atmos (DDP)': 'Atmos (DD+)',
-    'OPUS': 'Opus',
-  };
-  const NEW_TOKENS = ['DTS:X', 'DTS-HD MA', 'DTS-HD', 'DTS-ES'];
-
-  const migrateList = (arr: string[] | undefined): { out: string[]; changed: boolean } => {
-    if (!Array.isArray(arr) || arr.length === 0) return { out: arr ?? [], changed: false };
-    let changed = false;
-    // Rename existing tokens
-    const renamed = arr.map(v => {
-      if (AUDIO_RENAME[v]) { changed = true; return AUDIO_RENAME[v]; }
-      return v;
-    });
-    // Remove obsolete tokens that no longer exist
-    const kept = renamed.filter(v => {
-      if (v === 'DTS Lossless' || v === 'DTS Lossy') { changed = true; return false; }
-      return true;
-    });
-    // Append new tokens the user didn't have yet (keep them togglable)
-    for (const t of NEW_TOKENS) {
-      if (!kept.includes(t)) { kept.push(t); changed = true; }
-    }
-    return { out: kept, changed };
-  };
-
-  let migrated = false;
-  for (const key of ['filters', 'movieFilters', 'tvFilters'] as const) {
-    const f = configData[key] as any;
-    if (!f) continue;
-    const r = migrateList(f.audioTagPriority);
-    if (r.changed) { f.audioTagPriority = r.out; migrated = true; }
-  }
-  if (migrated) {
-    saveConfigFile(configData);
-    console.log('✅ Migrated audioTagPriority to fine-grained audio tokens (DD+, DTS-HD MA, DTS:X, etc.)');
-  }
 }
 
 // AltMount is the only Backend (#188): an old config naming NzbDAV is read as AltMount.
@@ -264,6 +125,11 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
 // Smart and Fixed checks (#191), Auto-queue (#226), backups (#192) and the search methods (#285). Runs after the single-provider
 // migration above, which still writes some of them.
 {
+  // The Results settings (#336): one set of three; the movie and TV overrides, the rules and the other filters go.
+  if (foldResultsSettings(configData as unknown as Record<string, unknown>)) {
+    saveConfigFile(configData);
+    console.log('✅ Results settings: kept the resolutions, the prefer order and the entries per resolution; removed the movie and TV overrides, the regex and SEL rules and the other filters (#336)');
+  }
   if (dropDeletedSettings(configData as unknown as Record<string, unknown>)) {
     saveConfigFile(configData);
     console.log('✅ Removed deleted settings: the list-time health checks (#191), Auto-queue (#226), backups (#192), the search methods (#285), the search switches and Zyclops (#335), the old Ultimate Fallback group (#332)');

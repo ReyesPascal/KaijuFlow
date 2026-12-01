@@ -26,7 +26,7 @@ async function check(fixture: string, { missing = [] as string[], episodePattern
 const PACK = 'season-pack-loose-edge2020.nzb';
 const S02E01 = 'The.Twilight.Zone.S02E01.';
 const S02E06 = 'The.Twilight.Zone.S02E06.';
-const wanted = (s: number, e: number) => buildEpisodePattern(s, e, false);
+const wanted = (s: number, e: number) => buildEpisodePattern(s, e);
 
 test('a loose-video season pack whose first episode is gone and whose wanted episode is complete is healthy', async () => {
   const { result } = await check(PACK, { missing: [S02E01], episodePattern: wanted(2, 6) });
@@ -37,11 +37,6 @@ test('a loose-video season pack whose wanted episode is gone is blocked, though 
   const { result } = await check(PACK, { missing: [S02E06], episodePattern: wanted(2, 6) });
   assert.equal(result.status, 'blocked');
   assert.match(result.message, /^Missing 3 of 3 segments/);
-});
-
-test('the multi-episode selector picks the same file', async () => {
-  const { result } = await check(PACK, { missing: [S02E06], episodePattern: buildEpisodePattern(2, 6, true) });
-  assert.equal(result.status, 'blocked');
 });
 
 test('a season pack with no file the selector picks is checked on its first video file, as before', async () => {

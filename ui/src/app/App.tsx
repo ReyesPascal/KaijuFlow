@@ -1,13 +1,19 @@
 // Every page has its own address (React Router, declarative mode), so reload, Back and links work.
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from '@/shell/Shell';
-import { pages, setupSteps } from '@/pages';
+import type { ReactNode } from 'react';
+import { pages, setupSteps, type Page, type PageId } from '@/pages';
 import { NotFoundPage, SetupStepStub, StubPage } from '@/pages/Stub';
-import { StatusPage } from '@/pages/status/StatusPage';
+import { ResultsPage } from '@/pages/results/ResultsPage';
 import { AuthProvider } from '@/auth/auth';
 import { Home } from '@/setup/Home';
 import { CreateLoginStep } from '@/setup/CreateLogin';
 import { ConnectStep } from '@/setup/Connect';
+
+/** The pages built so far; the others are stubs saying what will be there. */
+const built: Partial<Record<PageId, (p: Page) => ReactNode>> = {
+  results: (p) => <ResultsPage page={p} />,
+};
 
 /** The setup steps built so far; the rest are stubs until their tickets. */
 const builtSteps: Record<string, () => React.JSX.Element> = {
@@ -22,9 +28,8 @@ export function App() {
         <Shell>
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/status" element={<StatusPage />} />
-            {pages.filter((p) => p.id !== 'status').map((p) => (
-              <Route key={p.path} path={p.path} element={<StubPage page={p} />} />
+            {pages.map((p) => (
+              <Route key={p.path} path={p.path} element={built[p.id]?.(p) ?? <StubPage page={p} />} />
             ))}
             <Route path="/setup" element={<Navigate to={setupSteps[0].path} replace />} />
             {setupSteps.map((s) => {

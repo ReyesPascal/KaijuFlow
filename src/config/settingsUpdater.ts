@@ -9,7 +9,7 @@ import type { UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer, Strea
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { configData, saveConfigFile } from './schema.js';
 import { dropDeletedSettings } from './deletedSettingsMigration.js';
-import { validateRulesBlock } from '../rules/importers.js';
+import { foldResultsSettings, validateResultsSettings } from './resultsSettings.js';
 
 // Clamp a timeout value to the integer-seconds domain. Rejects non-finite/non-number input.
 function coerceTimeoutSeconds(raw: unknown): number | undefined {
@@ -61,8 +61,6 @@ export function updateSettings(settings: {
   useTextSearch?: boolean;
   cardOrder?: string[];
   filters?: any;
-  movieFilters?: any;
-  tvFilters?: any;
   syncedIndexers?: SyncedIndexer[];
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
@@ -85,6 +83,13 @@ export function updateSettings(settings: {
     healthCheckIndexers?: Record<string, boolean>;
   };
 }): void {
+  // The Results settings (#336): an old page's save keeps the three and loses the rest (its movie and TV overrides
+  // are not saved at all); a save the page could not have sent is refused in words before anything changes.
+  const results = settings.filters !== undefined ? { filters: structuredClone(settings.filters) } : undefined;
+  if (results) {
+    foldResultsSettings(results);
+    validateResultsSettings(results.filters);
+  }
   if (settings.addonEnabled !== undefined) {
     configData.addonEnabled = settings.addonEnabled;
   }
@@ -191,18 +196,7 @@ export function updateSettings(settings: {
   if (settings.cardOrder !== undefined) {
     configData.cardOrder = settings.cardOrder;
   }
-  if (settings.filters !== undefined) {
-    validateRulesBlock(settings.filters?.rules);
-    configData.filters = settings.filters;
-  }
-  if (settings.movieFilters !== undefined) {
-    validateRulesBlock(settings.movieFilters?.rules);
-    configData.movieFilters = settings.movieFilters;
-  }
-  if (settings.tvFilters !== undefined) {
-    validateRulesBlock(settings.tvFilters?.rules);
-    configData.tvFilters = settings.tvFilters;
-  }
+  if (results) configData.filters = results.filters;
   if (settings.autoPlay !== undefined) {
     configData.autoPlay = settings.autoPlay;
   }

@@ -9,7 +9,8 @@
  *   env var > config.json > hardcoded default
  */
 
-import type { Config, SearchConfig, HealthCheckConfig, AutoPlayConfig, StreamDisplayConfig, SyncedIndexer, UltimateFallbackConfig } from '../types.js';
+import type { Config, SearchConfig, HealthCheckConfig, AutoPlayConfig, StreamDisplayConfig, SyncedIndexer, UltimateFallbackConfig, FilterConfig } from '../types.js';
+import { PREFER_DEFAULT } from './resultsSettings.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { configData } from './schema.js';
 import { UF_TIMEOUT_DEFAULTS } from '../play/timeoutDefaults.js';
@@ -85,53 +86,8 @@ export const config: Config = {
   get cardOrder() {
     return configData.cardOrder;
   },
-  get filters() {
-    return configData.filters || {
-      sortOrder: ['regexScore', 'quality', 'videoTag', 'seScore', 'size', 'encode', 'visualTag', 'audioTag', 'language', 'edition'],
-      enabledSorts: {
-        regexScore: false,
-        quality: true,
-        videoTag: true,
-        size: true,
-        encode: true,
-        visualTag: true,
-        audioTag: true,
-        language: false,
-        edition: false,
-        seScore: false
-      },
-      enabledPriorities: {
-        resolution: {},
-        video: {},
-        encode: {},
-        visualTag: { '3D': false },
-        audioTag: {},
-        language: {},
-        edition: {}
-      },
-      minFileSize: undefined,
-      maxFileSize: undefined,
-      minSeasonPackSize: undefined,
-      maxSeasonPackSize: undefined,
-      minSeasonPackEpisodeSize: undefined,
-      maxSeasonPackEpisodeSize: undefined,
-      maxStreams: undefined,
-      maxStreamsPerResolution: undefined,
-      maxStreamsPerQuality: undefined,
-      resolutionPriority: ['4k', '1440p', '1080p', '720p', 'Unknown', '576p', '540p', '480p', '360p', '240p', '144p'],
-      videoPriority: ['BluRay REMUX', 'REMUX', 'BDMUX', 'BRMUX', 'BluRay', 'WEB-DL', 'WEB', 'DLMUX', 'UHDRip', 'BDRip', 'WEB-DLRip', 'WEBRip', 'BRRip', 'DCP', 'WEBCap', 'VODR', 'HDTV', 'HDTVRip', 'SATRip', 'TVRip', 'PPVRip', 'DVD', 'DVDRip', 'PDTV', 'SDTV', 'HDRip', 'SCR', 'WORKPRINT', 'TeleCine', 'TeleSync', 'CAM', 'VHSRip', 'Unknown'],
-      encodePriority: ['vvc', 'av1', 'hevc', 'vp9', 'avc', 'vc1', 'vp8', 'xvid', 'mpeg2', 'Unknown'],
-      visualTagPriority: ['DV', 'HDR+DV', 'HDR10+', 'HDR', '10bit', 'AI', 'SDR', '3D', 'Unknown'],
-      audioTagPriority: ['Atmos (TrueHD)', 'DTS:X', 'Atmos (DD+)', 'TrueHD', 'DTS-HD MA', 'FLAC', 'DTS-HD', 'DD+', 'DTS-ES', 'DTS', 'AAC', 'DD', 'Opus', 'PCM', 'MP3', 'Unknown'],
-      languagePriority: ['English', 'Multi', 'Dual Audio', 'Dubbed', 'Arabic', 'Bengali', 'Bulgarian', 'Chinese', 'Croatian', 'Czech', 'Danish', 'Dutch', 'Estonian', 'Finnish', 'French', 'German', 'Greek', 'Gujarati', 'Hebrew', 'Hindi', 'Hungarian', 'Indonesian', 'Italian', 'Japanese', 'Kannada', 'Korean', 'Latino', 'Latvian', 'Lithuanian', 'Malay', 'Malayalam', 'Marathi', 'Norwegian', 'Persian', 'Polish', 'Portuguese', 'Punjabi', 'Romanian', 'Russian', 'Serbian', 'Slovak', 'Slovenian', 'Spanish', 'Swedish', 'Tamil', 'Telugu', 'Thai', 'Turkish', 'Ukrainian', 'Vietnamese'],
-      editionPriority: ['Extended Edition', "Director's Cut", 'Superfan', 'Unrated', 'Uncensored', 'Uncut', 'Theatrical', 'IMAX', 'Special Edition', "Collector's Edition", 'Criterion Collection', 'Ultimate Edition', 'Anniversary Edition', 'Diamond Edition', 'Dragon Box', 'Color Corrected', 'Remastered', 'Standard']
-    };
-  },
-  get movieFilters() {
-    return configData.movieFilters;
-  },
-  get tvFilters() {
-    return configData.tvFilters;
+  get filters(): FilterConfig {
+    return configData.filters || { sortOrder: PREFER_DEFAULT, enabledPriorities: { resolution: {} } };
   },
   get healthChecks(): HealthCheckConfig {
     const hc = configData.healthChecks;
@@ -286,18 +242,3 @@ export const config: Config = {
   },
 };
 
-/**
- * Resolved TV-scope accessors for Filters-menu toggles.
- * Precedence: env var > tvFilters > filters > default true.
- */
-export function getTvRemakeFiltering(cfg: Config): boolean {
-  const envVal = envBool('ENABLE_REMAKE_DETECTION');
-  if (envVal !== undefined) return envVal;
-  return (cfg.tvFilters?.enableRemakeFiltering ?? cfg.filters?.enableRemakeFiltering) !== false;
-}
-
-export function getTvAllowMultiEpisode(cfg: Config): boolean {
-  const envVal = envBool('ALLOW_MULTI_EPISODE_FILES');
-  if (envVal !== undefined) return envVal;
-  return (cfg.tvFilters?.allowMultiEpisodeFiles ?? cfg.filters?.allowMultiEpisodeFiles) !== false;
-}

@@ -606,8 +606,7 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         self.assertIn('altmountApiKey', self.refused({'expected': [{'copies': ['kaijuflow'], 'settings': {'altmountApiKey': SECRET}}]}))
         self.assertNotIn(SECRET, why)
 
-    # ---- the committed file: the standard rules the owner defined in issue #109 on 2026-11-13
-    DROP = r'\bCOMPLETE[. _-](UHD[. _-])?BLU-?RAY\b|\bBDMV\b|\b(UHD|BD)[. _-]?ISO\b|\bBD(25|50|66|100)\b'
+    # ---- the committed file: KaijuFlow's default Results settings (#336; the #109 rules of 2026-11-13 went with it)
 
     def committed(self):
         entries = brainrun.load_expected_settings()
@@ -652,17 +651,14 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         cfg = make_cfg(make_copies(self), expected_settings=cfg['expected_settings'])  # the fixture copy as expected: on
         self.assertEqual(run_command(cfg, FakeWorld(cfg, allowance=PLENTY))[0], 0)
 
-    def test_the_committed_file_holds_the_standard_rules_for_kaijuflow(self):
-        rules_ = self.committed()
-        self.assertEqual(sorted(rules_), ['movieFilters', 'tvFilters'])
-        films, episodes = rules_['movieFilters'], rules_['tvFilters']
-        self.assertEqual((films['maxFileSize'], episodes['maxFileSize']), (32212254720, 10737418240))  # 30 GB and 10 GB
-        for section in (films, episodes):
-            self.assertEqual(section['rules'], {'rankedRegexPatterns': [dict(
-                section['rules']['rankedRegexPatterns'][0], name='No disc images', pattern=self.DROP, flags='i', mode='drop', enabled=True)]})
-            self.assertEqual(section['sortOrder'][:5], ['regexScore', 'quality', 'videoTag', 'seScore', 'size'])  # KaijuFlow's default order
-            self.assertEqual(section['resolutionPriority'][0], '4k')
-        self.assertEqual(dict(films, maxFileSize=0), dict(episodes, maxFileSize=0))  # the size cap is the only difference
+    def test_the_committed_file_holds_kaijuflows_default_results_settings_and_no_old_filter_rules(self):
+        # #336: one set of Results settings at KaijuFlow's defaults; the size caps and the drop rule "No disc images" of
+        # #109 are gone (KaijuFlow drops disc images itself, with no setting: the owner's decision)
+        self.assertEqual(self.committed(), {'filters': {
+            'sortOrder': ['quality', 'videoTag', 'size', 'visualTag', 'audioTag'], 'enabledPriorities': {'resolution': {}}}})
+        expected = json.dumps(brainrun.load_expected_settings())
+        for gone in ('movieFilters', 'tvFilters', 'maxFileSize', 'rankedRegexPatterns', 'No disc images'):
+            self.assertNotIn(gone, expected)
 
     def test_the_committed_file_holds_no_host_address_login_or_key(self):
         with open(brainrun.EXPECTED_SETTINGS_FILE) as f:
@@ -677,7 +673,7 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         cfg = make_cfg(make_copies(self, kf_rules={}), expected_settings=None)
         code, text = run_command(cfg, FakeWorld(cfg, allowance=PLENTY))
         self.assertEqual(code, 1, text)
-        self.assertIn('KaijuFlow has no movieFilters setting, but the expected settings file (tools/brain/expected-settings.json) has one', text)
+        self.assertIn('KaijuFlow has no filters setting, but the expected settings file (tools/brain/expected-settings.json) has one', text)
 
 class DocsOnlyCommitTest(unittest.TestCase):
     """Ticket #113: the image is compared with the code that goes into it, asked of the real git in a small repository."""

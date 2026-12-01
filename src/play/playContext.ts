@@ -5,7 +5,6 @@
  * only: how a Source is keyed for the play is the Source memory's (`sourceMemory.ts`, #247).
  */
 
-import { config as globalConfig, getTvAllowMultiEpisode } from '../config/index.js';
 import { buildEpisodePattern, buildDateEpisodePattern } from './utils.js';
 import type { FlowTitle } from '../parsers/searchFlow.js';
 
@@ -82,7 +81,7 @@ export function playContextOfTile(tile: { sk?: string; ty?: string; season?: num
  */
 export function episodeOf(play: PlayContext | undefined): { episodePattern?: string; filePattern?: string } {
   if (play?.season === undefined || play.episode === undefined) return {};
-  const episodePattern = buildEpisodePattern(play.season, play.episode, getTvAllowMultiEpisode(globalConfig));
+  const episodePattern = buildEpisodePattern(play.season, play.episode);
   const datePattern = buildDateEpisodePattern(play.aired);
   return { episodePattern, filePattern: datePattern ? `(?:${episodePattern}|${datePattern})` : episodePattern };
 }
