@@ -396,10 +396,11 @@ const scenarios = [
       w.tvdb.addShow(show, 'KaijuFlow Weekly Stage', episodes, { name: '주간 무대', language: 'kor' });
       const bare = { title: 'E02', link: w.indexer.nzbLink('KFBare-2'), size: 700 * 1024 ** 2 };
       const other = { title: '다른 쇼 E02 1080p WEB-DL', link: w.indexer.nzbLink('KFOther-2'), size: 1300 * 1024 ** 2 };
-      w.indexer.offerByName('주간 무대 E02', [bare, other]);
+      // KaijuFlow sends the name decomposed (stripDiacritics' NFD splits Hangul into its letters): offered in both forms.
+      for (const q of ['주간 무대 E02', '주간 무대 E02'.normalize('NFD')]) w.indexer.offerByName(q, [bare, other]);
       const names = w.indexer.names.length;
       const streams = await w.list('series', `${show}:1:2`);
-      const asked = w.indexer.names.slice(names).map(n => n.q);
+      const asked = w.indexer.names.slice(names).map(n => n.q.normalize('NFC'));
       assert.ok(asked.includes('주간 무대 E02'), `asked by the native name counted straight through: ${JSON.stringify(asked)}`);
       assert.deepEqual(streams.map(s => s.behaviorHints?.filename ?? s.title ?? s.name), [], 'no Source named only the episode tag or another show');
       return { asked };
