@@ -59,7 +59,6 @@ function buildConfigResponse(config: Config) {
     altmountUrl: config.altmountUrl,
     altmountApiKey: config.altmountApiKey,
     altmountCategory: config.altmountCategory,
-    altmountPrepareTimeout: config.altmountPrepareTimeout,
     playStreamBufferMB: config.playStreamBufferMB,
     playPipeBufferMB: config.playPipeBufferMB,
     playDeliveryMethod: config.playDeliveryMethod,
@@ -89,7 +88,8 @@ function buildConfigResponse(config: Config) {
     movieFilters: config.movieFilters,
     tvFilters: config.tvFilters,
     healthChecks: config.healthChecks,
-    ultimateFallback: config.ultimateFallback,
+    // Only the saved settings (#332): the wait times and the Sources checked at once are env only.
+    ultimateFallback: { whenToResolve: config.ultimateFallback?.whenToResolve, healthCheckIndexers: config.ultimateFallback?.healthCheckIndexers },
     autoPlay: config.autoPlay,
     streamDisplayConfig: config.streamDisplayConfig,
     syncedIndexers: config.syncedIndexers,

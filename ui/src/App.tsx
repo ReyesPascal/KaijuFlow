@@ -29,7 +29,6 @@ import { AutoPlayOverlay } from './components/overlays/AutoPlayOverlay';
 import { StatsOverlay } from './components/overlays/StatsOverlay';
 import FiltersOverlay from './components/overlays/FiltersOverlay';
 import HealthChecksOverlay from './components/overlays/HealthChecksOverlay';
-import { UltimateFallbackOverlay } from './components/overlays/UltimateFallbackOverlay';
 import { StreamDisplayOverlay } from './components/overlays/StreamDisplayOverlay';
 import { LogsOverlay } from './components/overlays/LogsOverlay';
 
@@ -586,8 +585,6 @@ function App() {
           setAltmountApiKey={ac.setAltmountApiKey}
           altmountCategory={ac.altmountCategory}
           setAltmountCategory={ac.setAltmountCategory}
-          altmountPrepareTimeout={ac.altmountPrepareTimeout}
-          setAltmountPrepareTimeout={ac.setAltmountPrepareTimeout}
           backendMessage={ac.backendMessage}
           backendConnectionStatus={ac.backendConnectionStatus}
           playStreamBufferMB={ac.playStreamBufferMB}
@@ -667,27 +664,6 @@ function App() {
         />
       )}
 
-      {/* Ultimate-Fallback Overlay */}
-      {ac.activeOverlay === 'ultimateFallback' && (
-        <UltimateFallbackOverlay
-          onClose={() => {
-            ac.setDirectModeWarning({ show: false });
-            ac.setActiveOverlay(null);
-          }}
-          ultimateFallback={ac.ultimateFallback}
-          setUltimateFallback={ac.setUltimateFallback}
-          healthChecks={ac.healthChecks}
-          setHealthChecks={ac.setHealthChecks}
-          playDeliveryMethod={ac.playDeliveryMethod}
-          setPlayDeliveryMethod={ac.setPlayDeliveryMethod}
-          setDirectModeWarning={ac.setDirectModeWarning}
-          playStreamBufferMB={ac.playStreamBufferMB}
-          setPlayStreamBufferMB={ac.setPlayStreamBufferMB}
-          playPipeBufferMB={ac.playPipeBufferMB}
-          setPlayPipeBufferMB={ac.setPlayPipeBufferMB}
-          apiFetch={apiFetch}
-        />
-      )}
 
       {/* Proxy Overlay */}
       {ac.activeOverlay === 'proxy' && (
@@ -850,7 +826,6 @@ function App() {
             autoPlay={ac.autoPlay}
             streamDisplayConfig={ac.streamDisplayConfig}
             healthChecks={ac.healthChecks}
-            ultimateFallback={ac.ultimateFallback}
             statsData={ac.statsData}
             fetchStats={ac.fetchStats}
             hasIndexers={!!hasIndexers}
