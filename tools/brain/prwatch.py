@@ -1,6 +1,6 @@
 """Wait for a pull request's CI and say once whether it is ready to merge (#231).
 
-    python3 -I tools/brain/prwatch.py <pr> [--interval S] [--timeout S]
+    python3 -I tools/brain/prwatch.py <pr> [--sha COMMIT] [--interval S] [--timeout S]
 
 Run it with the shell's background mode: it prints one line at once (how many checks, how many still running, the head
 commit), then polls every --interval seconds (default 5) and exits on the first final state with one line:
@@ -10,8 +10,15 @@ commit), then polls every --interval seconds (default 5) and exits on the first 
                                           "(n checks still running)" when the others have not finished)
     PR #230 TIMEOUT at b025f27: ...       exit 3: still running after --timeout seconds (default 1800)
 
+It judges only the commit it was told to wait for (#392): GitHub can take seconds to move a PR's head after a push, and
+a watch started at once used to say GREEN for the commit before. `--sha COMMIT` (7 or more hex digits) names that
+commit; without it, when the local checkout's branch is the PR's head branch, the local `git rev-parse HEAD` is used.
+Until the PR's head is that commit it says once that it waits, and TIMEOUT if it never arrives:
+
+    PR #230 TIMEOUT at b025f27: c0ffee1 never became the head after 1800 s
+
 A new push while it waits starts the count again (one line says so). A gh failure is printed and exits 2, so a broken
-watch never looks like "still running". It reads `gh pr view <pr> --json headRefOid,isDraft,statusCheckRollup`, which
+watch never looks like "still running". It reads `gh pr view <pr> --json headRefName,headRefOid,isDraft,statusCheckRollup`, which
 gh 2.46 has (`gh pr checks --json` does not: the guard refuses it).
 """
 import json
@@ -19,11 +26,15 @@ import subprocess
 import sys
 import time
 
-FIELDS = 'headRefOid,isDraft,statusCheckRollup'
+FIELDS = 'headRefName,headRefOid,isDraft,statusCheckRollup'
 PASSED = ('SUCCESS', 'NEUTRAL', 'SKIPPED')
 
 
 class GhError(Exception):
+    pass
+
+
+class GitError(Exception):
     pass
 
 
@@ -36,6 +47,25 @@ def gh(args):
     if done.returncode:
         raise GhError((done.stderr or done.stdout).strip() or f'gh exited {done.returncode}')
     return done.stdout
+
+
+def git(args):
+    """stdout of `git <args>` in the current folder, stripped; GitError when it fails (not a checkout, no git)."""
+    try:
+        done = subprocess.run(['git', *args], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise GitError(str(e)) from e
+    if done.returncode:
+        raise GitError((done.stderr or done.stdout).strip() or f'git exited {done.returncode}')
+    return done.stdout.strip()
+
+
+def local_head(branch, run_git):
+    """The local HEAD commit when the checkout is on `branch` (the PR's head branch), else None."""
+    try:
+        return run_git(['rev-parse', 'HEAD']) if branch and run_git(['rev-parse', '--abbrev-ref', 'HEAD']) == branch else None
+    except GitError:
+        return None
 
 
 def outcome(check):
@@ -66,30 +96,49 @@ def verdict(answer):
     return ('running', running, len(got)) if running else ('green',)
 
 
-def main(argv, run_gh=gh, sleep=time.sleep, clock=time.monotonic):
+def main(argv, run_gh=gh, sleep=time.sleep, clock=time.monotonic, run_git=git):
     args = list(argv)
-    opts = {'--interval': 5.0, '--timeout': 1800.0}
+    opts = {'--interval': 5.0, '--timeout': 1800.0, '--sha': None}
     try:
         for flag in opts:
             if flag in args:
                 i = args.index(flag)
-                opts[flag] = float(args[i + 1])
+                opts[flag] = args[i + 1] if flag == '--sha' else float(args[i + 1])
                 del args[i:i + 2]
         pr = int(args[0]) if len(args) == 1 else None
+        want = opts['--sha']
+        if want is not None and not (len(want) >= 7 and all(ch in '0123456789abcdef' for ch in want.lower())):
+            pr = None
     except (ValueError, IndexError):
         pr = None
     if pr is None:
-        print('Usage: prwatch.py <pr number> [--interval S] [--timeout S]', file=sys.stderr)
+        print('Usage: prwatch.py <pr number> [--sha COMMIT] [--interval S] [--timeout S]', file=sys.stderr)
         return 2
-    start, head, first = clock(), None, True
+    want = want.lower() if want else None
+    start, head, first, arrived, said_wait = clock(), None, True, False, False
     while True:
         try:
             answer = json.loads(run_gh(['pr', 'view', str(pr), '--json', FIELDS]))
         except (GhError, json.JSONDecodeError) as e:
             print(f'PR #{pr}: cannot read its checks: {e}', flush=True)
             return 2
-        sha = (answer.get('headRefOid') or '')[:7]
+        full = (answer.get('headRefOid') or '').lower()
+        sha = full[:7]
         draft = ' (draft)' if answer.get('isDraft') else ''
+        if not arrived:
+            if want is None and head is None:
+                want = local_head(answer.get('headRefName'), run_git)
+            if want and not full.startswith(want):
+                if not said_wait:
+                    print(f'PR #{pr}: head still at {sha}, waiting for {want[:7]} to arrive', flush=True)
+                    said_wait = True
+                if clock() - start >= opts['--timeout']:
+                    print(f"PR #{pr} TIMEOUT at {sha}{draft}: {want[:7]} never became the head after {opts['--timeout']:.0f} s", flush=True)
+                    return 3
+                head = ''  # not None: the local head is looked up once
+                sleep(opts['--interval'])
+                continue
+            arrived, head, start = True, sha, clock()
         v = verdict(answer)
         if head is not None and sha != head:
             print(f'PR #{pr}: new push, now at {sha}; waiting for its checks again', flush=True)

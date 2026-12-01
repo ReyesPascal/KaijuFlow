@@ -279,7 +279,7 @@ Before a behaviour change goes into a ticket or to the owner, it is checked in t
 
 ### Every pushed PR is watched, and plan PRs merge on green
 
-Right after a push `prwatch.py <n>` runs in the background, and on GREEN a PR the plan names is merged at once (`gh pr merge <n> --merge`) and the owner told in one line, on RED fixed or reported.
+Right after a push `prwatch.py <n>` runs in the background on the pushed commit (`--sha <commit>`, or run from a checkout of the PR's branch, #392), and on GREEN a PR the plan names is merged at once (`gh pr merge <n> --merge`) and the owner told in one line, on RED fixed or reported.
 
 - **Why:** "make sure it knows when things are ready to merge i had to ask" (owner, 2026-11-23); "dont even wait for me to say go to merge just do it if green and part of plan" (owner, 2026-11-20).
 - **Enforced by:** `prwatch.py` (`test_prwatch.py`).

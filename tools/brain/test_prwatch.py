@@ -10,6 +10,7 @@ import prwatch
 
 GREEN = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-11-23-prwatch',
                                     'pr-230-green.json')))  # PR #230 as gh 2.46 printed it, all three checks passed
+GREEN['headRefName'] = 'retro-218-fixes-229'  # PR #230's branch; asked for since #392, after the capture
 
 
 def with_checks(answer, **changes):
@@ -38,7 +39,17 @@ class FakeGh:
         return a if isinstance(a, str) else json.dumps(a)
 
 
-def run(argv, fake, slept=None):
+def no_git(args):
+    """A folder that is not the PR's branch: git names another branch."""
+    return {'rev-parse --abbrev-ref HEAD': 'main', 'rev-parse HEAD': 'f' * 40}[' '.join(args)]
+
+
+def git_on(branch, sha):
+    """The local checkout is `branch` at `sha`."""
+    return lambda args: {'rev-parse --abbrev-ref HEAD': branch, 'rev-parse HEAD': sha}[' '.join(args)]
+
+
+def run(argv, fake, slept=None, git=no_git):
     """main's exit code and lines; `slept`, when given, gets each wait main asks for."""
     out, t = io.StringIO(), [0.0]
 
@@ -47,7 +58,7 @@ def run(argv, fake, slept=None):
         if slept is not None:
             slept.append(s)
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-        code = prwatch.main(argv, run_gh=fake, sleep=sleep, clock=lambda: t[0])
+        code = prwatch.main(argv, run_gh=fake, sleep=sleep, clock=lambda: t[0], run_git=git)
     return code, out.getvalue().splitlines()
 
 
@@ -59,7 +70,7 @@ class PrWatchTest(unittest.TestCase):
     def test_reads_the_fields_gh_2_46_has(self):
         fake = FakeGh(GREEN)
         run(['230'], fake)
-        self.assertEqual(fake.calls[0], ['pr', 'view', '230', '--json', 'headRefOid,isDraft,statusCheckRollup'])
+        self.assertEqual(fake.calls[0], ['pr', 'view', '230', '--json', 'headRefName,headRefOid,isDraft,statusCheckRollup'])
 
     def test_running_prints_one_line_at_once_then_the_verdict_when_done(self):
         code, lines = run(['230'], FakeGh(RUNNING, RUNNING, RUNNING, GREEN))
@@ -119,8 +130,49 @@ class PrWatchTest(unittest.TestCase):
         status['statusCheckRollup'][-1]['state'] = 'ERROR'
         self.assertEqual(prwatch.verdict(status), ('red', ['ext'], 0))
 
+    # #392: on 2026-12-01 8769132 was pushed to settings-ui-323 and `prwatch.py 343` run at once; GitHub still showed
+    # the old head ae025e3, already green, and prwatch said GREEN for it. These answers replay that.
+    PUSHED = 'c0ffee1' + GREEN['headRefOid'][7:]
+
+    def test_with_sha_the_old_green_head_is_not_judged(self):
+        fake = FakeGh(GREEN, GREEN, dict(RUNNING, headRefOid=self.PUSHED), dict(GREEN, headRefOid=self.PUSHED))
+        code, lines = run(['230', '--sha', self.PUSHED], fake)
+        self.assertEqual(code, 0)
+        self.assertNotIn('PR #230 GREEN at b025f27', lines)
+        self.assertEqual(lines[0], 'PR #230: head still at b025f27, waiting for c0ffee1 to arrive')
+        self.assertEqual(lines[-1], 'PR #230 GREEN at c0ffee1')
+        self.assertEqual(len(fake.calls), 4)
+
+    def test_with_sha_a_short_sha_is_enough(self):
+        code, lines = run(['230', '--sha', 'c0ffee1'], FakeGh(GREEN, dict(GREEN, headRefOid=self.PUSHED)))
+        self.assertEqual((code, lines[-1]), (0, 'PR #230 GREEN at c0ffee1'))
+
+    def test_with_sha_already_the_head_is_judged_at_once(self):
+        code, lines = run(['230', '--sha', GREEN['headRefOid']], FakeGh(GREEN))
+        self.assertEqual((code, lines), (0, ['PR #230 GREEN at b025f27']))
+
+    def test_with_sha_that_never_arrives_times_out(self):
+        code, lines = run(['230', '--sha', 'c0ffee1', '--interval', '10', '--timeout', '30'], FakeGh(GREEN))
+        self.assertEqual(code, 3)
+        self.assertEqual(lines[-1], 'PR #230 TIMEOUT at b025f27: c0ffee1 never became the head after 30 s')
+
+    def test_without_sha_on_the_pr_branch_the_local_head_is_waited_for(self):
+        fake = FakeGh(GREEN, dict(GREEN, headRefOid=self.PUSHED))
+        code, lines = run(['230'], fake, git=git_on(GREEN['headRefName'], self.PUSHED))
+        self.assertEqual((code, lines[-1]), (0, 'PR #230 GREEN at c0ffee1'))
+        self.assertNotIn('PR #230 GREEN at b025f27', lines)
+
+    def test_without_sha_on_another_branch_the_pr_head_is_judged(self):
+        code, lines = run(['230'], FakeGh(GREEN), git=git_on('main', self.PUSHED))
+        self.assertEqual((code, lines), (0, ['PR #230 GREEN at b025f27']))
+
+    def test_without_sha_outside_git_the_pr_head_is_judged(self):
+        def broken(args):
+            raise prwatch.GitError('not a git repository')
+        self.assertEqual(run(['230'], FakeGh(GREEN), git=broken), (0, ['PR #230 GREEN at b025f27']))
+
     def test_a_bad_argument_exits_2(self):
-        for argv in ([], ['x'], ['230', '--interval']):
+        for argv in ([], ['x'], ['230', '--interval'], ['230', '--sha'], ['230', '--sha', 'xyz']):
             self.assertEqual(run(argv, FakeGh(GREEN))[0], 2, argv)
 
 
