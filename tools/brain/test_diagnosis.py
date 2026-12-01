@@ -36,6 +36,8 @@ BLOOM = 'Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM'
 YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
 HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to play; a yearless search found the film (#287)
 GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
+BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
+GRAB_PAST = os.path.join(HERE, 'fixtures', '2026-12-01-grab-past-standin', '01-battle-through-the-heavens')  # NZBs fetched past the stand-in
 
 
 def answers(folder):
@@ -183,6 +185,8 @@ CLUE_CAPTURES = [
     ('log-cut-at-press', LOG_CUT, None, READ_ERROR, HHWEB),  # the play's own failure (no Source failed); the log goes on
     ('altmount-episode-name-unread', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
     ('pack-lacks-episode', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),  # The Wire's S0407 is episode 7, unread by AltMount
+    ('sources-counted-by-name', BY_NAME, None, SOUL_MATE, BLOOM),  # the same two Sources; that fail claims no short count
+    ('grab-past-standin', GRAB_PAST, None, LOG_CUT, None),  # every grab there went to the stand-in, DrunkenSlug's too
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
@@ -197,6 +201,7 @@ RECIPE_CAPTURES = [
     ('unchecked-dead-season-pack', DEAD_PACK, TWILIGHT, READ_ERROR, HHWEB),
     ('altmount-ssee-episode-names', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
     ('yearless-pack-of-another-show', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),
+    ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
