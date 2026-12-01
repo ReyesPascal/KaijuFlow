@@ -1,0 +1,4 @@
+/* PROTOTYPE, throwaway. Shared CSS: Tailwind 4 and the theme switch only.
+   Each direction brings its own tokens.css; nothing visual is shared. */
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
