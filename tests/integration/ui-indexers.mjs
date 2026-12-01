@@ -286,10 +286,11 @@ try {
   });
 
   await check('seam 2: Undo of an unknown removal, and a switch of an unknown indexer, say why in words', async () => {
-    assert.deepEqual(await api('/api/indexers/restore', { method: 'POST', body: JSON.stringify({ undo: 'nothing' }) }),
-      { status: 410, json: { ok: false, message: 'This removal can no longer be undone. Add the indexer again.' } });
-    assert.deepEqual(await api('/api/indexers/Nobody/switch', { method: 'POST', body: JSON.stringify({ on: false }) }),
-      { status: 404, json: { ok: false, message: 'There is no indexer called Nobody. Reload the page to see your indexers.' } });
+    const post = (path, json) => api(path, { method: 'POST', body: JSON.stringify(json) });
+    const undo = await post('/api/indexers/restore', { undo: 'nothing' });
+    assert.deepEqual(undo, { status: 410, json: { ok: false, message: 'This removal can no longer be undone. Add the indexer again.' } });
+    const flip = await post('/api/indexers/Nobody/switch', { on: false });
+    assert.deepEqual(flip, { status: 404, json: { ok: false, message: 'There is no indexer called Nobody. Reload the page to see your indexers.' } });
   });
 
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
