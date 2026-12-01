@@ -107,8 +107,6 @@ export interface Config {
   searchConfig?: SearchConfig; // The title lookups' keys
   cardOrder?: string[];        // Dashboard card order
   filters?: FilterConfig;       // Sorting and filtering options (default/fallback)
-  movieFilters?: FilterConfig;   // Movie-specific sort/filter overrides (falls back to filters)
-  tvFilters?: FilterConfig;      // TV-specific sort/filter overrides (falls back to filters)
   healthChecks?: HealthCheckConfig; // Health check settings for NZB verification
   ultimateFallback?: UltimateFallbackConfig; // Ultimate-Fallback: combined fallback + health checking
   autoPlay?: AutoPlayConfig;   // Auto-play / binge group settings
@@ -177,65 +175,13 @@ export interface StreamDisplayConfig {
 }
 
 // Sorting and filtering configuration
+// The Results settings (#336): one set for movies and TV, kept under these old names (src/config/resultsSettings.ts).
 export interface FilterConfig {
-  sortOrder: string[];                       // Sort priority order ['quality', 'size', 'videoTag', 'encode', 'visualTag', 'audioTag']
-  enabledSorts?: Record<string, boolean>;    // Which sort methods are enabled
-  sortDirections?: Record<string, 'asc' | 'desc'>; // Sort direction per method (age, bitrate)
+  sortOrder: string[];                       // What to prefer, in order: 'quality' (resolution), 'videoTag' (source), 'size', 'visualTag' (HDR), 'audioTag' (audio)
   enabledPriorities?: {
-    resolution?: Record<string, boolean>;    // Which resolutions are enabled
-    video?: Record<string, boolean>;         // Which video sources are enabled
-    encode?: Record<string, boolean>;        // Which encodes are enabled
-    visualTag?: Record<string, boolean>;     // Which visual tags are enabled
-    audioTag?: Record<string, boolean>;      // Which audio tags are enabled
-    language?: Record<string, boolean>;      // Which languages are enabled
-    edition?: Record<string, boolean>;       // Which editions are enabled
+    resolution?: Record<string, boolean>;    // A resolution set to false is hidden
   };
-  minFileSize?: number;                      // Min file size in bytes — individual files only, excludes season packs (undefined = no minimum)
-  maxFileSize?: number;                      // Max file size in bytes — individual files only, excludes season packs (undefined = unlimited)
-  minSeasonPackSize?: number;                // Min season pack total size in bytes (undefined = no minimum)
-  maxSeasonPackSize?: number;                // Max season pack total size in bytes (undefined = unlimited)
-  minSeasonPackEpisodeSize?: number;         // Min per-episode size for season packs in bytes (undefined = no minimum)
-  maxSeasonPackEpisodeSize?: number;         // Max per-episode size for season packs in bytes (undefined = unlimited)
-  maxStreams?: number;                       // Max total streams to return (default unlimited)
-  maxStreamsPerResolution?: number;           // Max streams per resolution level (undefined = unlimited)
-  maxStreamsPerQuality?: number;             // Max streams per video source quality level (undefined = unlimited)
-  maxSeasonPacks?: number;                   // TV-only. Max season packs in results (undefined = unlimited). Excludes deprioritized yearless packs from the count.
-  resolutionPriority?: string[];             // Resolution priority order for sorting
-  videoPriority?: string[];                  // Video source priority order for sorting
-  encodePriority?: string[];                 // Video encode priority order for sorting
-  visualTagPriority?: string[];              // Visual tag priority order for sorting (HDR, DV, etc)
-  audioTagPriority?: string[];               // Audio tag priority order for sorting (Atmos, DTS, etc)
-  languagePriority?: string[];               // Language priority order for sorting
-  editionPriority?: string[];                // Edition priority order for sorting (Extended, DC, etc)
-  preferNonStandardEdition?: boolean;        // Prioritize all enabled non-standard editions equally over Standard
-  preferSeasonPacks?: boolean;               // TV-only. Sort season packs above non-packs; secondary sort still applies within each group.
-  enableRemakeFiltering?: boolean;           // TV-only. Cross-reference TVDB to filter wrong-version results for shows with remakes. Default true. Env: ENABLE_REMAKE_DETECTION.
-  allowMultiEpisodeFiles?: boolean;          // TV-only. Allow multi-episode files (e.g. S01E01E02.mkv). Default true. Env: ALLOW_MULTI_EPISODE_FILES.
-  rules?: {
-    rankedRegexPatterns?: RankedRegexRule[];
-    rankedStreamExpressions?: RankedSelRule[];
-    remoteRankedRegexUrls?: string[];
-    remoteRankedStreamExpressionUrls?: string[];
-  };
-}
-
-// Ranked rule shared shape. score: positive boosts, negative penalizes (regex
-// rules also support 'keep'/'drop' modes that filter the pool — see RankedRegexRule.mode).
-interface RankedRuleBase {
-  id: string;                   // Stable UUID for React keys and cross-tab identity
-  name: string;                 // Display name
-  score: number;                // Boosts/penalizes when score mode; clamped to ±10_000 at save time
-  enabled?: boolean;            // Defaults to true when undefined
-}
-
-export interface RankedRegexRule extends RankedRuleBase {
-  pattern: string;              // Regex source, no leading/trailing slashes
-  flags?: string;               // Regex flags (e.g. 'i')
-  mode?: 'score' | 'keep' | 'drop';  // 'score' (default) adds to score; 'keep' acts as include filter (only match-any-keep candidates survive); 'drop' removes matches from pool
-}
-
-export interface RankedSelRule extends RankedRuleBase {
-  expression: string;           // Stream Expression Language source
+  maxStreamsPerResolution?: number;          // Entries per resolution (undefined = no limit)
 }
 
 // Usenet provider for health checking

@@ -41,7 +41,7 @@ try {
   report.stages.push('original Newznab XML parsing');
   const {deduplicateAndPreFilter,applyUserFilters}=await load('addon/resultProcessor');
   const pre=deduplicateAndPreFilter(parsed.results);
-  const filtered=applyUserFilters(pre.results,'movie',Date.now(),undefined,pre.deprioritizedPacks,{quiet:true});
+  const filtered=applyUserFilters(pre.results,pre.deprioritizedPacks,{quiet:true});
   assert.equal(filtered.length,1);report.stages.push('original result processing/filtering');
   const {default:express}=await import(root+'/node_modules/express/index.js');
   const {handleStream}=await load('play/streamHandler');

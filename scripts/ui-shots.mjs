@@ -47,6 +47,7 @@ try {
     await page.goto(world.base + '/status');
     await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
   };
+<<<<<<< HEAD
   const before = {
     // The Usenet page (#331) shows the saved provider to a signed-in viewer.
     '/usenet': signIn,
@@ -55,6 +56,15 @@ try {
       await page.goto(world.base + '/status');
       await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
     },
+=======
+  const before = { '/setup/connect': signIn, '/results': signIn };
+  // A page's extra states, each shot after the page itself as `<page>-<state>-<theme>-<width>`.
+  const states = {
+    '/results': { draft: async (page) => {
+      await page.getByRole('checkbox', { name: '720p' }).uncheck();
+      await page.getByText('Unsaved changes').waitFor();
+    } },
+>>>>>>> origin/settings-ui-323
   };
   for (const p of PATHS) {
     for (const [width, colorScheme] of CASES) {
@@ -65,12 +75,19 @@ try {
       await page.locator('main h1').waitFor();
       await page.evaluate(() => document.fonts.ready);
       await page.waitForLoadState('networkidle');
-      const name = `${p.slice(1).replace(/\//g, '-')}-${colorScheme}-${width}`;
-      await page.screenshot({ path: path.join(out, name + '.png'), fullPage: true });
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-      const contentX = await page.evaluate(() => document.querySelector('main')?.getBoundingClientRect().x);
-      const axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id} (${v.nodes.length})`);
-      summary.push({ shot: name, contentX, overflow, axe });
+      const shoot = async (name) => {
+        await page.screenshot({ path: path.join(out, name + '.png'), fullPage: true });
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+        const contentX = await page.evaluate(() => document.querySelector('main')?.getBoundingClientRect().x);
+        const axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id} (${v.nodes.length})`);
+        summary.push({ shot: name, contentX, overflow, axe });
+      };
+      const base = p.slice(1).replace(/\//g, '-');
+      await shoot(`${base}-${colorScheme}-${width}`);
+      for (const [state, set] of Object.entries(states[p] ?? {})) {
+        await set(page);
+        await shoot(`${base}-${state}-${colorScheme}-${width}`);
+      }
       await ctx.close();
     }
   }

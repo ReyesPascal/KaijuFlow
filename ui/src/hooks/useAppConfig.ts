@@ -9,7 +9,6 @@ import type {
   StreamDisplayConfig,
   HealthChecksState,
   AutoPlayState,
-  FiltersState,
   OverlayType,
   Tab,
   IndexerCaps,
@@ -21,7 +20,6 @@ import type {
 import {
   DEFAULT_STREAM_DISPLAY,
   DEFAULT_HEALTH_CHECKS,
-  DEFAULT_FILTERS,
   DEFAULT_CARD_ORDER,
   DEFAULT_INDEXER_TIMEOUT_SECONDS,
 } from '../constants';
@@ -156,9 +154,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
 
 
   // ─── Filters ────────────────────────────────────────────────────────
-  const [filters, setFilters] = useState<FiltersState>({ ...DEFAULT_FILTERS });
-  const [movieFilters, setMovieFilters] = useState<FiltersState | null>(null);
-  const [tvFilters, setTvFilters] = useState<FiltersState | null>(null);
 
   // ─── Stats ──────────────────────────────────────────────────────────
   const [statsData, setStatsData] = useState<any>(null);
@@ -236,12 +231,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   // Auto-save effects
   // ═══════════════════════════════════════════════════════════════════
 
-  // Auto-save: filters (global + per-type)
-  useEffect(() => {
-    if (!initialLoadDone.current) return;
-    const timer = setTimeout(() => saveSettings({ filters, movieFilters, tvFilters }), 500);
-    return () => clearTimeout(timer);
-  }, [filters, movieFilters, tvFilters, saveSettings]);
 
   // Auto-save: stream display config
   useEffect(() => {
@@ -432,14 +421,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
       // Strip removed cards from saved orders so the dashboard doesn't render phantom slots
       order = order.filter((c: string) => c !== 'fallback');
       order = order.filter((c: string) => DEFAULT_CARD_ORDER.includes(c)); // a deleted card leaves saved orders (#334, #335)
-      if (!order.includes('filters')) {
-        const cacheIndex = order.indexOf('cache');
-        if (cacheIndex !== -1) {
-          order = [...order.slice(0, cacheIndex + 1), 'filters', ...order.slice(cacheIndex + 1)];
-        } else {
-          order = [...order, 'filters'];
-        }
-      }
       if (!order.includes('healthChecks')) {
         const streamingIndex = order.indexOf('streaming');
         if (streamingIndex !== -1) {
@@ -508,125 +489,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
         setStreamDisplayConfig(displayCfg);
       }
 
-      // Handle backward compatibility: convert old sortBy to sortOrder
-      let filterConfig = data.filters || {
-        sortOrder: ['quality', 'videoTag', 'size', 'encode', 'visualTag', 'audioTag', 'language'],
-        enabledSorts: {
-          quality: true,
-          videoTag: true,
-          size: true,
-          encode: true,
-          visualTag: true,
-          audioTag: true,
-          language: false
-        },
-        enabledPriorities: {
-          resolution: {},
-          video: {},
-          encode: {},
-          visualTag: { '3D': false },
-          audioTag: {},
-          language: {}
-        },
-        maxFileSize: undefined,
-        maxStreamsPerResolution: undefined,
-        maxStreamsPerQuality: undefined,
-        resolutionPriority: ['4k', '1440p', '1080p', '720p', 'Unknown', '576p', '540p', '480p', '360p', '240p', '144p'],
-        videoPriority: ['BluRay REMUX', 'REMUX', 'BDMUX', 'BRMUX', 'BluRay', 'WEB-DL', 'WEB', 'DLMUX', 'UHDRip', 'BDRip', 'WEB-DLRip', 'WEBRip', 'BRRip', 'DCP', 'WEBCap', 'VODR', 'HDTV', 'HDTVRip', 'SATRip', 'TVRip', 'PPVRip', 'DVD', 'DVDRip', 'PDTV', 'SDTV', 'HDRip', 'SCR', 'WORKPRINT', 'TeleCine', 'TeleSync', 'CAM', 'VHSRip', 'Unknown'],
-        encodePriority: ['vvc', 'av1', 'hevc', 'vp9', 'avc', 'vc1', 'vp8', 'xvid', 'mpeg2', 'Unknown'],
-        visualTagPriority: ['DV', 'HDR+DV', 'HDR10+', 'HDR', '10bit', 'AI', 'SDR', '3D', 'Unknown'],
-        audioTagPriority: ['Atmos (TrueHD)', 'DTS:X', 'Atmos (DD+)', 'TrueHD', 'DTS-HD MA', 'FLAC', 'DTS-HD', 'DD+', 'DTS-ES', 'DTS', 'AAC', 'DD', 'Opus', 'PCM', 'MP3', 'Unknown'],
-        languagePriority: ['English', 'Multi', 'Dual Audio', 'Dubbed', 'Arabic', 'Bengali', 'Bulgarian', 'Chinese', 'Croatian', 'Czech', 'Danish', 'Dutch', 'Estonian', 'Finnish', 'French', 'German', 'Greek', 'Gujarati', 'Hebrew', 'Hindi', 'Hungarian', 'Indonesian', 'Italian', 'Japanese', 'Kannada', 'Korean', 'Latino', 'Latvian', 'Lithuanian', 'Malay', 'Malayalam', 'Marathi', 'Norwegian', 'Persian', 'Polish', 'Portuguese', 'Punjabi', 'Romanian', 'Russian', 'Serbian', 'Slovak', 'Slovenian', 'Spanish', 'Swedish', 'Tamil', 'Telugu', 'Thai', 'Turkish', 'Ukrainian', 'Vietnamese'],
-        editionPriority: ['Extended Edition', "Director's Cut", 'Superfan', 'Unrated', 'Uncensored', 'Uncut', 'Theatrical', 'IMAX', 'Special Edition', "Collector's Edition", 'Criterion Collection', 'Ultimate Edition', 'Anniversary Edition', 'Diamond Edition', 'Dragon Box', 'Color Corrected', 'Remastered', 'Standard']
-      };
-
-      // If old config has sortBy but not sortOrder, convert it
-      if ((filterConfig as any).sortBy && !filterConfig.sortOrder) {
-        const oldSortBy = (filterConfig as any).sortBy;
-        if (oldSortBy === 'quality') {
-          filterConfig.sortOrder = ['quality', 'videoTag', 'size', 'encode', 'visualTag', 'audioTag'];
-        } else if (oldSortBy === 'size') {
-          filterConfig.sortOrder = ['size', 'quality', 'videoTag', 'encode', 'visualTag', 'audioTag'];
-        } else if (oldSortBy === 'videoTag') {
-          filterConfig.sortOrder = ['videoTag', 'quality', 'size', 'encode', 'visualTag', 'audioTag'];
-        } else {
-          filterConfig.sortOrder = ['quality', 'videoTag', 'size', 'encode', 'visualTag', 'audioTag'];
-        }
-      }
-
-      // Ensure language is in sortOrder for existing configs
-      if (filterConfig.sortOrder && !filterConfig.sortOrder.includes('language')) {
-        filterConfig.sortOrder = [...filterConfig.sortOrder, 'language'];
-      }
-      if (filterConfig.enabledSorts && filterConfig.enabledSorts.language === undefined) {
-        filterConfig.enabledSorts.language = false;
-      }
-      if (!filterConfig.languagePriority) {
-        filterConfig.languagePriority = ['English', 'Multi', 'Dual Audio', 'Dubbed', 'Arabic', 'Bengali', 'Bulgarian', 'Chinese', 'Croatian', 'Czech', 'Danish', 'Dutch', 'Estonian', 'Finnish', 'French', 'German', 'Greek', 'Gujarati', 'Hebrew', 'Hindi', 'Hungarian', 'Indonesian', 'Italian', 'Japanese', 'Kannada', 'Korean', 'Latino', 'Latvian', 'Lithuanian', 'Malay', 'Malayalam', 'Marathi', 'Norwegian', 'Persian', 'Polish', 'Portuguese', 'Punjabi', 'Romanian', 'Russian', 'Serbian', 'Slovak', 'Slovenian', 'Spanish', 'Swedish', 'Tamil', 'Telugu', 'Thai', 'Turkish', 'Ukrainian', 'Vietnamese'];
-      }
-
-      // Ensure edition is in sortOrder for existing configs
-      if (filterConfig.sortOrder && !filterConfig.sortOrder.includes('edition')) {
-        filterConfig.sortOrder = [...filterConfig.sortOrder, 'edition'];
-      }
-      if (filterConfig.enabledSorts && filterConfig.enabledSorts.edition === undefined) {
-        filterConfig.enabledSorts.edition = false;
-      }
-      if (!filterConfig.editionPriority) {
-        filterConfig.editionPriority = ['Extended Edition', "Director's Cut", 'Superfan', 'Unrated', 'Uncensored', 'Uncut', 'Theatrical', 'IMAX', 'Special Edition', "Collector's Edition", 'Criterion Collection', 'Ultimate Edition', 'Anniversary Edition', 'Diamond Edition', 'Dragon Box', 'Color Corrected', 'Remastered', 'Standard'];
-      }
-      // Ensure Collector's Edition is in editionPriority for existing configs
-      if (filterConfig.editionPriority && !filterConfig.editionPriority.includes("Collector's Edition")) {
-        filterConfig.editionPriority = [...filterConfig.editionPriority, "Collector's Edition"];
-      }
-
-      // Ensure age is in sortOrder for existing configs
-      if (filterConfig.sortOrder && !filterConfig.sortOrder.includes('age')) {
-        filterConfig.sortOrder = [...filterConfig.sortOrder, 'age'];
-      }
-      if (filterConfig.enabledSorts && filterConfig.enabledSorts.age === undefined) {
-        filterConfig.enabledSorts.age = false;
-      }
-
-      // Ensure bitrate is in sortOrder for existing configs
-      if (filterConfig.sortOrder && !filterConfig.sortOrder.includes('bitrate')) {
-        filterConfig.sortOrder = [...filterConfig.sortOrder, 'bitrate'];
-      }
-      if (filterConfig.enabledSorts && filterConfig.enabledSorts.bitrate === undefined) {
-        filterConfig.enabledSorts.bitrate = false;
-      }
-
-      // Ensure seScore / regexScore sort methods are available for existing configs.
-      // Append at end only if missing — never reposition, so the user's saved order
-      // is preserved across reloads. Both stay disabled by default; users opt in by
-      // checking them in the sort list.
-      if (filterConfig.sortOrder && !filterConfig.sortOrder.includes('seScore')) {
-        filterConfig.sortOrder = [...filterConfig.sortOrder, 'seScore'];
-      }
-      if (filterConfig.enabledSorts && filterConfig.enabledSorts.seScore === undefined) {
-        filterConfig.enabledSorts.seScore = false;
-      }
-      if (filterConfig.sortOrder && !filterConfig.sortOrder.includes('regexScore')) {
-        filterConfig.sortOrder = [...filterConfig.sortOrder, 'regexScore'];
-      }
-      if (filterConfig.enabledSorts && filterConfig.enabledSorts.regexScore === undefined) {
-        filterConfig.enabledSorts.regexScore = false;
-      }
-
-      // Ensure sortDirections exists for existing configs
-      if (!filterConfig.sortDirections) {
-        filterConfig.sortDirections = {};
-      }
-
-      // Migrate maxStreamsPerQuality → maxStreamsPerResolution for existing configs
-      if ((filterConfig as any).maxStreamsPerQuality !== undefined && filterConfig.maxStreamsPerResolution === undefined) {
-        filterConfig.maxStreamsPerResolution = (filterConfig as any).maxStreamsPerQuality;
-        delete (filterConfig as any).maxStreamsPerQuality;
-      }
-
-      setFilters(filterConfig);
-      setMovieFilters(data.movieFilters || null);
-      setTvFilters(data.tvFilters || null);
 
       setHealthChecks({
         ...DEFAULT_HEALTH_CHECKS,
@@ -1059,10 +921,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
 
     // User agents
 
-    // Filters
-    filters, setFilters,
-    movieFilters, setMovieFilters,
-    tvFilters, setTvFilters,
 
     // Stats
     statsData, setStatsData,

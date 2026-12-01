@@ -10,12 +10,11 @@ import { backendCapabilities } from '../backends/capabilities.js';
  * Used by stream resolution and auto-resolve to locate the correct episode
  * within a season pack or multi-episode release.
  */
-export function buildEpisodePattern(season: number, episode: number, allowMultiEpisodeFiles: boolean): string {
+export function buildEpisodePattern(season: number, episode: number): string {
   const s = season.toString().padStart(2, '0');
   const e = episode.toString().padStart(2, '0');
-  return allowMultiEpisodeFiles
-    ? `S${s}(?:[. _-]?E\\d+|-\\d{1,2})*(?:[. _-]?E${e}|-${e})(?!\\d)`
-    : `S${s}[. _-]?E${e}(?!\\d|[. _-]?E\\d|-\\d)`;
+  // A multi-episode file (S01E01E02) holds the episode too: multi-episode files are always allowed (fixed, #336).
+  return `S${s}(?:[. _-]?E\\d+|-\\d{1,2})*(?:[. _-]?E${e}|-${e})(?!\\d)`;
 }
 
 /**

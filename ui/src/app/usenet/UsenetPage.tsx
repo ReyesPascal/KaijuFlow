@@ -61,7 +61,7 @@ export function UsenetPage() {
   const tlsLandings = useTlsLandings();
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title="Usenet" sub="Your Usenet provider and the built-in AltMount." />
+      <PageHead title="Usenet" sub="Your Usenet provider, and AltMount, which plays its releases." />
       {status === 'setup_required' ? (
         <p className="m-0">
           This KaijuFlow has no login yet.{' '}

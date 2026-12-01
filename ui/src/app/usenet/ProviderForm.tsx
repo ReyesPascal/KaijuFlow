@@ -73,7 +73,7 @@ function Advanced({
         </span>
         <ChevronRight aria-hidden size={18} className="shrink-0 transition-transform duration-200 ease-out group-data-[panel-open]:rotate-90" />
       </Collapsible.Trigger>
-      <Collapsible.Panel className="flex flex-col gap-3 border-t border-border px-4 pt-3 pb-4">
+      <Collapsible.Panel className="flex flex-col gap-3 border-t border-border px-4 pt-3 pb-0">
         <div data-search-target={SEARCH_TARGET.verifyTls}>
           <Toggle
             label="Verify TLS certificates"

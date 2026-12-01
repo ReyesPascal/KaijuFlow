@@ -65,8 +65,6 @@ export interface ConfigData {
   autoPlay?: AutoPlayConfig;
   streamDisplayConfig?: StreamDisplayConfig;
   filters?: FilterConfig;
-  movieFilters?: FilterConfig;
-  tvFilters?: FilterConfig;
   // The list-time check settings (enabled, mode, sample count, Smart/Fixed, hideBlocked,
   // maxConnections, healthCheckIndexers) were deleted in #191; an old config loses them at startup.
   healthChecks?: {
@@ -177,7 +175,6 @@ const ENV_OVERRIDES: readonly string[] = [
   'NZBHYDRA_URL', 'NZBHYDRA_API_KEY', 'NZBHYDRA_USERNAME', 'NZBHYDRA_PASSWORD',
   'EASYNEWS_ENABLED', 'EASYNEWS_USERNAME', 'EASYNEWS_PASSWORD',
   'PROXY_MODE', 'PROXY_URL',
-  'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',
   'ULTIMATE_FALLBACK_CANDIDATE_COUNT', 'ULTIMATE_FALLBACK_WHEN_TO_RESOLVE',

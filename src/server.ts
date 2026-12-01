@@ -48,7 +48,6 @@ import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
 import { createExternalApiRoutes } from './routes/externalApis.js';
 import { createStatsRoutes } from './routes/stats.js';
 import { createLogRoutes } from './routes/logs.js';
-import { createRulesRoutes } from './routes/rules.js';
 import { createSetupRoutes } from './routes/setup.js';
 import { createUsenetProviderRoutes } from './routes/usenetProvider.js';
 import { getSetupState, markSetupStarted } from './setup/setupState.js';
@@ -68,9 +67,8 @@ app.set('trust proxy', 1);
 
 // Middleware
 app.use(cors());
-// Rule-heavy filter saves (regex + SEL rules × Global/Movie/TV) can exceed
-// Express's default 100 KB. 5 MB is comfortable headroom while still a hard
-// cap against pathological payloads.
+// A save from an old settings page can still carry its regex and SEL rules (deleted, #336: dropped on save), which can
+// exceed Express's default 100 KB. 5 MB is headroom while still a hard cap against pathological payloads.
 app.use(express.json({ limit: '5mb' }));
 // Serve static files — hashed assets get long cache, non-hashed files (sw.js, index.html) get no-cache
 const staticMiddleware = express.static('ui/dist', {
@@ -199,8 +197,6 @@ app.use('/api/logs', createLogRoutes({
   getLogBuffer,
   subscribeToLogs,
 }));
-
-app.use('/api/rules', createRulesRoutes());
 
 // --- The settings app's pages (#324): each page address answers with the app, ahead of the manifest-key routes ---
 const sendUiPage = (file: string) => (_req: express.Request, res: express.Response) => {

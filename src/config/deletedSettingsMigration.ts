@@ -26,7 +26,9 @@ const DELETED: Record<string, string[]> = {
     // The search switches, fixed at today's defaults (searchSwitches.ts), and the dead anime title switch (#335).
     'includeSeasonPacks', 'seasonPackPagination', 'seasonPackAdditionalPages', 'skipAnimeTitleResolve', 'urlDedup', 'junkFilter',
     'cacheEmptyResults', 'absoluteEpisodeFallback', 'parallelAlternateTitleSearch', 'tvdbPreferEnglishTitle', 'aliasTitleFallback',
-    'includeMultiSeasonPacks', 'seriesPackKeywords', 'seriesPackPagination', 'seriesPackAdditionalPages'],
+    'includeMultiSeasonPacks', 'seriesPackKeywords', 'seriesPackPagination', 'seriesPackAdditionalPages',
+    // The remake and multi-episode switches of configs older than their move to the filters, fixed on (#336).
+    'enableRemakeFiltering', 'allowMultiEpisodeFiles'],
 };
 
 /** Settings deleted from every indexer entry (direct `indexers` and synced `syncedIndexers`), and why. */
@@ -58,7 +60,9 @@ export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_B
   // The old Ultimate Fallback group (#332); its wait times and Sources checked at once stay as env.
   'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
   'ULTIMATE_FALLBACK_SAMPLE_COUNT', 'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT',
-  'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT'];
+  'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT',
+  // Remake detection and multi-episode files, fixed on (#336).
+  'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES'];
 
 /** Env vars of the settings fixed in #334 (and their names before #200): set, they are ignored (startup says so). */
 export const FIXED_ENV = ['PLAY_DELIVERY_METHOD', 'PLAY_STREAM_BUFFER_MB', 'STREAM_BUFFER_MB', 'PLAY_PIPE_BUFFER_MB',
