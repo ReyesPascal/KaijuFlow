@@ -132,7 +132,7 @@ export interface Config {
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory: string;                   // Accessor default 'kaijuflow'
-  altmountPrepareTimeout: number;             // Seconds, accessor default 300
+  altmountPrepareTimeout: number;             // Seconds, accessor default 300; env only (ALTMOUNT_PREPARE_TIMEOUT, #332)
   playCacheTimeouts?: boolean;              // Store timed-out NZBs in dead cache (default true)
   playStreamBufferMB?: number;              // Dual-stage proxy buffer size in MB (default 128, range 8-256)
   playPipeBufferMB?: number;                // Pipe mode buffer size in MB (default 8, range 1-16)
@@ -283,21 +283,12 @@ export interface HealthCheckConfig {
 }
 
 // Ultimate-Fallback: combines retry-on-failure with Health Checking for fastest resolution
+/** How the Play entry, the Head start and walking on play (always on since #332). Only `whenToResolve` and
+ *  `healthCheckIndexers` are saved settings; the rest is env only, for the owner's tuning. */
 export interface UltimateFallbackConfig {
-  enabled: boolean;
   whenToResolve: 'on-results' | 'on-tile-selection';   // When to fire UF — on the list request (the Head start, default since #206) or on a press of Best
-  userPickFallback: 'uf-lobby' | 'fallback-chain';      // When a list entry fails — walk on down the list (default, #190) or fall into the Best entry
-  candidateCount: number;              // Sources the Play-time check checks at once, top down (1-10, default 3)
-  preferenceMode: 'priority' | 'speed';  // Picks the wait times below; Best hands over the first healthy Source in list order whatever it says (#190)
-  archiveInspection: boolean;
-  sampleCount: 3 | 7;
-  // Per-mode Backend prepare wait times (0-90s, 0 = wait forever). Active set picked by preferenceMode at runtime.
-  priorityMoviesTimeoutSeconds: number;
-  priorityTvTimeoutSeconds: number;
-  prioritySeasonPackTimeoutSeconds: number;
-  speedMoviesTimeoutSeconds: number;
-  speedTvTimeoutSeconds: number;
-  speedSeasonPackTimeoutSeconds: number;
+  candidateCount: number;              // Sources the Play-time check checks at once, top down (1-10, default 3; env only)
+  waitTimes: { movies: number; tv: number; seasonPack: number };  // Backend prepare wait times (0-90s, 0 = wait forever; env only)
   healthCheckIndexers?: Record<string, boolean>;
 }
 
