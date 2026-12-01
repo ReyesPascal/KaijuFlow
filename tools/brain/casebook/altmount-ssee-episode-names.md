@@ -7,7 +7,7 @@ whose: AltMount
 status: open
 match:
   - rules: 2
-    sign: check miss | import_wait not ok | AltMount returned no ready file for this Source
+    sign: "* | import_wait not ok | AltMount returned no ready file for this Source"
 confirm:
   - clue: altmount-episode-name-unread
     answer: yes
@@ -31,7 +31,7 @@ Nothing for this Source: the check's Play-time check passed the CtrlHD season 4 
 
 ## Signs
 
-The fingerprint: `check miss | import_wait not ok | AltMount returned no ready file for this Source`
+The sign: `* | import_wait not ok | AltMount returned no ready file for this Source`, any kind: whether another Source then played (check miss, fallback) or not (fail) says nothing of the cause, so this recipe and its sibling's (altmount-ssee-episode-names, yearless-pack-of-another-show) decide
 
 - Clue altmount-episode-name-unread, 2026-12-01T004045Z-quick-check: "The.Wire.S0407.1080p.BluRay.DD5.1.x264-CtrlHD.mkv names S04E07 as S0407, with no E"
 - `logs/altmount-kf-test.log`, 2026-12-01T004045Z-quick-check: "No media file in Stremio release matched the requested episode" nzb_name=The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD queue_id=3 season=4 episode=7"

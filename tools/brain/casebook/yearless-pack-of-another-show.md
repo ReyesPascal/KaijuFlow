@@ -7,7 +7,7 @@ whose: KaijuFlow
 status: open
 match:
   - rules: 2
-    sign: fail | import_wait not ok | AltMount returned no ready file for this Source
+    sign: "* | import_wait not ok | AltMount returned no ready file for this Source"
 confirm:
   - clue: pack-lacks-episode
     answer: yes
@@ -31,7 +31,7 @@ The failure video: KaijuFlow offered the BLOOM Soul Mate S01 pack (twice) for th
 
 ## Signs
 
-The fingerprint: `fail | import_wait not ok | AltMount returned no ready file for this Source`
+The sign: `* | import_wait not ok | AltMount returned no ready file for this Source`, any kind: whether another Source then played (check miss, fallback) or not (fail) says nothing of the cause, so this recipe and its sibling's (altmount-ssee-episode-names, yearless-pack-of-another-show) decide
 
 - Clue pack-lacks-episode, 2026-12-01T004045Z-quick-check: "none of AltMount's 8 files names S01E71; they name S01E01 to S01E08"
 - `steps.jsonl`, 2026-12-01T004045Z-quick-check: ""why": "the name and season fit (a season pack)""

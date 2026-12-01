@@ -40,7 +40,7 @@
       "match": [
         {
           "rules": 2,
-          "sign": "check miss | import_wait not ok | AltMount returned no ready file for this Source"
+          "sign": "* | import_wait not ok | AltMount returned no ready file for this Source"
         }
       ],
       "confirm": [
@@ -175,7 +175,7 @@
       "match": [
         {
           "rules": 2,
-          "sign": "nothing to play | indexer_page ok | the list held no Source: KaijuFlow's search kept <n> Sources and its filters kept none"
+          "sign": "nothing to play | * | the list held no Source: KaijuFlow's search kept <n> Source* and its filters kept none*"
         }
       ],
       "confirm": [
@@ -797,7 +797,7 @@
       "match": [
         {
           "rules": 2,
-          "sign": "fail | import_wait not ok | AltMount returned no ready file for this Source"
+          "sign": "* | import_wait not ok | AltMount returned no ready file for this Source"
         }
       ],
       "confirm": [

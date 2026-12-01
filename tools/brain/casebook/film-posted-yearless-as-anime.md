@@ -7,7 +7,7 @@ whose: KaijuFlow
 status: open
 match:
   - rules: 2
-    sign: "nothing to play | indexer_page ok | the list held no Source: KaijuFlow's search kept <n> Sources and its filters kept none"
+    sign: "nothing to play | * | the list held no Source: KaijuFlow's search kept <n> Source* and its filters kept none*"
 confirm:
   - clue: search-missed-yearless-release
     answer: yes
@@ -31,7 +31,7 @@ Nothing to play: the list held no Source for Battle Through the Heavens: The Bat
 
 ## Signs
 
-The fingerprint: `nothing to play | indexer_page ok | the list held no Source: KaijuFlow's search kept <n> Sources and its filters kept none`
+The sign: `nothing to play | * | the list held no Source: KaijuFlow's search kept <n> Source* and its filters kept none*`: any step part (a play with no step lines has `none`), one Source or several, and an indexer that did not answer
 
 - Clue search-missed-yearless-release, 2026-12-01T004045Z-quick-check: "drunkenslug: 100 hits of 742, 15 of them a release of the film"
 - Clue search-missed-yearless-release, 2026-12-01T004045Z-quick-check: "missed these 5: the year 2026, not in the name; category 2000, not 5070"
