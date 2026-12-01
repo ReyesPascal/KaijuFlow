@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-world.mjs';
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
@@ -119,6 +120,20 @@ const episodeRelease = (w, name, episode, tag, mb) => ({
   title: `${name.replaceAll(' ', '.')}.S01E${String(episode).padStart(2, '0')}.1080p.WEB.H264-${tag}`,
   link: w.indexer.nzbLink(`${tag}-${episode}`), size: mb * 1024 ** 2,
 });
+
+/** KaijuFlow started again over the same folder, its stores kept (parity/title-lookup-child.mjs), asked for one episode:
+ *  { names, anilist } its list asked. */
+async function restartedAsk(episode) {
+  const child = spawn(process.execPath, [root + '/parity/title-lookup-child.mjs'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, EPISODE: episode } });
+  let out = '', err = '';
+  child.stdout.on('data', d => { out += d; });
+  child.stderr.on('data', d => { err += d; });
+  const code = await new Promise(r => child.on('close', r));
+  const line = out.split('\n').find(l => l.startsWith('TITLE LOOKUP CHILD RESULT '));
+  assert.ok(code === 0 && line, `the restarted KaijuFlow answered (exit ${code}): ${err.slice(-2000)}`);
+  return JSON.parse(line.slice('TITLE LOOKUP CHILD RESULT '.length));
+}
 
 /** The title lookup's fixed limit per source (spec #369): 2 s. A list waits no longer than it, plus the search's own time. */
 const LIMIT_MS = 2000, SEARCH_MS = 800;
@@ -412,6 +427,29 @@ const scenarios = [
       assert.deepEqual(anilistWays(ambiguous.ways), [], JSON.stringify(ambiguous.ways));
       assert.ok(Object.values(ambiguous.ways).flat().some(([r]) => r === solo), `the list still comes: ${JSON.stringify(ambiguous.ways)}`);
       return { missing, ambiguous };
+    }),
+  },
+  {
+    // #385: AniList is asked once per show and season. Jujutsu Kaisen S03E03: the show matched by its first season, then
+    // two TV sequels to season 3's entry ("Jujutsu Kaisen: Shimetsu Kaiyuu - Zenpen", AniList 172463, the Anime-Lists'
+    // third own entry). The next episode asks AniList nothing, and neither does KaijuFlow started again with its stores
+    // kept, in a check's order: both still ask by the season's AniList name.
+    name: 'AniList is asked once per show and season, and its match is kept across a restart',
+    run: async w => withTmdb(w, async () => {
+      const zenpen = n => names => names.some(q => q.endsWith(`Shimetsu Kaiyuu - Zenpen ${n}`));
+      let at = w.anilist.asked.length;
+      const first = await searched(w, 'series', 'tt12343534:3:3');
+      const firstAsked = w.anilist.asked.slice(at);
+      assert.deepEqual(firstAsked.map(a => a.variables), [{ search: '呪術廻戦' }, { id: 145064 }, { id: 172463 }], JSON.stringify(firstAsked));
+      assert.ok(zenpen('03')(first.names), JSON.stringify(first.names));
+      at = w.anilist.asked.length;
+      const next = await searched(w, 'series', 'tt12343534:3:4');
+      assert.deepEqual(w.anilist.asked.slice(at), [], 'the next episode asks AniList nothing');
+      assert.ok(zenpen('04')(next.names), JSON.stringify(next.names));
+      const restarted = await restartedAsk('tt12343534:3:5');
+      assert.deepEqual(restarted.anilist, [], 'KaijuFlow started again asks AniList nothing');
+      assert.ok(zenpen('05')(restarted.names), JSON.stringify(restarted.names));
+      return { first: first.names, next: next.names, restarted };
     }),
   },
 ];
