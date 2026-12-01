@@ -666,7 +666,103 @@ class LiveSearchTest(unittest.TestCase):
         self.assertIn('play', live)
 
 
+def rss(*titles, total=None, category='2000'):
+    """A newznab search answer holding `titles` (made here, in the shape of the recorded ones)."""
+    items = ''.join(f'<item><title>{t}</title><category>Movies</category>'
+                    f'<newznab:attr name="category" value="{category}" /><newznab:attr name="size" value="1000000000" />'
+                    '</item>' for t in titles)
+    return (f'<rss><channel><newznab:response offset="0" total="{total or len(titles)}" />{items}</channel></rss>').encode()
+
+
+def made_play(case, label, lines, kept=()):
+    """An evidence folder of a film's play that had nothing to play: its stand-in `lines`, and `kept` answers
+    ((slug, request, body))."""
+    folder = os.path.join(tempdir(case), 'play')
+    os.makedirs(os.path.join(folder, 'logs'))
+    outcome = {'outcome': 'nothing to play', 'why': 'the list held no Source', 'sources': 0}
+    with open(os.path.join(folder, 'evidence.json'), 'w') as f:
+        json.dump({'format': 1, 'title': ['movie', 'tt1', label, 'popular-film', None], 'label': label,
+                   'kept_because': 'nothing to play', 'outcome': outcome, 'failed_sources': []}, f)
+    open(os.path.join(folder, 'steps.jsonl'), 'w').close()
+    with open(os.path.join(folder, 'logs', 'standin.log'), 'w') as f:
+        f.write(''.join(line + '\n' for line in lines))
+    for n, (slug, request, body) in enumerate(kept):
+        os.makedirs(os.path.join(folder, 'answers', slug), exist_ok=True)
+        with open(os.path.join(folder, 'answers', slug, f'{n}.meta.json'), 'w') as f:
+            json.dump({'status': 200, 'request': request}, f)
+        with open(os.path.join(folder, 'answers', slug, f'{n}.body'), 'wb') as f:
+            f.write(body)
+    ev = evidence.read(folder)
+    return ev, diagnosis.failures(ev)[0]
+
+
+def asked(ev, failure, answers):
+    """The live search Clue on a made play, each indexer answering from `answers` {slug: body}."""
+    return clues.run_live_search('search-missed-yearless-release', ev, failure,
+                                 lambda slug, params: (200, answers[slug]) if slug in answers else None)
+
+
+def record(slug, query):
+    return f'RECORD {slug} api {query} -> 200 900 bytes from=172.18.0.2 t=1'
+
+
+class YearlessMatchTest(unittest.TestCase):
+    """What the Clue counts as a release of the film, on made answers (review of #320)."""
+
+    def test_a_number_in_the_films_own_name_is_not_another_year(self):
+        q = 'cat=2000&extended=1&q=Blade Runner 2049 2017&t=search'
+        ev, f = made_play(self, 'Blade Runner 2049', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Blade.Runner.2049.2160p.UHD.BluRay.x265-GRP')})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+    def test_a_play_whose_searches_name_no_year_cannot_compare_years(self):
+        q = 'extended=1&imdbid=1&t=movie'
+        ev, f = made_play(self, 'Film Name', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Film.Name.2023.1080p.WEB-DL-GRP')})
+        self.assertNotEqual(got['answer'], 'no', got['facts'])
+
+    def test_an_episode_word_of_the_films_own_name_is_no_episode_marker(self):
+        q = 'cat=2000&extended=1&q=Star Wars Episode IV A New Hope 1977&t=search'
+        ev, f = made_play(self, 'Star Wars: Episode IV - A New Hope', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Star.Wars.Episode.IV.A.New.Hope.1080p.BluRay.x264-GRP')})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+    def test_a_title_with_an_ampersand_is_read_whole_from_the_stand_ins_log(self):
+        q = 'cat=2000&extended=1&q=Fast & Furious 2009&t=search'
+        ev, f = made_play(self, 'Fast & Furious', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Fast.and.Furious.1080p.BluRay.x264-GRP')})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+    def test_an_unkept_answer_of_another_indexer_or_an_error_does_not_hide_a_found_release(self):
+        q = 'cat=2000&extended=1&q=Film Name 2023&t=search'
+        lines = [record('nc', q), f'ERROR nc api {q}&offset=100 -> 503 from=172.18.0.2 t=2', record('ds', q)]
+        ev, f = made_play(self, 'Film Name', lines, [('nc', 'api ' + q, rss())])  # DrunkenSlug's answer not kept
+        got = asked(ev, f, {'nc': rss('Film.Name.1080p.WEB-DL-GRP'), 'ds': rss()})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+
 class LiveSearchAfterACheckTest(unittest.TestCase):
+    def test_a_check_stopped_by_an_indexers_limit_sends_no_live_search(self):
+        class World(CheckWorld):
+            opened = []
+
+            def indexer_search(self):
+                self.opened.append(1)
+                raise OSError('no indexer in this world')
+        cfg = check_cfg(self)
+        world = World(plays={DRAWN[0][1]: 'indexer down'})
+        world.marker_on_stop = {'indexer': 'ninjacentral', 'time': '2026-11-25T10:05:00Z'}
+        run_check(cfg, world)
+        self.assertEqual(world.opened, [])
+
+    def test_the_live_search_stand_in_takes_a_free_port_of_its_own(self):
+        cfg = dict(check_cfg(self), standin_port=1340)
+        search = brainrun.RealIO(cfg).indexer_search()
+        try:
+            self.assertNotEqual(search.srv.server_address[1], 1340)
+        finally:
+            search.close()
+
     def test_a_check_with_nothing_to_play_opens_the_stand_in_for_the_live_searches_once(self):
         class Search:
             def __init__(self):
