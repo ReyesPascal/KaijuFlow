@@ -155,6 +155,18 @@ try {
     assert.equal((await fetch(base + '/api/usenet/altmount')).status, 401, 'it needs the login');
   });
 
+  await check('when AltMount stops taking streams its line says so with the reason, and Check again finds it back', async () => {
+    altmount.state.stremio.enabled = false;
+    await openUsenet();
+    const am = page.getByRole('region', { name: 'AltMount' });
+    await am.getByText('Not answering').waitFor();
+    await am.getByText(/Stremio integration is turned off/).waitFor();
+    assert.equal(await am.getByText('Connected, built in').count(), 0);
+    altmount.state.stremio.enabled = true;
+    await am.getByRole('button', { name: 'Check again' }).click();
+    await am.getByText('Connected, built in').waitFor();
+  });
+
   await check('the Usenet page has zero axe violations and no sideways scroll, light and dark, desktop and phone', async () => {
     const found = [];
     for (const [width, colorScheme] of [[1440, 'light'], [1440, 'dark'], [1280, 'light'], [390, 'light'], [390, 'dark']]) {
