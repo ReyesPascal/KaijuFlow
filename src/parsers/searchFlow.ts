@@ -435,11 +435,16 @@ const proofNumbers = (title: FlowTitle): FlowNumber[] => (title.numbers ?? []).f
 /**
  * Whether a release's name says another season or episode than the title's, so that no proof makes it sure (#286): the
  * strict rule's `against`, the name Search memory holds for the show one of the title's names for it (r2-2: a show
- * that is not anime asks by a remembered name it does not otherwise ask by).
+ * that is not anime asks by a remembered name it does not otherwise ask by); or, for an episode, an episode marker
+ * anywhere in it none of which is the episode, after a fansub's number too (`Show - 14 [S02E02]`, r2-12: the strict
+ * rule reads the markers only when one follows a name).
  */
 function saysAnother(release: string, title: FlowTitle): boolean {
   const named = title.remembered ? { ...title, otherNames: [...(title.otherNames ?? []), title.remembered.name] } : title;
-  return strictMatch(release, named).against === true;
+  if (strictMatch(release, named).against) return true;
+  if (title.type !== 'series' || title.season === undefined || title.episode === undefined) return false;
+  const { episodes } = markers(words(release));
+  return episodes.length > 0 && !episodes.some(([s, e]) => s === title.season && e === title.episode);
 }
 
 /**
