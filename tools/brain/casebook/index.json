@@ -114,6 +114,30 @@
       "last_seen": "2026-11-21"
     },
     {
+      "id": "check-counts-sources-by-name",
+      "file": "check-counts-sources-by-name.md",
+      "title": "The check counts the checked Sources by release name, so two Sources of one name that both failed their check read as one unchecked, a fail instead of nothing to play",
+      "kind": "fail",
+      "step": "play_check",
+      "whose": "test-only",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "fail | play_check not ok | no video (failure video), and only <n> of <n> Sources were checked"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "sources-counted-by-name",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
+    },
+    {
       "id": "compressed-7z-passed",
       "file": "compressed-7z-passed.md",
       "title": "A compressed 7z passed the health check as playable, and AltMount streams only stored 7z.",
