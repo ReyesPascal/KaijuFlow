@@ -1,6 +1,5 @@
 /**
  * KaijuFlow's settings app (spec #323): React 19, Tailwind 4, built into dist/.
- * The old app is built after it into dist/old/ (vite.old.config.ts) and served at /old/ until it is retired.
  * Dev server on port 3000, proxying the API, health and manifest-key routes to the backend on 1337.
  */
 import { defineConfig } from 'vite';
@@ -13,8 +12,6 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src/app', import.meta.url)) },
   },
-  // PostCSS is the old app's (Tailwind 3); none here.
-  css: { postcss: { plugins: [] } },
   server: {
     port: 3000,
     proxy: {

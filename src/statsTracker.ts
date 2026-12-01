@@ -173,23 +173,9 @@ export function trackQuery(
   saveStatsFile();
 }
 
-// Get all stats
-export function getAllStats(): StatsData {
-  return { ...statsData };
-}
-
 // Get stats for a specific indexer
 export function getIndexerStats(indexerName: string): IndexerStats | null {
   return statsData.indexers[findIndexerKey(indexerName)] || null;
-}
-
-// Reset stats for an indexer
-export function resetIndexerStats(indexerName: string): void {
-  const key = findIndexerKey(indexerName);
-  if (statsData.indexers[key]) {
-    delete statsData.indexers[key];
-    saveStatsFile();
-  }
 }
 
 // Reset all stats

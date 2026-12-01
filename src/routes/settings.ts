@@ -1,13 +1,9 @@
 /**
- * Settings routes — /api/settings, /api/config,
- *                   /api/proxy/status, /api/ip/local, /api/search-cache
+ * Settings routes — /api/settings, /api/config, /api/entry-styles
  *
  * GET  /api/config              — Full config for the frontend
  * PUT  /api/settings            — Update settings
  * POST /api/settings            — Update settings (backwards compatibility)
- * GET  /api/proxy/status        — Test HTTP proxy connection
- * GET  /api/ip/local            — Get server's public IP (no proxy)
- * DELETE /api/search-cache      — Clear search results cache
  * GET  /api/entry-styles        — Each entry style's preview (#337)
  */
 
@@ -19,8 +15,6 @@ import { entryStylePreviews } from '../addon/entryStylePreview.js';
 interface SettingsDeps {
   config: Config;
   updateSettings: (settings: Record<string, any>) => void;
-  testProxyConnection: (proxyUrl?: string) => Promise<any>;
-  clearSearchCache: () => void;
 }
 
 /** Build the full config response object (shared by GET /config, PUT /settings, POST /settings) */
@@ -83,7 +77,7 @@ function buildConfigResponse(config: Config) {
 
 export function createSettingsRoutes(deps: SettingsDeps): Router {
   const router = Router();
-  const { config, updateSettings, testProxyConnection, clearSearchCache } = deps;
+  const { config, updateSettings } = deps;
 
   // Configuration API endpoint for frontend
   router.get('/config', (req, res) => {
@@ -108,34 +102,6 @@ export function createSettingsRoutes(deps: SettingsDeps): Router {
   router.put('/settings', handleSettingsUpdate);
   // Keep POST for backwards compatibility
   router.post('/settings', handleSettingsUpdate);
-
-  // HTTP proxy status endpoint
-  router.get('/proxy/status', async (req, res) => {
-    try {
-      const proxyUrl = req.query.url as string | undefined;
-      const result = await testProxyConnection(proxyUrl);
-      res.json(result);
-    } catch (error) {
-      res.json({ connected: false, error: (error as Error).message });
-    }
-  });
-
-  // Local (direct) IP endpoint — fetches public IP without any proxy
-  router.get('/ip/local', async (req, res) => {
-    try {
-      const response = await fetch('https://api.ipify.org?format=json');
-      const data = await response.json() as { ip: string };
-      res.json({ ip: data.ip });
-    } catch (error) {
-      res.json({ ip: null, error: (error as Error).message });
-    }
-  });
-
-  // Clear search results cache endpoint
-  router.delete('/search-cache', (req, res) => {
-    clearSearchCache();
-    res.json({ success: true });
-  });
 
   return router;
 }

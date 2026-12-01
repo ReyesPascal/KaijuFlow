@@ -31,8 +31,6 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile original application without starting it
         run: npm run build
-      - name: Prepare original React hook test bundle without executing app
-        run: bash scripts/prepare-a4-hook.sh
       - name: Isolation proof, negative gate injection, and synthetic behavior
         id: a4
         continue-on-error: true
@@ -43,7 +41,6 @@ jobs:
           name: a4-disposable-synthetic-report
           path: |
             a4-results.json
-            a4-react-results.json
             a4-cache-results.json
           if-no-files-found: warn
           retention-days: 14

@@ -199,66 +199,11 @@ export function verifyToken(token: string): { userId: string; username: string }
   }
 }
 
-// ── Manifest CRUD ────────────────────────────────────────────────────
+// ── Manifests ────────────────────────────────────────────────────────
 
 export function getManifests(userId: string): Manifest[] {
   const user = usersData.users.find(u => u.id === userId);
   return user?.manifests ?? [];
-}
-
-export function createManifest(userId: string, name: string): Manifest | null {
-  const user = usersData.users.find(u => u.id === userId);
-  if (!user) return null;
-  if (user.manifests.length >= 25) return null;
-
-  const manifest: Manifest = {
-    id: uuidv4(),
-    name: name.slice(0, 50),
-    createdAt: new Date().toISOString(),
-  };
-
-  user.manifests.push(manifest);
-  saveUsersFile();
-  return manifest;
-}
-
-export function updateManifest(userId: string, manifestId: string, updates: { name?: string }): Manifest | null {
-  const user = usersData.users.find(u => u.id === userId);
-  if (!user) return null;
-
-  const manifest = user.manifests.find(m => m.id === manifestId);
-  if (!manifest) return null;
-
-  if (updates.name !== undefined) manifest.name = updates.name.slice(0, 50);
-
-  saveUsersFile();
-  return manifest;
-}
-
-export function regenerateManifest(userId: string, manifestId: string): Manifest | null {
-  const user = usersData.users.find(u => u.id === userId);
-  if (!user) return null;
-
-  const manifest = user.manifests.find(m => m.id === manifestId);
-  if (!manifest) return null;
-
-  manifest.id = uuidv4();
-  manifest.lastUsedAt = undefined;
-  saveUsersFile();
-  return manifest;
-}
-
-export function deleteManifest(userId: string, manifestId: string): boolean {
-  const user = usersData.users.find(u => u.id === userId);
-  if (!user) return false;
-  if (user.manifests.length <= 1) return false;
-
-  const idx = user.manifests.findIndex(m => m.id === manifestId);
-  if (idx === -1) return false;
-
-  user.manifests.splice(idx, 1);
-  saveUsersFile();
-  return true;
 }
 
 export function updateManifestLastUsed(manifestKey: string): void {
