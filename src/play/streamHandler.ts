@@ -15,6 +15,7 @@ import { getActiveBackend, isSourceFailure, type Backend, type BackendSource } f
 import { getOrCreateStream, isPreparing, evictReadyByVideoPath, setPrepareFn, cleanupExpiredCache, isVideoPathBroken, markVideoPathBroken, clearVideoPathBroken, type PlaySource } from './streamCache.js';
 import { recall, keyOf, sourcesOf } from './sourceMemory.js';
 import { logPlayed, logPlayFailed } from '../utils/stepTiming.js';
+import { playedFrom, failedFor } from './searchMemory.js';
 import { pressOf, type Press } from '../status/plays.js';
 import { getFallbackGroup } from './fallbackManager.js';
 import { getDeliveryLog, WebDav404Error, isPlayEntryActive } from './utils.js';
@@ -174,10 +175,12 @@ function cleanupRecentDeliveries(): void {
 const playedLogged = new Set<string>();
 const PLAYED_LOG_TTL_MS = 15_000;
 
-/** The press's `played` step line (#242): this Source's video is served now. */
-function logPlayedOnce(req: Request, source: { title: string; indexerName?: string; flow?: string; proof?: string }, videoPath?: string, press?: Press): void {
+/** The press's `played` step line (#242): this Source's video is served now. Search memory learns the way that found
+ *  it (#387). */
+function logPlayedOnce(req: Request, source: { title: string; indexerName?: string; flow?: string; proof?: string; foundBy?: string[] }, videoPath: string | undefined, press: Press | undefined, play: PlayContext | undefined): void {
   // The Status page's play (#329): this press played now (a repeat of an ended press is ignored there).
   press?.played(source.title, source.indexerName);
+  playedFrom(play, source);
   const entry = `${req.params.filename ?? '-'}::${typeof req.query.t === 'string' ? req.query.t : ''}::${source.title}`;
   if (playedLogged.has(entry)) return;
   playedLogged.add(entry);
@@ -588,7 +591,7 @@ export async function handleStream(
         // no library check, no submission. If the file is gone we fall through
         // to a fresh candidate loop via the live videoPathExists gate above.
         if (verbose) console.log(`📦 Stream dedup hit (delivered ${Math.round((Date.now() - cached.timestamp) / 1000)}s ago)`);
-        logPlayedOnce(req, cached.played, cached.streamData.videoPath, press);
+        logPlayedOnce(req, cached.played, cached.streamData.videoPath, press, play);
         await serveVideo(req, res, cached.streamData);
         return;
       }
@@ -640,7 +643,7 @@ export async function handleStream(
         logLobbyServe(sessionKey, streamData.videoPath);
         if (streamData.sourceTitle) {
           const fromGroup = fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.candidates.find(c => c.title === streamData.sourceTitle) : undefined;
-          logPlayedOnce(req, { title: streamData.sourceTitle, indexerName: fromGroup?.indexerName, flow: fromGroup?.flow, proof: fromGroup?.proof }, streamData.videoPath, press);
+          logPlayedOnce(req, { title: streamData.sourceTitle, indexerName: fromGroup?.indexerName, flow: fromGroup?.flow, proof: fromGroup?.proof, foundBy: fromGroup?.foundBy }, streamData.videoPath, press, play);
         }
         await serveVideo(req, res, streamData);
         return;
@@ -773,7 +776,7 @@ export async function handleStream(
     if (candidate !== dedupCandidate) {
       recentDeliveries.set(dedupKey(backend, candidate, play), { streamData, timestamp: Date.now(), played: candidate });
     }
-    logPlayedOnce(req, candidate, streamData.videoPath, press);
+    logPlayedOnce(req, candidate, streamData.videoPath, press, play);
     await serveVideo(req, res, streamData);
   };
 
@@ -878,6 +881,7 @@ export async function handleStream(
       const err = error as Error;
       console.error(`\u274C Stream failed [${i + 1}/${maxCandidates}] ${candidate.title}: ${err.message}`);
       logPlayFailed(candidate.title, candidate.indexerName, err);
+      failedFor(play, candidate);
     }
   }
 
@@ -902,6 +906,7 @@ export async function handleStream(
         if (isClientDisconnect(error)) return;
         console.error(`❌ Stream failed [1/${maxCandidates}] ${first.title}: ${(error as Error).message}`);
         logPlayFailed(first.title, first.indexerName, error);
+        failedFor(play, first);
       }
     }
   }

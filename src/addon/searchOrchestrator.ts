@@ -15,11 +15,12 @@ import { ProwlarrSearcher } from '../searchers/prowlarrSearcher.js';
 import { NzbhydraSearcher } from '../searchers/nzbhydraSearcher.js';
 import { EasynewsSearcher } from '../searchers/easynewsSearcher.js';
 import { UsenetIndexer, type IndexerCaps } from '../types.js';
-import { waysOf, idWaysOf, foundBy, foundByName, nameWay, idWay, withNames, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type NameFrom } from './kaijuSearch.js';
+import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type NameFrom, type RememberedWay } from './kaijuSearch.js';
 import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
 import type { AnimeNumbers } from '../anime/animeNumbering.js';
+import { forgetSearchWay } from '../play/searchMemory.js';
 
 // When SEARCH_TIMEOUT env is set, force it onto every Newznab indexer for this search cycle.
 // Returns the original reference when no override is active — no allocation cost in the common path.
@@ -78,6 +79,28 @@ export interface SearchContext {
   /** An anime episode's numbers (#384): counted straight through, and its own cour's (Anime-Lists). Kaiju Search asks
    *  by them from its first search, and Search Flow takes a release that fits one as sure. */
   animeNumbers?: AnimeNumbers;
+  /** Search memory (GLOSSARY, #387): the show (its IMDb or TVDB id) and the way that found its last played Source.
+   *  Kaiju Search asks that way, names what it finds `memory:` and, when it finds nothing, forgets it. */
+  remembered?: { show: string; way: RememberedWay };
+}
+
+/**
+ * The query Search memory adds (#387): the remembered name in the remembered numbering, when the search does not ask it
+ * already (an anime's main name and other names in their season, and counted straight through or in its own cour when
+ * it asks by its numbers from the start). Counted straight through, with the number the absolute fallback takes. None
+ * for a cour's own numbering the search does not know, or without a season and an episode.
+ */
+function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numbering: 'season' | 'absolute'; absoluteEp?: number } | undefined {
+  const way = ctx.remembered?.way;
+  if (!way || ctx.type !== 'series' || ctx.season === undefined || ctx.episode === undefined) return undefined;
+  const named = way.name === ctx.title || (ctx.isAnime && (ctx.additionalTitles ?? []).includes(way.name));
+  if (way.numbering === 'season') return named ? undefined : { name: way.name, numbering: 'season' };
+  if (way.numbering !== 'absolute') return undefined;
+  if (fromStart && ctx.animeNumbers?.absolute !== undefined && named) return undefined;
+  const absoluteEp = ctx.animeNumbers?.absolute ?? ctx.absoluteEpisodeNumber
+    ?? (ctx.tvdbPriorSeasonsCount !== undefined ? ctx.tvdbPriorSeasonsCount + ctx.episode : undefined)
+    ?? (ctx.priorSeasonsEpisodeCount !== undefined ? ctx.priorSeasonsEpisodeCount + ctx.episode : undefined);
+  return absoluteEp === undefined ? undefined : { name: way.name, numbering: 'absolute', absoluteEp };
 }
 
 /**
@@ -86,9 +109,13 @@ export interface SearchContext {
 export function indexManagerSearch(ctx: SearchContext, onAnswer?: OnAnswer): Promise<any[]> {
   const title = flowTitleOf(ctx);
   const dev = devSwitchOn();
-  return withFlowTitle(title, () => withNames(ctx, async () => {
+  return withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, async memoryAsked => {
     const asked: AskedIndexer[] = [];
     const results = await askIndexManager(ctx, asked, onAnswer);
+    // One miss forgets it (#387): the remembered way was asked and found nothing.
+    if (ctx.remembered && memoryAsked() && !results.some(r => (r.foundBy ?? []).some(isMemoryWay))) {
+      forgetSearchWay(ctx.remembered.show, 'it found nothing');
+    }
     if (dev) logSearchLines(searchLog(ctx), asked, markSources(results, title), droppedBy(), managerName());
     return results;
   }), dev);
@@ -428,7 +455,17 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                   tasks.push(byNumber(name, absolute, 'absolute').then(r => foundByName(r, name, 'absolute')));
                 }
               }
-              if (own) tasks.push(byNumber(own.name, own.episode, 'own cour').then(r => foundBy(r, `name:manami:own "${own.name}"`)));
+              if (own) tasks.push(byNumber(own.name, own.episode, 'own cour').then(r => foundBy(r, ownCourWay(own.name))));
+            }
+
+            // Search memory (#387): the remembered way, when none of the queries above asks it (a show that is not
+            // anime, whose other names are not asked; a numbering not asked from the start).
+            const memory = memoryAsk(ctx, fromStart);
+            if (memory && season !== undefined && episode !== undefined) {
+              const { name, numbering, absoluteEp } = memory;
+              tasks.push(withSubBuffer(`TV text search [Search memory: "${name}" ${numbering}]`, () => searcher.searchTVShow(
+                imdbId, name, season, episode, episodesInSeason, year, country, undefined, 'text', undefined, titleYear,
+                absoluteEp === undefined ? { includePacks: false } : { numberingScheme: isAnime ? 'number' : 'absolute', absoluteEp })).then(r => foundByName(r, name, numbering)));
             }
 
             if (type === 'series' && season !== undefined) {
@@ -814,7 +851,7 @@ export function easynewsSearch(ctx: SearchContext): Promise<any[]> {
   if (!config.easynewsEnabled || !config.easynewsUsername || !config.easynewsPassword) return Promise.resolve([]);
   const title = flowTitleOf(ctx);
   const dev = devSwitchOn();
-  return withFlowTitle(title, () => withNames(ctx, () => withSearchIndexer('EasyNews', async () => {
+  return withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, () => withSearchIndexer('EasyNews', async () => {
     const results = await askEasynews(ctx);
     if (dev) logSearchLines(searchLog(ctx), [{ source: 'EasyNews', ids: [] }], markSources(results, title), droppedBy(), 'EasyNews');
     return results;

@@ -38,6 +38,8 @@ import { waysOf, releaseSourcesOf } from './kaijuSearch.js';
 import { verifiedMarks } from './verifiedMarks.js';
 import { buildStreams, candidatesOf } from './streamBuilder.js';
 import { recall } from '../play/sourceMemory.js';
+import { showOf, rememberedWay } from '../play/searchMemory.js';
+import { ASKED_OTHER_NAMES } from '../anime/otherNames.js';
 import type { ReleaseSource } from '../play/types.js';
 import { requestContext } from '../requestContext.js';
 import { parseAnimeId, resolveAnimeId } from '../anime/animeIdResolver.js';
@@ -117,6 +119,10 @@ export function buildSearchCacheKey(manifestKey: string, type: string, id: strin
  * provided directly. See the inline comments in the anime branch for the
  * Cinemeta-cumulative caveat.
  */
+/** A show's TVDB id: the request's, the anime database's for an anime id, or the offline lists' for its IMDb id. */
+const showTvdbIdOf = (imdbId: string, tvdbIdFromRequest: number | undefined, animeResolved: ReturnType<typeof resolveAnimeId>): number | undefined =>
+  tvdbIdFromRequest ?? (animeResolved?.tvdbId ? parseInt(animeResolved.tvdbId, 10) : undefined) ?? lookupByImdbId(imdbId)?.tvdbId;
+
 async function resolveTitleAndBuildSearchCtx(args: {
   type: string;
   imdbId: string;
@@ -175,10 +181,26 @@ async function resolveTitleAndBuildSearchCtx(args: {
 
   // An anime episode's numbers (#384): counted straight through, and its own cour's (the Anime-Lists offsets of its
   // TVDB show).
-  const showTvdbId = tvdbIdFromRequest ?? (animeResolved?.tvdbId ? parseInt(animeResolved.tvdbId, 10) : undefined) ?? lookupByImdbId(imdbId)?.tvdbId;
+  const showTvdbId = showTvdbIdOf(imdbId, tvdbIdFromRequest, animeResolved);
   const numbers = titleInfo.isAnime && type === 'series'
     ? animeNumbers({ season, episode, absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber, tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount, priorSeasonsEpisodeCount: titleInfo.priorSeasonsEpisodeCount, tvdbId: showTvdbId })
     : undefined;
+
+  // Search memory (#387): the way that found the show's last played Source. Its name takes one of an anime's 3 name
+  // slots, the last one's, even when outside this episode's top 3 (the name it pushes out stays Search Flow's proof).
+  const show = type === 'series' ? showOf(imdbId, showTvdbId) : undefined;
+  const way = rememberedWay(show);
+  let { additionalTitles, knownNames } = titleInfo;
+  const nameOrigins = { ...(titleInfo.nameOrigins ?? {}) };
+  if (way && way.name !== titleInfo.title) {
+    if (titleInfo.isAnime && !(additionalTitles ?? []).includes(way.name)) {
+      const kept = (additionalTitles ?? []).slice(0, ASKED_OTHER_NAMES - 1);
+      const pushedOut = (additionalTitles ?? []).slice(ASKED_OTHER_NAMES - 1);
+      additionalTitles = [...kept, way.name];
+      knownNames = [...pushedOut, ...(knownNames ?? []).filter(n => n !== way.name)];
+    }
+    nameOrigins[way.name] = way.from;
+  }
 
   const searchCtx: SearchContext = {
     type, imdbId,
@@ -190,17 +212,18 @@ async function resolveTitleAndBuildSearchCtx(args: {
     priorSeasonsEpisodeCount: titleInfo.priorSeasonsEpisodeCount,
     absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber,
     tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount,
-    additionalTitles: titleInfo.additionalTitles,
-    nameOrigins: titleInfo.nameOrigins,
+    additionalTitles,
+    ...(Object.keys(nameOrigins).length > 0 ? { nameOrigins } : {}),
     isAnime: titleInfo.isAnime,
     titleYear: titleInfo.titleYear,
     searchAliases: titleInfo.searchAliases,
     episodeAired: titleInfo.episodeAired,
-    knownNames: titleInfo.knownNames,
+    knownNames,
     runtime: titleInfo.runtime,
     animeResolvedIds: animeResolved ?? undefined,
     tvdbIdFromRequest,
     ...(numbers && (numbers.absolute !== undefined || numbers.own) ? { animeNumbers: numbers } : {}),
+    ...(show && way ? { remembered: { show, way } } : {}),
   };
 
   return { titleInfo, searchCtx };
@@ -357,6 +380,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     const playOf = (titleMeta: TitleMeta) => makePlayContext({
       manifestKey: requestManifestKey, type, imdbId, season, episode,
       aired: titleMeta.episodeAired, episodesInSeason: titleMeta.episodesInSeason, flow: titleMeta.flow,
+      show: type === 'series' ? showOf(imdbId, showTvdbIdOf(imdbId, tvdbIdFromRequest, animeResolved)) : undefined,
     });
     // A list's raw results as the list holds them, dead marks and the user's filters and sort applied, without the
     // list's step lines or logs.

@@ -20,6 +20,9 @@ export interface PlayContext {
   /** The title as Search Flow judges a release against it: the Play-time check's extra proof reads it (#286). Absent
    *  in a group saved before it and in a tile's envelope: no extra proof then. */
   flow?: FlowTitle;
+  /** The show an episode is of, as Search memory keys it (its IMDb id, else `tvdb:<id>`, #387). Absent for a film, and
+   *  in a group saved before #387 or a tile's envelope: a play then teaches Search memory nothing. */
+  show?: string;
 }
 
 /**
@@ -39,8 +42,9 @@ export function makePlayContext(title: {
   aired?: string;
   episodesInSeason?: number;
   flow?: FlowTitle;
+  show?: string;
 }): PlayContext {
-  const { manifestKey, type, imdbId, season, episode, aired, episodesInSeason, flow } = title;
+  const { manifestKey, type, imdbId, season, episode, aired, episodesInSeason, flow, show } = title;
   return {
     sessionKey: sessionKeyOf(manifestKey, type, imdbId, season, episode),
     type,
@@ -49,6 +53,7 @@ export function makePlayContext(title: {
     ...(aired ? { aired } : {}),
     ...(episodesInSeason !== undefined ? { episodesInSeason } : {}),
     ...(flow ? { flow } : {}),
+    ...(show && type === 'series' ? { show } : {}),
   };
 }
 

@@ -47,6 +47,9 @@ export interface FallbackCandidate {
   /** The Release's Sources, one per indexer, in search order (#299). Absent in a group saved before #300, and for
    *  EasyNews: then the candidate is its only Source. */
   sources?: ReleaseSource[];
+  /** The ways that found it (Kaiju Search's FoundBy, #380): Search memory remembers the way a played Source was found
+   *  and the Walk tries what its way found first (#387). Absent in a group saved before #387. */
+  foundBy?: string[];
 }
 
 export interface FallbackGroup {
