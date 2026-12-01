@@ -53,6 +53,17 @@ try {
     '/results': { draft: async (page) => {
       await page.getByRole('checkbox', { name: '720p' }).uncheck();
       await page.getByText('Unsaved changes').waitFor();
+    },
+    // The entry style's other two previews (#337), picked as a draft.
+    compact: async (page) => {
+      await page.getByRole('radio', { name: /^Compact/ }).check();
+      await page.getByText('Unsaved changes').waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled; a full-page shot draws sticky parts where they are
+    },
+    'release-name': async (page) => {
+      await page.getByRole('radio', { name: /^Release name/ }).check();
+      await page.getByText('Unsaved changes').waitFor();
+      await page.evaluate(() => window.scrollTo(0, 0)); // the click scrolled; a full-page shot draws sticky parts where they are
     } },
   };
   for (const p of PATHS) {
