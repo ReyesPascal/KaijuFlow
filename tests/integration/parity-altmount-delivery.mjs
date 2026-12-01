@@ -1,5 +1,6 @@
 // Pipe and direct delivery against fake AltMount (#23). Application modules are real; the Backend is fake.
-// Ultimate Fallback off (the owner's setup, with it on, is parity-play-time-check). Checks what the player receives, and that seeking works.
+// The Play entry has no switch since #332, so KaijuFlow's own delivery answers a list entry with a 302 to its video
+// route (/v), which a player follows (playThrough). Checks what the player receives, and that seeking works.
 // Every Source is checked when it is played (#191): the fake news server holds their articles.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,17 +38,28 @@ try {
   const results = [];
   const check = async (id, fn) => { const before = backend.requests.length; try { await fn(); results.push({ id, status: 'pass' }); } catch (e) { results.push({ id, status: 'fail', error: String(e), requests: backend.requests.slice(before).slice(-15) }); } };
   const get = (url, range) => fetch(url, { headers: range ? { Range: range } : {}, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+  /** What a player gets from KaijuFlow's own delivery: the 302 to KaijuFlow's video route, followed with the same Range. */
+  const playThrough = async (url, range) => {
+    const r = await get(url, range);
+    assert.equal(r.status, 302, 'KaijuFlow\'s own delivery redirects to its video route');
+    await r.arrayBuffer();
+    const loc = new URL(r.headers.get('location'), url);
+    assert.equal(loc.origin, new URL(url).origin, 'to KaijuFlow, not the Backend');
+    assert.match(loc.pathname, /\/play\/v$/, 'to the video route');
+    assert.ok(!leaks(loc.href), 'key must not appear in the redirect');
+    return get(loc.href, range);
+  };
 
   for (const method of ['proxy', 'pipe']) {
     await check(`${method}-plays-seeks-hides-key`, async () => {
       configData.playDeliveryMethod = method;
       const media = mediaFor(method), title = `KaijuFlow.Delivery.${method}.2026.1080p.WEB-DL.H264`;
       const url = tileUrl(backend.addMovie(method, title, media), title);
-      const full = await get(url);
-      assert.equal(full.status, 200, 'should play inline, not redirect');
+      const full = await playThrough(url);
+      assert.equal(full.status, 200, 'should play');
       assertBytes(Buffer.from(await full.arrayBuffer()), media);
       assert.ok(!leaks(headerText(full.headers)), 'key must not appear in headers the player receives');
-      const seek = await get(url, 'bytes=10-29');
+      const seek = await playThrough(url, 'bytes=10-29');
       assert.equal(seek.status, 206, 'seek should return 206');
       assertBytes(Buffer.from(await seek.arrayBuffer()), media.subarray(10, 30));
       assert.equal(seek.headers.get('content-range'), `bytes 10-29/${media.length}`);
@@ -82,8 +94,8 @@ try {
     configData.playDeliveryMethod = 'proxy';
     const media = mediaFor('now'), title = 'KaijuFlow.Delivery.now.2026.1080p.WEB-DL.H264';
     const url = tileUrl(backend.addMovie('now', title, media), title);
-    const first = await get(url);
-    assert.equal(first.status, 200, 'proxy plays inline');
+    const first = await playThrough(url);
+    assert.equal(first.status, 200, 'proxy plays');
     assertBytes(Buffer.from(await first.arrayBuffer()), media);
     configData.playDeliveryMethod = 'direct';
     const second = await get(url);
@@ -92,7 +104,7 @@ try {
     assert.match(second.headers.get('location'), /\/api\/files\/stream\?/, 'it points at AltMount\'s file route');
     assert.equal(backend.submitsFor('now'), 1, 'the next request makes no new import');
     configData.playDeliveryMethod = 'pipe';
-    const third = await get(url, 'bytes=10-29');
+    const third = await playThrough(url, 'bytes=10-29');
     assert.equal(third.status, 206, 'and back to KaijuFlow\'s own delivery once the method is pipe');
     assertBytes(Buffer.from(await third.arrayBuffer()), media.subarray(10, 30));
   });
@@ -100,8 +112,9 @@ try {
   await check('proxy-default-for-unset-method', async () => {
     configData.playDeliveryMethod = 'proxy';
     const media = mediaFor('dflt'), title = 'KaijuFlow.Delivery.dflt.2026.1080p.WEB-DL.H264';
-    const r = await get(tileUrl(backend.addMovie('dflt', title, media), title));
+    const r = await playThrough(tileUrl(backend.addMovie('dflt', title, media), title));
     assert.equal(r.status, 200);
+    assertBytes(Buffer.from(await r.arrayBuffer()), media);
   });
   Object.assign(report, { status: results.every(r => r.status === 'pass') ? 'pass' : 'fail', results });
 } catch (e) { Object.assign(report, { status: 'fail', error: String(e?.stack || e) }); }

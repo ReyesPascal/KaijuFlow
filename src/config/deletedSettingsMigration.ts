@@ -13,7 +13,13 @@ const DELETED: Record<string, string[]> = {
     'autoQueueMode'],
   // Backups (#192): only the Source being played is prepared, the next only when it fails. The list entry's attempts
   // cap (#228): a failed list entry walks on through the whole list, as the cap's default did.
-  ultimateFallback: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts'],
+  ultimateFallback: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts',
+    // The old Ultimate Fallback group (#332): the main switch (the Play entry is always on), "when a clicked entry
+    // fails" (walking on is the only way), the preference mode and both sets of wait times (env only), the Sources
+    // checked at once (env only), the articles to sample (fixed at 3) and the archive switch.
+    'enabled', 'userPickFallback', 'preferenceMode', 'candidateCount', 'sampleCount', 'archiveInspection',
+    'priorityMoviesTimeoutSeconds', 'priorityTvTimeoutSeconds', 'prioritySeasonPackTimeoutSeconds',
+    'speedMoviesTimeoutSeconds', 'speedTvTimeoutSeconds', 'speedSeasonPackTimeoutSeconds'],
   // The old global search methods (Kaiju Search, #285: every indexer is asked by ID and by name at once).
   // The priority dedup (#299: an upload on several indexers is one Release).
   searchConfig: ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime', 'indexerPriorityDedup'],
@@ -29,11 +35,17 @@ const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
 
 /** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), and the priority
  *  dedup's order of indexers (#299). */
-const DELETED_TOP = ['useTextSearch', 'indexerPriority'];
+const DELETED_TOP = ['useTextSearch', 'indexerPriority',
+  // The AltMount prepare cap (#332): env only (ALTMOUNT_PREPARE_TIMEOUT).
+  'altmountPrepareTimeout'];
 
 /** Env vars of the deleted settings: set, they are ignored (startup says so). */
 export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_BACKUPS', 'ULTIMATE_FALLBACK_BACKUP_PROCESSING_LIMIT',
-  'ULTIMATE_FALLBACK_MAX_ATTEMPTS'];
+  'ULTIMATE_FALLBACK_MAX_ATTEMPTS',
+  // The old Ultimate Fallback group (#332); its wait times and Sources checked at once stay as env.
+  'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
+  'ULTIMATE_FALLBACK_SAMPLE_COUNT', 'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT',
+  'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT'];
 
 /** Drop every deleted setting from a config (or from the sections a save sends). True when anything changed. */
 export function dropDeletedSettings(c: Record<string, unknown>): boolean {

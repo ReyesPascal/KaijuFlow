@@ -17,7 +17,6 @@ import {
   Bot,
   Trophy,
   Heart,
-  Crown,
   GripVertical,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -58,11 +57,6 @@ export interface DashboardTabProps {
   autoPlay: AutoPlayState;
   streamDisplayConfig: StreamDisplayConfig;
   healthChecks: HealthChecksState;
-  ultimateFallback: {
-    enabled: boolean;
-    candidateCount: number;
-    preferenceMode: 'priority' | 'speed';
-  };
   statsData: any;
   fetchStats: () => void;
   hasIndexers: boolean;
@@ -93,7 +87,6 @@ export function DashboardTab({
   autoPlay,
   streamDisplayConfig,
   healthChecks,
-  ultimateFallback,
   statsData,
   fetchStats,
   hasIndexers,
@@ -105,8 +98,6 @@ export function DashboardTab({
   handleCardDrop,
   handleCardDragEnd,
 }: DashboardTabProps) {
-  // Ultimate Fallback, the Play-time check's engine, is on for AltMount since #190.
-  const ufActive = ultimateFallback.enabled;
   // Each Source is checked when it is played (#191): that needs an enabled health-check provider.
   const hasHealthProvider = healthChecks.providers.some(p => p.enabled);
 
@@ -654,59 +645,6 @@ export function DashboardTab({
                             return `${parts.join(', ')} of ${total} provider${total !== 1 ? 's' : ''} · each Source checked when played`;
                           })()
                         : 'Click to add a provider →'}
-                    </div>
-                  </div>
-                ),
-                ultimateFallback: (
-                  <div
-                    key="ultimateFallback"
-                    draggable
-                    onDragStart={() => handleCardDragStart('ultimateFallback')}
-                    onDragOver={(e) => handleCardDragOver(e, 'ultimateFallback')}
-                    onDrop={(e) => handleCardDrop(e, 'ultimateFallback')}
-                    onDragEnd={handleCardDragEnd}
-                    className={clsx(
-                      "card p-4 group transition-all relative overflow-hidden cursor-move hover:!border-amber-400/50 hover:!shadow-amber-500/30 active:!border-amber-400/50 active:!shadow-amber-500/30",
-                      isDragging && "opacity-50 scale-95",
-                      isOver && "ring-2 ring-amber-400 scale-105",
-                      ufActive && "!border-amber-500/30"
-                    )}
-                    onClick={() => {
-                      if (!draggedCard) setActiveOverlay('ultimateFallback');
-                    }}
-                  >
-                    {ufActive && (
-                      <div className="absolute inset-0 bg-gradient-to-r from-amber-500/5 via-transparent to-yellow-500/5" />
-                    )}
-                    <div className="relative flex items-center gap-3 mb-2">
-                      <GripVertical className="w-4 h-4 text-slate-600" />
-                      <div className={clsx(
-                        "w-6 h-6 rounded-lg flex items-center justify-center",
-                        ufActive
-                          ? "bg-gradient-to-br from-amber-500 to-yellow-600 shadow-lg shadow-amber-500/25"
-                          : "bg-slate-700"
-                      )}>
-                        <Crown className="w-3.5 h-3.5 text-white" />
-                      </div>
-                      <span className={clsx(
-                        "text-sm font-medium",
-                        ufActive
-                          ? "bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-400 bg-clip-text text-transparent"
-                          : "text-slate-400"
-                      )}>Ultimate Fallback</span>
-                    </div>
-                    <div className={clsx(
-                      "relative text-3xl font-bold transition-colors",
-                      ufActive
-                        ? "bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-400 bg-clip-text text-transparent"
-                        : "group-hover:text-amber-400 group-active:text-amber-400"
-                    )}>
-                      {ufActive ? 'Enabled' : 'Disabled'}
-                    </div>
-                    <div className="relative text-xs text-slate-500 mt-1">
-                      {ufActive
-                        ? `${ultimateFallback.candidateCount} candidate${ultimateFallback.candidateCount !== 1 ? 's' : ''} · ${ultimateFallback.preferenceMode === 'priority' ? 'Priority' : 'Speed'} mode`
-                        : 'Click to configure \u2192'}
                     </div>
                   </div>
                 ),
