@@ -4,10 +4,13 @@
  * (a maybe that fits one is sure).
  *
  * The order, the most common first: the English name (TVDB's, else TMDB's, else Cinemeta's: the facts' precedence),
- * then the romaji (Manami's title), then the names the most places give, the shortest first among as many. A name is
- * one spelling: two that differ only in accents, case or punctuation are one ("Sōsō no Frieren", "Soso no Frieren"),
- * the first place that gave it its origin. Only names in Latin letters of 4 or more count: a release is named in them
- * ("葬送のフリーレン" or "sl" finds nothing a release is named by).
+ * then the romaji (Manami's title), then the names the most places give, among as many in the order the places give
+ * them (TVDB's aliases, TMDB's alternative titles, Manami's synonyms), never the shortest first: that took Manami's
+ * abbreviations ("OneP", "db s6"), which no release is named by (r2-6). A name is one spelling: two that differ only in
+ * accents, case or punctuation are one ("Sōsō no Frieren", "Soso no Frieren"), the first place that gave it its
+ * origin; a spelling of the main name is not another name ("SPY × FAMILY" for "Spy x Family", TVDB's "One Piece
+ * (1998)"). Only names in Latin letters of 4 or more count: a release is named in them ("葬送のフリーレン" or "sl" finds
+ * nothing a release is named by).
  */
 
 import type { NameFrom } from '../addon/kaijuSearch.js';
@@ -21,8 +24,15 @@ export const ASKED_OTHER_NAMES = 3;
 /** A name with its accents taken off ("Sōsō no Furīren" → "Soso no Furiren"), as releases spell it. */
 const unaccented = (name: string): string => name.normalize('NFKD').replace(/\p{M}/gu, '').normalize('NFC').trim();
 
-/** A name's spelling: lower-case letters and digits, nothing else. */
-const spelling = (name: string): string => unaccented(name).toLowerCase().replace(/[^a-z0-9]/g, '');
+/** A name's spelling: lower-case letters and digits, nothing else, `×` read as `x` ("SPY×FAMILY" is "Spy x Family"). */
+const spelling = (name: string): string => unaccented(name).toLowerCase().replace(/×/g, 'x').replace(/[^a-z0-9]/g, '');
+
+/** Whether a name is a spelling of the main name: the same spelling, or that name with a year after it (TVDB's "One
+ *  Piece (1998)", a year telling two shows apart that no release puts there). */
+const spellsMain = (name: string, main: string): boolean => {
+  const n = spelling(name), m = spelling(main);
+  return n === m || (n.startsWith(m) && /^(19|20)\d\d$/.test(n.slice(m.length)));
+};
 
 /** Whether a release can be named by it: every letter Latin, once accents are off, and 4 or more letters or digits. */
 export const isReleaseName = (name: string): boolean =>
@@ -34,7 +44,7 @@ export const isReleaseName = (name: string): boolean =>
  * `ASKED_OTHER_NAMES`) and the rest, neither holding the main name.
  */
 export function rankOtherNames(main: string, english: OtherName[], romaji: OtherName[], more: OtherName[]): { asked: OtherName[]; known: OtherName[] } {
-  const usable = (n: OtherName) => !!n.name && isReleaseName(n.name);
+  const usable = (n: OtherName) => !!n.name && isReleaseName(n.name) && !spellsMain(n.name, main);
   const all = [...english, ...romaji, ...more].filter(usable);
   // Each spelling: its first name and origin, and every place that gave it.
   const first = new Map<string, OtherName>();
@@ -49,9 +59,9 @@ export function rankOtherNames(main: string, english: OtherName[], romaji: Other
   take(english.find(usable));
   take(romaji.find(usable));
   const rest = [...first.keys()].filter(k => !ranked.includes(k));
-  rest.sort((a, b) => places.get(b)!.size - places.get(a)!.size || first.get(a)!.name.length - first.get(b)!.name.length);
+  rest.sort((a, b) => places.get(b)!.size - places.get(a)!.size); // a stable sort: as many places, the places' order
   ranked.push(...rest);
-  const others = ranked.filter(k => k !== spelling(main)).map(k => first.get(k)!);
+  const others = ranked.map(k => first.get(k)!);
   return { asked: others.slice(0, ASKED_OTHER_NAMES), known: others.slice(ASKED_OTHER_NAMES) };
 }
 
