@@ -147,9 +147,10 @@ const scenarios = [
     run: async w => withTmdb(w, async () => {
       assert.deepEqual([...w.animeLists.asked].sort(), [...LIST_DOWNLOADS].sort(), 'every offline list came from the fake lists');
       // Frieren S01E05: the lists' Kitsu title, "Sousou no Frieren", names it (#398), its top 3 other names after it
-      // (#383): TMDB's English name, then Manami's synonyms.
+      // (#383): TMDB's English name, then the names given most (r2-6): the two romanisations both TMDB (for one country
+      // each) and Manami give.
       const anime = await asked(w, 'series', 'tt22248376:1:5');
-      const frierenNames = ['Sousou no Frieren', 'Frieren Beyond Journeys End', 'Frieren', 'Soso no Frieren'];
+      const frierenNames = ['Sousou no Frieren', 'Frieren Beyond Journeys End', 'Soso no Frieren', 'Soso no Furiren'];
       assert.deepEqual(namesAsked(anime.names), frierenNames, 'the anime episode asked by its Kitsu title, then its other names');
       // Each name also by the episode counted straight through, from the first search (#384).
       for (const n of frierenNames) assert.ok(anime.names.includes(`${n} 05`), `${n} 05 asked: ${JSON.stringify(anime.names)}`);
@@ -280,6 +281,48 @@ const scenarios = [
     })),
   },
   {
+    // #382, r2-10: a show's year from the best place that answered, TVDB, then TMDB, then Cinemeta. A release dated the
+    // show's year and with no episode marker is a maybe the loose rule keeps only by that year (it drops one dated more
+    // than a year off): TVDB's 2026 over Cinemeta's 2019 for a show both know, TMDB's 2017 over Cinemeta's 2015 for
+    // Money Heist with TVDB's capture hidden.
+    name: 'a show\'s year comes from TVDB, then TMDB, then Cinemeta',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const show = 'tt0382104', name = 'KaijuFlow Year Harbor';
+      w.cinemeta.addShow(show, { name, year: '2019', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
+      w.tvdb.addShow(show, name, [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-07-0${e}` })));
+      const tvdbDated = 'KaijuFlow.Year.Harbor.2026.1080p.WEB.H264-KFYR1';
+      offerNamed(w, `${name} S01E01`, [tvdbDated]);
+      const byTvdb = await searched(w, 'series', `${show}:1:1`);
+      assert.deepEqual(byTvdb.ways['name:main:season'], [[tvdbDated, 'maybe', null]], `kept by TVDB's year: ${JSON.stringify(byTvdb.ways)}`);
+      w.cinemeta.addShow('tt6468322', { name: 'KaijuFlow Cinemeta Heist', year: '2015', episodes: [1, 2, 3, 4].map(e => ({ season: 1, episode: e })) });
+      const tmdbDated = 'Money.Heist.2017.1080p.WEB.H264-KFYR2';
+      offerNamed(w, 'Money Heist S01E04', [tmdbDated]);
+      const unhide = w.tvdb.hide('tt6468322');
+      let byTmdb;
+      try { byTmdb = await searched(w, 'series', 'tt6468322:1:4'); } finally { unhide(); }
+      assert.deepEqual(byTmdb.ways['name:main:season'], [[tmdbDated, 'maybe', null]], `kept by TMDB's year: ${JSON.stringify(byTmdb.ways)}`);
+      return { byTvdb, byTmdb };
+    })),
+  },
+  {
+    // #382, r2-10: an episode's facts from TVDB before Cinemeta. The number counted straight through that the absolute
+    // fallback asks when the name found nothing is TVDB's own (S02E02: TVDB numbers it 7), else TVDB's count of the
+    // seasons before (S02E03, which TVDB has not numbered: 4 + 3), not Cinemeta's (3 episodes before season 2).
+    name: 'an episode\'s number counted straight through comes from TVDB before Cinemeta',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0382105', name = 'KaijuFlow Count Harbor';
+      const cinemeta = [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]];
+      w.cinemeta.addShow(show, { name, year: '2026', episodes: cinemeta.map(([season, episode]) => ({ season, episode })) });
+      const tvdb = [[1, 1, 1], [1, 2, 2], [1, 3, 3], [1, 4, 4], [2, 1, 6], [2, 2, 7], [2, 3, 0]]; // season 1 holds a fourth episode
+      w.tvdb.addShow(show, name, tvdb.map(([season, episode, absolute], i) => ({ season, episode, absolute, aired: `2026-08-${String(i + 1).padStart(2, '0')}` })));
+      const own = await searched(w, 'series', `${show}:2:2`);
+      assert.ok(own.names.includes(`${name} E07`) && !own.names.includes(`${name} E05`), `asked by TVDB's own number: ${JSON.stringify(own.names)}`);
+      const counted = await searched(w, 'series', `${show}:2:3`);
+      assert.ok(counted.names.includes(`${name} E07`) && !counted.names.includes(`${name} E06`), `asked by TVDB's count: ${JSON.stringify(counted.names)}`);
+      return { own: own.names, counted: counted.names };
+    }),
+  },
+  {
     // #382: each source down in turn; the list still comes, at once, from the others (Cinemeta the backstop with no key).
     name: 'with each source down in turn the list still comes, from the others',
     run: async w => withTmdb(w, () => withTvdb(w, async () => {
@@ -287,12 +330,12 @@ const scenarios = [
         source.down();
         try { return await timed(w, type, id); } finally { source.up(); }
       };
-      // Cinemeta down: Dragon Ball Super named by TMDB.
-      // (TVDB's capture knows it too: hidden here, #398.)
-      const unhide = w.tvdb.hide('tt4644488');
+      // Cinemeta down: Money Heist named by TMDB, the one place left that knows it: TVDB's capture is hidden (#398), and
+      // the offline anime lists do not know it (they name Dragon Ball Super by its Kitsu title whatever TMDB says, r2-9).
+      const unhide = w.tvdb.hide('tt6468322');
       let noCinemeta;
-      try { noCinemeta = await down(w.cinemeta.source, 'series', 'tt4644488:1:1'); } finally { unhide(); }
-      assert.equal(noCinemeta.names[0], 'Dragon Ball Super S01E01', 'named by TMDB with Cinemeta down');
+      try { noCinemeta = await down(w.cinemeta.source, 'series', 'tt6468322:1:3'); } finally { unhide(); }
+      assert.equal(noCinemeta.names[0], 'Money Heist S01E03', 'named by TMDB with Cinemeta down');
       // TMDB down: a film named by Cinemeta.
       w.cinemeta.add('tt0382201', { name: 'KaijuFlow Lookup Lantern', year: '2026' });
       const noTmdb = await down(w.tmdb.source, 'movie', 'tt0382201');
@@ -328,20 +371,21 @@ const scenarios = [
   },
   {
     // #383: an anime is asked by its main name (the lists' Kitsu title) and at most 3 other names, the most common first:
-    // the English name (TVDB's here), the romaji (the main name already), then the names most places give ("Frieren":
-    // TVDB's English alias and Manami's synonym), then the shortest ("Sōsō no Frieren", Manami's). A release named by
-    // any other name of the title is sure, by the name asked by or, found by its IMDb id, by one not asked by
-    // ("Frieren of the Funeral", TVDB's); one naming another episode is not. Found-by names the other name and its origin.
+    // the English name (TVDB's here), the romaji (the main name already), then the names given most, among as many in
+    // the places' order (r2-6): TVDB's aliases "Frieren of the Funeral" (TMDB's too) and "Frieren" (Manami's too), given
+    // as often as "Sósó no Frieren" (TMDB's for one country, Manami's), which ranks fourth. A release named by any other
+    // name of the title is sure, by the name asked by or, found by its IMDb id, by one not asked by ("Soso no
+    // Frieren"); one naming another episode is not. Found-by names the other name and its origin.
     name: 'an anime is asked by exactly its top 3 other names, and a release named by an other name is sure',
     run: async w => withTmdb(w, () => withTvdb(w, async () => {
       const id = 'tt22248376', episode = 7;
       const asked3 = episodeRelease(w, 'Frieren', episode, 'KFO1', 1400);
-      const unasked = episodeRelease(w, 'Frieren of the Funeral', episode, 'KFO2', 1500);
-      const otherEpisode = episodeRelease(w, 'Frieren of the Funeral', 8, 'KFO3', 1600);
+      const unasked = episodeRelease(w, 'Soso no Frieren', episode, 'KFO2', 1500);
+      const otherEpisode = episodeRelease(w, 'Soso no Frieren', 8, 'KFO3', 1600);
       w.indexer.offerByName('Frieren S01E07', [asked3]);
       w.indexer.offer(id, [unasked, otherEpisode]);
       const { result, search } = await withSearchLines(w, () => asked(w, 'series', `${id}:1:${episode}`));
-      assert.deepEqual(namesAsked(result.names), ['Sousou no Frieren', 'Frieren Beyond Journeys End', 'Frieren', 'Soso no Frieren'],
+      assert.deepEqual(namesAsked(result.names), ['Sousou no Frieren', 'Frieren Beyond Journeys End', 'Frieren of the Funeral', 'Frieren'],
         `asked by the main name and its top 3 other names: ${JSON.stringify(result.names)}`);
       const marks = marksOf(search);
       assert.equal(marks[asked3.title]?.flow, 'sure', `named by an other name asked by: ${JSON.stringify(marks)}`);

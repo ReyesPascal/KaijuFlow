@@ -28,11 +28,11 @@ async function withKeys(w, fn) {
   try { return await fn(); } finally { w.configData.searchConfig = saved; }
 }
 
-/** Frieren (tt22248376): asked by its main name and its top 3 other names (#383); "Frieren of the Funeral" (TVDB's)
- *  ranks fourth, so it is never asked by unless Search memory holds it. */
+/** Frieren (tt22248376): asked by its main name and its top 3 other names (#383, r2-6); "Soso no Frieren" (TMDB's
+ *  "Sósó no Frieren", Manami's too) ranks fourth, so it is never asked by unless Search memory holds it. */
 const FRIEREN = 'tt22248376';
-const MAIN = 'Sousou no Frieren', TOP3 = ['Frieren Beyond Journeys End', 'Frieren', 'Soso no Frieren'];
-const FOURTH = 'Frieren of the Funeral';
+const MAIN = 'Sousou no Frieren', TOP3 = ['Frieren Beyond Journeys End', 'Frieren of the Funeral', 'Frieren'];
+const FOURTH = 'Soso no Frieren', FOURTH_FROM = 'tmdb';
 
 const mediaFor = tag => Buffer.from(`KaijuFlow search memory bytes for ${tag}: 0123456789abcdefghijklmnopqrstuvwxyz`);
 const GB = 1024 ** 3;
@@ -126,7 +126,7 @@ const scenarios = [
       assert.ok(next.queries.includes(`${FOURTH} S01E12`), `asked by the remembered name and numbering: ${JSON.stringify(next.queries)}`);
       assert.deepEqual([...next.names].sort(), [MAIN, ...TOP3.slice(0, 2), FOURTH].sort(),
         `the remembered name takes one of the 3 slots: ${JSON.stringify(next.names)}`);
-      assert.deepEqual(next.ways[`memory:tvdb:season "${FOURTH}"`]?.map(([r, f]) => [r, f]), [[remembered.title, 'sure']],
+      assert.deepEqual(next.ways[`memory:${FOURTH_FROM}:season "${FOURTH}"`]?.map(([r, f]) => [r, f]), [[remembered.title, 'sure']],
         `found-by names Search memory, and its find is sure: ${JSON.stringify(next.ways)}`);
       assert.equal(next.answer.status, 200);
       assertBytes(next.answer.body, remembered.media, 'the Play entry tries the remembered way\'s find first');
