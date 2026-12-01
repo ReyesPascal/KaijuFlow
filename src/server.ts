@@ -15,7 +15,6 @@ import addon, { clearSearchCache, addonManifest } from './addon/index.js';
 import { config, getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, reorderSyncedIndexers, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
 import { getLogBuffer, subscribeToLogs } from './logBuffer.js';
 import { getAllStats, getIndexerStats, resetIndexerStats, resetAllStats, runStaleIndexerStatsCleanup } from './statsTracker.js';
-import { fetchLatestVersions, getLatestVersions } from './versionFetcher.js';
 import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
 import { proxyFetch, testProxyConnection } from './proxy.js';
 import { fetchIndexerCaps } from './parsers/newznabClient.js';
@@ -103,7 +102,6 @@ app.use('/api', createAuthRoutes({
   generateToken,
   verifyToken,
   getUserById,
-  getLatestVersions,
 }));
 
 // --- Auth middleware for all remaining /api/* routes ---
@@ -125,7 +123,6 @@ const playDeps = {
   config,
   handleStream,
   isStreamCached,
-  getLatestVersions,
 };
 
 app.use('/api/indexers', createIndexerRoutes({
@@ -137,21 +134,17 @@ app.use('/api/indexers', createIndexerRoutes({
   reorderIndexers,
   fetchIndexerCaps,
   proxyFetch,
-  getLatestVersions,
 }));
 
 app.use('/api', createIntegrationRoutes({
   config,
   updateSettings,
   reorderSyncedIndexers,
-  getLatestVersions,
 }));
 
 app.use('/api', createSettingsRoutes({
   config,
   updateSettings,
-  fetchLatestVersions,
-  getLatestVersions,
   testProxyConnection,
   clearSearchCache,
 }));
@@ -194,7 +187,7 @@ app.get(OLD_UI_PATH, sendUiPage('old/index.html'));
 // --- Key-protected proxy routes (no JWT auth, validated by manifest key) ---
 // Mounted at both /:manifestKey/ (legacy) and /stremio/:manifestKey/ (recommended for reverse proxy setups)
 
-const easynewsRoutes = createEasynewsProxyRoutes({ config, getLatestVersions });
+const easynewsRoutes = createEasynewsProxyRoutes({ config });
 const playRoutes = createPlayStreamRoutes(playDeps);
 const stremioRouter = express.Router({ mergeParams: false });
 // Serve manifest with absolute logo URL (Stremio doesn't resolve relative paths correctly)

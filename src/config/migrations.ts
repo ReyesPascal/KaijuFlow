@@ -8,16 +8,15 @@
  *  - Legacy gluetunUrl/proxyMode:'gluetun' → proxyUrl/proxyMode:'http'
  *  - One-time filter/sort reset (v1.3.0)
  *  - Stream display age/bitrate injection
- *  - Auto play minimum cache TTL enforcement
- *  - Deleted settings dropped (deletedSettingsMigration.ts), the search methods (#285), the search switches and Zyclops (#335) among them
+ *  - Deleted settings dropped (deletedSettingsMigration.ts), the search methods (#285), the search switches and Zyclops (#335) among them,
+ *    and the settings fixed in #334 (delivery, buffers, User-Agents, search cache, Source memory)
  */
 
 import 'dotenv/config';
 import crypto from 'crypto';
 import { configData, saveConfigFile } from './schema.js';
-import { migratePlaySettings } from './playSettingsMigration.js';
 import { migrateLegacyCaps } from './capsMigration.js';
-import { dropDeletedSettings, DELETED_ENV } from './deletedSettingsMigration.js';
+import { dropDeletedSettings, DELETED_ENV, FIXED_ENV } from './deletedSettingsMigration.js';
 import { migrateToHeadStart } from './headStartMigration.js';
 
 // Migrate from .env if config is empty and .env has indexers
@@ -32,11 +31,6 @@ if (configData.indexers.length === 0) {
       apiKey: indexerKeys[index] || '',
       enabled: true,
     }));
-
-    // Also migrate cache settings from .env
-    if (process.env.CACHE_TTL) {
-      configData.cacheTTL = parseInt(process.env.CACHE_TTL) || 0;
-    }
 
     saveConfigFile(configData);
     console.log('✅ Migrated indexers from .env to config.json');
@@ -111,16 +105,6 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
   }
   saveConfigFile(configData);
   console.log('✅ Migrated streamDisplayConfig: added age/bitrate display elements');
-}
-
-// Enforce minimum cache TTL when auto play is enabled (auto play defaults to enabled)
-{
-  const autoPlayEnabled = (configData as any).autoPlay?.enabled !== false;
-  if (autoPlayEnabled && (configData.cacheTTL ?? 0) < 9000) {
-    configData.cacheTTL = 9000;
-    saveConfigFile(configData);
-    console.log('✅ Set search cache to 2.5 hours (minimum for auto play)');
-  }
 }
 
 // Migrate enableRemakeFiltering / allowMultiEpisodeFiles from searchConfig to filters
@@ -253,7 +237,7 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
 
 // AltMount is the only Backend (#188): an old config naming NzbDAV is read as AltMount.
 // The NzbDAV connection, library and Backend-choice settings are dropped; the shared
-// stream settings are renamed by the next migration (#200).
+// stream settings go with the deleted settings below (#200, #334).
 {
   const c = configData as any;
   const NZBDAV_ONLY = ['backend', 'nzbdavUrl', 'nzbdavApiKey', 'nzbdavWebdavUrl', 'nzbdavWebdavUser', 'nzbdavWebdavPassword',
@@ -269,7 +253,6 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
   drop(c, NZBDAV_ONLY);
   drop(c.searchConfig, LIBRARY_SEARCH);
   drop(c.healthChecks, ['libraryPreCheck']);
-  drop(c.userAgents, ['nzbdavOperations']);
   for (const f of [c.filters, c.movieFilters, c.tvFilters]) drop(f, ['preferLibraryResults']);
   if (dropped) {
     saveConfigFile(configData);
@@ -289,6 +272,10 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
   if (ignored.length > 0) {
     console.warn(`⚠️  Deprecated env vars set but ignored: ${ignored.join(', ')}. A Source is always checked when it is played, only the Source being played is prepared, a failed list entry walks the whole list, and the Play entry is always on.`);
   }
+  const fixed = FIXED_ENV.filter(name => process.env[name] !== undefined && process.env[name] !== '');
+  if (fixed.length > 0) {
+    console.warn(`⚠️  Deprecated env vars set but ignored: ${fixed.join(', ')}. KaijuFlow has one delivery, and fixed search cache and Source memory limits (#334).`);
+  }
 }
 
 // Caps saved before they were marked read (#285, review of #279): their empty lists meant unknown, not "no ID".
@@ -296,21 +283,6 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
   if (migrateLegacyCaps(configData as unknown as Record<string, unknown>)) {
     saveConfigFile(configData);
     console.log('✅ Indexer caps saved before #279 read again: an empty list is unknown (asked by IMDb)');
-  }
-}
-
-// The play settings lose their NzbDAV names (#200), and the streaming-mode choice is
-// dropped: KaijuFlow always plays through the Backend.
-{
-  if (migratePlaySettings(configData as unknown as Record<string, unknown>)) {
-    saveConfigFile(configData);
-    console.log('✅ Renamed the nzbdav* stream settings to play* and removed streamingMode');
-  }
-  const renamedEnv = ['STREAMING_MODE', 'NZBDAV_PROXY_ENABLED', 'NZBDAV_STREAMING_METHOD', 'NZBDAV_STREAM_BUFFER_MB', 'NZBDAV_PIPE_BUFFER_MB',
-    'NZBDAV_MAX_SELF_REDIRECTS', 'NZBDAV_STREAM_MAX_RECONNECTS', 'NZBDAV_FIRST_SOURCE_SWITCH_MS'];
-  const oldEnv = renamedEnv.filter(name => process.env[name] !== undefined && process.env[name] !== '');
-  if (oldEnv.length > 0) {
-    console.warn(`⚠️  Deprecated env vars set but ignored: ${oldEnv.join(', ')}. Use the PLAY_* names (see .env.example).`);
   }
 }
 

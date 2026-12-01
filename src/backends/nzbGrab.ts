@@ -6,7 +6,7 @@
  */
 
 import { config as globalConfig } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { proxyFetch, verifyProxyCircuit } from '../proxy.js';
 import { getCachedNzbContent, cacheNzbContent } from '../health/nzbContentCache.js';
 import { trackGrab } from '../statsTracker.js';
@@ -57,7 +57,7 @@ export async function grabNzb(
     console.log(`${logPrefix}  \u{1F4BE} Using cached NZB from health check (${nzbContent.length} bytes)`);
   } else {
     // Download NZB from indexer with timeout
-    const downloadUserAgent = globalConfig.userAgents?.nzbDownload || getLatestVersions().chrome;
+    const downloadUserAgent = userAgent();
     console.log(`${logPrefix}  \u{1F4E5} Downloading NZB from indexer: ${nzbUrl.substring(0, 80)}...`);
     const stopped = () => new Error(`NZB download stopped for ${indexerForLog}`);
     try {

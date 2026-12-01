@@ -17,7 +17,6 @@ import type {
   EditIndexerForm,
   ElementDragState,
   ElementDragOverState,
-  UserAgents,
 } from '../types';
 import {
   DEFAULT_STREAM_DISPLAY,
@@ -27,17 +26,14 @@ import {
   DEFAULT_INDEXER_TIMEOUT_SECONDS,
 } from '../constants';
 import { normalizeLineGroups } from '../utils/streamPreview';
-import { formatTTL, decomposeTTL, composeTTL } from '../utils/ttl';
 
 // Re-export TTL utilities so consumers don't need to import separately
-export { formatTTL, decomposeTTL, composeTTL };
 
 // Re-export types so consumers of this hook can access them
-export type { IndexerCaps, NewIndexerForm, EditIndexerForm, ElementDragState, ElementDragOverState, UserAgents };
+export type { IndexerCaps, NewIndexerForm, EditIndexerForm, ElementDragState, ElementDragOverState };
 
 import type { ApiFetch } from '../types';
 
-const DEFAULT_CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 // Push a history sentinel on each closed→open transition of a PWA layer.
 // The popstate handler in App.tsx consumes one sentinel per back press,
@@ -99,13 +95,9 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   const [testResults, setTestResults] = useState<Record<string, { loading: boolean; success?: boolean; message?: string; results?: number; titles?: string[] }>>({});
   const [testQuery, setTestQuery] = useState<Record<string, string>>({});
   const [deleteConfirmation, setDeleteConfirmation] = useState<{ show: boolean; indexerName: string }>({ show: false, indexerName: '' });
-  const [directModeWarning, setDirectModeWarning] = useState<{ show: boolean }>({ show: false });
   const [activeOverlay, setActiveOverlay] = useState<OverlayType>(null);
   const [failedLogos, setFailedLogos] = useState<Set<string>>(new Set());
   const [showApiKey, setShowApiKey] = useState<{ new: boolean; edit: boolean }>({ new: false, edit: false });
-
-  // ─── Cache ──────────────────────────────────────────────────────────
-  const [cacheTTL, setCacheTTL] = useState<number>(9000);
 
   // ─── Streaming & Index Manager ──────────────────────────────────────
   const [altmountUrl, setAltmountUrl] = useState('');
@@ -146,9 +138,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   const [nzbhydraTimeoutEnabled, setNzbhydraTimeoutEnabled] = useState(true);
   const [nzbhydraTimeout, setNzbhydraTimeout] = useState(30);
 
-  const [playStreamBufferMB, setPlayStreamBufferMB] = useState(128);
-  const [playPipeBufferMB, setPlayPipeBufferMB] = useState(8);
-  const [playDeliveryMethod, setPlayDeliveryMethod] = useState<'pipe' | 'proxy' | 'direct'>('proxy');
   const [backendConnectionStatus, setBackendConnectionStatus] = useState<'connected' | 'disconnected' | 'unconfigured' | 'checking' | null>(null);
 
   // ─── EasyNews ───────────────────────────────────────────────────────
@@ -165,14 +154,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   const [easynewsTestStatus, setEasynewsTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [easynewsTestMessage, setEasynewsTestMessage] = useState('');
 
-  // ─── User-Agent ─────────────────────────────────────────────────────
-  const defaultChromeUA = DEFAULT_CHROME_UA;
-  const [userAgents, setUserAgents] = useState({
-    indexerSearch: 'Prowlarr/2.3.0.5236 (alpine 3.22.2)',
-    nzbDownload: 'SABnzbd/4.5.5',
-    webdavOperations: 'SABnzbd/4.5.5',
-    general: defaultChromeUA
-  });
 
   // ─── Filters ────────────────────────────────────────────────────────
   const [filters, setFilters] = useState<FiltersState>({ ...DEFAULT_FILTERS });
@@ -255,20 +236,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   // Auto-save effects
   // ═══════════════════════════════════════════════════════════════════
 
-  // Auto-save: cache TTL
-  useEffect(() => {
-    if (!initialLoadDone.current) return;
-    const timer = setTimeout(() => saveSettings({ cacheTTL }), 500);
-    return () => clearTimeout(timer);
-  }, [cacheTTL, saveSettings]);
-
-  // Auto-save: user agents
-  useEffect(() => {
-    if (!initialLoadDone.current) return;
-    const timer = setTimeout(() => saveSettings({ userAgents }), 500);
-    return () => clearTimeout(timer);
-  }, [userAgents, saveSettings]);
-
   // Auto-save: filters (global + per-type)
   useEffect(() => {
     if (!initialLoadDone.current) return;
@@ -303,10 +270,10 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   useEffect(() => {
     if (!initialLoadDone.current) return;
     const timer = setTimeout(() => saveSettings({
-      altmountUrl, altmountApiKey, altmountCategory, playStreamBufferMB, playPipeBufferMB, playDeliveryMethod,
+      altmountUrl, altmountApiKey, altmountCategory,
     }), 500);
     return () => clearTimeout(timer);
-  }, [altmountUrl, altmountApiKey, altmountCategory, playStreamBufferMB, playPipeBufferMB, playDeliveryMethod, saveSettings]);
+  }, [altmountUrl, altmountApiKey, altmountCategory, saveSettings]);
 
   // Auto-save: index manager type
   useEffect(() => {
@@ -353,14 +320,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     const timer = setTimeout(() => saveSettings({ autoPlay }), 500);
     return () => clearTimeout(timer);
   }, [autoPlay, saveSettings]);
-
-  // Enforce minimum cacheTTL when auto play is enabled
-  useEffect(() => {
-    if (!initialLoadDone.current) return;
-    if (autoPlay.enabled && cacheTTL < 9000) {
-      setCacheTTL(9000);
-    }
-  }, [autoPlay.enabled]);
 
   // Auto-save: prowlarr settings
   useEffect(() => {
@@ -451,7 +410,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
       const data = await response.json();
       setConfig(data);
       setAddonEnabled(data.addonEnabled !== false);
-      setCacheTTL(data.cacheTTL ?? 0);
       setIndexManager(data.indexManager || 'newznab');
       setProxyMode(data.proxyMode || 'disabled');
       setProxyUrl(data.proxyUrl || '');
@@ -473,19 +431,11 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
       let order = data.cardOrder || [...DEFAULT_CARD_ORDER];
       // Strip removed cards from saved orders so the dashboard doesn't render phantom slots
       order = order.filter((c: string) => c !== 'fallback');
-      order = order.filter((c: string) => DEFAULT_CARD_ORDER.includes(c)); // a deleted card leaves saved orders (#335)
-      if (!order.includes('userAgent')) {
+      order = order.filter((c: string) => DEFAULT_CARD_ORDER.includes(c)); // a deleted card leaves saved orders (#334, #335)
+      if (!order.includes('filters')) {
         const cacheIndex = order.indexOf('cache');
         if (cacheIndex !== -1) {
-          order = [...order.slice(0, cacheIndex + 1), 'userAgent', ...order.slice(cacheIndex + 1)];
-        } else {
-          order = [...order, 'userAgent'];
-        }
-      }
-      if (!order.includes('filters')) {
-        const userAgentIndex = order.indexOf('userAgent');
-        if (userAgentIndex !== -1) {
-          order = [...order.slice(0, userAgentIndex), 'filters', ...order.slice(userAgentIndex)];
+          order = [...order.slice(0, cacheIndex + 1), 'filters', ...order.slice(cacheIndex + 1)];
         } else {
           order = [...order, 'filters'];
         }
@@ -557,13 +507,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
         }
         setStreamDisplayConfig(displayCfg);
       }
-
-      setUserAgents(data.userAgents || {
-        indexerSearch: 'Prowlarr/2.3.0.5236 (alpine 3.22.2)',
-        nzbDownload: 'SABnzbd/4.5.5',
-            webdavOperations: 'SABnzbd/4.5.5',
-        general: defaultChromeUA
-      });
 
       // Handle backward compatibility: convert old sortBy to sortOrder
       let filterConfig = data.filters || {
@@ -706,9 +649,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
       setAltmountUrl(data.altmountUrl || '');
       setAltmountApiKey(data.altmountApiKey || '');
       setAltmountCategory(data.altmountCategory || 'kaijuflow');
-      setPlayStreamBufferMB(data.playStreamBufferMB ?? 128);
-      setPlayPipeBufferMB(data.playPipeBufferMB ?? 8);
-      setPlayDeliveryMethod(data.playDeliveryMethod ?? 'proxy');
       // Mark initial load as done so auto-save hooks don't fire on load.
       // setTimeout defers past React's useEffect cycle — effects from the setState
       // batch above see initialLoadDone.current === false and skip the save.
@@ -1030,7 +970,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   const setExpandedIndexerWithSentinel = useSentinelSetter(expandedIndexer, setExpandedIndexer, v => v !== null);
   const setSelectedSyncedIndexerWithSentinel = useSentinelSetter(selectedSyncedIndexer, setSelectedSyncedIndexer, v => v !== null);
   const setDeleteConfirmationWithSentinel = useSentinelSetter(deleteConfirmation, setDeleteConfirmation, v => v.show);
-  const setDirectModeWarningWithSentinel = useSentinelSetter(directModeWarning, setDirectModeWarning, v => v.show);
   const setActiveTabWithSentinel = useSentinelSetter(activeTab, setActiveTab, v => v !== 'dashboard');
 
   // ═══════════════════════════════════════════════════════════════════
@@ -1057,13 +996,11 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     testResults, setTestResults,
     testQuery, setTestQuery,
     deleteConfirmation, setDeleteConfirmation: setDeleteConfirmationWithSentinel,
-    directModeWarning, setDirectModeWarning: setDirectModeWarningWithSentinel,
     activeOverlay, setActiveOverlay: setActiveOverlayWithSentinel,
     failedLogos, setFailedLogos,
     showApiKey, setShowApiKey,
 
     // Cache
-    cacheTTL, setCacheTTL,
 
     // Streaming & index manager
     indexManager, setIndexManager,
@@ -1104,9 +1041,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     altmountApiKey, setAltmountApiKey,
     altmountCategory, setAltmountCategory,
     backendMessage,
-    playStreamBufferMB, setPlayStreamBufferMB,
-    playPipeBufferMB, setPlayPipeBufferMB,
-    playDeliveryMethod, setPlayDeliveryMethod,
     backendConnectionStatus, setBackendConnectionStatus,
 
     // EasyNews
@@ -1124,8 +1058,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     easynewsTestMessage, setEasynewsTestMessage,
 
     // User agents
-    defaultChromeUA,
-    userAgents, setUserAgents,
 
     // Filters
     filters, setFilters,
@@ -1187,8 +1119,5 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     saveSettings,
 
     // Utilities re-exported for convenience
-    formatTTL,
-    decomposeTTL,
-    composeTTL,
   };
 }
