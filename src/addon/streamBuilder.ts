@@ -188,7 +188,7 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
         visualTag, audioTag, releaseGroup, indexer, statusBadge,
         providersLine, edition, language, age, bitrate, isSeasonPack: result.isSeasonPack || false,
       },
-      config.streamDisplayConfig
+      config.entryStyle
     );
 
     // Compute bingeGroup for auto-play / binge watching

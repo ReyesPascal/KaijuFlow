@@ -55,28 +55,6 @@ export interface SearchConfig {
   tvdbApiKey?: string;
 }
 
-export interface StreamDisplayElement {
-  id: string;
-  label: string;
-  enabled: boolean;
-  prefix: string;
-}
-
-export interface StreamDisplayLineGroup {
-  id: string;
-  elementIds: string[];
-  indent: boolean;
-}
-
-export interface StreamDisplayConfig {
-  nameElements: string[];
-  elements: Record<string, StreamDisplayElement>;
-  seasonPackPrefix: string;
-  regularPrefix: string;
-  lineGroups: StreamDisplayLineGroup[];
-  cleanTitles: boolean;
-}
-
 export interface Config {
   addonEnabled?: boolean;
   indexers: Indexer[];
@@ -115,7 +93,6 @@ export interface Config {
   easynewsTimeout?: number;
   easynewsMode?: 'ddl' | 'nzb';
   easynewsHealthCheck?: boolean;
-  streamDisplayConfig?: StreamDisplayConfig;
 }
 
 export interface IndexerPreset {
@@ -128,7 +105,7 @@ export interface IndexerPreset {
 export type Tab = 'dashboard' | 'install';
 
 
-export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'healthChecks' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
+export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'healthChecks' | 'proxy' | 'logs' | 'autoPlay' | null;
 
 export interface LogEntry {
   timestamp: string;
@@ -175,38 +152,5 @@ export interface EditIndexerForm {
   timeout: number;
 }
 
-export interface ElementDragState {
-  elementId: string;
-  sourceType: 'name' | 'title';
-  sourceGroupId?: string;
-}
-
-export interface ElementDragOverState {
-  targetType: 'name' | 'title';
-  targetGroupId?: string;
-  targetElementId?: string;
-  position: 'before' | 'after';
-}
-
 export type ApiFetch = (url: string, options?: RequestInit) => Promise<Response>;
 
-export interface MockStreamData {
-  cleanTitle: string;
-  rawTitle: string;
-  resolution: string;
-  quality: string;
-  encode: string;
-  size: string;
-  displaySize: string;
-  visualTag: string;
-  audioTag: string;
-  releaseGroup: string;
-  indexer: string;
-  healthBadge: string;
-  healthProviders: string;
-  edition: string;
-  language: string;
-  age?: string;
-  bitrate?: string;
-  isSeasonPack: boolean;
-}

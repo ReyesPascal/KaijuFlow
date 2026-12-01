@@ -20,6 +20,8 @@
 *      NZBSearchResult matches what Newznab returns in RSS XML
 */
 
+import type { EntryStyle } from './config/entryStyle.js';
+
 // Stremio Stream - what we return to Stremio
 export interface Stream {
   name?: string;           // Addon name shown in stream list
@@ -110,7 +112,7 @@ export interface Config {
   healthChecks?: HealthCheckConfig; // Health check settings for NZB verification
   ultimateFallback?: UltimateFallbackConfig; // Ultimate-Fallback: combined fallback + health checking
   autoPlay?: AutoPlayConfig;   // Auto-play / binge group settings
-  streamDisplayConfig?: StreamDisplayConfig; // Stream display customization
+  entryStyle?: EntryStyle;     // How each stream list entry reads (#337; absent: Detailed)
   syncedIndexers?: SyncedIndexer[]; // Indexers synced from Prowlarr or NZBHydra
   prowlarrUrl?: string;
   prowlarrApiKey?: string;
@@ -149,29 +151,6 @@ export interface AutoPlayConfig {
   enabled: boolean;
   method: AutoPlayMethod;
   attributes: AutoPlayAttribute[];
-}
-
-// Stream display customization config
-export interface StreamDisplayElement {
-  id: string;                    // Stable identifier: 'resolution', 'quality', 'healthBadge', etc.
-  label: string;                 // Human-readable name: "Resolution", "Quality", etc.
-  enabled: boolean;              // Whether this element is shown
-  prefix: string;                // Emoji/text prefix, e.g. "💾", "⚙️", "🎨"
-}
-
-export interface StreamDisplayLineGroup {
-  id: string;                    // Unique group id
-  elementIds: string[];          // Element IDs in this group, rendered left-to-right
-  indent: boolean;               // Whether to indent the line with "  " prefix
-}
-
-export interface StreamDisplayConfig {
-  nameElements: string[];        // Ordered list of element IDs for the `name` column
-  elements: Record<string, StreamDisplayElement>; // All element definitions
-  seasonPackPrefix: string;      // Prefix for season pack title lines (default "📦")
-  regularPrefix: string;         // Prefix for regular title lines (default "▸")
-  lineGroups: StreamDisplayLineGroup[]; // Groups of elements that share a line in the title
-  cleanTitles: boolean;          // true = parsed clean title, false = raw release title
 }
 
 // Sorting and filtering configuration

@@ -5,11 +5,12 @@
  * from the UI settings panel.
  */
 
-import type { UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer, StreamDisplayConfig } from '../types.js';
+import type { UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { configData, saveConfigFile } from './schema.js';
 import { dropDeletedSettings } from './deletedSettingsMigration.js';
 import { foldResultsSettings, validateResultsSettings } from './resultsSettings.js';
+import { foldEntryStyle, validateEntryStyle, type EntryStyle } from './entryStyle.js';
 
 // Clamp a timeout value to the integer-seconds domain. Rejects non-finite/non-number input.
 function coerceTimeoutSeconds(raw: unknown): number | undefined {
@@ -72,7 +73,9 @@ export function updateSettings(settings: {
   easynewsMode?: 'ddl' | 'nzb';
   easynewsHealthCheck?: boolean;
   autoPlay?: AutoPlayConfig;
-  streamDisplayConfig?: StreamDisplayConfig;
+  entryStyle?: unknown;
+  /** An old page's drag-to-build layout (before #337): saved as its nearest entry style. */
+  streamDisplayConfig?: unknown;
   healthChecks?: {
     providers?: UsenetProvider[];
     maxTotalConnections?: number;
@@ -90,6 +93,11 @@ export function updateSettings(settings: {
     foldResultsSettings(results);
     validateResultsSettings(results.filters);
   }
+  // The entry style (#337): an old page's layout is saved as its nearest style; a style KaijuFlow doesn't have is refused.
+  const display: Record<string, unknown> = { entryStyle: settings.entryStyle, streamDisplayConfig: settings.streamDisplayConfig };
+  if (settings.streamDisplayConfig === undefined) delete display.streamDisplayConfig;
+  foldEntryStyle(display);
+  if (display.entryStyle !== undefined) validateEntryStyle(display.entryStyle);
   if (settings.addonEnabled !== undefined) {
     configData.addonEnabled = settings.addonEnabled;
   }
@@ -244,8 +252,8 @@ export function updateSettings(settings: {
       providers: settings.healthChecks.providers ?? existingProviders,
     };
   }
-  if (settings.streamDisplayConfig !== undefined) {
-    configData.streamDisplayConfig = settings.streamDisplayConfig;
+  if (display.entryStyle !== undefined) {
+    configData.entryStyle = display.entryStyle as EntryStyle;
   }
   // Cache-clear narrowly, so unrelated tweaks don't purge useful search caches.
   let ufIndexersChanged = false;

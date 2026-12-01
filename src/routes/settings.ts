@@ -8,11 +8,13 @@
  * GET  /api/proxy/status        — Test HTTP proxy connection
  * GET  /api/ip/local            — Get server's public IP (no proxy)
  * DELETE /api/search-cache      — Clear search results cache
+ * GET  /api/entry-styles        — Each entry style's preview (#337)
  */
 
 import { Router } from 'express';
 import type { Config } from '../types.js';
 import { configData } from '../config/schema.js';
+import { entryStylePreviews } from '../addon/entryStylePreview.js';
 
 interface SettingsDeps {
   config: Config;
@@ -71,7 +73,7 @@ function buildConfigResponse(config: Config) {
     // Only the saved settings (#332): the wait times and the Sources checked at once are env only.
     ultimateFallback: { whenToResolve: config.ultimateFallback?.whenToResolve, healthCheckIndexers: config.ultimateFallback?.healthCheckIndexers },
     autoPlay: config.autoPlay,
-    streamDisplayConfig: config.streamDisplayConfig,
+    entryStyle: config.entryStyle,
     syncedIndexers: config.syncedIndexers,
   };
 }
@@ -94,6 +96,11 @@ export function createSettingsRoutes(deps: SettingsDeps): Router {
       res.status(400).json({ error: (error as Error).message });
     }
   }
+
+  // Each entry style's preview for the Results page (#337): a made-up list, written as a real stream list is.
+  router.get('/entry-styles', (req, res) => {
+    res.json({ previews: entryStylePreviews() });
+  });
 
   router.put('/settings', handleSettingsUpdate);
   // Keep POST for backwards compatibility
