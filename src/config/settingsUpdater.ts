@@ -41,8 +41,6 @@ function logTimeoutChange(
 
 export function updateSettings(settings: {
   addonEnabled?: boolean;
-  cacheEnabled?: boolean;
-  cacheTTL?: number;
   indexManager?: 'newznab' | 'prowlarr' | 'nzbhydra';
   prowlarrUrl?: string;
   prowlarrApiKey?: string;
@@ -59,17 +57,6 @@ export function updateSettings(settings: {
   altmountApiKey?: string;
   altmountCategory?: string;
   altmountPrepareTimeout?: number;
-  playStreamBufferMB?: number;
-  playPipeBufferMB?: number;
-  playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';
-  playCacheTimeouts?: boolean;
-  healthyNzbDbMode?: 'time' | 'storage';
-  healthyNzbDbTTL?: number;
-  healthyNzbDbMaxSizeMB?: number;
-  filterDeadNzbs?: boolean;
-  deadNzbDbMode?: 'time' | 'storage';
-  deadNzbDbTTL?: number;
-  deadNzbDbMaxSizeMB?: number;
   proxyMode?: 'disabled' | 'http';
   proxyUrl?: string;
   proxyIndexers?: Record<string, boolean>;
@@ -77,12 +64,6 @@ export function updateSettings(settings: {
   useTextSearch?: boolean;
   includeSeasonPacks?: boolean;
   cardOrder?: string[];
-  userAgents?: {
-    indexerSearch?: string;
-    nzbDownload?: string;
-    webdavOperations?: string;
-    general?: string;
-  };
   filters?: any;
   movieFilters?: any;
   tvFilters?: any;
@@ -122,12 +103,6 @@ export function updateSettings(settings: {
 }): void {
   if (settings.addonEnabled !== undefined) {
     configData.addonEnabled = settings.addonEnabled;
-  }
-  if (settings.cacheEnabled !== undefined) {
-    configData.cacheEnabled = settings.cacheEnabled;
-  }
-  if (settings.cacheTTL !== undefined) {
-    configData.cacheTTL = settings.cacheTTL;
   }
   if (settings.indexManager !== undefined) {
     configData.indexManager = settings.indexManager;
@@ -189,39 +164,6 @@ export function updateSettings(settings: {
   }
   if (settings.altmountPrepareTimeout !== undefined) {
     configData.altmountPrepareTimeout = Math.max(1, Math.round(Number(settings.altmountPrepareTimeout)) || 300);
-  }
-  if (settings.playStreamBufferMB !== undefined) {
-    configData.playStreamBufferMB = settings.playStreamBufferMB;
-  }
-  if (settings.playPipeBufferMB !== undefined) {
-    configData.playPipeBufferMB = settings.playPipeBufferMB;
-  }
-  if (settings.playDeliveryMethod !== undefined) {
-    configData.playDeliveryMethod = settings.playDeliveryMethod;
-  }
-  if (settings.playCacheTimeouts !== undefined) {
-    configData.playCacheTimeouts = settings.playCacheTimeouts;
-  }
-  if (settings.healthyNzbDbMode !== undefined) {
-    configData.healthyNzbDbMode = settings.healthyNzbDbMode;
-  }
-  if (settings.healthyNzbDbTTL !== undefined) {
-    configData.healthyNzbDbTTL = Math.min(345600, Math.max(15, settings.healthyNzbDbTTL));
-  }
-  if (settings.healthyNzbDbMaxSizeMB !== undefined) {
-    configData.healthyNzbDbMaxSizeMB = Math.min(50, Math.max(1, settings.healthyNzbDbMaxSizeMB));
-  }
-  if (settings.filterDeadNzbs !== undefined) {
-    configData.filterDeadNzbs = settings.filterDeadNzbs;
-  }
-  if (settings.deadNzbDbMode !== undefined) {
-    configData.deadNzbDbMode = settings.deadNzbDbMode;
-  }
-  if (settings.deadNzbDbTTL !== undefined) {
-    configData.deadNzbDbTTL = Math.min(345600, Math.max(15, settings.deadNzbDbTTL));
-  }
-  if (settings.deadNzbDbMaxSizeMB !== undefined) {
-    configData.deadNzbDbMaxSizeMB = Math.min(50, Math.max(1, settings.deadNzbDbMaxSizeMB));
   }
   // Proxy mode / URL changes invalidate the searchExitIp baseline (each
   // proxy configuration has its own exit IP). Cached search results carry
@@ -300,9 +242,6 @@ export function updateSettings(settings: {
   }
   if (settings.cardOrder !== undefined) {
     configData.cardOrder = settings.cardOrder;
-  }
-  if (settings.userAgents !== undefined) {
-    configData.userAgents = settings.userAgents;
   }
   if (settings.filters !== undefined) {
     validateRulesBlock(settings.filters?.rules);
@@ -386,11 +325,6 @@ export function updateSettings(settings: {
     healthChecks: configData.healthChecks, ultimateFallback: configData.ultimateFallback, searchConfig: configData.searchConfig,
     indexers: configData.indexers, syncedIndexers: configData.syncedIndexers,
   });
-
-  // Enforce minimum cacheTTL when auto play is enabled
-  if ((configData.autoPlay?.enabled ?? true) && configData.cacheTTL < 9000) {
-    configData.cacheTTL = 9000;
-  }
 
 
   // Only cancel UF sessions on a genuine enable→disable transition. Tweaks to

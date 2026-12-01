@@ -351,7 +351,6 @@ export async function createFakeAltmount(listen) {
       Object.assign(configData, {
         indexManager: 'manual',
         altmountUrl: base, altmountApiKey: API_KEY, altmountCategory: 'kaijuflow', altmountPrepareTimeout: 20,
-        playDeliveryMethod: 'proxy',
         ultimateFallback: { ...configData.ultimateFallback, enabled: false },
       });
     },

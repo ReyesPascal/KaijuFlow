@@ -9,7 +9,7 @@ import axios from 'axios';
 import { parseStringPromise } from 'xml2js';
 import { NZBSearchResult, IndexerCaps } from '../types.js';
 import { config } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { getAxiosProxyConfig } from '../proxy.js';
 import { CAPS_VERSION } from '../config/capsMigration.js';
 
@@ -117,7 +117,7 @@ export async function fetchIndexerCaps(
   indexerName?: string,
   zyclops?: import('../types.js').ZyclopsIndexerConfig
 ): Promise<IndexerCaps> {
-  const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+  const ua = userAgent();
 
   // Determine effective URL: use Zyclops proxy if enabled
   let effectiveUrl = url;
@@ -136,7 +136,7 @@ export async function fetchIndexerCaps(
   const response = await axios.get(effectiveUrl, {
     params: { t: 'caps', apikey: apiKey, ...extraParams },
     timeout: isZyclops ? 30000 : 10000,
-    headers: { 'User-Agent': userAgent },
+    headers: { 'User-Agent': ua },
     ...(isZyclops ? {} : getAxiosProxyConfig(url, indexerName)),
   });
 

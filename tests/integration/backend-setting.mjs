@@ -1,5 +1,6 @@
 // AltMount is KaijuFlow's only Backend (#188): an old config naming NzbDAV is read as AltMount,
-// its nzbdav* play settings load under the play* names with no streaming-mode key (#200),
+// its nzbdav* play settings load with no streaming-mode key (#200) and lose the delivery, buffers, User-Agents, search cache
+// and Source memory settings (#334),
 // the list-time health-check settings (#191), Auto-queue's setting (#226) and the backup settings (#192) are dropped
 // from an old config and from a save by an old page, an old config on Best-on-a-press gets the Head start once (#206),
 // AltMount settings save and reload, AltMount "test connection".
@@ -43,7 +44,12 @@ try {
   // Its fallback settings: the old default, Best on a press (before #206), backups (before #192) and the list entry's attempts cap (before #228).
   const ultimateFallback = { enabled: true, candidateCount: 3, whenToResolve: 'on-tile-selection', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 };
   const OLD_METHODS = { movieSearchMethod: ['imdb'], tvSearchMethod: ['imdb', 'text'], animeMovieSearchMethod: ['text'], animeTvSearchMethod: ['text'] };
-  const old = { cacheEnabled: true, cacheTTL: 9000, indexManager: 'newznab',
+  // Its delivery, buffers, User-Agents, search cache and Source memory settings (fixed values since #334).
+  const FIXED = { playDeliveryMethod: 'pipe', playStreamBufferMB: 32, playPipeBufferMB: 2, playCacheTimeouts: false,
+    userAgents: { indexerSearch: 'Custom/1.0', nzbDownload: 'Custom/1.0', webdavOperations: 'Custom/1.0', general: 'Custom/1.0' },
+    cacheEnabled: false, cacheTTL: 60, filterDeadNzbs: false, healthyNzbDbMode: 'storage', healthyNzbDbTTL: 60, healthyNzbDbMaxSizeMB: 1,
+    deadNzbDbMode: 'time', deadNzbDbTTL: 60, deadNzbDbMaxSizeMB: 1 };
+  const old = { ...FIXED, indexManager: 'newznab',
     altmountUrl: fake, altmountApiKey: GOOD, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, ultimateFallback,
     // Its search methods (before #285), on a synced and a direct indexer and in the search settings.
     indexers: [{ name: 'Direct', url: 'http://direct.example/api', apiKey: 'k', enabled: true, ...OLD_METHODS }],
@@ -60,8 +66,8 @@ try {
   const app = express();
   app.use(express.json());
   const noop = () => {};
-  app.use('/api', createSettingsRoutes({ config, updateSettings, fetchLatestVersions: async () => {}, getLatestVersions: () => ({ chrome: 'synthetic', prowlarr: 's', sabnzbd: 's' }), testProxyConnection: async () => ({}), clearSearchCache: noop }));
-  app.use('/api/play', createPlayApiRoutes({ config, getLatestVersions: () => ({ chrome: 'synthetic' }) }));
+  app.use('/api', createSettingsRoutes({ config, updateSettings, testProxyConnection: async () => ({}), clearSearchCache: noop }));
+  app.use('/api/play', createPlayApiRoutes({ config }));
   const kf = await listen(app);
   const call = async (method, path, body) => {
     const r = await fetch(kf + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -79,22 +85,31 @@ try {
   await check('the NzbDAV settings are gone from disk and from the config the UI reads; the rest is kept', async () => {
     const d = diskConfig();
     for (const k of Object.keys(NZBDAV_KEYS)) assert.equal(d[k], undefined, k);
-    assert.equal(d.cacheTTL, 9000);
     assert.equal(d.altmountUrl, fake); assert.equal(d.altmountApiKey, GOOD);
     const { json } = await call('GET', '/api/config');
     for (const k of Object.keys(NZBDAV_KEYS)) assert.equal(json[k], undefined, k);
     assert.equal(json.altmountCategory, 'kaijuflow');
   });
 
-  await check('old play settings load under the play* names, with no streaming-mode key (#200)', async () => {
+  // Old play settings (#200) are renamed and then go with the delivery, buffer and Source memory settings (#334).
+  await check('old play settings load as nothing: no streaming mode (#200), delivery, buffers or timed-out switch (#334)', async () => {
     const d = diskConfig();
-    for (const k of Object.keys(OLD_PLAY)) assert.equal(d[k], undefined, k);
-    assert.equal(d.playDeliveryMethod, 'direct'); assert.equal(d.playStreamBufferMB, 64);
-    assert.equal(d.playPipeBufferMB, 4); assert.equal(d.playCacheTimeouts, false);
     const { json } = await call('GET', '/api/config');
-    for (const k of Object.keys(OLD_PLAY)) assert.equal(json[k], undefined, k);
-    assert.equal(json.playDeliveryMethod, 'direct'); assert.equal(json.playStreamBufferMB, 64);
-    assert.equal(json.playPipeBufferMB, 4); assert.equal(json.playCacheTimeouts, false);
+    for (const k of [...Object.keys(OLD_PLAY), ...Object.keys(FIXED)]) {
+      assert.equal(k in d, false, `${k} on disk`);
+      assert.equal(k in json, false, `${k} in the config the UI reads`);
+    }
+  });
+
+  await check('a delivery, buffer, User-Agent, cache or Source memory setting sent by an old page is not saved (#334)', async () => {
+    const put = await call('PUT', '/api/settings', { ...FIXED, altmountCategory: 'kaijuflow' });
+    assert.equal(put.status, 200);
+    const d = diskConfig();
+    for (const k of Object.keys(FIXED)) {
+      assert.equal(k in d, false, `${k} on disk`);
+      assert.equal(k in put.json, false, `${k} in the answer`);
+    }
+    assert.equal(d.altmountCategory, 'kaijuflow');
   });
 
   await check('an old config holding Auto-queue loads without it; its other health-check settings are kept (#226)', async () => {

@@ -157,7 +157,7 @@ function isClientDisconnect(error: unknown): boolean {
 // short-circuit seeks in inline-proxy mode so they skip library check.
 // Completely outside the cache pipeline — doesn't interfere with library checks.
 
-// It holds the video, not the Delivery method: every request is served with the method as it is now (#248).
+// It holds the video only: every request is served by the one Delivery (#248, #334).
 interface CachedDelivery { streamData: StreamData; timestamp: number; played: FallbackCandidate }
 const recentDeliveries = new Map<string, CachedDelivery>();
 

@@ -27,7 +27,7 @@ import { parseNewznabXmlWithMeta } from '../parsers/newznabClient.js';
 import { stripDiacritics, tagSeasonPack, runSeriesPackQueries, buildSeriesPackPaginationAdditionalPages, buildSeasonPackPaginationAdditionalPages, extractSeasonTokens, normalizeTitle, extractTitleFromRelease } from '../parsers/titleMatching.js';
 import { slog, withSubBuffer } from '../parsers/searchLogger.js';
 import { config } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { timeIndexerPage } from '../utils/stepTiming.js';
 
 // Params for the per-indexer Newznab endpoint — typed to match Prowlarr's API spec
@@ -564,13 +564,13 @@ export class ProwlarrSearcher {
       params.set('offset', '0');
 
       const searchUrl = `${this.url}/api/v1/search?${params.toString()}`;
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
       slog(`📤 Prowlarr aggregate: /api/v1/search`);
       slog(`   type=${type} query="${query}" indexerIds=[${indexerIds.join(',')}] categories=[${categories.join(',')}]`);
 
       const response = await timeIndexerPage('Prowlarr', 1, () => axios.get(searchUrl, {
-        headers: { 'X-Api-Key': this.apiKey, 'User-Agent': userAgent },
+        headers: { 'X-Api-Key': this.apiKey, 'User-Agent': ua },
         timeout: this.getTimeoutMs(),
       }));
 
@@ -603,7 +603,7 @@ export class ProwlarrSearcher {
             pageParams.set('offset', offset.toString());
             const pageUrl = `${this.url}/api/v1/search?${pageParams.toString()}`;
             const pageResp = await timeIndexerPage('Prowlarr', page, () => axios.get(pageUrl, {
-              headers: { 'X-Api-Key': this.apiKey, 'User-Agent': userAgent },
+              headers: { 'X-Api-Key': this.apiKey, 'User-Agent': ua },
               timeout: this.getTimeoutMs(),
             }));
             if (!Array.isArray(pageResp.data) || pageResp.data.length === 0) break;
@@ -662,14 +662,14 @@ export class ProwlarrSearcher {
   ): Promise<(NZBSearchResult & { indexerName: string })[]> {
     try {
       const searchUrl = `${this.url}/api/v1/indexer/${indexerId}/newznab`;
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
       slog(`📤 Prowlarr newznab: /api/v1/indexer/${indexerId}/newznab`);
       slog(`   Params: ${JSON.stringify(params)}`);
 
       const response = await timeIndexerPage(indexerName, 1, () => axios.get(searchUrl, {
         params,
-        headers: { 'X-Api-Key': this.apiKey, 'User-Agent': userAgent },
+        headers: { 'X-Api-Key': this.apiKey, 'User-Agent': ua },
         timeout: this.getTimeoutMs(),
       }));
 
@@ -701,7 +701,7 @@ export class ProwlarrSearcher {
           try {
             const pageResp = await timeIndexerPage(indexerName, page, () => axios.get(searchUrl, {
               params: { ...params, offset: currentOffset },
-              headers: { 'X-Api-Key': this.apiKey, 'User-Agent': userAgent },
+              headers: { 'X-Api-Key': this.apiKey, 'User-Agent': ua },
               timeout: this.getTimeoutMs(),
             }));
             const pageData = await parseNewznabXmlWithMeta(typeof pageResp.data === 'string' ? pageResp.data : '');

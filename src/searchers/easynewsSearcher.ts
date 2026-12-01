@@ -15,7 +15,7 @@ import axios from 'axios';
 import type { NZBSearchResult } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { config } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { stripDiacritics, tagSeasonPack, runSeriesPackQueries, getSeriesPackAdditionalPages, getSeasonPackAdditionalPages, extractSeasonTokens, normalizeTitle, extractTitleFromRelease } from '../parsers/titleMatching.js';
 import { slog, withSubBuffer } from '../parsers/searchLogger.js';
 
@@ -474,7 +474,7 @@ export class EasynewsSearcher {
     const allResults: (NZBSearchResult & { indexerName: string })[] = [];
     const seenHashes = new Set<string>();
     const effectiveMaxPages = maxPagesOverride ?? this.maxPages;
-    const userAgent = config.userAgents?.general || getLatestVersions().chrome;
+    const ua = userAgent();
 
     for (let page = 1; page <= effectiveMaxPages; page++) {
       const params = new URLSearchParams({
@@ -502,7 +502,7 @@ export class EasynewsSearcher {
           headers: {
             Authorization: this.authHeader,
             Accept: 'application/json, text/javascript, */*; q=0.9',
-            'User-Agent': userAgent,
+            'User-Agent': ua,
           },
           timeout: this.getTimeoutMs(),
         });

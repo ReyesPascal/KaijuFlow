@@ -31,13 +31,6 @@ interface UltimateFallbackOverlayProps {
   setUltimateFallback: React.Dispatch<React.SetStateAction<UltimateFallbackOverlayProps['ultimateFallback']>>;
   healthChecks: HealthChecksState;
   setHealthChecks: React.Dispatch<React.SetStateAction<HealthChecksState>>;
-  playDeliveryMethod: 'pipe' | 'proxy' | 'direct';
-  setPlayDeliveryMethod: React.Dispatch<React.SetStateAction<'pipe' | 'proxy' | 'direct'>>;
-  setDirectModeWarning: React.Dispatch<React.SetStateAction<{ show: boolean }>>;
-  playStreamBufferMB: number;
-  setPlayStreamBufferMB: React.Dispatch<React.SetStateAction<number>>;
-  playPipeBufferMB: number;
-  setPlayPipeBufferMB: React.Dispatch<React.SetStateAction<number>>;
   apiFetch: (url: string, options?: RequestInit) => Promise<Response>;
 }
 
@@ -47,13 +40,6 @@ export function UltimateFallbackOverlay({
   setUltimateFallback,
   healthChecks,
   setHealthChecks,
-  playDeliveryMethod,
-  setPlayDeliveryMethod,
-  setDirectModeWarning,
-  playStreamBufferMB,
-  setPlayStreamBufferMB,
-  playPipeBufferMB,
-  setPlayPipeBufferMB,
   apiFetch,
 }: UltimateFallbackOverlayProps) {
   const update = useCallback(<K extends keyof typeof ultimateFallback>(key: K, value: (typeof ultimateFallback)[K]) => {
@@ -129,9 +115,6 @@ export function UltimateFallbackOverlay({
   const handleProvidersChange = useCallback((providers: UsenetProvider[]) => {
     setHealthChecks(prev => ({ ...prev, providers }));
   }, [setHealthChecks]);
-
-  // Backend forces proxy when both fallback AND UF are off — mirror here so the UI stays truthful
-  const effectiveMethod = !ultimateFallback.enabled ? 'proxy' as const : playDeliveryMethod;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in" onClick={() => onClose()}>
@@ -224,74 +207,6 @@ export function UltimateFallbackOverlay({
             </div>
             <div className="text-xs text-amber-400/70 text-center">See Grab Estimate below for resource impact.</div>
           </div>
-
-          {/* Streaming Method */}
-          <div className={clsx("bg-slate-900/50 rounded-lg border border-slate-700/30 p-4 space-y-3 transition-opacity", !ultimateFallback.enabled && "opacity-40 pointer-events-none")}>
-            <label id="ur-streaming-method-label" className="block text-sm font-medium text-slate-300">Streaming Method</label>
-            <div role="radiogroup" aria-labelledby="ur-streaming-method-label" className="flex gap-3">
-              {(['pipe', 'proxy', 'direct'] as const).map((method) => (
-                <button
-                  key={method}
-                  role="radio"
-                  aria-checked={playDeliveryMethod === method}
-                  onClick={() => {
-                    if (method === 'direct' && playDeliveryMethod !== 'direct') {
-                      setDirectModeWarning({ show: true });
-                      return;
-                    }
-                    setPlayDeliveryMethod(method);
-                  }}
-                  className={clsx(
-                    "flex-1 px-4 py-2 rounded-lg text-sm font-medium border transition-colors",
-                    playDeliveryMethod === method
-                      ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
-                      : "bg-slate-700/50 border-slate-600 text-slate-400 hover:text-slate-300"
-                  )}
-                >
-                  {method === 'pipe' ? 'Pipe' : method === 'proxy' ? 'Dual-Stage Proxy' : 'Direct'}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-slate-500">
-              {playDeliveryMethod === 'pipe'
-                ? 'Streams through a local pipe with buffering and automatic reconnection. Lowest memory overhead, no request modifications.'
-                : playDeliveryMethod === 'proxy'
-                ? 'Dual-stage buffered proxy with manual flow control and automatic reconnection. Recommended default for most setups.'
-                : 'Player is redirected directly to the WebDAV URL with credentials embedded. Only supported on select Stremio applications.'}
-            </p>
-          </div>
-
-          {/* Stream Buffer — hidden for direct mode (no buffer needed); uses effectiveMethod so pipe appears when UF + fallback both off */}
-          {effectiveMethod !== 'direct' && (
-          <div className={clsx("bg-slate-900/50 rounded-lg border border-slate-700/30 p-4 space-y-3 transition-opacity", !ultimateFallback.enabled && "opacity-40 pointer-events-none")}>
-            <div className="flex items-center justify-between">
-              <div className="text-sm font-medium text-slate-300">{effectiveMethod === 'pipe' ? 'Pipe Stream Buffer' : 'Dual-Stage Proxy Stream Buffer'}</div>
-              <button
-                onClick={() => effectiveMethod === 'pipe' ? setPlayPipeBufferMB(8) : setPlayStreamBufferMB(128)}
-                className="text-xs text-amber-400 hover:text-amber-300"
-              >
-                Reset
-              </button>
-            </div>
-            <div className="flex items-center gap-3">
-              <input
-                type="range"
-                min={effectiveMethod === 'pipe' ? 1 : 8}
-                max={effectiveMethod === 'pipe' ? 16 : 256}
-                step={effectiveMethod === 'pipe' ? 1 : 8}
-                value={effectiveMethod === 'pipe' ? playPipeBufferMB : playStreamBufferMB}
-                onChange={(e) => effectiveMethod === 'pipe' ? setPlayPipeBufferMB(parseInt(e.target.value, 10)) : setPlayStreamBufferMB(parseInt(e.target.value, 10))}
-                className="flex-1 accent-amber-400"
-              />
-              <span className="text-sm text-slate-300 w-16 text-right">{effectiveMethod === 'pipe' ? playPipeBufferMB : playStreamBufferMB} MB</span>
-            </div>
-            <p className="text-xs text-slate-500">
-              {effectiveMethod === 'pipe'
-                ? 'Buffer between WebDAV and the player. Absorbs network jitter with minimal memory usage.'
-                : 'Internal buffer between WebDAV and the player. Larger buffers absorb network jitter but use more memory per stream.'}
-            </p>
-          </div>
-          )}
 
           {/* Empty providers warning */}
           {ultimateFallback.enabled && !hasProviders && (
@@ -677,10 +592,7 @@ export function UltimateFallbackOverlay({
           {/* Reset to Default */}
           <div className="pt-2">
             <button
-              onClick={() => {
-                setUltimateFallback({ ...DEFAULT_ULTIMATE_FALLBACK });
-                setPlayDeliveryMethod('proxy');
-              }}
+              onClick={() => setUltimateFallback({ ...DEFAULT_ULTIMATE_FALLBACK })}
               className="btn-secondary w-full"
             >
               Reset to Default

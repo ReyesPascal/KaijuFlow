@@ -42,9 +42,9 @@ _Avoid_: streamer, engine, provider (providers are Usenet servers)
 KaijuFlow's address a Stream's play link points at (`/play/stream/...`, and `/play/v` for the video bytes): it hands the Source to the Backend and delivers the video. Named after the play since #200; before that it carried NzbDAV's name.
 _Avoid_: nzbdav route, stream proxy (unqualified)
 
-**Delivery method**:
-How a Play route gets the video to the player: `proxy` (through KaijuFlow's buffer, the default), `pipe` (through a small buffer) or `direct` (the player is sent to the Backend). The setting is `playDeliveryMethod`, read afresh on every request, a repeat request of the same play included; there is no other streaming choice, KaijuFlow always plays through the Backend.
-_Avoid_: streaming method, streaming mode
+**Delivery**:
+How a Play route gets the video to the player: through KaijuFlow's own buffer, inline or by a redirect to `/play/v`. There is one way and no setting (#334: `pipe` and `direct`, the `playDeliveryMethod` setting and both buffer sizes were deleted); KaijuFlow always plays through the Backend. The UI never names it.
+_Avoid_: delivery method, streaming method, streaming mode, proxy (as a choice)
 
 **Parity**:
 The bar a Backend's path through KaijuFlow must meet, tested by the shared Parity scenarios against the fake AltMount: a good Source plays, seeking works, and a Source that fails shows the failure video and is not offered again. (It began as "plays like NzbDAV" when NzbDAV was the reference Backend.)

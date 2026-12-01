@@ -19,12 +19,12 @@ import { getActiveBackend } from '../backends/index.js';
 import { evictReadyByVideoPath, markVideoPathBroken } from '../play/streamCache.js';
 import { incrementRedirectCounterOnUrl } from '../play/redirectHelpers.js';
 import { resolveBaseUrl } from '../utils/urlHelpers.js';
+import { userAgent } from '../userAgent.js';
 
 interface PlayDeps {
   config: Config;
-  handleStream: (req: any, res: any, proxyFn?: (req: any, res: any, videoPath: string, usePipe: boolean) => Promise<void>) => Promise<void>;
+  handleStream: (req: any, res: any, proxyFn?: (req: any, res: any, videoPath: string) => Promise<void>) => Promise<void>;
   isStreamCached: (nzbUrl: string, title: string) => boolean;
-  getLatestVersions: () => { chrome: string };
 }
 
 export function createPlayApiRoutes(deps: PlayDeps): Router {
@@ -48,7 +48,7 @@ export function createPlayApiRoutes(deps: PlayDeps): Router {
  */
 export function createPlayStreamRoutes(deps: PlayDeps): Router {
   const router = Router({ mergeParams: true });
-  const { config, handleStream, getLatestVersions } = deps;
+  const { config, handleStream } = deps;
 
   // Throttle the /stream entry log to the first hit per entry (its address and `t` payload) per 15 s:
   // Range probes and seek bursts otherwise spam the log during active playback. The payload is part of
@@ -106,7 +106,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
   const activeRequests = new Map<string, TrackedReq[]>();
   let reqIdCounter = 0;
 
-  function trackRequest(filePath: string, rangeStart: number, isFullRequest: boolean, usePipe: boolean, abort: () => void): number {
+  function trackRequest(filePath: string, rangeStart: number, isFullRequest: boolean, abort: () => void): number {
     const id = ++reqIdCounter;
     if (!activeRequests.has(filePath)) activeRequests.set(filePath, []);
     const tracked = activeRequests.get(filePath)!;
@@ -114,13 +114,11 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
     // Kill full (non-Range) requests when a Range request arrives — the player
     // has switched to range-based streaming and the old full download wastes
     // bandwidth AND its pre-fetched buffer sits idle until TCP teardown.
-    // Only relevant in dual-stage proxy mode: its 128 MB buffer adds real memory
-    // pressure per ghost stream. Pipe mode's 8 MB buffer makes this negligible;
-    // MAX_CONCURRENT_PER_FILE eviction handles those cases.
+    // Its 128 MB buffer adds real memory pressure per ghost stream.
     // Don't kill range-vs-range — players legitimately maintain parallel streams
     // at different offsets (moov reads + read-ahead probes).
     const toAbort: TrackedReq[] = [];
-    if (!isFullRequest && !usePipe) {
+    if (!isFullRequest) {
       for (const t of tracked) {
         if (t.isFullRequest) toAbort.push(t);
       }
@@ -172,15 +170,8 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
     };
   }
 
-  /** Resolve dual-stage proxy buffer size (accessor handles env var → config → 128 MB default). */
-  function getStreamBufferBytes(): number {
-    return (config.playStreamBufferMB ?? 128) * 1024 * 1024;
-  }
-
-  /** Resolve pipe mode buffer size (accessor clamps 1–16 MB; default 8). */
-  function getPipeBufferBytes(): number {
-    return (config.playPipeBufferMB ?? 8) * 1024 * 1024;
-  }
+  /** The buffer of the one delivery (#334: fixed, no setting): 128 MB, half of it each stage's. */
+  const STREAM_BUFFER_BYTES = 128 * 1024 * 1024;
 
   /** Parse a Content-Range header (e.g. "bytes 0-999/1000"). */
   function parseContentRange(header: string | undefined): { start: number; end: number; total: number | null } | null {
@@ -224,14 +215,9 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
    * momentarily stalls (e.g. WebDAV hiccups at specific byte offsets), there's
    * already data waiting.
    *
-   * Two modes for stage 1, controlled by usePipe:
-   *  - Proxy (usePipe=false): manual data/end/drain listeners with split buffer,
-   *    giving finer control over upstream pause/resume.
-   *  - Pipe  (usePipe=true):  Node .pipe() handles upstream → buffer flow,
-   *    simpler code, Node-managed backpressure.
-   *
-   * Stage 2 (buffer → res) is always manual: soft backpressure pauses the
-   * buffer when res has a large pending backlog.
+   * Stage 1 (upstream → buffer) uses manual data/end/drain listeners, for fine
+   * control over upstream pause/resume. Stage 2 (buffer → res) is manual too:
+   * soft backpressure pauses the buffer when res has a large pending backlog.
    */
   function consumeUpstream(
     upstream: http.IncomingMessage,
@@ -239,9 +225,8 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
     req: http.IncomingMessage,
     onChunk: (byteLength: number) => void,
     skipBytes = 0,
-    usePipe = false,
   ): Promise<void> {
-    const stageBytes = usePipe ? getPipeBufferBytes() : Math.max(1, Math.floor(getStreamBufferBytes() / 2));
+    const stageBytes = Math.floor(STREAM_BUFFER_BYTES / 2);
     const buffer = new PassThrough({ highWaterMark: stageBytes });
 
     return new Promise<void>((resolve, reject) => {
@@ -251,7 +236,6 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
       const finish = (err?: Error) => {
         if (settled) return;
         settled = true;
-        if (usePipe) upstream.unpipe(buffer);
         upstream.removeListener('data', onUpstreamData);
         upstream.removeListener('end', onUpstreamEnd);
         upstream.removeListener('error', onUpstreamError);
@@ -268,8 +252,6 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
       const onBufferDrain = () => { if (!settled) upstream.resume(); };
       const onUpstreamEnd = () => { buffer.end(); };
       const onUpstreamError = (err: Error) => {
-        // Disconnect pipe before draining so it stops writing to a buffer we end below
-        if (usePipe) upstream.unpipe(buffer);
         // Force-resume so queued data drains instantly to res (in-process memory
         // copy) even if the buffer was paused due to res backpressure. Without
         // this, we'd wait for res to drain below 16KB before buffer un-pauses,
@@ -309,18 +291,11 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
         finish(err);
       };
 
-      // Wire up stage 1 — pipe mode lets Node handle upstream → buffer flow;
-      // manual mode uses explicit data/end/drain listeners. Error listener is
-      // always needed — Node's pipe() does NOT propagate errors.
-      if (usePipe) {
-        upstream.pipe(buffer);
-        upstream.on('error', onUpstreamError);
-      } else {
-        upstream.on('data', onUpstreamData);
-        upstream.on('end', onUpstreamEnd);
-        upstream.on('error', onUpstreamError);
-        buffer.on('drain', onBufferDrain);
-      }
+      // Wire up stage 1
+      upstream.on('data', onUpstreamData);
+      upstream.on('end', onUpstreamEnd);
+      upstream.on('error', onUpstreamError);
+      buffer.on('drain', onBufferDrain);
 
       // Wire up stage 2
       buffer.on('data', onBufferData);
@@ -332,28 +307,25 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
   }
 
   /** Proxy video bytes from WebDAV with auth, buffering, and transparent reconnect. */
-  async function proxyVideoStream(req: any, res: any, videoPath: string, usePipeOverride?: boolean): Promise<void> {
+  async function proxyVideoStream(req: any, res: any, videoPath: string): Promise<void> {
     const safePath = encodeWebdavPath(videoPath);
     const media = getActiveBackend().mediaRequest(videoPath);
     const targetUrl = media.url;
     const useHttps = targetUrl.protocol === 'https:';
 
     const baseHeaders: Record<string, string> = {
-      'User-Agent': config.userAgents?.webdavOperations || getLatestVersions().chrome,
+      'User-Agent': userAgent(),
       ...media.headers,
     };
 
     const clientRange = parseClientRange(req.headers.range as string);
     const isFullRequest = !req.headers.range;
     const rangeStart = clientRange?.start ?? 0;
-    // Resolve usePipe once — used by the request tracker (to gate supersession
-    // cleanup) and by consumeUpstream (pipe vs manual branch).
-    const usePipe = usePipeOverride ?? ((config.playDeliveryMethod ?? 'proxy') !== 'proxy');
 
     // Track this request and get an abort handle
     let currentUpstream: http.IncomingMessage | undefined;
     let aborted = false;
-    const reqId = trackRequest(safePath, rangeStart, isFullRequest, usePipe, () => {
+    const reqId = trackRequest(safePath, rangeStart, isFullRequest, () => {
       aborted = true;
       currentUpstream?.destroy();
       if (!res.writableFinished) res.destroy();
@@ -487,12 +459,10 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
 
       // Phase 2: Stream with transparent mid-stream reconnect
       let bytesSent = 0;
-      // usePipe resolved at function entry — in-flight streams keep their
-      // original mode even if config changes mid-stream.
 
       // Initial consume attempt
       try {
-        await consumeUpstream(upstream, res, req, (n) => { bytesSent += n; }, 0, usePipe);
+        await consumeUpstream(upstream, res, req, (n) => { bytesSent += n; }, 0);
         if (!res.writableFinished) res.end();
         return;
       } catch {
@@ -559,7 +529,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
         }
 
         try {
-          await consumeUpstream(newUpstream, res, req, (n) => { bytesSent += n; }, skipBytes, usePipe);
+          await consumeUpstream(newUpstream, res, req, (n) => { bytesSent += n; }, skipBytes);
           if (!res.writableFinished) res.end();
           return;
         } catch {

@@ -142,8 +142,6 @@ export interface Config {
   /** The dev switch (#280): diagnostic lines and fields, for the owner's test copies only; off in a release. */
   devDiagnostics: boolean;
   indexers: UsenetIndexer[];
-  cacheEnabled: boolean;
-  cacheTTL: number;  // Cache time in seconds
   indexManager: 'newznab' | 'prowlarr' | 'nzbhydra';
   proxyMode?: 'disabled' | 'http';  // Proxy mode for indexer requests
   proxyUrl?: string;           // HTTP proxy URL (e.g. http://localhost:8888)
@@ -151,7 +149,6 @@ export interface Config {
   searchConfig?: SearchConfig; // Search settings (packs, name fallbacks) and ID service configuration
   includeSeasonPacks?: boolean; // Legacy: include season packs in episode results
   cardOrder?: string[];        // Dashboard card order
-  userAgents?: UserAgentConfig; // Custom user-agents for different request types
   filters?: FilterConfig;       // Sorting and filtering options (default/fallback)
   movieFilters?: FilterConfig;   // Movie-specific sort/filter overrides (falls back to filters)
   tvFilters?: FilterConfig;      // TV-specific sort/filter overrides (falls back to filters)
@@ -177,17 +174,6 @@ export interface Config {
   altmountApiKey?: string;
   altmountCategory: string;                   // Accessor default 'kaijuflow'
   altmountPrepareTimeout: number;             // Seconds, accessor default 300
-  playCacheTimeouts?: boolean;              // Store timed-out NZBs in dead cache (default true)
-  playStreamBufferMB?: number;              // Dual-stage proxy buffer size in MB (default 128, range 8-256)
-  playPipeBufferMB?: number;                // Pipe mode buffer size in MB (default 8, range 1-16)
-  playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';  // Streaming delivery: proxy (default, dual-stage buffer), pipe, or direct (redirect to the Backend)
-  healthyNzbDbMode?: 'time' | 'storage';      // Database limit mode for successful streams (default 'time')
-  healthyNzbDbTTL?: number;                   // TTL in seconds for successful streams when mode is 'time' (default 259200 / 3 days)
-  healthyNzbDbMaxSizeMB?: number;             // Max storage in MB for successful streams when mode is 'storage' (default 50)
-  filterDeadNzbs?: boolean;                    // Filter dead NZBs from search results (default true)
-  deadNzbDbMode?: 'time' | 'storage';         // Database limit mode for dead NZBs (default 'storage')
-  deadNzbDbTTL?: number;                      // TTL in seconds for dead NZBs when mode is 'time' (default 86400)
-  deadNzbDbMaxSizeMB?: number;                // Max storage in MB for dead NZBs when mode is 'storage' (default 50)
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
   easynewsPassword?: string;
@@ -232,14 +218,6 @@ export interface StreamDisplayConfig {
   regularPrefix: string;         // Prefix for regular title lines (default "▸")
   lineGroups: StreamDisplayLineGroup[]; // Groups of elements that share a line in the title
   cleanTitles: boolean;          // true = parsed clean title, false = raw release title
-}
-
-// User-Agent configuration for different request types
-export interface UserAgentConfig {
-  indexerSearch?: string;    // For indexer API searches
-  nzbDownload?: string;      // For downloading NZB files
-  webdavOperations?: string; // For fetching media from the Backend (the /v proxy)
-  general?: string;          // For general requests (favicon, etc.)
 }
 
 // Sorting and filtering configuration
