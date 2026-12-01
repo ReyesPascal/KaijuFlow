@@ -281,7 +281,7 @@ export async function resolveRuntimeFromTmdb(imdbId: string): Promise<number | u
 
     const alternatives = response.data?.alternative_titles?.titles;
     if (Array.isArray(alternatives)) {
-      const names = [...new Set(alternatives.map((a: { title?: unknown }) => a?.title).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))];
+      const names = alternatives.map((a: { title?: unknown }) => a?.title).filter((t): t is string => typeof t === 'string' && t.trim() !== '');
       idCache.set(`altTitles:tmdb:${imdbId}`, names);
     }
 
@@ -298,7 +298,39 @@ export async function resolveRuntimeFromTmdb(imdbId: string): Promise<number | u
   return undefined;
 }
 
-/** A film's alternative titles on TMDB, recorded by resolveRuntimeFromTmdb; [] when it has none or was not asked. */
+/**
+ * A show's alternative titles on TMDB (`/tv/{id}/alternative_titles`), every one TMDB lists (a country may give a name
+ * twice: as often as given, the most common counted so). Asked for a foreign show the title lookup may name by them
+ * (#386); the show's TMDB id is the one its /find recorded. [] when TMDB has none, has no key or fails.
+ */
+export async function resolveTvAlternativeTitlesFromTmdb(imdbId: string): Promise<string[]> {
+  const cacheKey = `tvAltTitles:tmdb:${imdbId}`;
+  const cached = idCache.get<string[]>(cacheKey);
+  if (cached !== undefined) return cached;
+  const apiKey = config.searchConfig?.tmdbApiKey;
+  const id = idCache.get<{ idValue: string }>(`id:${imdbId}:tmdb`)?.idValue;
+  if (!apiKey || !id) return [];
+  const isReadAccessToken = apiKey.length > 40 || apiKey.startsWith('eyJ');
+  try {
+    const response = await axios.get(`https://api.themoviedb.org/3/tv/${id}/alternative_titles`, {
+      params: isReadAccessToken ? {} : { api_key: apiKey },
+      headers: isReadAccessToken ? { Authorization: `Bearer ${apiKey}` } : {},
+      timeout: 5000,
+    });
+    const results = response.data?.results;
+    const names = Array.isArray(results)
+      ? results.map((a: { title?: unknown }) => a?.title).filter((t): t is string => typeof t === 'string' && t.trim() !== '')
+      : [];
+    idCache.set(cacheKey, names);
+    return names;
+  } catch (error) {
+    console.warn(`⚠️  Failed to resolve TMDB alternative titles for ${imdbId}:`, (error as Error).message);
+    return [];
+  }
+}
+
+/** A film's alternative titles on TMDB, recorded by resolveRuntimeFromTmdb, each as often as TMDB lists it (#386: the
+ *  most given first); [] when it has none or was not asked. */
 export function getCachedAlternativeTitles(imdbId: string): string[] {
   return idCache.get<string[]>(`altTitles:tmdb:${imdbId}`) ?? [];
 }

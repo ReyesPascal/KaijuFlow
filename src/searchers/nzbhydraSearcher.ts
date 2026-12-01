@@ -57,7 +57,8 @@ export class NzbhydraSearcher {
     resolvedIds?: Map<string, { idParam: string; idValue: string } | null>,
     additionalTitles?: string[],
     titleYear?: string,
-    isAnime?: boolean,
+    /** Ask by the other names from the start (an anime's, a foreign title's: #386), not only when the main finds nothing. */
+    askOtherNames?: boolean,
     searchAliases?: string[],
   ): Promise<(NZBSearchResult & { indexerName: string })[]> {
     const groups = this.groupByMethod('movie');
@@ -95,7 +96,7 @@ export class NzbhydraSearcher {
     // Movie name queries run against every indexer (Kaiju Search, #285).
     const allTextNames = [...new Set(textMethodNames)];
     const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
-    const animeFanoutEnabled = !!isAnime && !!additionalTitles?.length && !parallelAltEnabled;
+    const animeFanoutEnabled = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
 
     const canonicalTextPromise = allTextNames.length > 0 && title
       ? this.runTitleSearchMovie(title, title, year, country, additionalTitles, titleYear, allTextNames)
@@ -207,7 +208,8 @@ export class NzbhydraSearcher {
     resolvedIds?: Map<string, { idParam: string; idValue: string } | null>,
     additionalTitles?: string[],
     titleYear?: string,
-    isAnime?: boolean,
+    /** Ask by the other names from the start (an anime's, a foreign title's: #386), not only when the main finds nothing. */
+    askOtherNames?: boolean,
     searchAliases?: string[],
     episodeAired?: string,
     priorSeasonsEpisodeCount?: number,
@@ -264,7 +266,7 @@ export class NzbhydraSearcher {
 
     const packIndexerNames = [...new Set([...textMethodNames, ...idSearchedNames])];
     const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
-    const animeFanoutEnabled = !!isAnime && !!additionalTitles?.length && !parallelAltEnabled;
+    const animeFanoutEnabled = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
     const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
     // Mirrors the gates inside runTitleSearchTV: SxxExx text query needs an indexer asked by name,
     // pack work needs at least one pack feature enabled (and episodesInSeason for season packs).
