@@ -2,7 +2,7 @@
  * Title Resolver
  *
  * Resolves IMDB IDs to titles, years, and metadata: Cinemeta, TVDB and TMDB asked at once, each within a fixed 2 s,
- * each fact from the best source that answered.
+ * each fact from the best source that answered; for an anime, AniList too, once TMDB names its original title (#385).
  * Also resolves episode counts per season and detects anime content.
  */
 
@@ -12,6 +12,8 @@ import { resolveTitleFromTmdb, resolveTvAlternativeTitlesFromTmdb, resolveTitleF
 import { isStylizedTitle } from '../parsers/titleMatching.js';
 import { isAnimeByImdbId, lookupByImdbId, lookupByTvdbId, getKitsuImdbEntries, getManamiByMalId, getManamiByKitsuId } from '../anime/animeDatabase.js';
 import { rankOtherNames, rankForeignNames, isReleaseName, type OtherName } from '../anime/otherNames.js';
+import { anilistSeason, type AnilistEntry } from '../anime/anilist.js';
+import { seasonEntry } from '../anime/animeNumbering.js';
 import type { NameFrom } from './kaijuSearch.js';
 import type { TmdbOriginal } from '../idResolver.js';
 
@@ -39,6 +41,9 @@ export interface ResolvedTitleInfo {
   /** Where each other name searched by (`additionalTitles`, `searchAliases`) came from: what found a Source names it
    *  (#380, Kaiju Search's FoundBy). */
   nameOrigins?: Record<string, NameFrom>;
+  /** An anime's later season or cour as AniList names it (#385): its entry's romaji and the episode in it, asked in that
+   *  numbering ("Sousou no Frieren 2nd Season 05"). */
+  anilistSeason?: { name: string; episode: number };
   /** Whether Kaiju Search asks by the other names (`additionalTitles`) from the start, beside the main name, rather than
    *  only when the main name finds nothing: a foreign title's TMDB names (#386). An anime's always are. */
   askOtherNames?: boolean;
@@ -168,6 +173,11 @@ async function askTmdb(type: string, imdbId: string): Promise<TmdbFacts | null> 
   return { ...named, runtime, premiereYear: getCachedPremiereYear(imdbId), alternativeTitles: getCachedAlternativeTitles(imdbId) };
 }
 
+/** Whether Cinemeta's meta says anime: Animation from Japan. */
+function isAnimeMeta(meta: any): boolean {
+  return !!(meta?.country?.includes?.('Japan') && Array.isArray(meta.genres) && meta.genres.some((g: unknown) => typeof g === 'string' && g.toLowerCase() === 'animation'));
+}
+
 /** A title's English names in the facts' precedence (#383): TVDB's, TMDB's, then Cinemeta's (`cinemeta`, '' for none). */
 function englishNames(tvdb: { title?: string } | undefined, tmdb: TmdbFacts | undefined, cinemeta: string): OtherName[] {
   const names: OtherName[] = [];
@@ -215,6 +225,9 @@ export async function resolveTitle(
   let tmdb: TmdbFacts | undefined;
   // TVDB's names of the title, kept for an anime's other names (#383): its (English) name and its English aliases.
   let tvdbNames: { title?: string; aliases?: string[] } | undefined;
+  // AniList's entry for the requested season (#385), and the episode in it, with how many entries before it.
+  let anilist: AnilistEntry | undefined;
+  let anilistAt: { before: number; episode: number } | undefined;
 
   const takeEpisodes = (epData: Awaited<ReturnType<typeof resolveEpisodeCountFromTvdb>> | undefined) => {
     if (!epData) return;
@@ -276,14 +289,28 @@ export async function resolveTitle(
   } else {
     // Every source at once, each within the limit.
     const series = type === 'series';
-    const [meta, tvdbTitle, tvdbEpisodes, tmdbFacts] = await Promise.all([
-      askSource('Cinemeta', `${type}:${imdbId}`, deadline, () => fetchCinemetaMeta(type, imdbId)),
+    const cinemetaAsk = askSource('Cinemeta', `${type}:${imdbId}`, deadline, () => fetchCinemetaMeta(type, imdbId));
+    const tmdbAsk = askSource('TMDB', `${type}:${imdbId}`, deadline, () => askTmdb(type, imdbId));
+    // AniList, for an anime, as soon as TMDB names its original title (#385), within the same limit: an anime the
+    // offline lists know is asked at once, another once Cinemeta says it is one.
+    anilistAt = series ? seasonEntry(lookupByImdbId(imdbId)?.tvdbId, season ?? 1, episode ?? 1) : { before: 0, episode: 1 };
+    const at = anilistAt;
+    const animeTmdb = isAnimeByImdbId(imdbId)
+      ? tmdbAsk
+      : Promise.all([cinemetaAsk, tmdbAsk]).then(([m, t]) => (isAnimeMeta(m) ? t : undefined));
+    const anilistAsk = animeTmdb.then(t => (t?.original?.title
+      ? askSource('AniList', `${imdbId}#${at.before}`, deadline, () => anilistSeason(imdbId, t.original!.title, t.year, series ? 'TV' : 'MOVIE', at.before))
+      : undefined));
+    const [meta, tvdbTitle, tvdbEpisodes, tmdbFacts, anilistEntry] = await Promise.all([
+      cinemetaAsk,
       series ? askSource('TVDB', `series:${imdbId}`, deadline, () => resolveTitleFromTvdb(imdbId, 'series')) : Promise.resolve(undefined),
       series && season !== undefined
         ? askSource('TVDB episodes', `${imdbId}:${season}:${episode}`, deadline, () => resolveEpisodeCountFromTvdb(imdbId, season, episode))
         : Promise.resolve(undefined),
-      askSource('TMDB', `${type}:${imdbId}`, deadline, () => askTmdb(type, imdbId)),
+      tmdbAsk,
+      anilistAsk,
     ]);
+    anilist = anilistEntry;
     tmdb = tmdbFacts;
     if (tvdbTitle) tvdbNames = { title: tvdbTitle.title, aliases: tvdbTitle.aliases };
     const cinemeta: CinemetaFacts = meta ? cinemetaFacts(meta, imdbId, season) : { title: '' };
@@ -301,7 +328,7 @@ export async function resolveTitle(
     console.log(`📌 Title: "${cinemetaTitle}"${year ? ` (${year})` : ''}${country ? ` [${country}]` : ''}${episodesInSeason ? ` — ${episodesInSeason} eps in season` : ''}`);
 
     // Anime detection — database lookup first (authoritative), Cinemeta fallback
-    isAnime = isAnimeByImdbId(imdbId) || !!(country?.includes('Japan') && genres?.some(g => g.toLowerCase() === 'animation'));
+    isAnime = isAnimeByImdbId(imdbId) || isAnimeMeta(meta);
 
     // Canonical title
     // For anime: use Kitsu-IMDB title (series-level canonical name), not TVDB/TMDB's
@@ -458,16 +485,19 @@ export async function resolveTitle(
     const fribb = tvdbIdHint !== undefined ? lookupByTvdbId(tvdbIdHint) : lookupByImdbId(imdbId);
     const manami = (fribb?.mal_id ? getManamiByMalId(fribb.mal_id) : undefined) ?? (fribb?.kitsu_id ? getManamiByKitsuId(fribb.kitsu_id) : undefined);
     const kitsu = resolvedFrom === 'kitsu' && resolvedTitle ? [{ name: resolvedTitle, from: 'kitsu' as const }] : [];
+    // AniList's season entry (#385): its English name after the others', its romaji first (a later season's own name),
+    // its synonyms only Search Flow's proof (AniList lists every language's, and short ones like "AoT 4").
     const { asked, known } = rankOtherNames(title,
-      englishNames(tvdbNames, tmdb, tvdbIdHint !== undefined ? '' : cinemetaTitle),
-      manami?.title ? [{ name: manami.title, from: 'manami' }] : [],
+      [...englishNames(tvdbNames, tmdb, tvdbIdHint !== undefined ? '' : cinemetaTitle), ...(anilist?.english ? [{ name: anilist.english, from: 'anilist' as const }] : [])],
+      [...(anilist?.romaji ? [{ name: anilist.romaji, from: 'anilist' as const }] : []), ...(manami?.title ? [{ name: manami.title, from: 'manami' as const }] : [])],
       [...kitsu, ...(tvdbNames?.aliases ?? []).map(name => ({ name, from: 'tvdb' as const })),
         ...(manami?.synonyms ?? []).map(name => ({ name, from: 'manami' as const }))]);
     additionalTitles = asked.length > 0 ? asked.map(n => n.name) : undefined;
     searchAliases = undefined;
     for (const name of Object.keys(nameOrigins)) delete nameOrigins[name];
     for (const n of asked) nameOrigins[n.name] = n.from;
-    knownNames.splice(0, knownNames.length, ...known.map(n => n.name));
+    const proof = [...known.map(n => n.name), ...(anilist?.synonyms ?? []).filter(isReleaseName)];
+    knownNames.splice(0, knownNames.length, ...new Set(proof.filter(n => n !== title && !asked.some(a => a.name === n))));
     console.log(`🎌 Anime other names: ${asked.map(n => `"${n.name}" (${n.from})`).join(', ') || 'none'}${known.length ? `; ${known.length} more for Search Flow's proof` : ''}`);
   }
 
@@ -502,6 +532,8 @@ export async function resolveTitle(
     tvdbPriorSeasonsCount,
     additionalTitles,
     ...(Object.keys(nameOrigins).length > 0 ? { nameOrigins } : {}),
+    ...(isAnime && type === 'series' && anilist?.romaji && anilistAt && anilistAt.before > 0 && isReleaseName(anilist.romaji)
+      ? { anilistSeason: { name: anilist.romaji, episode: anilistAt.episode } } : {}),
     ...(askOtherNames ? { askOtherNames } : {}),
     isAnime,
     runtime,

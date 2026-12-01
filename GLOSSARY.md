@@ -261,11 +261,11 @@ KaijuFlow's whole search: every indexer asked by ID (the IDs each indexer's capa
 _Avoid_: Ultimate text search, search method, text search (one way of asking only)
 
 **Title lookup**:
-What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through). Every place it asks (Cinemeta, TMDB, TVDB, the anime lists) is asked at once, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out.
+What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through). Every place it asks (Cinemeta, TMDB, TVDB, the anime lists, AniList) is asked at once, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out.
 _Avoid_: title resolution, metadata fetch
 
 **Other names**:
-Every name a title is searched by besides its main one: alternative and native-language titles, and for anime its romaji, English and alternative titles. Kaiju Search asks by each, and a maybe whose name fits one is sure (Search Flow).
+Every name a title is searched by besides its main one: alternative and native-language titles, and for anime its romaji, English and alternative titles, a later season's from AniList's entry for that season. Kaiju Search asks by each, and a maybe whose name fits one is sure (Search Flow).
 _Avoid_: aliases, alt titles
 
 **Search memory**:
