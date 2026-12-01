@@ -127,6 +127,17 @@ def _runnable(fields, library):
     return confirm != casebook.NO_EVIDENCE and all(c['clue'] in library for c in confirm)
 
 
+def _only_nothing_to_play(ev, fails):
+    """Whether the play's only failure is nothing to play because every Source failed its check (#362): no Source
+    failed after its check (no failed AltMount import), no fallback, no check miss, no slow play, and Sources were
+    looked at (indexers down searched nothing, which proves no fix)."""
+    o = ev.meta.get('outcome') or {}
+    return (len(fails) == 1 and fails[0]['kind'] == 'nothing to play' and fails[0]['release'] is None
+            and not any(f.get('failed') in ('play', 'import') for f in ev.meta.get('failed_sources') or [])
+            and not o.get('fallbacks') and not o.get('check_misses') and not o.get('slow')
+            and bool(o.get('checked')) and not any(c.get('ok') for c in o['checked']))
+
+
 def mark(run_dir, suspected, book=None, library=None):
     """Marks each suspected entry from the drill's own evidence folder (its first), after Diagnosis ran on it: the
     entry's recipe run on every failure of the play, and `result` proved fixed, reopened or not marked (module doc).
@@ -168,11 +179,15 @@ def mark(run_dir, suspected, book=None, library=None):
             if proved:
                 why = (f"its cause was proved again on {proved['release'] or 'the play'} by Clues "
                        f"{', '.join(c['clue'] for c in proved['clues'])} ({rel})")
+                would = 'reopened'
+            elif fields.get('accepts') == 'nothing to play' and _only_nothing_to_play(ev, fails):
+                would, why = 'proved fixed', (f"{out['label']} had nothing to play ({fails[0]['reason']}), accepted by "
+                                              f"{s['entry']}'s acceptance ({rel})")
             else:
                 first = said[0] if said else {}
                 why = (f"a new failure appeared: {(first.get('release') or fails[0]['release'] or 'the play')}: "
                        f"{first.get('says') or fails[0]['kind']} ({rel})")
-            would = 'reopened'
+                would = 'reopened'
         if fields['fix'] == 'none yet':
             row.update(result='not marked', would=would, why=why + '; it has no fix to prove (fix: none yet)')
         elif not _runnable(fields, library):

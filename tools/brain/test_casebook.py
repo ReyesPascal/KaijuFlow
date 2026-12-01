@@ -143,13 +143,18 @@ class IndexTest(unittest.TestCase):
 BROKEN = {
     'a field left out': (ENTRY.replace('step: unscramble\n', ''),
                          'unscramble-read-error.md: the fields must be id, title, kind, step, whose, status, match, '
-                         'confirm, fix, seen in that order (missing step)'),
+                         'confirm, fix, seen in that order (accepts may follow fix) (missing step)'),
     'an unknown field': (ENTRY.replace('fix: ', 'ticket: "#245"\nfix: '),
                          'unscramble-read-error.md: the fields must be id, title, kind, step, whose, status, match, '
-                         'confirm, fix, seen in that order (unknown ticket)'),
+                         'confirm, fix, seen in that order (accepts may follow fix) (unknown ticket)'),
     'fields out of order': (ENTRY.replace('kind: fallback\nstep: unscramble\n', 'step: unscramble\nkind: fallback\n'),
                             'unscramble-read-error.md: the fields must be id, title, kind, step, whose, status, match, '
-                            'confirm, fix, seen in that order'),
+                            'confirm, fix, seen in that order (accepts may follow fix)'),
+    'accepts before fix': (ENTRY.replace('fix: ', 'accepts: nothing to play\nfix: '),
+                           'unscramble-read-error.md: the fields must be id, title, kind, step, whose, status, match, '
+                           'confirm, fix, seen in that order (accepts may follow fix)'),
+    'accepts of anything but nothing to play': (ENTRY.replace('seen:\n', 'accepts: a fail\nseen:\n'),
+                                                "unscramble-read-error.md: accepts 'a fail' is not one of: nothing to play"),
     'an id that is not the file name': (ENTRY.replace('id: unscramble-read-error', 'id: read-error'),
                                         'unscramble-read-error.md: id must be the file name without .md, '
                                         'in lower-case words joined by -'),
@@ -215,6 +220,14 @@ class FormatTest(unittest.TestCase):
         with self.assertRaises(casebook.FormatError):
             casebook.write_index(folder)
         self.assertFalse(os.path.exists(os.path.join(folder, 'index.json')))
+
+    def test_an_entry_may_say_its_fixs_proof_accepts_nothing_to_play(self):
+        # #362: the Drill-down marker reads it (drill.mark); the index leaves it out, as it leaves out `fix`
+        folder = casebook_with({'unscramble-read-error.md': ENTRY.replace('seen:\n', 'accepts: nothing to play\nseen:\n')})
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.assertEqual(casebook.problems(folder, clues=set()), [])
+        entries, _ = casebook.load(folder)
+        self.assertEqual(entries['unscramble-read-error']['accepts'], 'nothing to play')
 
     def test_an_entry_without_evidence_says_so_in_confirm(self):
         text = ENTRY.replace('confirm:\n  - clue: unscramble-read-error\n    answer: yes\n'
