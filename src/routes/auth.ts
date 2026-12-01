@@ -6,10 +6,14 @@
  *   POST /api/auth/setup  — Create first user account
  *   POST /api/auth/login  — Authenticate and receive JWT
  *   GET  /api/favicon      — Proxy external favicons (loaded by <img> tags, can't send JWT)
+ *
+ * Protected (mounted after requireAuth), createPasswordRoute:
+ *   POST /api/account/password — Change the signed-in user's password (the Account page, #338)
  */
 
 import { Router } from 'express';
 import type { Config, User, Manifest } from '../types.js';
+import { MIN_PASSWORD_LENGTH } from '../auth/auth.js';
 import { userAgent } from '../userAgent.js';
 
 interface AuthDeps {
@@ -61,8 +65,8 @@ export function createAuthRoutes(deps: AuthDeps): Router {
     if (!username || !password) {
       return res.status(400).json({ error: 'Username and password are required' });
     }
-    if (password.length < 4) {
-      return res.status(400).json({ error: 'Password must be at least 4 characters' });
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
     }
 
     try {
@@ -138,5 +142,35 @@ export function createAuthRoutes(deps: AuthDeps): Router {
     }
   });
 
+  return router;
+}
+
+interface PasswordDeps {
+  changePassword: (userId: string, currentPassword: string, newPassword: string) => Promise<User | null>;
+  generateToken: (user: User) => string;
+}
+
+/**
+ * POST /api/account/password { currentPassword, newPassword }: checks the current password, changes it, and answers with a
+ * new token for this session (tokens from before the change stop working). Errors say in words what to do.
+ */
+export function createPasswordRoute(deps: PasswordDeps): Router {
+  const router = Router();
+  router.post('/account/password', async (req, res) => {
+    const { currentPassword, newPassword } = req.body ?? {};
+    if (typeof currentPassword !== 'string' || !currentPassword || typeof newPassword !== 'string') {
+      return res.status(400).json({ error: 'Not changed: enter your current password and a new one.' });
+    }
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `Not changed: the new password needs at least ${MIN_PASSWORD_LENGTH} characters.` });
+    }
+    try {
+      const user = await deps.changePassword((req as any).user.userId, currentPassword, newPassword);
+      if (!user) return res.status(403).json({ error: 'Not changed: the current password is wrong.' });
+      res.json({ token: deps.generateToken(user), username: user.username });
+    } catch {
+      res.status(500).json({ error: 'Not changed: KaijuFlow could not save the new password. Try again.' });
+    }
+  });
   return router;
 }

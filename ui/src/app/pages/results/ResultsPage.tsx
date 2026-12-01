@@ -1,6 +1,7 @@
 // The Results page (#336, spec #323): three settings edited as a draft and saved together from the Unsaved changes
 // bar: which resolutions to show, what to prefer in order (up/down buttons or dragging), and how many entries per
-// resolution. Leaving the page without saving keeps the saved ones.
+// resolution; and the entry style, with its preview in the rail (#337). Leaving the page without saving keeps the saved
+// ones.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CircleX, GripVertical } from 'lucide-react';
 import { Block, MainAndRail, PageHead, row } from '@/components/layout';
@@ -10,6 +11,7 @@ import type { Page } from '@/pages';
 import { loadResults, saveResults, type ResultsSettings } from './api';
 import { useAuth } from '@/auth/auth';
 import { SignInForm } from '@/auth/SignIn';
+import { EntryStylePicker, EntryStylePreview, useEntryPreviews } from './EntryStyle';
 
 /** The resolutions, best first, as the tick boxes show them. */
 const RESOLUTIONS: [string, string][] = [
@@ -68,6 +70,7 @@ function ResultsEditor() {
   const [load, setLoad] = useState<Load>({ phase: 'loading' });
   const [draft, setDraft] = useState<ResultsSettings | null>(null);
   const [saveState, setSaveState] = useState<DraftState>({ phase: 'clean' });
+  const previews = useEntryPreviews();
 
   useEffect(() => {
     let live = true;
@@ -122,10 +125,14 @@ function ResultsEditor() {
           <Resolutions draft={draft} edit={edit} />
           <PreferOrder order={draft.sortOrder} setOrder={(sortOrder) => edit((d) => ({ ...d, sortOrder }))} />
           <PerResolution draft={draft} edit={edit} />
+          <EntryStylePicker value={draft.entryStyle} onChange={(entryStyle) => edit((d) => ({ ...d, entryStyle }))} />
+          {/* Below 1280px the rail goes under the page: the preview stays right under the picker instead. */}
+          <EntryStylePreview style={draft.entryStyle} previews={previews} hidden={draft.enabledPriorities.resolution} className="flex xl:hidden" />
           {/* In the main column, so it is as wide as the settings it saves. */}
           <UnsavedBar state={bar} onSave={save} onDiscard={discard} />
         </>
       }
+      rail={<EntryStylePreview style={draft.entryStyle} previews={previews} hidden={draft.enabledPriorities.resolution} className="hidden xl:sticky xl:top-4 xl:flex" />}
     />
   );
 }

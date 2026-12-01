@@ -8,8 +8,9 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { UsenetIndexer, UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer, StreamDisplayConfig, FilterConfig } from '../types.js';
+import type { UsenetIndexer, UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer, FilterConfig } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
+import type { EntryStyle } from './entryStyle.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -63,7 +64,7 @@ export interface ConfigData {
   cardOrder?: string[];
   syncedIndexers?: SyncedIndexer[];
   autoPlay?: AutoPlayConfig;
-  streamDisplayConfig?: StreamDisplayConfig;
+  entryStyle?: EntryStyle;
   filters?: FilterConfig;
   // The list-time check settings (enabled, mode, sample count, Smart/Fixed, hideBlocked,
   // maxConnections, healthCheckIndexers) were deleted in #191; an old config loses them at startup.

@@ -9,8 +9,9 @@
  *   env var > config.json > hardcoded default
  */
 
-import type { Config, SearchConfig, HealthCheckConfig, AutoPlayConfig, StreamDisplayConfig, SyncedIndexer, UltimateFallbackConfig, FilterConfig } from '../types.js';
+import type { Config, SearchConfig, HealthCheckConfig, AutoPlayConfig, SyncedIndexer, UltimateFallbackConfig, FilterConfig } from '../types.js';
 import { PREFER_DEFAULT } from './resultsSettings.js';
+import { DEFAULT_ENTRY_STYLE, type EntryStyle } from './entryStyle.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { configData } from './schema.js';
 import { UF_TIMEOUT_DEFAULTS } from '../play/timeoutDefaults.js';
@@ -155,8 +156,8 @@ export const config: Config = {
       attributes: ['resolution', 'quality', 'edition'],
     };
   },
-  get streamDisplayConfig(): StreamDisplayConfig | undefined {
-    return configData.streamDisplayConfig;
+  get entryStyle(): EntryStyle {
+    return configData.entryStyle ?? DEFAULT_ENTRY_STYLE;
   },
   get syncedIndexers(): SyncedIndexer[] {
     return configData.syncedIndexers || [];

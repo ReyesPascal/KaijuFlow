@@ -6,7 +6,6 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import type {
   Config,
   SyncedIndexer,
-  StreamDisplayConfig,
   HealthChecksState,
   AutoPlayState,
   OverlayType,
@@ -14,21 +13,17 @@ import type {
   IndexerCaps,
   NewIndexerForm,
   EditIndexerForm,
-  ElementDragState,
-  ElementDragOverState,
 } from '../types';
 import {
-  DEFAULT_STREAM_DISPLAY,
   DEFAULT_HEALTH_CHECKS,
   DEFAULT_CARD_ORDER,
   DEFAULT_INDEXER_TIMEOUT_SECONDS,
 } from '../constants';
-import { normalizeLineGroups } from '../utils/streamPreview';
 
 // Re-export TTL utilities so consumers don't need to import separately
 
 // Re-export types so consumers of this hook can access them
-export type { IndexerCaps, NewIndexerForm, EditIndexerForm, ElementDragState, ElementDragOverState };
+export type { IndexerCaps, NewIndexerForm, EditIndexerForm };
 
 import type { ApiFetch } from '../types';
 
@@ -174,15 +169,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     enabled: true, method: 'firstFile', attributes: ['resolution', 'quality', 'edition']
   });
 
-  // ─── Stream Display ─────────────────────────────────────────────────
-  const [streamDisplayConfig, setStreamDisplayConfig] = useState<StreamDisplayConfig>(normalizeLineGroups(DEFAULT_STREAM_DISPLAY));
-  const [emojiPickerTarget, setEmojiPickerTarget] = useState<string | null>(null);
-  const [emojiSearch, setEmojiSearch] = useState('');
-  const [elementDrag, setElementDrag] = useState<ElementDragState | null>(null);
-  const [elementDragOver, setElementDragOver] = useState<ElementDragOverState | null>(null);
-  const [draggedLineGroup, setDraggedLineGroup] = useState<string | null>(null);
-  const [dragOverLineGroup, setDragOverLineGroup] = useState<string | null>(null);
-
   // ─── Dashboard card order ───────────────────────────────────────────
   const [cardOrder, setCardOrder] = useState<string[]>([...DEFAULT_CARD_ORDER]);
   const [draggedCard, setDraggedCard] = useState<string | null>(null);
@@ -231,13 +217,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   // Auto-save effects
   // ═══════════════════════════════════════════════════════════════════
 
-
-  // Auto-save: stream display config
-  useEffect(() => {
-    if (!initialLoadDone.current) return;
-    const timer = setTimeout(() => saveSettings({ streamDisplayConfig }), 500);
-    return () => clearTimeout(timer);
-  }, [streamDisplayConfig, saveSettings]);
 
   // Auto-save: health check settings (excludes providers - they have their own CRUD endpoints)
   useEffect(() => {
@@ -448,47 +427,16 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
           order = [...order, 'autoPlay'];
         }
       }
-      if (!order.includes('streamDisplay')) {
-        const autoPlayIndex = order.indexOf('autoPlay');
-        if (autoPlayIndex !== -1) {
-          order = [...order.slice(0, autoPlayIndex + 1), 'streamDisplay', ...order.slice(autoPlayIndex + 1)];
-        } else {
-          order = [...order, 'streamDisplay'];
-        }
-      }
       // The NZB database card was removed in #188.
       order = order.filter((c: string) => c !== 'nzbDatabase');
       // The Ultimate Fallback card was removed in #332.
       order = order.filter((c: string) => c !== 'ultimateFallback');
+      // The Stream Display card was removed in #337 (the entry style is on the new Results page).
+      order = order.filter((c: string) => c !== 'streamDisplay');
       setCardOrder(order);
 
       // Load auto-play settings
       setAutoPlay(data.autoPlay || { enabled: true, method: 'firstFile', attributes: ['resolution', 'quality', 'edition'] });
-
-      // Load stream display config (normalize to always have MAX_TITLE_ROWS)
-      {
-        const displayCfg = normalizeLineGroups(data.streamDisplayConfig || DEFAULT_STREAM_DISPLAY);
-        // Ensure all elements from defaults exist in loaded config
-        for (const [id, el] of Object.entries(DEFAULT_STREAM_DISPLAY.elements)) {
-          if (!displayCfg.elements[id]) {
-            displayCfg.elements[id] = { ...el };
-          }
-        }
-        // Place any orphaned elements (in elements dict but not in any lineGroup or nameElements) into the first empty row
-        const placedIds = new Set([
-          ...displayCfg.nameElements,
-          ...displayCfg.lineGroups.flatMap(g => g.elementIds),
-        ]);
-        const orphaned = Object.keys(displayCfg.elements).filter(id => !placedIds.has(id));
-        if (orphaned.length > 0) {
-          const emptyRow = displayCfg.lineGroups.find(g => g.elementIds.length === 0);
-          if (emptyRow) {
-            emptyRow.elementIds = orphaned;
-          }
-        }
-        setStreamDisplayConfig(displayCfg);
-      }
-
 
       setHealthChecks({
         ...DEFAULT_HEALTH_CHECKS,
@@ -638,56 +586,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     } catch {
       setTvdbKeyStatus('invalid');
     }
-  };
-
-  // Handle element drop for unified drag-and-drop (move elements between name column and title rows)
-  const handleElementDrop = (overrideDragOver?: typeof elementDragOver) => {
-    const dragOver = overrideDragOver || elementDragOver;
-    if (!elementDrag || !dragOver) return;
-    const { elementId, sourceType, sourceGroupId } = elementDrag;
-    const { targetType, targetGroupId, targetElementId, position } = dragOver;
-
-    setStreamDisplayConfig(prev => {
-      const next = { ...prev, nameElements: [...prev.nameElements], lineGroups: prev.lineGroups.map(g => ({ ...g, elementIds: [...g.elementIds] })) };
-
-      // 1. Remove from source
-      if (sourceType === 'name') {
-        next.nameElements = next.nameElements.filter(id => id !== elementId);
-      } else if (sourceGroupId) {
-        next.lineGroups = next.lineGroups.map(g =>
-          g.id === sourceGroupId ? { ...g, elementIds: g.elementIds.filter(id => id !== elementId) } : g
-        );
-      }
-
-      // 2. Insert into target
-      if (targetType === 'name') {
-        if (targetElementId) {
-          const idx = next.nameElements.indexOf(targetElementId);
-          const insertIdx = position === 'after' ? idx + 1 : Math.max(0, idx);
-          next.nameElements.splice(insertIdx, 0, elementId);
-        } else {
-          next.nameElements.push(elementId);
-        }
-      } else if (targetType === 'title' && targetGroupId) {
-        next.lineGroups = next.lineGroups.map(g => {
-          if (g.id !== targetGroupId) return g;
-          const newIds = [...g.elementIds];
-          if (targetElementId) {
-            const idx = newIds.indexOf(targetElementId);
-            const insertIdx = position === 'after' ? idx + 1 : Math.max(0, idx);
-            newIds.splice(insertIdx, 0, elementId);
-          } else {
-            newIds.push(elementId);
-          }
-          return { ...g, elementIds: newIds };
-        });
-      }
-
-      return next;
-    });
-
-    setElementDrag(null);
-    setElementDragOver(null);
   };
 
   // Card drag handlers
@@ -939,15 +837,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     // Auto play
     autoPlay, setAutoPlay,
 
-    // Stream display
-    streamDisplayConfig, setStreamDisplayConfig,
-    emojiPickerTarget, setEmojiPickerTarget,
-    emojiSearch, setEmojiSearch,
-    elementDrag, setElementDrag,
-    elementDragOver, setElementDragOver,
-    draggedLineGroup, setDraggedLineGroup,
-    dragOverLineGroup, setDragOverLineGroup,
-
     // Dashboard card order
     cardOrder, setCardOrder,
     draggedCard, setDraggedCard,
@@ -969,7 +858,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     checkBackendConnection,
     testTmdbKey,
     testTvdbKey,
-    handleElementDrop,
     handleCardDragStart,
     handleCardDragOver,
     handleCardDrop,

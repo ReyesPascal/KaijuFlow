@@ -155,6 +155,23 @@ export async function authenticateUser(username: string, password: string): Prom
   return valid ? user : null;
 }
 
+/** The minimum password length, for the first login and for a change. */
+export const MIN_PASSWORD_LENGTH = 4;
+
+/**
+ * Change a user's password after checking the current one (#338). Every token issued before the change stops working;
+ * the caller gets a new one for the session that made the change. Returns null when the current password is wrong.
+ */
+export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<User | null> {
+  const user = usersData.users.find(u => u.id === userId);
+  if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) return null;
+  user.passwordHash = await bcrypt.hash(newPassword, 10);
+  user.passwordChangedAt = Math.floor(Date.now() / 1000);
+  saveUsersFile();
+  console.log(`🔑 Password changed for ${user.username}`);
+  return user;
+}
+
 export function getUserByManifestKey(key: string): User | null {
   return usersData.users.find(u => u.manifests.some(m => m.id === key)) || null;
 }
@@ -173,8 +190,10 @@ export function generateToken(user: User): string {
 
 export function verifyToken(token: string): { userId: string; username: string } | null {
   try {
-    const payload = jwt.verify(token, usersData.jwtSecret) as { userId: string; username: string };
-    return payload;
+    const payload = jwt.verify(token, usersData.jwtSecret) as { userId: string; username: string; iat?: number };
+    const changedAt = usersData.users.find(u => u.id === payload.userId)?.passwordChangedAt;
+    if (changedAt && (payload.iat ?? 0) < changedAt) return null; // issued before the password changed
+    return { userId: payload.userId, username: payload.username };
   } catch {
     return null;
   }

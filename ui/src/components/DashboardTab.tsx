@@ -10,7 +10,6 @@ import {
   Shield,
   Zap,
   FastForward,
-  Monitor,
   ScrollText,
   Trophy,
   Heart,
@@ -21,13 +20,10 @@ import clsx from 'clsx';
 import type {
   Config,
   SyncedIndexer,
-  StreamDisplayConfig,
   OverlayType,
   HealthChecksState,
   AutoPlayState,
 } from '../types';
-import { MOCK_STREAM_DATA } from '../constants';
-import { renderStreamPreview } from '../utils/streamPreview';
 
 export interface DashboardTabProps {
   config: Config;
@@ -42,7 +38,6 @@ export interface DashboardTabProps {
   proxyMode: 'disabled' | 'http';
   proxyStatus: 'connected' | 'disconnected' | 'checking' | null;
   autoPlay: AutoPlayState;
-  streamDisplayConfig: StreamDisplayConfig;
   healthChecks: HealthChecksState;
   statsData: any;
   fetchStats: () => void;
@@ -69,7 +64,6 @@ export function DashboardTab({
   proxyMode,
   proxyStatus,
   autoPlay,
-  streamDisplayConfig,
   healthChecks,
   statsData,
   fetchStats,
@@ -372,53 +366,6 @@ export function DashboardTab({
                     </div>
                   </div>
                 ),
-                streamDisplay: (() => {
-                  const preview = renderStreamPreview(MOCK_STREAM_DATA.regular, streamDisplayConfig);
-                  return (
-                    <div
-                      key="streamDisplay"
-                      draggable
-                      onDragStart={() => handleCardDragStart('streamDisplay')}
-                      onDragOver={(e) => handleCardDragOver(e, 'streamDisplay')}
-                      onDrop={(e) => handleCardDrop(e, 'streamDisplay')}
-                      onDragEnd={handleCardDragEnd}
-                      className={clsx(
-                        "card p-4 cursor-move group hover:!border-indigo-400/50 hover:!shadow-indigo-400/30 active:!border-indigo-400/50 active:!shadow-indigo-400/30 transition-all",
-                        isDragging && "opacity-50 scale-95",
-                        isOver && "ring-2 ring-indigo-400 scale-105"
-                      )}
-                      onClick={() => {
-                        if (!draggedCard) setActiveOverlay('streamDisplay');
-                      }}
-                    >
-                      <div className="flex items-center gap-3 mb-2">
-                        <GripVertical className="w-4 h-4 text-slate-600" />
-                        <div className="w-7 h-7 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center group-hover:scale-110 group-active:scale-110 transition-transform">
-                          <Monitor className="w-4 h-4 text-indigo-400" />
-                        </div>
-                        <span className="text-slate-400 text-sm">Stream Display</span>
-                      </div>
-                      {/* Miniature Stremio-like preview */}
-                      <div className="bg-slate-950/60 rounded-lg border border-slate-700/30 p-2 mt-1 font-mono">
-                        <div className="flex gap-2">
-                          <div className="text-[9px] leading-tight text-slate-300 border-r border-slate-700/50 pr-2 whitespace-nowrap min-w-[48px]">
-                            {preview.nameLines.map((line, i) => (
-                              <div key={i}>{line}</div>
-                            ))}
-                          </div>
-                          <div className="text-[9px] leading-tight text-slate-400 min-w-0 overflow-hidden">
-                            {preview.titleLines.map((line, i) => (
-                              <div key={i} className={clsx("truncate", i === 0 && "text-slate-200")}>{line}</div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-xs text-slate-500 mt-1.5 group-hover:text-slate-400 group-active:text-slate-400 transition-colors">
-                        Click to customize &rarr;
-                      </div>
-                    </div>
-                  );
-                })(),
                 status: (
                   <div
                     key="status"
