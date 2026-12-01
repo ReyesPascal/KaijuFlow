@@ -53,6 +53,33 @@ async function timed(w, type, id) {
   return { ...seen, ms: Date.now() - at };
 }
 
+/** Run `fn` with the dev switch on, its console lines caught: { result, steps } (the `[KF-STEP]` lines as objects). */
+async function withSteps(w, fn) {
+  const lines = [], saved = { log: console.log, dev: w.configData.devDiagnostics };
+  console.log = (...a) => { lines.push(a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')); };
+  w.configData.devDiagnostics = true;
+  try {
+    const result = await fn();
+    await new Promise(r => setImmediate(r));
+    return { result, steps: lines.filter(l => l.includes('[KF-STEP] ')).map(l => JSON.parse(l.split('[KF-STEP] ')[1])) };
+  } finally { console.log = saved.log; w.configData.devDiagnostics = saved.dev; }
+}
+
+/** The fake indexer's Sources for a name query (a link of its own; the list only names them), each a size of its own
+ *  (two Sources of one size would be proof by size, #286). */
+const offerNamed = (w, q, titles) => w.indexer.offerByName(q, titles.map((title, i) => ({ title, link: `${w.indexer.url}/${encodeURIComponent(q)}-${i}.nzb`, size: (1 + i) * 1024 ** 3 + q.length * 1024 ** 2 })));
+
+/** What one stream list asked by name, and each search line's way with its kept results ([release, flow, proof]). */
+async function searched(w, type, id) {
+  const names = w.indexer.names.length;
+  const { steps } = await withSteps(w, () => w.list(type, id));
+  const ways = {};
+  for (const s of steps.filter(s => s.step === 'search' && s.source === 'Parity')) {
+    ways[s.way] = s.results.filter(r => r.flow !== 'dropped').map(r => [r.release, r.flow, r.proof ?? null]);
+  }
+  return { names: w.indexer.names.slice(names).map(n => n.q), ways };
+}
+
 /** Run `fn` with the dev switch on, so the search writes its step lines (#285), and collect KaijuFlow's log lines. */
 async function withSearchLines(w, fn) {
   const saved = { dev: w.configData.devDiagnostics, log: console.log };
@@ -69,8 +96,9 @@ async function withSearchLines(w, fn) {
   }
 }
 
-/** The names an episode's name queries asked by: each query's text without its episode, season or episode marker. */
-const namesAsked = queries => [...new Set(queries.map(q => q.replace(/ (S\d\dE\d\d|S\d\d|E\d\d)$/, '')))];
+/** The names an episode's name queries asked by: each query's text without its episode, season or episode marker, or
+ *  its number counted straight through (#384). */
+const namesAsked = queries => [...new Set(queries.map(q => q.replace(/ (S\d\dE\d\d|S\d\d|E\d\d|\d{2,4})$/, '')))];
 
 /** Each kept release of the search lines with its Search Flow mark and the ways that found it. */
 function marksOf(search) {
@@ -106,8 +134,11 @@ const scenarios = [
       // Frieren S01E05: the lists' Kitsu title, "Sousou no Frieren", names it (#398), its top 3 other names after it
       // (#383): TMDB's English name, then Manami's synonyms.
       const anime = await asked(w, 'series', 'tt22248376:1:5');
-      assert.deepEqual(namesAsked(anime.names), ['Sousou no Frieren', 'Frieren Beyond Journeys End', 'Frieren', 'Soso no Frieren'],
-        'the anime episode asked by its Kitsu title, then its other names');
+      const frierenNames = ['Sousou no Frieren', 'Frieren Beyond Journeys End', 'Frieren', 'Soso no Frieren'];
+      assert.deepEqual(namesAsked(anime.names), frierenNames, 'the anime episode asked by its Kitsu title, then its other names');
+      // Each name also by the episode counted straight through, from the first search (#384).
+      for (const n of frierenNames) assert.ok(anime.names.includes(`${n} 05`), `${n} 05 asked: ${JSON.stringify(anime.names)}`);
+      assert.ok(!anime.names.some(n => / E05$/.test(n)), 'no zero-result absolute fallback for anime');
       // Parasite (Korean film): TMDB names it.
       const film = await asked(w, 'movie', 'tt6751668');
       assert.ok(film.tmdb.includes('GET /3/find/tt6751668?external_source=imdb_id'), JSON.stringify(film.tmdb));
@@ -251,6 +282,90 @@ const scenarios = [
       assert.notEqual(marks[otherEpisode.title]?.flow, 'sure', `another episode is never sure: ${JSON.stringify(marks)}`);
       return { names: result.names, marks };
     })),
+  },
+  {
+    // #384: an anime episode is asked by its number counted straight through from the first search, beside SxxEyy,
+    // even when SxxEyy found a Source. One Piece S23E24 (Cinemeta's numbering, 1154 episodes before season 23) is 1178.
+    name: 'a long-running anime episode is asked by its absolute number in the first search',
+    run: async w => {
+      offerNamed(w, 'One Piece S23E24', ['One.Piece.S23E24.1080p.WEB.H264-KFAbs']);
+      const fansub = '[KFSubs] One Piece - 1178 (1080p) [C3D4E5F6].mkv';
+      offerNamed(w, 'One Piece 1178', [fansub]);
+      const seen = await searched(w, 'series', 'tt0388629:23:24');
+      assert.ok(seen.names.includes('One Piece S23E24'), JSON.stringify(seen.names));
+      assert.ok(seen.names.includes('One Piece 1178'), `asked by its absolute number: ${JSON.stringify(seen.names)}`);
+      assert.ok(!seen.names.some(n => /\bE1178\b/.test(n)), 'no zero-result fallback for anime');
+      assert.deepEqual(seen.ways['name:main:absolute'], [[fansub, 'sure', 'episode number']], `found by the main name counted straight through: ${JSON.stringify(seen.ways)}`);
+      return seen;
+    },
+  },
+  {
+    // #384: a split cour maps to its own entry in the Anime-Lists offsets. Spy x Family S01E14 is episode 14 counted
+    // straight through, and episode 2 of "Spy x Family Part 2" (AniDB's second cour, offset 12; its Manami name);
+    // Attack on Titan S04E18 is 77, and episode 2 of "The Final Season Part 2" (offset 16).
+    name: 'a split-cour episode maps to its absolute number and its own cour\'s numbering',
+    run: async w => {
+      const spy = await searched(w, 'series', 'tt13706018:1:14');
+      assert.ok(spy.names.includes('Spy x Family 14'), JSON.stringify(spy.names));
+      assert.ok(spy.names.includes('Spy x Family Part 2 02'), `asked by its cour's name and number: ${JSON.stringify(spy.names)}`);
+      const aot = await searched(w, 'series', 'tt2560140:4:18');
+      assert.ok(aot.names.includes('Attack on Titan 77'), JSON.stringify(aot.names));
+      assert.ok(aot.names.includes('Shingeki no Kyojin The Final Season Part 2 02'), JSON.stringify(aot.names));
+      // The first cour of a show (Spy x Family S01E05) has no numbering of its own beside the absolute one.
+      const first = await searched(w, 'series', 'tt13706018:1:5');
+      assert.ok(first.names.includes('Spy x Family 05'), JSON.stringify(first.names));
+      assert.ok(!first.names.some(n => n.startsWith('Spy x Family Part')), JSON.stringify(first.names));
+      return { spy, aot, first };
+    },
+  },
+  {
+    // #384: Search Flow's extra proof by the number. A fansub release whose number is the absolute episode, or its cour's
+    // own episode under the cour's name, is sure; one whose number is another episode is not.
+    name: 'a release with the right absolute number is sure, a wrong one is not',
+    run: async w => {
+      const right = '[SubsPlease] Spy x Family - 15 (1080p) [A1B2C3D4].mkv', wrong = '[SubsPlease] Spy x Family - 16 (1080p) [B2C3D4E5].mkv';
+      offerNamed(w, 'Spy x Family 15', [right, wrong]);
+      const cour = '[KFSubs] Spy x Family Part 2 - 03 [1080p].mkv', courWrong = '[KFSubs] Spy x Family Part 2 - 04 [1080p].mkv';
+      const main = '[KFSubs] Spy x Family - 03 [1080p].mkv'; // the first cour's episode 3, not this one
+      offerNamed(w, 'Spy x Family Part 2 03', [cour, courWrong, main]);
+      const seen = await searched(w, 'series', 'tt13706018:1:15');
+      const marks = Object.values(seen.ways).flat();
+      const flow = name => marks.filter(([r]) => r === name).map(([, f, p]) => [f, p]);
+      assert.deepEqual(flow(right)[0], ['sure', 'episode number'], JSON.stringify(seen.ways));
+      assert.ok(flow(cour).some(([f, p]) => f === 'sure' && p === 'episode number'), JSON.stringify(seen.ways));
+      for (const no of [wrong, courWrong, main]) assert.ok(!flow(no).some(([f]) => f === 'sure'), `${no} is not sure: ${JSON.stringify(seen.ways)}`);
+      assert.ok(seen.ways['name:main:absolute']?.some(([r]) => r === right), 'found by the main name counted straight through');
+      assert.ok(seen.ways['name:manami:own "Spy x Family Part 2"']?.some(([r]) => r === cour), `found by the cour's Manami name in its own numbering: ${JSON.stringify(Object.keys(seen.ways))}`);
+      return seen;
+    },
+  },
+  {
+    // #384 with #383: each other name is asked by the absolute number too, and what it finds names the other name and
+    // its origin with the numbering. Frieren S01E10 by TVDB's "Frieren": "[SubsPlease] Frieren - 10".
+    name: 'an other name asked by the absolute number names itself in found-by',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const fansub = '[SubsPlease] Frieren - 10 (1080p) [D4E5F6A7].mkv';
+      offerNamed(w, 'Frieren 10', [fansub]);
+      const seen = await searched(w, 'series', 'tt22248376:1:10');
+      assert.ok(seen.names.includes('Frieren 10'), JSON.stringify(seen.names));
+      assert.deepEqual(seen.ways['name:tvdb:absolute "Frieren"'], [[fansub, 'sure', 'episode number']], JSON.stringify(seen.ways));
+      return seen;
+    })),
+  },
+  {
+    // #384: a show that is not anime keeps the absolute number for when its name search found nothing (Title E{n}).
+    name: 'a show that is not anime is asked by its absolute number only when nothing was found',
+    run: async w => {
+      const show = 'tt0384101';
+      w.cinemeta.addShow(show, { name: 'KaijuFlow Absolute Harbor', year: '2026', episodes: [1, 2, 3].map(e => ({ season: 1, episode: e })).concat([1, 2].map(e => ({ season: 2, episode: e }))) });
+      offerNamed(w, 'KaijuFlow Absolute Harbor S02E01', ['KaijuFlow.Absolute.Harbor.S02E01.1080p.WEB.H264-KFAbs']);
+      const found = await searched(w, 'series', `${show}:2:1`);
+      assert.ok(!found.names.some(n => /Harbor (E)?0?4$/.test(n)), `found by SxxEyy, no absolute ask: ${JSON.stringify(found.names)}`);
+      const none = await searched(w, 'series', `${show}:2:2`);
+      assert.ok(none.names.includes('KaijuFlow Absolute Harbor E05'), `nothing found, the fallback asks E05: ${JSON.stringify(none.names)}`);
+      assert.ok(!none.names.includes('KaijuFlow Absolute Harbor 05'), JSON.stringify(none.names));
+      return { found, none };
+    },
   },
 ];
 

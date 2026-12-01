@@ -364,7 +364,7 @@ export class UsenetSearcher {
     searchMethod?: string,
     additionalTitles?: string[],
     titleYear?: string,
-    options?: { numberingScheme?: 'seasonal' | 'absolute' | 'date'; absoluteEp?: number; airedDate?: string; includePacks?: boolean },
+    options?: { numberingScheme?: 'seasonal' | 'absolute' | 'number' | 'date'; absoluteEp?: number; airedDate?: string; includePacks?: boolean },
   ): Promise<NZBSearchResult[]> {
     try {
       const method = searchMethod || 'imdb'; // Kaiju Search (#285) names the way of every query
@@ -374,13 +374,15 @@ export class UsenetSearcher {
         const s = season.toString().padStart(2, '0');
         const e = episode.toString().padStart(2, '0');
         const isAbsolute = options?.numberingScheme === 'absolute' && options.absoluteEp !== undefined;
+        // An anime's episode by its number alone, as fansubs name it ("One Piece - 1071"; #384): asked "Title 1071".
+        const isNumber = options?.numberingScheme === 'number' && options.absoluteEp !== undefined;
         // Date-numbered query: substitute YYYY.MM.DD for SxxExx. Used by the
         // alias fallback when TVDB has an aired date and releases are dated
         // rather than season/episode-numbered (e.g. daily talk shows).
         const isDate = options?.numberingScheme === 'date' && typeof options.airedDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(options.airedDate);
         const dateDotted = isDate ? options!.airedDate!.slice(0, 10).replace(/-/g, '.') : '';
-        const query = isAbsolute
-          ? stripDiacritics(`${title} E${options!.absoluteEp!.toString().padStart(2, '0')}`)
+        const query = isAbsolute || isNumber
+          ? stripDiacritics(`${title} ${isAbsolute ? 'E' : ''}${options!.absoluteEp!.toString().padStart(2, '0')}`)
           : isDate
             ? stripDiacritics(`${title} ${dateDotted}`)
             : stripDiacritics(`${title} S${s}E${e}`);
@@ -399,8 +401,8 @@ export class UsenetSearcher {
             : (s: string) => s;
 
         const wantPacks = options?.includePacks !== false;
-        const includeSeasonPacks = wantPacks && !isAbsolute && !isDate && SEARCH_SWITCHES.includeSeasonPacks;
-        const includeMultiSeasonPacks = wantPacks && !isAbsolute && !isDate && SEARCH_SWITCHES.includeMultiSeasonPacks;
+        const includeSeasonPacks = wantPacks && !isAbsolute && !isNumber && !isDate && SEARCH_SWITCHES.includeSeasonPacks;
+        const includeMultiSeasonPacks = wantPacks && !isAbsolute && !isNumber && !isDate && SEARCH_SWITCHES.includeMultiSeasonPacks;
 
         const tasks: Promise<NZBSearchResult[]>[] = [];
 
