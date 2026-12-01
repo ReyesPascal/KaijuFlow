@@ -378,6 +378,139 @@ def altmount_episode_name_unread(evidence, failure):
     return CANT, [said[0], 'AltMount did not say which season, episode and files it had']
 
 
+# --------------------------------------------------------------------------- the requested episode in a pack (#287)
+#
+# For a series AltMount (v0.4.0) is asked one episode of the imported release; when its matcher finds no file for it,
+# it logs `level=WARN msg="No media file in Stremio release matched the requested episode" ... season=<s> episode=<e>
+# available_files="[<file> <file> ...]"`, the files a Go %v of a []string: names joined by one space, unquoted, a name
+# with spaces of its own left as it is. pack-lacks-episode reads those names in every naming a release uses, wider than
+# AltMount's matcher (which cannot read S0407), to tell a pack without the episode from one whose name AltMount missed.
+
+AVAILABLE = re.compile(r'\bavailable_files="((?:[^"\\]|\\.)*)"')
+ASKED = re.compile(r'\bseason=(\d+) episode=(\d+)\b')
+FILE_END = re.compile(r'\.(?:mkv|mp4|m4v|avi|ts|m2ts|mts|wmv|mov|webm|mpe?g|iso|flv|vob|divx|ogm|rmvb'  # a video
+                      r'|srt|sub|idx|ass|ssa|vtt|sup|nfo|txt|jpe?g|png|sfv|md5|par2|rar|r\d{2}|zip|7z|strm|nzb)$', re.I)
+GO_ESCAPE = re.compile(r'\\(x[0-9a-f]{2}|u[0-9a-f]{4}|U[0-9a-f]{8}|.)', re.I)  # as Go's strconv.Quote writes a string
+GO_CHARS = {'a': '\a', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v'}
+SXXEYY = re.compile(r'(?<![a-z0-9])s0*(\d{1,2})[ ._-]*e0*(\d{1,3})(?!\d)'
+                    r'((?:[ ._-]*e0*\d{1,3}(?!\d)|[ ._]*-[ ._]*0*\d{1,3}(?![a-z0-9]))*)', re.I)  # S01E01, S01E01E02, S01E01-03
+MORE_EPISODES = re.compile(r'(-)?[ ._]*e?0*(\d+)', re.I)
+LONGEST_RANGE = 50
+SSEE = re.compile(r'(?<![a-z0-9])s(\d{2})(\d{2})(?![a-z0-9])', re.I)
+NXNN = re.compile(r'(?<![a-z0-9])(?<!\d\.)(\d{1,2})x(\d{1,3})(?![a-z0-9])', re.I)  # not the 1x264 of DD5.1x264
+SEASON_TOKEN = re.compile(r'\b(?:season|series|s)[ ._-]*0*(\d{1,2})(?!\d)', re.I)
+SEASON_RANGE_AFTER = re.compile(r'[ ._]*-[ ._]*(?:season|series|s)?[ ._]*\d', re.I)  # S01-S05, Season 1-3
+SEASON_RANGE_BEFORE = re.compile(r'-[ ._]*$')
+EPISODE_TOKEN = re.compile(r'\b(?:episode|ep|e)[ ._-]*0*(\d{1,3})(?!\d)', re.I)
+
+
+def _go_char(m):
+    e = m.group(1)
+    return chr(int(e[1:], 16)) if len(e) > 1 else GO_CHARS.get(e, e)
+
+
+def _listed_files(line):
+    """The file names of an AltMount `available_files="[...]"` field, or None when the line has none. Names are rejoined
+    across the spaces of a name with spaces of its own: a name ends at a video's, subtitle's or other release file's
+    extension."""
+    m = AVAILABLE.search(line)
+    if not m:
+        return None
+    text = GO_ESCAPE.sub(_go_char, m.group(1)).strip()
+    if not (text.startswith('[') and text.endswith(']')):
+        return None
+    names, part = [], []
+    for word in text[1:-1].split(' '):
+        part.append(word)
+        if FILE_END.search(word):
+            names.append(' '.join(part))
+            part = []
+    if part and ''.join(part):
+        names.append(' '.join(part))
+    return names
+
+
+def episodes_named(name):
+    """{(season, episode): the text that names it} of one file path, in every naming: SxxEyy (S01E01, S01E01E02,
+    and S01E01-E03 or S01E01-03 for every episode of the range), SSEE (S0407), NxNN (4x07), and an episode token (E07, Ep 7,
+    Episode 7) with the nearest season token before it in the path (S04, Season 4), a season range (S01-S05) left out."""
+    out = {}
+    for m in SXXEYY.finditer(name):
+        season, last = int(m.group(1)), int(m.group(2))
+        out.setdefault((season, last), m.group(0))
+        for dash, e in MORE_EPISODES.findall(m.group(3)):
+            e = int(e)
+            for n in (range(last + 1, e + 1) if dash and 0 < e - last <= LONGEST_RANGE else (e,)):
+                out.setdefault((season, n), m.group(0))
+            last = e
+    for rx in (SSEE, NXNN):
+        for m in rx.finditer(name):
+            out.setdefault((int(m.group(1)), int(m.group(2))), m.group(0))
+    seasons = [m for m in SEASON_TOKEN.finditer(name)
+               if not SEASON_RANGE_AFTER.match(name, m.end()) and not SEASON_RANGE_BEFORE.search(name, 0, m.start())]
+    for m in EPISODE_TOKEN.finditer(name):
+        before = [s for s in seasons if s.end() <= m.start()]
+        if before:
+            out.setdefault((int(before[-1].group(1)), int(m.group(1))), m.group(0))
+    return out
+
+
+def _files(n):
+    return f'{n} file' + ('' if n == 1 else 's')
+
+
+def _ep(season, episode):
+    return f'S{season:02d}E{episode:02d}'
+
+
+def _episode_runs(named):
+    """'S01E01 to S01E08, S02E01' of a set of (season, episode)."""
+    runs = []
+    for s, e in sorted(named):
+        if runs and runs[-1][0] == s and runs[-1][2] == e - 1:
+            runs[-1][2] = e
+        else:
+            runs.append([s, e, e])
+    return ', '.join(_ep(s, a) if a == b else f'{_ep(s, a)} to {_ep(s, b)}' for s, a, b in runs)
+
+
+@clue('pack-lacks-episode', "Did AltMount find no file for the requested episode because none of the release's files "
+      'is that episode, in any naming?')
+def pack_lacks_episode(evidence, failure):
+    release = failure.get('release')
+    if not release:
+        return CANT, ['the failure names no Source, so no AltMount import is tied to it']
+    lines = altmount_lines(evidence, release)
+    if lines is None:
+        return CANT, [f'{release} has no prepare step, so AltMount was not handed it']
+    if not lines:
+        return CANT, [f"AltMount's log has no line while {release} was prepared"]
+    quoted = '"' + release.replace('\\', '\\\\').replace('"', '\\"') + '"'  # slog quotes a value with a space
+    named_here = re.compile(r'\bnzb_name=(?:' + re.escape(release) + '|' + re.escape(quoted) + r')(\s|$)')
+    said = [line for line in lines if NO_EPISODE in line and named_here.search(line)]
+    if not said:
+        return NO, [f"none of AltMount's {len(lines)} lines while {release} was prepared says no media file matched the "
+                    'requested episode']
+    line = said[-1]
+    asked, files = ASKED.search(line), _listed_files(line)
+    if not asked or files is None:
+        return CANT, [line, "AltMount's line gives no season and episode or no available_files to read"]
+    want = (int(asked.group(1)), int(asked.group(2)))
+    named = {name: episodes_named(name) for name in files}
+    hits = [(name, eps[want]) for name, eps in named.items() if want in eps]
+    if hits:
+        name, as_ = hits[0]
+        return NO, [line, f"AltMount's file {name} names {_ep(*want)} (as {as_}), among its {_files(len(files))}"]
+    every = set().union(*named.values()) if named else set()
+    if not every:  # names in a naming not read here (absolute numbers, year seasons) may hold it
+        return CANT, [line, f"none of AltMount's {_files(len(files))} names an episode in a naming this Clue reads"]
+    bare = sum(1 for eps in named.values() if not eps)
+    they = f"{'it names' if len(files) == 1 else 'they name'} {_episode_runs(every)}"
+    if bare:
+        they += f', and {bare} name{"s" if bare == 1 else ""} no episode'
+    return YES, [line, f"none of AltMount's {_files(len(files))} names {_ep(*want)}; {they}"]
+
+
 # --------------------------------------------------------------------------- live read-only Clues (#284)
 #
 # A live Clue asks the provider, read-only, about the Source's NZB: `(evidence, failure, usenet) -> (answer, facts)`,
