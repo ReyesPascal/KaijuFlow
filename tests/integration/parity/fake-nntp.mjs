@@ -162,6 +162,7 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
   const state = { reads: [], stats: [], asks: [], drops: [], connections: [], open: 0, peak: 0 };
   const slowed = new Map(); // id prefix -> ms
   const dropped = new Map(); // id prefix -> BODY asks left to drop
+  const bodies = new Map(); // id prefix -> what every BODY ask is answered with instead (see `body`)
   let toHold = 0; // connections left whose greeting is held back
   const sockets = new Set();
   const server = net.createServer(sock => {
@@ -209,6 +210,9 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
           const reply = () => {
             ask.answered = Date.now();
             if (sock.destroyed) return;
+            const instead = isBody ? [...bodies].find(([prefix]) => id.startsWith(prefix))?.[1] : undefined;
+            if (instead === 'no data') { sock.write(`222 0 <${id}>\r\n.\r\n`); return; }
+            if (instead !== undefined) { sock.write(`${instead}\r\n`); return; }
             const data = articles.get(id);
             if (!data) { sock.write('430 no such article\r\n'); return; }
             if (!isBody) { sock.write(`223 0 <${id}>\r\n`); return; }
@@ -234,6 +238,12 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
     hold(times) { toHold = times; },
     /** Close the connection, unanswered, on the next `times` BODY asks for ids starting with `prefix` (0 = stop dropping). */
     drop(prefix, times = Infinity) { if (times > 0) dropped.set(prefix, times); else dropped.delete(prefix); },
+    /**
+     * Answer every BODY ask for ids starting with `prefix` with `answer` instead (#403): a reply line such as
+     * '430 no such article' or '403 internal fault', or 'no data' (222 and an empty body); undefined serves them again.
+     * STAT still answers by whether the article is there, as a news server whose index and spool disagree does.
+     */
+    body(prefix, answer) { if (answer === undefined) bodies.delete(prefix); else bodies.set(prefix, answer); },
     /**
      * A KaijuFlow health-check provider pointing at this server.
      * @param {string} [name]

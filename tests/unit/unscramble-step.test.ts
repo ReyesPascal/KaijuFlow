@@ -76,6 +76,64 @@ test('a part\'s first article missing: nothing goes up, a Source failure (dead),
   assert.doesNotMatch(logs, /uploading the original NZB/);
 });
 
+/**
+ * Run the grab step on the set's NZB with `news` as the only provider, the dev switch on unless `dev` is false (#280:
+ * a diagnostic field is written only with it on): what it threw, and its unscramble step lines.
+ */
+async function grabOf(set: { nzb: string }, news: { provider(): unknown }, { dev = true } = {}) {
+  useProviders([news.provider()]);
+  const savedDev = configData.devDiagnostics;
+  configData.devDiagnostics = dev;
+  let thrown: unknown;
+  try {
+    const logs = await captureLogs(async () => {
+      try { await grabSourceNzb(cachedSource(set.nzb), { budgetMs: 60000 }); } catch (err) { thrown = err; }
+    });
+    return { thrown, unscrambles: stepRecs(logs).filter(r => r.step === 'unscramble') };
+  } finally {
+    configData.devDiagnostics = savedDev;
+  }
+}
+
+test('the unscramble step line names the read that failed: the part and the news server\'s answer (#403)', async () => {
+  const set = scrambledRarSet({ base: 'stepwhy', parts: 5 });
+  set.articles.delete(set.parts[2].firstId);
+  const news = await startFakeNntp({ articles: set.articles });
+  servers.push(news);
+  const { unscrambles } = await grabOf(set, news);
+  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [['missing-article', `${set.parts[2].name}: 430 no such article`]]);
+  // With the dev switch off the line is a release's (#280): no why.
+  const { unscrambles: release } = await grabOf(set, news, { dev: false });
+  assert.deepEqual(release.map(r => [r.result, 'why' in r]), [['missing-article', false]]);
+});
+
+test('only a 430 is a missing article: another answer is a read-error, retried once, not a Source failure (#403)', async () => {
+  // RFC 3977: 430 is "no article with that message-id"; '403 internal fault' says the read failed, not the article.
+  const set = scrambledRarSet({ base: 'step403', parts: 5 });
+  const news = await startFakeNntp({ articles: set.articles });
+  servers.push(news);
+  news.body(set.parts[1].firstId, '403 internal fault');
+  const { thrown, unscrambles } = await grabOf(set, news);
+  assert.ok(thrown instanceof Error && !isSourceFailure(thrown), 'a plain error: nothing is uploaded and the Source is kept');
+  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [
+    ['read-error', `${set.parts[1].name}: 403 internal fault`],
+    ['read-error', `${set.parts[1].name}: 403 internal fault`],
+  ]);
+});
+
+test('a missing first article is named so when another part\'s read failed first, and is not retried (#403)', async () => {
+  // The first part's connection is dropped (a read-error) before the missing article is read: the read goes on and
+  // the result is the fact, missing-article, with no retry.
+  const set = scrambledRarSet({ base: 'stepboth', parts: 6 });
+  set.articles.delete(set.parts[4].firstId);
+  const news = await startFakeNntp({ articles: set.articles });
+  servers.push(news);
+  news.drop(set.parts[0].firstId);
+  const { thrown, unscrambles } = await grabOf(set, news);
+  assert.equal(isSourceFailure(thrown), true, 'a Source failure: the set is dead');
+  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [['missing-article', `${set.parts[4].name}: 430 no such article`]]);
+});
+
 test('without a health-check provider, the original goes up and no-provider is logged', async () => {
   const set = scrambledRarSet({ base: 'stepnoprov', parts: 3 });
   useProviders([]);

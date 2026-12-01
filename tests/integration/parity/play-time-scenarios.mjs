@@ -2294,6 +2294,36 @@ export const scrambledSetScenarios = [
       assert.ok(again.includes(next.title), 'the next Source is still offered');
     },
   },
+  {
+    // Lead B: only a 430 says an article is missing (RFC 3977). A news server that answers a part's first article with
+    // another error ('403 internal fault') failed the read: a read-error, retried once with the Walk's other checks
+    // stopped, then nothing is uploaded (#245) and the set is not dead (ADR 0004), so its title's next list still
+    // offers it. Each unscramble step line names the read that failed and the server's answer.
+    id: 'a-first-article-answered-with-another-error-is-a-read-error-not-a-missing-article',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-b');
+      const next = healthyBelow(w, 'pans-b-next', 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      const failing = top.firstIdOf('.19');
+      w.news.body(failing, '403 internal fault');
+      const savedDev = w.configData.devDiagnostics;
+      w.configData.devDiagnostics = true; // `why` is a diagnostic field (#280): written with the dev switch on, as on Brain
+      try {
+        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, next.media, 'the next Healthy Source plays');
+        assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
+        const unscrambles = stepsOf(lines).filter(s => s.step === 'unscramble' && s.title === top.item.title);
+        assert.deepEqual(unscrambles.map(s => s.result), ['read-error', 'read-error'], 'a read-error, retried once');
+        for (const s of unscrambles) assert.match(String(s.why), /\.19: 403 internal fault$/, 'the step line names the failed read');
+        const again = (await w.list('movie', top.id)).filter(s => !isPlayEntry(s)).map(entryTitle);
+        assert.ok(again.includes(top.item.title), 'the set is not dead: its title\'s next list still offers it');
+      } finally {
+        w.news.body(failing, undefined);
+        w.configData.devDiagnostics = savedDev;
+      }
+    },
+  },
 ];
 
 /** The tile envelope a play URL carries (its `t`). */

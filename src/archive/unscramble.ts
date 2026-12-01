@@ -24,15 +24,15 @@ import type * as tls from 'tls';
 import type { UsenetProvider } from '../types.js';
 import { extractFilename } from '../health/fileClassifier.js';
 import { NntpConnectionPool, DEFAULT_HEALTH_CHECK_CONNECTION_CAP } from '../health/nntpConnection.js';
-import { downloadSegment } from './nntpSegmentDownloader.js';
+import { downloadSegment, ArticleAnswerError } from './nntpSegmentDownloader.js';
 import { readRar5VolumeNumber } from './rar5Parser.js';
 
 /** Why the NZB came back unchanged. */
 export type UnscrambleReason =
   | 'not-scrambled'     // no Scrambled RAR set in the NZB, from names alone (no reads made; a 7z set too, #193)
   | 'no-provider'       // no enabled health-check provider
-  | 'missing-article'   // a part's first article is on no provider
-  | 'read-error'        // a first article couldn't be read (connection errors on every provider)
+  | 'missing-article'   // a part's first article is on no provider: each answered 430, asked twice (#403)
+  | 'read-error'        // a first article couldn't be read (a connection error, or an answer other than 430)
   | 'not-rar5'          // a part isn't RAR5 (RAR4, a 7z set under a hash name, encrypted headers)
   | 'duplicate-volume'  // two parts claim the same volume number
   | 'volume-gap'        // the real volume numbers don't cover 0..N-1
@@ -45,6 +45,9 @@ export interface UnscrambleResult {
   changed: boolean;
   /** Set when unchanged. */
   reason?: UnscrambleReason;
+  /** When a part's first article could not be read (missing-article, read-error, not-rar5): which part, and the news
+   *  server's answer or the error (#403), e.g. `<hash>.19: 430 no such article`. */
+  why?: string;
   /** Parts renamed when `changed`; else parts in number-named groups (0 when there is none). */
   parts: number;
   /** Time taken, in ms, the wait for the turn included. */
@@ -82,6 +85,12 @@ interface ScrambledSet {
 }
 
 type ReadFailure = 'missing-article' | 'read-error' | 'not-rar5';
+
+/** Why a first article gave no volume: the failure, and the news server's answer or the error (#403). */
+interface ReadFailed {
+  failure: ReadFailure;
+  why: string;
+}
 
 const NUMBER_NAMED = /^(.+)\.(\d{2,3})$/;
 /** A 7z set's parts (`<name>.7z.001` ...): named as 7z, not by numbers alone, so never read (#193). */
@@ -137,14 +146,14 @@ export async function unscrambleNzb(
       // Each number-named group is decided on its own: a non-RAR split next to
       // a Scrambled RAR set stays as it is, and the RAR set is still renamed.
       const renames = new Map<Part, string>();
-      let firstReason: UnscrambleReason | undefined;
+      let first: SetFailed | undefined;
       for (const set of sets) {
         const outcome = await Promise.race([unscrambleSet(set, reader), timedOut, stopped]);
         if (outcome === 'timeout' || outcome === 'stopped') return done({ nzb, changed: false, reason: outcome, parts });
-        if (typeof outcome === 'string') firstReason ??= outcome;
-        else for (const [part, name] of outcome) renames.set(part, name);
+        if (outcome instanceof Map) for (const [part, name] of outcome) renames.set(part, name);
+        else first ??= outcome;
       }
-      if (renames.size === 0) return done({ nzb, changed: false, reason: firstReason, parts });
+      if (renames.size === 0) return done({ nzb, changed: false, reason: first?.reason, ...(first?.why ? { why: first.why } : {}), parts });
       return done({ nzb: applyRenames(nzb, renames), changed: true, parts: renames.size });
     } finally {
       clearTimeout(timer);
@@ -191,17 +200,23 @@ function takeTurn(maxWaitMs?: number): Promise<(() => void) | null> {
   });
 }
 
+/** Why one set stays as it is: the reason, and for a read that failed, which and how (#403). */
+interface SetFailed {
+  reason: UnscrambleReason;
+  why?: string;
+}
+
 /**
  * New part names for one set, or why it stays as it is. Renamed only when
  * every part was read, every part is RAR5, and the volume numbers are unique
  * and cover 0..N-1.
  */
-async function unscrambleSet(set: ScrambledSet, reader: FirstArticleReader): Promise<Map<Part, string> | UnscrambleReason> {
+async function unscrambleSet(set: ScrambledSet, reader: FirstArticleReader): Promise<Map<Part, string> | SetFailed> {
   const read = await reader.readAll(set.parts);
-  if (typeof read === 'string') return read;
+  if (!(read instanceof Map)) return { reason: read.failure, why: read.why };
   const volumes = set.parts.map(p => read.get(p)!);
-  if (new Set(volumes).size !== volumes.length) return 'duplicate-volume';
-  if (volumes.some(v => v < 0 || v >= volumes.length)) return 'volume-gap';
+  if (new Set(volumes).size !== volumes.length) return { reason: 'duplicate-volume' };
+  if (volumes.some(v => v < 0 || v >= volumes.length)) return { reason: 'volume-gap' };
   const width = Math.max(2, String(set.parts.length).length);
   return new Map(set.parts.map((p, i) => [p, `${set.base}.part${String(volumes[i] + 1).padStart(width, '0')}.rar`]));
 }
@@ -253,6 +268,24 @@ function applyRenames(nzb: string, renames: Map<Part, string>): string {
   return out;
 }
 
+/**
+ * BODY of one article on `socket`, asked again once when the server says it is missing (430): a news server's backends
+ * can disagree for a moment (#403; AltMount asks a 430 twice too). Its bytes, or the answer that says it is missing.
+ * Any other failure throws (an ArticleAnswerError when the server answered).
+ */
+async function askTwice(socket: net.Socket | tls.TLSSocket, messageId: string): Promise<{ data: Buffer } | { missing: string }> {
+  let why = '';
+  for (let ask = 0; ask < 2; ask++) {
+    try {
+      return { data: await downloadSegment(socket, messageId) };
+    } catch (err) {
+      if (!(err instanceof ArticleAnswerError) || !err.missing) throw err;
+      why = err.answer;
+    }
+  }
+  return { missing: why };
+}
+
 export function xmlUnescape(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) => {
     const k = e.toLowerCase();
@@ -281,51 +314,64 @@ class FirstArticleReader {
 
   constructor(private providers: UsenetProvider[], private connections: number) {}
 
-  /** Volume per part, or the first reason a part couldn't be read. */
-  async readAll(parts: Part[]): Promise<Map<Part, number> | ReadFailure> {
+  /**
+   * Volume per part, or why a part couldn't be read (its `why` names the part). After a failure no new part is read,
+   * but the reads under way finish, and a fact about the post among them (a missing article, a part that isn't RAR5)
+   * is the answer rather than a read-error, which says nothing about it (#403).
+   */
+  async readAll(parts: Part[]): Promise<Map<Part, number> | ReadFailed> {
     const result = new Map<Part, number>();
-    let failure: ReadFailure | null = null;
+    let fact: ReadFailed | null = null;
+    let readError: ReadFailed | null = null;
     let next = 0;
     const worker = async () => {
-      while (!this.stopped && failure === null && next < parts.length) {
+      while (!this.stopped && fact === null && readError === null && next < parts.length) {
         const part = parts[next++];
         const outcome = await this.readVolume(part.firstArticleId);
-        if (typeof outcome === 'number') result.set(part, outcome);
-        else failure ??= outcome;
+        if (typeof outcome === 'number') { result.set(part, outcome); continue; }
+        const failed = { failure: outcome.failure, why: `${part.name}: ${outcome.why}` };
+        if (failed.failure === 'read-error') readError ??= failed;
+        else fact ??= failed;
       }
     };
     const workers = Math.max(1, Math.min(parts.length, Math.floor(this.connections) || 1));
     await Promise.all(Array.from({ length: workers }, worker));
-    return failure ?? result;
+    return fact ?? readError ?? result;
   }
 
-  private async readVolume(messageId: string): Promise<number | ReadFailure> {
-    let sawMissing = false;
+  /**
+   * One first article's RAR5 volume number, each provider asked in turn. Missing only when every provider said so
+   * with a 430, asked twice (#403). A provider whose read failed (a connection error, or an answer other than 430)
+   * makes it a read-error, since that provider may still hold it.
+   */
+  private async readVolume(messageId: string): Promise<number | ReadFailed> {
+    let missing: string | null = null;
+    let failed: string | null = null;
     for (const provider of this.providers) {
-      if (this.stopped) return 'read-error';
+      if (this.stopped) return { failure: 'read-error', why: 'stopped' };
       let socket: net.Socket | tls.TLSSocket | undefined;
       try {
         socket = await this.pool.acquire(provider);
-        if (this.stopped) { socket.destroy(); return 'read-error'; }
+        if (this.stopped) { socket.destroy(); return { failure: 'read-error', why: 'stopped' }; }
         this.inFlight.add(socket);
-        const data = await downloadSegment(socket, messageId);
+        const got = await askTwice(socket, messageId);
         this.inFlight.delete(socket);
         this.pool.release(provider, socket);
-        const volume = readRar5VolumeNumber(data);
-        return volume === null ? 'not-rar5' : volume;
+        if ('missing' in got) { missing = got.missing; continue; }
+        const volume = readRar5VolumeNumber(got.data);
+        return volume === null ? { failure: 'not-rar5', why: 'not a RAR5 volume' } : volume;
       } catch (err) {
         if (socket) {
           this.inFlight.delete(socket);
-          if (/Article not found/.test((err as Error).message)) {
-            sawMissing = true;
-            this.pool.release(provider, socket);
-          } else {
-            socket.destroy();
-          }
+          // A status line came back: the connection itself is fine.
+          if (err instanceof ArticleAnswerError) this.pool.release(provider, socket);
+          else socket.destroy();
         }
+        failed = err instanceof ArticleAnswerError ? err.answer : (err as Error).message;
       }
     }
-    return sawMissing ? 'missing-article' : 'read-error';
+    if (failed !== null || missing === null) return { failure: 'read-error', why: failed ?? 'no provider asked' };
+    return { failure: 'missing-article', why: missing };
   }
 
   stop(): void {

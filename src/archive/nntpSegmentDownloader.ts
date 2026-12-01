@@ -92,7 +92,28 @@ function decodeYenc(lines: string[]): Buffer {
 }
 
 /**
- * Download a single segment using BODY command
+ * The news server answered a BODY with a status line instead of the article (#403). Only 430 says the article is
+ * missing ("no article with that message-id", RFC 3977); any other answer (403 internal fault, 400, 480, 502 ...)
+ * says the read failed, not that the article is gone.
+ */
+export class ArticleAnswerError extends Error {
+  /** The server's status line, as it answered. */
+  readonly answer: string;
+  constructor(answer: string) {
+    super(answer.startsWith('430') ? `Article not found: ${answer}` : `Article not read: ${answer}`);
+    this.name = 'ArticleAnswerError';
+    this.answer = answer;
+  }
+
+  /** True when the server said the article is missing (430). */
+  get missing(): boolean {
+    return this.answer.startsWith('430');
+  }
+}
+
+/**
+ * Download a single segment using BODY command. A status line other than 222 rejects with an ArticleAnswerError
+ * (the connection stays usable); a dropped connection or a timeout rejects with a plain error.
  */
 export async function downloadSegment(
   socket: net.Socket | tls.TLSSocket,
@@ -172,12 +193,12 @@ export async function downloadSegment(
               buffer = '';
             }
             return; // Stop processing header lines
-          } else if (line.startsWith('430') || line.startsWith('4') || line.startsWith('5')) {
-            // Article not found or error
+          } else if (line.startsWith('4') || line.startsWith('5')) {
+            // The article is missing (430), or the server could not serve it (another 4xx or 5xx)
             if (!resolved) {
               resolved = true;
               cleanup();
-              reject(new Error(`Article not found: ${line}`));
+              reject(new ArticleAnswerError(line));
             }
             return;
           }
