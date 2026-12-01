@@ -100,7 +100,7 @@ app.get('/health', (req, res) => {
 });
 
 // --- Auth endpoints (public, no auth required) ---
-// Mounted at /api so routes are /api/auth/status, /api/auth/setup, /api/auth/login, /api/favicon
+// Mounted at /api so routes are /api/auth/status, /api/auth/setup, /api/auth/login
 app.use('/api', createAuthRoutes({
   hasAnyUsers,
   createUser,
