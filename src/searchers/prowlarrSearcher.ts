@@ -46,6 +46,14 @@ interface NewznabParams {
 
 export class ProwlarrSearcher {
   private timedOut = false;
+  /** A request of this search got no answer: it timed out or failed (Search memory, r2-3). */
+  private unanswered = false;
+
+  /** Whether every request of this search was answered (none timed out or failed): only then did a way that found
+   *  nothing miss, so Search memory forgets it (r2-3). */
+  allAnswered(): boolean {
+    return !this.timedOut && !this.unanswered;
+  }
 
   constructor(
     private url: string,
@@ -623,6 +631,7 @@ export class ProwlarrSearcher {
             slog(`   📄 Page ${page}: +${pageResults.length} (total so far: ${results.length})`);
             if (pageResp.data.length < 100) break; // Last page
           } catch (pageError: any) {
+            this.unanswered = true;
             if (pageError.code === 'ECONNABORTED') {
               this.timedOut = true;
               slog(`⏱️  Prowlarr pagination page ${page} timed out after ${this.timeoutSeconds}s`);
@@ -636,6 +645,7 @@ export class ProwlarrSearcher {
 
       return results;
     } catch (error: any) {
+      this.unanswered = true;
       if (error.code === 'ECONNABORTED') {
         this.timedOut = true;
         slog(`⏱️  Prowlarr request timed out after ${this.timeoutSeconds}s`);
@@ -713,6 +723,7 @@ export class ProwlarrSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
+            this.unanswered = true;
             if (pageError.code === 'ECONNABORTED') {
               this.timedOut = true;
               slog(`⏱️  Prowlarr pagination page ${page} timed out after ${this.timeoutSeconds}s (${indexerName})`);
@@ -726,6 +737,7 @@ export class ProwlarrSearcher {
 
       return results.map(r => ({ ...r, indexerName }));
     } catch (error: any) {
+      this.unanswered = true;
       if (error.code === 'ECONNABORTED') {
         slog(`⏱️  Prowlarr request for ${indexerName} timed out after ${this.timeoutSeconds}s`);
       }

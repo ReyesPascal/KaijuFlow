@@ -45,11 +45,19 @@ function failureWords(error: any): string {
 
 export class UsenetSearcher {
   public timedOut = false;
+  /** A request of this search got no answer: it timed out or failed (Search memory, r2-3). */
+  private unanswered = false;
   /** Requests whose reply was read, and why the first failed request failed. */
   private answered = 0;
   private firstFailure: string | undefined;
 
   constructor(private indexer: UsenetIndexer) {}
+
+  /** Whether every request of this search was answered (none timed out or failed): only then did a way that found
+   *  nothing miss, so Search memory forgets it (r2-3). */
+  allAnswered(): boolean {
+    return !this.timedOut && !this.unanswered;
+  }
 
   /**
    * Why this indexer's search failed, in words, when it did: none of its requests was answered and one got an error (an
@@ -171,6 +179,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
+            this.unanswered = true;
             if (pageError.code === 'ECONNABORTED') {
               this.timedOut = true;
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
@@ -183,6 +192,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
+      this.unanswered = true;
       if (error.code === 'ECONNABORTED') {
         this.timedOut = true;
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
@@ -303,6 +313,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
+            this.unanswered = true;
             if (pageError.code === 'ECONNABORTED') {
               this.timedOut = true;
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
@@ -315,6 +326,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
+      this.unanswered = true;
       if (error.code === 'ECONNABORTED') {
         this.timedOut = true;
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
@@ -592,6 +604,7 @@ export class UsenetSearcher {
           for (const result of results) result.searchExitIp = searchExitIp;
         }
       } catch (error: any) {
+        this.unanswered = true;
         if (error.code === 'ECONNABORTED') {
           this.timedOut = true;
           slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
@@ -633,6 +646,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
+            this.unanswered = true;
             if (pageError.code === 'ECONNABORTED') {
               this.timedOut = true;
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
@@ -699,6 +713,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
+      this.unanswered = true;
       if (error.code === 'ECONNABORTED') {
         this.timedOut = true;
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);

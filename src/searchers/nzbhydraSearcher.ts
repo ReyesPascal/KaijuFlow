@@ -25,6 +25,14 @@ import { timeIndexerPage } from '../utils/stepTiming.js';
 export class NzbhydraSearcher {
   private authHeader?: string;
   private timedOut = false;
+  /** A request of this search got no answer: it timed out or failed (Search memory, r2-3). */
+  private unanswered = false;
+
+  /** Whether every request of this search was answered (none timed out or failed): only then did a way that found
+   *  nothing miss, so Search memory forgets it (r2-3). */
+  allAnswered(): boolean {
+    return !this.timedOut && !this.unanswered;
+  }
 
   constructor(
     private url: string,
@@ -596,6 +604,7 @@ export class NzbhydraSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
+            this.unanswered = true;
             if (pageError.code === 'ECONNABORTED') {
               this.timedOut = true;
               slog(`⏱️  NZBHydra pagination page ${page} timed out after ${this.timeoutSeconds}s`);
@@ -614,6 +623,7 @@ export class NzbhydraSearcher {
         indexerName: NzbhydraSearcher.resolveIndexerName(r.attributes) || 'NZBHydra',
       }));
     } catch (error: any) {
+      this.unanswered = true;
       if (error.code === 'ECONNABORTED') {
         this.timedOut = true;
         slog(`⏱️  NZBHydra request timed out after ${this.timeoutSeconds ?? DEFAULT_INDEXER_TIMEOUT_SECONDS}s`);

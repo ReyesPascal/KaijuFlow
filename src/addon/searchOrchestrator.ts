@@ -15,7 +15,7 @@ import { ProwlarrSearcher } from '../searchers/prowlarrSearcher.js';
 import { NzbhydraSearcher } from '../searchers/nzbhydraSearcher.js';
 import { EasynewsSearcher } from '../searchers/easynewsSearcher.js';
 import { UsenetIndexer, type IndexerCaps } from '../types.js';
-import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type NameFrom, type RememberedWay } from './kaijuSearch.js';
+import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, asking, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type NameFrom, type RememberedWay } from './kaijuSearch.js';
 import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
@@ -29,6 +29,9 @@ function applySearchTimeoutOverride(indexer: UsenetIndexer): UsenetIndexer {
     ? { ...indexer, timeoutEnabled: true, timeout: config.searchTimeoutOverride }
     : indexer;
 }
+
+/** A Newznab indexer's searcher for one pass of a title's search, its answers counted for Search memory (`asking`). */
+const searcherOf = (indexer: UsenetIndexer): UsenetSearcher => asking(new UsenetSearcher(applySearchTimeoutOverride(indexer)));
 
 /** One Newznab indexer's pass, kept as its last search (statsTracker), which Status and the Indexers page read: failed,
  *  with the reason, when none of its requests was answered and one got an error (`UsenetSearcher.failure`), such as a
@@ -110,11 +113,12 @@ function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numb
 export function indexManagerSearch(ctx: SearchContext, onAnswer?: OnAnswer): Promise<any[]> {
   const title = flowTitleOf(ctx);
   const dev = devSwitchOn();
-  return withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, async memoryAsked => {
+  return withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, async memory => {
     const asked: AskedIndexer[] = [];
     const results = await askIndexManager(ctx, asked, onAnswer);
-    // One miss forgets it (#387): the remembered way was asked and found nothing.
-    if (ctx.remembered && memoryAsked() && !results.some(r => (r.foundBy ?? []).some(isMemoryWay))) {
+    // One miss forgets it (#387): the remembered way was asked, answered, and found nothing. A search an indexer did not
+    // answer (a timeout, an error) is no miss (r2-3).
+    if (ctx.remembered && memory.asked() && memory.answered() && !results.some(r => (r.foundBy ?? []).some(isMemoryWay))) {
       forgetSearchWay(ctx.remembered.show, 'it found nothing');
     }
     if (dev) logSearchLines(searchLog(ctx), asked, markSources(results, title), droppedBy(), managerName());
@@ -256,10 +260,10 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const startTime = Date.now();
     const timeoutEnabled = config.searchTimeoutOverride !== undefined ? true : config.prowlarrTimeoutEnabled;
     const timeoutSeconds = config.searchTimeoutOverride ?? config.prowlarrTimeout;
-    const searcher = new ProwlarrSearcher(
+    const searcher = asking(new ProwlarrSearcher(
       through.url, through.apiKey, enabledSynced,
       timeoutEnabled, timeoutSeconds,
-    );
+    ));
 
     try {
       const { result: results, lines } = await withBuffer(async (): Promise<any[]> => {
@@ -319,11 +323,11 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const startTime = Date.now();
     const nzbhydraTimeoutEnabled = config.searchTimeoutOverride !== undefined ? true : config.nzbhydraTimeoutEnabled;
     const nzbhydraTimeoutSeconds = config.searchTimeoutOverride ?? config.nzbhydraTimeout;
-    const searcher = new NzbhydraSearcher(
+    const searcher = asking(new NzbhydraSearcher(
       through.url, through.apiKey, enabledSynced,
       config.nzbhydraUsername, config.nzbhydraPassword,
       nzbhydraTimeoutEnabled, nzbhydraTimeoutSeconds,
-    );
+    ));
 
     try {
       const { result: results, lines } = await withBuffer(async (): Promise<any[]> => {
@@ -417,7 +421,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
         const startTime = Date.now();
         const methodArr = waysFor(indexer);
 
-        const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+        const searcher = searcherOf(indexer);
 
         const { result, lines } = await withBuffer(async (): Promise<any[]> => {
           try {
@@ -517,7 +521,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const altSearchesOf = (indexer: typeof enabledIndexers[number]) => parallelAltEnabled
       ? additionalTitles!.map(async (altTitle) => {
           const startTime = Date.now();
-          const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+          const searcher = searcherOf(indexer);
           const { result, lines } = await withBuffer(async (): Promise<any[]> => {
             try {
               let altResults: any[] = [];
@@ -587,7 +591,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
             const subResults = await Promise.all(searchAliases!.map(alias =>
               withSubBuffer(`Alias fallback: "${alias}"`, async () => {
                 const startTime = Date.now();
-                const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+                const searcher = searcherOf(indexer);
                 try {
                   let fbResults: any[] = [];
                   if (type === 'movie') {
@@ -659,7 +663,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
             const subResults = await Promise.all(titlesToRetry.map(t =>
               withSubBuffer(`Absolute fallback: "${t} E${absoluteEp}"`, async () => {
                 const startTime = Date.now();
-                const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+                const searcher = searcherOf(indexer);
                 try {
                   // Pass additionalTitles only for primary pass — alt passes filter
                   // strictly against the alt to avoid loose cross-title matches.
@@ -707,7 +711,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
           const { result, lines } = await withBuffer(async (): Promise<any[]> => {
             return withSubBuffer(`Alt-title retry: "${altTitle}"`, async () => {
               const startTime = Date.now();
-              const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+              const searcher = searcherOf(indexer);
               try {
                 let r: any[] = [];
                 if (type === 'movie') {
@@ -755,7 +759,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
               const { result, lines } = await withBuffer(async (): Promise<any[]> => {
                 return withSubBuffer(`Alt-title absolute fallback: "${altTitle} E${absoluteEp}"`, async () => {
                   const startTime = Date.now();
-                  const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+                  const searcher = searcherOf(indexer);
                   try {
                     const fbResults = foundByName(await searcher.searchTVShow(
                       imdbId, altTitle, season, episode, episodesInSeason, year, country,
@@ -799,7 +803,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       const lastResults = await Promise.all(lastIndexers.map(async (indexer) => {
         const { result, lines } = await withBuffer(() => withSubBuffer('Yearless film search', async (): Promise<any[]> => {
           const startTime = Date.now();
-          const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+          const searcher = searcherOf(indexer);
           try {
             const r = await searcher.searchMovieYearless(title, year, country, additionalTitles, titleYear);
             if (searcher.timedOut) timedOutIndexers.add(indexer.name);
