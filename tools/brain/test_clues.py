@@ -7,6 +7,7 @@ import copy
 import json
 import os
 import re
+import shutil
 import unittest
 from unittest import mock
 
@@ -19,8 +20,8 @@ import nntp
 import yenc
 from test_evidence import CHECK, FailedPlayWorld
 from test_quickcheck import CheckWorld, check_cfg, read, run_check
-from test_diagnosis import CTRLHD, DEAD_PACK, HHWEB, READ_ERROR, SIC, TWILIGHT, TWO_REFUSALS, WIRE_S0407
-from test_settings import SECRET, make_copies
+from test_diagnosis import BLOOM, CTRLHD, DEAD_PACK, HHWEB, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS, WIRE_S0407
+from test_settings import SECRET, make_copies, tempdir
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIVE = os.path.join(HERE, 'fixtures', '2026-11-24-live-clues')
@@ -241,6 +242,119 @@ class EpisodeNameUnreadTest(unittest.TestCase):
 
     def test_a_failure_with_no_source_cannot_tell(self):
         self.assertEqual(self.ask(release=None)['answer'], "can't tell")
+
+    def test_a_file_that_is_not_a_video_ends_its_name(self):  # one parser with pack-lacks-episode (#319)
+        got = self.ask(['Show.S0406.srt', 'Show.S0407.mkv'])
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][1].startswith('Show.S0407.mkv names S04E07'), got['facts'])
+
+    def test_gos_byte_escape_does_not_leave_the_others_unread(self):  # \xff is no JSON escape: strconv.Quote's own
+        got = self.ask(listed='"[Show \\"Pilot\\" \\xff S0407.mkv]"')
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][1].startswith('Show "Pilot" \xff S0407.mkv names'), got['facts'])
+
+
+class PackLacksEpisodeTest(unittest.TestCase):
+    """pack-lacks-episode on the Soul Mate capture (fixtures/2026-12-01-episode-match/) with its AltMount line's
+    available_files changed: names in other namings, and names with spaces of their own (Go's %v joins them with one
+    space, unquoted)."""
+
+    def ask(self, files, episode=71, release=BLOOM):
+        """The Clue on a copy of the capture whose AltMount lines list `files` (as the log writes them, escapes and all)
+        for `episode`, and whose Source is renamed `release` everywhere (quoted in nzb_name when it holds a space, as
+        Go's slog writes it)."""
+        copy_dir = os.path.join(tempdir(self), 'soul-mate')
+        shutil.copytree(SOUL_MATE, copy_dir)
+        for name in ('logs/altmount-kf-test.log', 'logs/kaijuflow-test.log', 'steps.jsonl', 'evidence.json'):
+            path = os.path.join(copy_dir, name)
+            with open(path) as f:
+                text = f.read()
+            if name == 'logs/altmount-kf-test.log':
+                text = re.sub(r'available_files="\[[^"]*\]"', lambda _: 'available_files="[' + ' '.join(files) + ']"', text)
+                text = text.replace(' episode=71 ', f' episode={episode} ')
+                if ' ' in release:
+                    text = text.replace('nzb_name=' + BLOOM, f'nzb_name="{release}"')
+            with open(path, 'w') as f:
+                f.write(text.replace(BLOOM, release))
+        return clues.run('pack-lacks-episode', evidence.read(copy_dir), {'release': release})
+
+    def test_names_with_spaces_are_counted_whole_and_their_episodes_read(self):
+        got = self.ask(['Soul Mate/Soul Mate S01E01 The Gravity of Fate.mkv', 'Soul Mate/Soul Mate S01E02 Two.mkv',
+                        'Soul Mate/Soul Mate S01E04.mkv', 'Soul Mate/Extras.mkv'])
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertEqual(got['facts'][1], "none of AltMount's 4 files names S01E71; they name S01E01 to S01E02, S01E04, "
+                                          'and 1 names no episode')
+
+    def test_the_episode_named_in_another_naming_answers_no(self):
+        for name, as_ in (('Soul Mate/Soul Mate 1x71 The End.mkv', '1x71'), ('Soul Mate/Season 1/Episode 71.mkv', 'Episode 71'),
+                          ('Soul.Mate.S0171.mkv', 'S0171'), ('Soul.Mate.S01E70E71.mkv', 'S01E70E71')):
+            with self.subTest(name=name):
+                got = self.ask(['Soul Mate/Soul Mate S01E01.mkv', name])
+                self.assertEqual(got['answer'], 'no', got['facts'])
+                self.assertEqual(got['facts'][1], f"AltMount's file {name} names S01E71 (as {as_}), among its 2 files")
+
+    def test_files_that_name_no_episode_it_can_read_cannot_tell(self):
+        for files in ([], ['Extras/Episode 71 Making Of.mkv'], ['[Grp] Soul Mate - 71 [1080p].mkv'],
+                      ['Soul.Mate.S2026E71.mkv']):
+            with self.subTest(files=files):
+                got = self.ask(files)
+                self.assertEqual(got['answer'], "can't tell", got['facts'])
+                self.assertEqual(got['facts'][1], f"none of AltMount's {len(files)} file{'' if len(files) == 1 else 's'} "
+                                                  'names an episode in a naming this Clue reads')
+
+    def test_an_episode_range_holds_the_episodes_inside_it(self):
+        for name, as_ in (('Soul.Mate.S01E70-E72.mkv', 'S01E70-E72'), ('Soul.Mate.S01E70-72.mkv', 'S01E70-72')):
+            with self.subTest(name=name):
+                got = self.ask(['Soul.Mate.S01E01.mkv', name])
+                self.assertEqual(got['answer'], 'no', got['facts'])
+                self.assertEqual(got['facts'][1], f"AltMount's file {name} names S01E71 (as {as_}), among its 2 files")
+
+    def test_an_episode_token_goes_with_the_nearest_season_before_it_and_not_a_season_range(self):
+        got = self.ask(['Show.Complete.S01-S05/Season 3/Episode 71.mkv', 'Show.Complete.S01-S05/Season 3/Episode 72.mkv'])
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertEqual(got['facts'][1], "none of AltMount's 2 files names S01E71; they name S03E71 to S03E72")
+        got = self.ask(['Soul Mate/Season 1-3/Soul.Mate.E71.mkv'])
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+
+    def test_a_single_digit_nxn_is_read(self):
+        got = self.ask(['Soul Mate 1x7.mkv'], episode=7)
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_one_file_is_spoken_of_as_one(self):
+        got = self.ask(['Soul.Mate.S01E01.mkv'])
+        self.assertEqual(got['facts'][1], "none of AltMount's 1 file names S01E71; it names S01E01")
+
+    def test_a_source_with_spaces_is_found_in_its_quoted_nzb_name(self):
+        got = self.ask(['Soul Mate S01/Soul Mate S01E01.mkv'], release='Soul Mate S01 720p NF WEB-DL DDP5 1 H 264-BLOOM')
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertEqual(got['facts'][1], "none of AltMount's 1 file names S01E71; it names S01E01")
+
+    def test_a_file_that_is_not_a_video_ends_its_name(self):
+        got = self.ask(['Soul.Mate.S01E01.srt', 'Soul Mate S01E02 Two.mkv'])
+        self.assertEqual(got['facts'][1], "none of AltMount's 2 files names S01E71; they name S01E01 to S01E02")
+
+    def test_one_file_listed_unquoted_is_read(self):  # slog quotes a value only when it holds a space, = or "
+        copy_dir = os.path.join(tempdir(self), 'soul-mate')
+        shutil.copytree(SOUL_MATE, copy_dir)
+        log = os.path.join(copy_dir, 'logs', 'altmount-kf-test.log')
+        with open(log) as f:
+            text = f.read()
+        with open(log, 'w') as f:
+            f.write(re.sub(r'available_files="\[[^"]*\]"', 'available_files=[Soul.Mate.S01E01.mkv]', text))
+        got = clues.run('pack-lacks-episode', evidence.read(copy_dir), {'release': BLOOM})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertEqual(got['facts'][1], "none of AltMount's 1 file names S01E71; it names S01E01")
+
+    def test_gos_escapes_in_a_name_are_decoded(self):
+        got = self.ask(['Soul.Mate.S01\\tE71.mkv'])  # a tab, as Go's strconv.Quote writes it
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertEqual(got['facts'][1], "AltMount's file Soul.Mate.S01\tE71.mkv names S01E71 (as E71), among its 1 file")
+
+    def test_a_source_altmount_did_not_say_it_about_answers_no_and_no_source_cannot_tell(self):
+        got = clues.run('pack-lacks-episode', evidence.read(DEAD_PACK), {'release': TWILIGHT})
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn('says no media file matched the requested episode', got['facts'][0])
+        self.assertEqual(clues.run('pack-lacks-episode', evidence.read(SOUL_MATE), {'release': None})['answer'], "can't tell")
 
 
 class YencTest(unittest.TestCase):
