@@ -9,7 +9,9 @@ went fine too, and Diagnosis runs on it as after a check. The suspected causes a
 title's earlier evidence folders under the runs root (and its archive/), and every entry `--entry` names. Each one's
 confirming recipe of Clues runs on every failure of the drill's play (diagnosis.prove), and the entry is marked:
 
-- **proved fixed**: the title played with no failure (no fail, no fallback, no slow play);
+- **proved fixed**: the title played with no failure (no fail, no fallback, no slow play), or, for an entry whose fix's
+  acceptance counts nothing to play as a pass (`accepts: nothing to play`, #362), its only failure was nothing to play,
+  every Source failing its check (no failed import, no fallback, no check miss, no slow play);
 - **reopened**: a failure appeared, its cause proved again by the recipe, or a new one (a fix that moved the problem
   does not count);
 - **not marked**: the entry has no fix to prove (`fix: none yet`), or no confirming test that runs (`proved fixed` and
@@ -17,9 +19,9 @@ confirming recipe of Clues runs on every failure of the drill's play (diagnosis.
   `--full` watches, so only it can prove a freeze fixed); its History still gets the Drill-down's line.
 
 A drill with no verdict (the cap rule, a stop, a failure) marks nothing. The marks go into the drill folder's
-`diagnosis.json` (`drill`); `diagnosis.py record <drill folder>` writes them onto the entries (fixing.record_drill), as
-a check's fixes are, so the repository stays clean for the next preflight. Formats: tools/brain/docs/formats.md,
-"Drill-down".
+`diagnosis.json` (`drill`); `diagnosis.py record <drill folder>` marks the drill again with the Casebook as it is then
+and writes the marks onto the entries (fixing.record_drill), as a check's fixes are, so the repository stays clean for
+the next preflight. Formats: tools/brain/docs/formats.md, "Drill-down".
 """
 import os
 import re

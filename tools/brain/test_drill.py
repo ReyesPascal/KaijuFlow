@@ -284,6 +284,30 @@ class AcceptsNothingToPlayTest(unittest.TestCase):
                 self.assertEqual(self.marks()['unscramble-read-error']['result'], 'reopened')
 
 
+class MarkedBeforeTheFieldTest(unittest.TestCase):
+    """#346's Drill-down 2026-12-01T045653Z-drill-down was marked before its entry said it accepts nothing to play:
+    `diagnosis.py record` marks a drill folder again with the Casebook it writes into, so it writes proved fixed."""
+
+    def test_record_marks_the_drill_again_with_the_casebook_as_it_is_now(self):
+        book = casebook_copy(self)
+        root = earlier_check(self, book)
+        run_drill(drill_cfg(self, root, book), CheckWorld(drawn=[WITCHER], plays={WITCHER[1]: None}))
+        folder = os.path.join(root, '2026-11-25T100000Z-drill-down')
+        [mark] = json.loads(read(folder, diagnosis.STORED))['drill']['marks']
+        self.assertEqual(mark['result'], 'reopened')  # marked as the drill ran: the entry did not accept it yet
+
+        accept_nothing_to_play(book, 'unscramble-read-error')
+        diagnosis.record(folder, book)
+
+        fields, sections = entry(book, 'unscramble-read-error')
+        self.assertEqual(fields['status'], 'proved fixed')
+        self.assertIn("accepted by unscramble-read-error's acceptance (evidence/01-the-witcher-s01e01). (Drill-down, #272)",
+                      sections['History'])
+        self.assertNotIn('reopened by the Drill-down', sections['History'])
+        [mark] = json.loads(read(folder, diagnosis.STORED))['drill']['marks']  # the folder keeps the marks written
+        self.assertEqual(mark['result'], 'proved fixed')
+
+
 class NotMarkedTest(unittest.TestCase):
     def setUp(self):
         self.book = casebook_copy(self)

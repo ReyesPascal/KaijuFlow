@@ -12,6 +12,7 @@ confirm:
   - clue: pack-lacks-episode
     answer: yes
 fix: "#346 (fix ticket filed by Diagnosis)"
+accepts: nothing to play
 seen:
   - check: 2026-12-01T004045Z-quick-check
     title: Soul Mate S01E71
@@ -63,3 +64,4 @@ None yet.
 
 - 2026-12-01: written up from Case log `fail-import-wait-fb131b04` (proved) by the diagnosing agent (#287).
 - 2026-12-01: fix ticket #346 filed by Diagnosis, proved in 2026-12-01T004045Z-quick-check, Soul Mate S01E71 (evidence/05-soul-mate-s01e71). (Diagnosis, #288)
+- 2026-12-01: accepts nothing to play: #346's acceptance counts a Drill-down that ends with nothing to play, every Source blocked by its check and no failed AltMount import, as a pass (no indexer holds the 2005 telenovela; owner, 2026-11-30). (#362)
