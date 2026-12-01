@@ -179,7 +179,7 @@ try {
     const box = page.getByRole('combobox', { name: /Search pages, indexers/ });
     const results = page.getByRole('listbox', { name: 'Search results' });
     for (const [typed, label, target] of [['password', 'Change password', 'password'], ['tmdb', 'Credits', 'credits']]) {
-      await page.keyboard.press('/');
+      await box.click(); // after the first landing focus is in a field, where / is typed, not a shortcut
       await page.keyboard.type(typed);
       await results.waitFor();
       const shown = await results.locator('[role=option] [data-label]').allTextContents();
