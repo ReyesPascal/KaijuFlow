@@ -451,7 +451,7 @@
       "kind": "fail",
       "step": "search",
       "whose": "KaijuFlow",
-      "status": "open",
+      "status": "fix in progress",
       "match": [
         {
           "rules": 2,
@@ -464,7 +464,7 @@
           "answer": "yes"
         }
       ],
-      "occurrences": 1,
+      "occurrences": 2,
       "first_seen": "2026-12-01",
       "last_seen": "2026-12-01"
     },

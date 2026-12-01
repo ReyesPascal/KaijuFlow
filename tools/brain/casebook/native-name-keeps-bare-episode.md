@@ -4,18 +4,23 @@ title: KaijuFlow's absolute-numbering name search keeps a release named only the
 kind: fail
 step: search
 whose: KaijuFlow
-status: open
+status: fix in progress
 match:
   - rules: 2
     sign: "* | import_wait not ok | *does not match allowed extensions*"
 confirm:
   - clue: empty-name-kept-bare-episode
     answer: yes
-fix: none yet
+fix: "#409 (fix ticket filed by Diagnosis)"
 seen:
   - check: 2026-12-01T150139Z-quick-check
     title: Weekly Idol S01E118
     play: evidence/04-weekly-idol-s01e118
+    date: 2026-12-01
+    rules: 2
+  - check: 2026-12-01T151700Z-drill-down
+    title: Weekly Idol S01E118
+    play: evidence/01-weekly-idol-s01e118
     date: 2026-12-01
     rules: 2
 ---
@@ -39,7 +44,7 @@ No search by ID or by the name Weekly Idol kept anything, so KaijuFlow retried w
 
 ## How it was proved
 
-The confirming test is a recipe of Clues: empty-name-kept-bare-episode answers yes. It passed on 2026-12-01T150139Z-quick-check (check). Probable, not proved: it was not repeated at will (no Drill-down or replay has played it again).
+The confirming test is a recipe of Clues: empty-name-kept-bare-episode answers yes. It passed on 2026-12-01T150139Z-quick-check (check). Proved: the Drill-down 2026-12-01T151700Z-drill-down played Weekly Idol S01E118 again, it failed the same way, and the recipe answered yes on it (Case log `fail-import-wait-e5a40e99`, occurrence 2).
 Written up from Case log `fail-import-wait-e5a40e99` (the notes repo, `diagnosis/cases/fail-import-wait-e5a40e99/`).
 
 ## Ruled out
@@ -54,3 +59,5 @@ None yet.
 ## History
 
 - 2026-12-01: written up from Case log `fail-import-wait-e5a40e99` (probable) by the diagnosing agent (#287).
+- 2026-12-01: the Drill-down 2026-12-01T151700Z-drill-down did not mark it reopened: its cause was proved again on E118 by Clues empty-name-kept-bare-episode (evidence/01-weekly-idol-s01e118); it has no fix to prove (fix: none yet). (Drill-down, #272)
+- 2026-12-01: fix ticket #409 filed by Diagnosis, proved in 2026-12-01T151700Z-drill-down, Weekly Idol S01E118 (evidence/01-weekly-idol-s01e118). (Diagnosis, #288)
