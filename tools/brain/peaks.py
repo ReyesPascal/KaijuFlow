@@ -63,6 +63,7 @@ class AltmountPool:
         try:
             _, body = self._request(METRICS_PATH)
         except urllib.error.HTTPError as e:
+            e.close()
             if e.code != 401:
                 raise
             self._log_in()  # the token ran out, or AltMount restarted with the reset
