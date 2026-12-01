@@ -13,6 +13,7 @@ type Captures = Record<string, [number, unknown]>;
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/tmdb/${name}`, import.meta.url), 'utf8'));
 const captured: Captures = fixture('proof-titles.json');
 const wrongKey: { status: number; body: unknown } = fixture('wrong-key.json');
+const refusal = wrongKey.body;
 
 const net = loopback();
 test.after(() => net.closeAll());
@@ -21,14 +22,14 @@ const fake = await createFakeTmdb(net.listen, captured);
 async function ask(path: string, key: string | null = TMDB_KEY) {
   const sep = path.includes('?') ? '&' : '?';
   const res = await fetch(`${fake.url}/3${path}${key === null ? '' : `${sep}api_key=${key}`}`);
-  return { status: res.status, body: await res.json() };
+  return { status: res.status, json: await res.json() };
 }
 
 for (const [path, [status, body]] of Object.entries(captured)) {
   test(`${path}: TMDB's status and layout`, async () => {
     const reply = await ask(path);
     assert.equal(reply.status, status, `${path}: TMDB's status`);
-    assertLayout(reply.body, body);
+    assertLayout(reply.json, body);
   });
 }
 
@@ -42,21 +43,21 @@ test('a wrong key and no key: refused as TMDB refuses them', async () => {
   for (const key of ['not-the-key', null]) {
     const reply = await ask('/find/tt0388629?external_source=imdb_id', key);
     assert.equal(reply.status, wrongKey.status);
-    assert.deepEqual(reply.body, wrongKey.body);
+    assert.deepEqual(reply.json, refusal);
   }
 });
 
 test('an IMDb id TMDB does not know: found nothing, as TMDB answers', async () => {
   const reply = await ask('/find/tt0000001?external_source=imdb_id');
   assert.equal(reply.status, 200);
-  assert.deepEqual(reply.body, { movie_results: [], person_results: [], tv_results: [], tv_episode_results: [], tv_season_results: [] });
+  assert.deepEqual(reply.json, { movie_results: [], person_results: [], tv_results: [], tv_episode_results: [], tv_season_results: [] });
 });
 
 test('a title or a path TMDB does not have: its 404', async () => {
   for (const path of ['/tv/1', '/movie/1/alternative_titles', '/search/tv?query=x']) {
     const reply = await ask(path);
     assert.equal(reply.status, 404, path);
-    assert.deepEqual(reply.body, { success: false, status_code: 34, status_message: 'The resource you requested could not be found.' });
+    assert.deepEqual(reply.json, { success: false, status_code: 34, status_message: 'The resource you requested could not be found.' });
   }
 });
 
@@ -64,14 +65,14 @@ test('the details with appended parts in another order carry the same parts', as
   const reply = await ask('/movie/496243?append_to_response=alternative_titles,release_dates');
   const real = captured['/movie/496243?append_to_response=release_dates%2Calternative_titles'][1] as Record<string, unknown>;
   assert.equal(reply.status, 200);
-  assertLayout(reply.body, real);
-  assert.deepEqual(reply.body.alternative_titles, real.alternative_titles);
+  assertLayout(reply.json, real);
+  assert.deepEqual(reply.json.alternative_titles, real.alternative_titles);
 });
 
 test('a part asked alone carries the title\'s id, as TMDB writes it', async () => {
   const reply = await ask('/tv/209867/alternative_titles');
-  assert.equal(reply.body.id, 209867);
-  assert.ok(reply.body.results.some((t: { title: string }) => t.title === 'Sousou no Frieren'));
+  assert.equal(reply.json.id, 209867);
+  assert.ok(reply.json.results.some((t: { title: string }) => t.title === 'Sousou no Frieren'));
 });
 
 test('every request the fake was asked is recorded, without the key', async () => {
