@@ -61,7 +61,7 @@ test('a part whose first article answers STAT but not BODY blocks the set at the
   let result: Awaited<ReturnType<typeof checkSource>> | undefined;
   await captureLogs(async () => { result = await checkSource(source); });
   assert.equal(result?.status, 'blocked');
-  assert.equal(result?.message, `First article missing: ${part19.name}: 430 no such article`);
+  assert.equal(result?.message, `First article missing: ${part19.name}: Fake News: 430 no such article`);
 });
 
 test('a first article the check could not read leaves the set to the prepare: no new refusal (#403)', async () => {

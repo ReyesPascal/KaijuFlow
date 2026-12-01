@@ -2321,7 +2321,7 @@ export const scrambledSetScenarios = [
         assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
         const unscrambles = stepsOf(lines).filter(s => s.step === 'unscramble' && s.title === top.item.title);
         assert.deepEqual(unscrambles.map(s => s.result), ['read-error', 'read-error'], 'a read-error, retried once');
-        for (const s of unscrambles) assert.match(String(s.why), /\.19: 403 internal fault$/, 'the step line names the failed read');
+        for (const s of unscrambles) assert.match(String(s.why), /\.19: Fake News: 403 internal fault$/, 'the step line names the failed read');
         const again = (await w.list('movie', top.id)).filter(s => !isPlayEntry(s)).map(entryTitle);
         assert.ok(again.includes(top.item.title), 'the set is not dead: its title\'s next list still offers it');
       } finally {

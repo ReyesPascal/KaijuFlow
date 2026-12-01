@@ -101,7 +101,7 @@ test('the unscramble step line names the read that failed: the part and the news
   const news = await startFakeNntp({ articles: set.articles });
   servers.push(news);
   const { unscrambles } = await grabOf(set, news);
-  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [['missing-article', `${set.parts[2].name}: 430 no such article`]]);
+  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [['missing-article', `${set.parts[2].name}: Fake News: 430 no such article`]]);
   // With the dev switch off the line is a release's (#280): no why.
   const { unscrambles: release } = await grabOf(set, news, { dev: false });
   assert.deepEqual(release.map(r => [r.result, 'why' in r]), [['missing-article', false]]);
@@ -116,8 +116,8 @@ test('only a 430 is a missing article: another answer is a read-error, retried o
   const { thrown, unscrambles } = await grabOf(set, news);
   assert.ok(thrown instanceof Error && !isSourceFailure(thrown), 'a plain error: nothing is uploaded and the Source is kept');
   assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [
-    ['read-error', `${set.parts[1].name}: 403 internal fault`],
-    ['read-error', `${set.parts[1].name}: 403 internal fault`],
+    ['read-error', `${set.parts[1].name}: Fake News: 403 internal fault`],
+    ['read-error', `${set.parts[1].name}: Fake News: 403 internal fault`],
   ]);
 });
 
@@ -129,7 +129,7 @@ test('a first article with no data is missing-article: nothing goes up, a Source
   news.body(set.parts[3].firstId, 'no data');
   const { thrown, unscrambles } = await grabOf(set, news);
   assert.equal(isSourceFailure(thrown), true, 'a Source failure: the set is dead');
-  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [['missing-article', `${set.parts[3].name}: no data`]]);
+  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [['missing-article', `${set.parts[3].name}: Fake News: no data`]]);
 });
 
 test('a missing first article is named so when another part\'s read failed first, and is not retried (#403)', async () => {
@@ -142,7 +142,7 @@ test('a missing first article is named so when another part\'s read failed first
   news.drop(set.parts[0].firstId);
   const { thrown, unscrambles } = await grabOf(set, news);
   assert.equal(isSourceFailure(thrown), true, 'a Source failure: the set is dead');
-  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [['missing-article', `${set.parts[4].name}: 430 no such article`]]);
+  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [['missing-article', `${set.parts[4].name}: Fake News: 430 no such article`]]);
 });
 
 test('without a health-check provider, the original goes up and no-provider is logged', async () => {

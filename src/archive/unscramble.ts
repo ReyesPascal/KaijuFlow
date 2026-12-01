@@ -51,8 +51,8 @@ export interface UnscrambleResult {
   changed: boolean;
   /** Set when unchanged. */
   reason?: UnscrambleReason;
-  /** When a part's first article could not be read (missing-article, read-error, not-rar5): which part, and the news
-   *  server's answer or the error (#403), e.g. `<hash>.19: 430 no such article`. */
+  /** When a part's first article could not be read (missing-article, read-error, not-rar5): which part, the provider,
+   *  and its answer or the error (#403, #404), e.g. `<hash>.19: Newshosting: 430 no such article`. */
   why?: string;
   /** Parts renamed when `changed`; else parts in number-named groups (0 when there is none). */
   parts: number;
@@ -270,8 +270,8 @@ function articleKey(id: string): string {
 export interface FirstArticleCheck {
   /** Parts in number-named sets: 0 when the NZB has none (nothing was read). */
   parts: number;
-  /** A part whose first article is missing (430 from every provider) or holds no data, each asked twice: the part and
-   *  the answer, e.g. `<hash>.19: 430 no such article`. AltMount cannot import the set. */
+  /** A part whose first article is missing (430 from every provider) or holds no data, each asked twice: the part, the
+   *  provider and its answer, e.g. `<hash>.19: Newshosting: 430 no such article`. AltMount cannot import the set. */
   missing?: string;
   ms: number;
 }
@@ -473,7 +473,7 @@ class FirstArticleReader {
         const got = await askTwice(socket, messageId);
         this.inFlight.delete(socket);
         this.pool.release(provider, socket);
-        if ('missing' in got) { missing = got.missing; continue; }
+        if ('missing' in got) { missing = `${provider.name}: ${got.missing}`; continue; }
         const volume = readRar5VolumeNumber(got.data);
         if (volume === null) return { failure: 'not-rar5', why: 'not a RAR5 volume' };
         rememberVolume(messageId, volume);
@@ -485,7 +485,7 @@ class FirstArticleReader {
           if (err instanceof ArticleAnswerError) this.pool.release(provider, socket);
           else socket.destroy();
         }
-        failed = err instanceof ArticleAnswerError ? err.answer : (err as Error).message;
+        failed = `${provider.name}: ${err instanceof ArticleAnswerError ? err.answer : (err as Error).message}`;
       }
     }
     if (failed !== null || missing === null) return { failure: 'read-error', why: failed ?? 'no provider asked' };
