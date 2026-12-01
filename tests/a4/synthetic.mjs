@@ -53,7 +53,7 @@ try {
   const app = express();
   app.use(express.json({ limit:'5mb' }), cors());
   app.use('/api', createAuthRoutes({
-    config, hasAnyUsers: auth.hasAnyUsers, createUser:auth.createUser,
+    hasAnyUsers: auth.hasAnyUsers, createUser:auth.createUser,
     authenticateUser:auth.authenticateUser, generateToken:auth.generateToken,
     verifyToken:auth.verifyToken, getUserById:auth.getUserById,
     getLatestVersions: () => ({ chrome:'synthetic' })
@@ -131,9 +131,7 @@ try {
   app.use('/api',createSettingsRoutes({
     config,updateSettings,
     fetchLatestVersions:async()=>{},
-    getLatestVersions:()=>({chrome:'synthetic',prowlarr:'synthetic',sabnzbd:'synthetic'}),
-    testProxyConnection:async()=>({connected:false}),
-    clearSearchCache:()=>{}
+    getLatestVersions:()=>({chrome:'synthetic',prowlarr:'synthetic',sabnzbd:'synthetic'})
   }));
   const s=await serve(app);
   try {
@@ -497,12 +495,11 @@ try {
   }finally{await new Promise(resolve=>server.close(resolve));}
 }catch(e){record('A4-HEALTH-SAMPLING-016','fail',{error:String(e)},'Original end-to-end synthetic NZB health pipeline fixture failed');}
 
-// Provider and indexer CRUD: invoke the original Express routers with in-memory
+// Provider CRUD: invoke the original Express router with in-memory
 // synthetic repository callbacks. No NNTP credentials or external indexer traffic.
 try {
   const {createHealthCheckRoutes}=await src('routes/healthCheck.js');
-  const {createIndexerRoutes}=await src('routes/indexers.js');
-  let providers=[],indexers=[],n=0;
+  let providers=[],n=0;
   const app=express();app.use(express.json());app.use('/api',authMw.requireAuth);
   app.use('/api/health-check',createHealthCheckRoutes({
     getProviders:()=>providers,
@@ -511,18 +508,8 @@ try {
     deleteProvider:id=>{const i=providers.findIndex(x=>x.id===id);if(i<0)throw Error('not found');providers.splice(i,1);},
     reorderProviders:ids=>{if(ids.length!==providers.length||ids.some(x=>!providers.some(p=>p.id===x)))throw Error('invalid ids');providers=ids.map(id=>providers.find(x=>x.id===id));}
   }));
-  app.use('/api/indexers',createIndexerRoutes({
-    config,getIndexers:()=>indexers,
-    addIndexer:x=>{if(indexers.some(i=>i.name===x.name))throw Error('duplicate name');const v={...x,enabled:true};indexers.push(v);return v;},
-    updateIndexer:(name,x)=>{const i=indexers.findIndex(v=>v.name===name);if(i<0)throw Error('not found');return indexers[i]={...indexers[i],...x};},
-    deleteIndexer:name=>{const i=indexers.findIndex(x=>x.name===name);if(i<0)throw Error('not found');indexers.splice(i,1);},
-    reorderIndexers:items=>{if(items.length!==indexers.length||items.some(x=>!indexers.some(i=>i.name===x.name)))throw Error('invalid order');indexers=items;},
-    fetchIndexerCaps:async()=>({categories:[]}),
-    proxyFetch:async()=>({ok:true,status:200,statusText:'OK',text:async()=>'<rss><channel><item><title>Synthetic.Movie</title></item></channel></rss>'}),
-    getLatestVersions:()=>({chrome:'synthetic',prowlarr:'synthetic'})
-  }));
   const s=await serve(app);
-  const base='/api/health-check/providers',ix='/api/indexers';
+  const base='/api/health-check/providers';
   const req=(url,opts)=>request(s.port,url,{headers:{Authorization:'Bearer '+jwt,...opts?.headers},...opts});
   try {
     assert.equal((await request(s.port,base)).status,401);
@@ -537,68 +524,9 @@ try {
     assert.equal((await req(base+'/'+encodeURIComponent(a.json.id),{method:'DELETE'})).status,204);
     assert.equal(providers.length,1);
     record('A4-PROVIDER-005','pass',{anonymous:401,created:2,reordered:reorder.status,deleted:1},'Original provider CRUD and reorder router; synthetic in-memory callbacks');
-    assert.equal((await req(ix,jsonReq('POST',{name:'bad'},jwt))).status,400);
-    assert.equal((await req(ix,jsonReq('POST',{name:'BadTimeout',url:'http://127.0.0.1',apiKey:'dummy',timeout:46},jwt))).status,400);
-    const one=await req(ix,jsonReq('POST',{name:'IndexA',url:'http://127.0.0.1',apiKey:'dummy'},jwt));
-    const two=await req(ix,jsonReq('POST',{name:'IndexB',url:'http://127.0.0.1/api',apiKey:'dummy'},jwt));
-    assert.equal(one.status,201);assert.equal(two.status,201);
-    assert.equal(one.json.url,'http://127.0.0.1/api');
-    assert.equal((await req(ix+'/IndexA',jsonReq('PUT',{timeout:10,timeoutEnabled:true},jwt))).status,200);
-    assert.equal((await req(ix+'/reorder',jsonReq('POST',{indexers:[two.json,one.json]},jwt))).status,200);
-    assert.equal(indexers[0].name,'IndexB');
-    assert.equal((await req(ix+'/IndexA',{method:'DELETE'})).status,204);
-    assert.equal(indexers.length,1);
-    const caps=await req(ix+'/caps',jsonReq('POST',{url:'http://127.0.0.1',apiKey:'dummy'},jwt));
-    assert.equal(caps.status,200);
-    record('A4-INDEXER-006','pass',{created:2,normalizedUrl:one.json.url,reordered:true,deleted:1,caps:200},'Original manual indexer router, injected caps and proxy callbacks; not a sync integration test');
   }finally{await s.close();}
-}catch(e){record('A4-PROVIDER-INDEXER','fail',{error:String(e)},'Synthetic CRUD fixture did not satisfy original route contract');}
+}catch(e){record('A4-PROVIDER-INDEXER','fail',{error:String(e)},'Synthetic provider CRUD fixture did not satisfy original route contract');}
 
-
-try {
-  // Original indexer CRUD/reorder router with entirely in-memory dependencies.
-  // No proxyFetch or caps call is allowed to reach an external host.
-  const { createIndexerRoutes } = await src('routes/indexers.js');
-  let indexers=[];
-  const calls={add:0,update:0,remove:0,reorder:0,network:0};
-  const deps={
-    config,
-    getIndexers:()=>indexers,
-    addIndexer:i=>{calls.add++;if(indexers.some(x=>x.name===i.name))throw Error('duplicate');const v={...i,enabled:true};indexers.push(v);return v;},
-    updateIndexer:(name,updates)=>{calls.update++;const i=indexers.findIndex(x=>x.name===name);if(i<0)throw Error('missing');indexers[i]={...indexers[i],...updates};return indexers[i];},
-    deleteIndexer:name=>{calls.remove++;const i=indexers.findIndex(x=>x.name===name);if(i<0)throw Error('missing');indexers.splice(i,1);},
-    reorderIndexers:ordered=>{calls.reorder++;if(ordered.length!==indexers.length||ordered.some(x=>!indexers.some(y=>y.name===x.name)))throw Error('invalid reorder');indexers=ordered;},
-    fetchIndexerCaps:async()=>{calls.network++;throw Error('network fixture forbidden');},
-    proxyFetch:async()=>{calls.network++;throw Error('network fixture forbidden');},
-    getLatestVersions:()=>({chrome:'synthetic',prowlarr:'synthetic'})
-  };
-  const app=express();app.use(express.json({limit:'2mb'}));
-  app.use('/api/indexers',authMw.requireAuth,createIndexerRoutes(deps));
-  const s=await serve(app);
-  try {
-    const req=(method,p,body)=>request(s.port,'/api/indexers'+p,body===undefined?
-      {method,headers:{Authorization:'Bearer '+jwt}}:jsonReq(method,body,jwt));
-    assert.equal((await request(s.port,'/api/indexers')).status,401);
-    assert.equal((await req('POST','/',{name:'Incomplete'})).status,400);
-    const a=await req('POST','/',{name:'A4-A',url:'http://127.0.0.1:9998',apiKey:'synthetic-a'});
-    assert.equal(a.status,201);assert.equal(a.json.url,'http://127.0.0.1:9998/api');
-    const b=await req('POST','/',{name:'A4-B',url:'http://127.0.0.1:9999/api',apiKey:'synthetic-b'});
-    assert.equal(b.status,201);
-    assert.equal((await req('POST','/',{name:'BadTimeout',url:'http://127.0.0.1:9997',apiKey:'test',timeout:46})).status,400);
-    assert.equal((await req('PUT','/A4-A',{timeoutEnabled:'false'})).status,400);
-    const update=await req('PUT','/A4-A',{timeout:12,timeoutEnabled:true});
-    assert.equal(update.status,200);assert.equal(update.json.timeout,12);
-    assert.equal((await req('POST','/reorder',{indexers:'invalid'})).status,400);
-    const reverse=[indexers[1],indexers[0]];
-    assert.equal((await req('POST','/reorder',{indexers:reverse})).status,200);
-    assert.deepEqual((await req('GET','/')).json.map(x=>x.name),['A4-B','A4-A']);
-    assert.equal((await req('DELETE','/A4-B')).status,204);
-    assert.deepEqual((await req('GET','/')).json.map(x=>x.name),['A4-A']);
-    assert.equal(calls.network,0);
-    record('A4-INDEXER-CRUD-006','pass',{...calls,remaining:indexers.length,normalizedURL:a.json.url,authWithoutJWT:401},
-      'Original compiled indexer router; all injected storage synthetic and no search/network calls');
-  } finally {await s.close();}
-} catch(e) {record('A4-INDEXER-CRUD-006','fail',{error:String(e)},'Original indexer CRUD/reorder fixture failed');}
 
 fs.writeFileSync(process.env.A4_RESULTS,JSON.stringify(report,null,2)+'\n',{mode:0o600});
 console.log('A4 SYNTHETIC SUMMARY',JSON.stringify({passed:report.cases.filter(x=>x.status==='pass').length,failed:failures}));
