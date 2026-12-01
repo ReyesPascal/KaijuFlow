@@ -252,6 +252,21 @@ class GhTest(GuardCase):
             self.assertIsNone(self.bash(cmd), cmd)
 
 
+class ForcePushTest(GuardCase):
+    """A force push rewrites a branch the lead may have fetched (retro of #323: a builder force-pushed to fold WIP commits)."""
+
+    def test_refuses_every_force_push(self):
+        for cmd in ('git push --force', 'git push -f origin ui323-fixup', 'git push --force-with-lease origin b',
+                    'git push origin +ui323-fixup', 'cd x && git push -fu origin b', 'git -C ../wt push --force origin b',
+                    'git push --force-if-includes --force-with-lease=b origin b'):
+            self.assertIn('git merge', self.bash(cmd) or '', cmd)
+
+    def test_allows_plain_pushes(self):
+        for cmd in ('git push', 'git push -u origin retro-323', 'git push origin HEAD:refs/heads/x', 'git commit -m "no --force here"',
+                    'git push --tags', 'git push --dry-run origin b'):
+            self.assertIsNone(self.bash(cmd), cmd)
+
+
 class HookTest(GuardCase):
     """The entry point Claude Code runs: the PreToolUse JSON on stdin, exit 2 and the sentence on stderr to refuse."""
 

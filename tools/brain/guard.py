@@ -19,7 +19,8 @@ after it.
 Known limits (a guardrail against slips, not a sandbox): paths built at run time (`$(...)` output, globs over the
 folder's name, symlinks inside the repo), `pushd`/subshell `cd`s, another program's own working folder (`git -C`,
 `docker exec -w /config`).
-Also refused, with the call that works: `gh issue view <n>` without `--json` or with `--comments`, `gh pr checks --json`, `gh pr edit`, `gh issue create --parent` (gh 2.46).
+Also refused: a force push (`git push --force`, `-f`, `--force-with-lease`, a `+branch` refspec; retro of #323), and,
+with the call that works, `gh issue view <n>` without `--json` or with `--comments`, `gh pr checks --json`, `gh pr edit`, `gh issue create --parent` (gh 2.46).
 
     python3 -I -m unittest discover -s tools/brain -p 'test_guard.py'
 """
@@ -160,6 +161,27 @@ def _gh(words):
     return None
 
 
+REFUSE_FORCE_PUSH = ('A force push rewrites a branch the lead may already have fetched (retro of #323); bring the branch up to date '
+                     'with `git merge` and push normally, keeping your commits as they are.')
+
+
+def _force_push(words):
+    """`git [-C dir] push` with a force flag or a `+refspec`."""
+    if words[:1] != ['git']:
+        return False
+    rest = words[1:]
+    while rest[:1] and rest[0].startswith('-'):
+        rest = rest[2:] if rest[0] in ('-C', '-c') else rest[1:]
+    if rest[:1] != ['push']:
+        return False
+    for word in rest[1:]:
+        if word == '--force' or word.startswith('--force-with-lease'):
+            return True
+        if re.fullmatch(r'-[a-zA-Z0-9]*f[a-zA-Z0-9]*', word) or (word.startswith('+') and len(word) > 1):
+            return True
+    return False
+
+
 def check_command(command, cwd):
     for segment in (s.strip() for s in CUT.split(command)):
         if not segment:
@@ -168,6 +190,8 @@ def check_command(command, cwd):
         hit = _gh(words)
         if hit:
             return hit
+        if _force_push(words):
+            return REFUSE_FORCE_PUSH
         if BRAIN_TOOL.match(segment):
             continue
         if (_names_test_folder(segment, words[0] if words else '') or _reaches_test_folder(words, cwd)
