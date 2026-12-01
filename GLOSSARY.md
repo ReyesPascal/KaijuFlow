@@ -260,6 +260,18 @@ _Avoid_: ticket (a ticket is for a fix), notes, incident
 KaijuFlow's whole search: every indexer asked by ID (the IDs each indexer's capabilities list: IMDb, TMDB, TVDB, TVmaze; IMDb when they are unknown, none when they list no ID; KaijuFlow fetches an indexer's capabilities itself when it has none saved, and keeps them) and by name (the title's other names too) at once, the answers merged and each Source listed once with the ways that found it, then sorted by Search Flow. The list goes out as soon as one indexer's answer holds a sure Source the list keeps (after its dedup and the user's filters), without waiting for slower indexers; their Sources join their Releases, the running walk and the title's next list (#301). With no sure Source yet it waits for every indexer, each bounded by its own timeout. There is nothing to set: no search method. It ships in the release; it learns in dev.
 _Avoid_: Ultimate text search, search method, text search (one way of asking only)
 
+**Title lookup**:
+What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through). Every place it asks (Cinemeta, TMDB, TVDB, the anime lists) is asked at once, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out.
+_Avoid_: title resolution, metadata fetch
+
+**Other names**:
+Every name a title is searched by besides its main one: alternative and native-language titles, and for anime its romaji, English and alternative titles. Kaiju Search asks by each, and a maybe whose name fits one is sure (Search Flow).
+_Avoid_: aliases, alt titles
+
+**Search memory**:
+What KaijuFlow remembers of how a show's played Sources were found, the other name and the numbering (in its season, or counted straight through), so the show's next episode always asks that way and tries what it finds first. One miss (nothing found that way, or its Source failed) forgets it.
+_Avoid_: name cache, preferred alias
+
 **Search Flow**:
 What Kaiju Search does with each result: the loose rule (the inherited name match) decides what stays, and nothing the strict rule passes is dropped (#282); the strict rule (the right title, with only seen tags between the name and the year or episode) only sorts, never removes, into **sure** (passes strict) and **maybe** (loose only); **extra proof** makes a maybe sure (#286): the ID search returned it too, the video file name inside its NZB fits (read when the Play-time check fetches it), its own runtime fits the title's or its size is a sure Source's, or it fits another TMDB/TVDB name of the title. No proof makes sure a name that says another year, season or episode. Play tries sure Sources first. A maybe that played the right title offers its **odd word** (the one word that kept the strict rule from passing it) as a new allowed word, with that release as proof.
 _Avoid_: Name rule, name filter, strict filter
