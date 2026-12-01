@@ -243,6 +243,16 @@ class EpisodeNameUnreadTest(unittest.TestCase):
     def test_a_failure_with_no_source_cannot_tell(self):
         self.assertEqual(self.ask(release=None)['answer'], "can't tell")
 
+    def test_a_file_that_is_not_a_video_ends_its_name(self):  # one parser with pack-lacks-episode (#319)
+        got = self.ask(['Show.S0406.srt', 'Show.S0407.mkv'])
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][1].startswith('Show.S0407.mkv names S04E07'), got['facts'])
+
+    def test_gos_byte_escape_does_not_leave_the_others_unread(self):  # \xff is no JSON escape: strconv.Quote's own
+        got = self.ask(listed='"[Show \\"Pilot\\" \\xff S0407.mkv]"')
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][1].startswith('Show "Pilot" \xff S0407.mkv names'), got['facts'])
+
 
 class PackLacksEpisodeTest(unittest.TestCase):
     """pack-lacks-episode on the Soul Mate capture (fixtures/2026-12-01-episode-match/) with its AltMount line's
@@ -322,6 +332,18 @@ class PackLacksEpisodeTest(unittest.TestCase):
     def test_a_file_that_is_not_a_video_ends_its_name(self):
         got = self.ask(['Soul.Mate.S01E01.srt', 'Soul Mate S01E02 Two.mkv'])
         self.assertEqual(got['facts'][1], "none of AltMount's 2 files names S01E71; they name S01E01 to S01E02")
+
+    def test_one_file_listed_unquoted_is_read(self):  # slog quotes a value only when it holds a space, = or "
+        copy_dir = os.path.join(tempdir(self), 'soul-mate')
+        shutil.copytree(SOUL_MATE, copy_dir)
+        log = os.path.join(copy_dir, 'logs', 'altmount-kf-test.log')
+        with open(log) as f:
+            text = f.read()
+        with open(log, 'w') as f:
+            f.write(re.sub(r'available_files="\[[^"]*\]"', 'available_files=[Soul.Mate.S01E01.mkv]', text))
+        got = clues.run('pack-lacks-episode', evidence.read(copy_dir), {'release': BLOOM})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertEqual(got['facts'][1], "none of AltMount's 1 file names S01E71; it names S01E01")
 
     def test_gos_escapes_in_a_name_are_decoded(self):
         got = self.ask(['Soul.Mate.S01\\tE71.mkv'])  # a tab, as Go's strconv.Quote writes it
