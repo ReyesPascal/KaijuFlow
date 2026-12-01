@@ -57,7 +57,13 @@ try {
   };
   // #338: Account's password form is for a signed-in viewer; /account is shot last, after Create login.
   // The Usenet page (#331) shows the saved provider to a signed-in viewer.
-  const before = { '/setup/connect': signIn, '/results': signIn, '/account': signIn, '/usenet': signIn, '/setup/try': signIn, '/install': signIn, '/indexers': signIn };
+  // Install shows its link (or asks for this machine's address, as at 127.0.0.1 here) once setup's parts passed: the
+  // world has the provider and an indexer, so the fake TMDB key is saved first.
+  const withTmdb = async (page) => {
+    await signIn(page);
+    await call('/api/lookups/tmdb', { key: 'synthetic-tmdb-key' }); // the world's fake TMDB key (ui/world.mjs TMDB_KEY)
+  };
+  const before = { '/setup/connect': signIn, '/results': signIn, '/account': signIn, '/usenet': signIn, '/setup/try': signIn, '/install': withTmdb, '/indexers': signIn };
   // A page's extra states, each shot after the page itself as `<page>-<state>-<theme>-<width>`.
   // Indexers (#330): a second indexer that refuses its key (the world's key-checking indexer), added once.
   let refusing = false;
@@ -82,6 +88,15 @@ try {
         await call('/api/account/sign-in', { on: false, currentPassword: login.password });
         await page.reload();
         await page.getByText('Sign-in is off', { exact: true }).waitFor();
+      },
+    },
+    // Install with no address to tell (a container opened at localhost, no BASE_URL): the page asks for it.
+    '/install': {
+      'address-box': async (page) => {
+        await page.route('**/api/install/link', (r) => r.fulfill({ json: { url: null, askAddress: true,
+          why: "KaijuFlow runs in a container, so it can't see this machine's address on your network. Type the address below (for example http://192.168.1.20:1337), or open these settings from it." } }));
+        await page.reload();
+        await page.getByLabel("This machine's address", { exact: true }).waitFor();
       },
     },
     '/indexers': {
