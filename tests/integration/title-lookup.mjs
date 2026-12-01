@@ -385,6 +385,27 @@ const scenarios = [
     },
   },
   {
+    // #409: a show whose TVDB name has no Latin letter or digit (Weekly Idol, 주간 아이돌) is asked by that name counted
+    // straight through when nothing else was found. The indexer matches on the episode tag alone; a release named only
+    // that tag, or another show's name in the same script, is not the show (each name is empty to the Latin name rule).
+    name: 'a show asked by its native name counted straight through keeps no release named only the episode tag',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0409001';
+      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-02-0${e}` }));
+      w.cinemeta.addShow(show, { name: 'KaijuFlow Weekly Stage', year: '2026', episodes });
+      w.tvdb.addShow(show, 'KaijuFlow Weekly Stage', episodes, { name: '주간 무대', language: 'kor' });
+      const bare = { title: 'E02', link: w.indexer.nzbLink('KFBare-2'), size: 700 * 1024 ** 2 };
+      const other = { title: '다른 쇼 E02 1080p WEB-DL', link: w.indexer.nzbLink('KFOther-2'), size: 1300 * 1024 ** 2 };
+      w.indexer.offerByName('주간 무대 E02', [bare, other]);
+      const names = w.indexer.names.length;
+      const streams = await w.list('series', `${show}:1:2`);
+      const asked = w.indexer.names.slice(names).map(n => n.q);
+      assert.ok(asked.includes('주간 무대 E02'), `asked by the native name counted straight through: ${JSON.stringify(asked)}`);
+      assert.deepEqual(streams.map(s => s.behaviorHints?.filename ?? s.title ?? s.name), [], 'no Source named only the episode tag or another show');
+      return { asked };
+    }),
+  },
+  {
     // #386: a foreign film (TMDB's original language not English) is asked by TMDB's original title from the start,
     // beside its main name, and by its alternative titles within the cap of 3 other names; found-by names where each
     // came from. Pan's Labyrinth: "El laberinto del fauno" (Spanish), then its alternatives in Latin letters, the most
