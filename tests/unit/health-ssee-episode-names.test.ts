@@ -13,6 +13,7 @@ import { configData } from '../../src/config/index.ts';
 import { checkSource } from '../../src/play/playTimeCheck.ts';
 import { buildEpisodePattern } from '../../src/play/utils.ts';
 import { nzbWithNews } from './health-nzb.ts';
+import { altMountReadsEpisode } from '../../src/health/altmountPassRule.ts';
 
 const savedHealthChecks = configData.healthChecks;
 after(() => { configData.healthChecks = savedHealthChecks; });
@@ -71,4 +72,18 @@ test('a three-digit episode named SSEEE only is not passed', async () => {
 test('a pack that does not name the asked episode at all is checked as before', async () => {
   const result = await check(CTRLHD.filter(n => !n.includes('S0407')), 4, 7);
   assert.equal(result.status, 'verified', result.message);
+});
+
+// The port of AltMount v0.4.0's matcher: answers worked out by hand from its matches() at v0.4.0 (the first two also
+// run in the Case log's research, Python re on its regexes).
+test('AltMount v0.4.0 reads SxxEyy, NxNN and season plus episode tokens, not SSEE', () => {
+  for (const [name, season, episode, reads] of [
+    ['The.Wire.S0407.1080p.BluRay.DD5.1.x264-CtrlHD.mkv', 4, 7, false],
+    ['The.Wire.S04E07.mp4', 4, 7, true],
+    ['The.Wire.S04E06E07.mkv', 4, 7, true],
+    ['The.Wire.4x07.mkv', 4, 7, true],
+    ['Season 04/The Wire E07.mkv', 4, 7, true],
+    ['The.Wire.S03E07.mkv', 4, 7, false],
+    ['The.Wire.S03E07.Season.4.Episode.7.mkv', 4, 7, false],
+  ] as const) assert.equal(altMountReadsEpisode(name, season, episode), reads, name);
 });
