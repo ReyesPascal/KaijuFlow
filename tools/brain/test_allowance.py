@@ -119,6 +119,17 @@ class AllowanceTest(unittest.TestCase):
         self.assertIn('downloads      1     450     449', text)
         self.assertIn('this machine only', text)
 
+    def test_a_request_that_hit_the_limit_is_counted(self):
+        # #322: the stand-in's LIMIT_REACHED line is a request the indexer counted, a search or a download
+        limits_file(self.limits)
+        record_folder(self.runs, 'a-record', 'l', [
+            api('RECORD', hours_ago(2)),
+            f'LIMIT_REACHED indexer=ninjacentral at=2026-11-10T11:00:00Z status=200 api q=x&t=search from=1.2.3.4 t={ms(hours_ago(1))}',
+            f'LIMIT_REACHED indexer=ninjacentral at=2026-11-10T11:00:00Z status=429 nzb abc123 from=1.2.3.4 t={ms(hours_ago(1))}'])
+        text = '\n'.join(self.lines())
+        self.assertIn('searches       2    2000    1998', text)
+        self.assertIn('downloads      1     450     449', text)
+
     def test_only_the_standin_is_counted(self):
         # spec #298's review (P8): no live upstream copy's counters, which this machine does not have
         limits_file(self.limits)

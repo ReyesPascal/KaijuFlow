@@ -186,9 +186,9 @@ A command of the replayed Recording, archived by #273, runs only when the owner 
 
 ### The test commands
 
-Briefs and merge checks run `npm run check` (CI's command) and then `npm run test:integration`, one suite at a time while working and the full run before DONE.
+Briefs and merge checks run `npm run check` (CI's command), then `npm run test:integration` and `npm run test:a4`, one suite at a time while working and the full run before DONE.
 
-- **Why:** plain `tsc` skips the test files; CI runs `npm run check`.
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): fix323-core's change broke two A4 cases that only PR #343's CI caught, since no brief named `test:a4`; plain `tsc` skips the test files; CI runs `npm run check`.
 - **Enforced by:** CI (`npm run check` in `.github/workflows/ci.yml`).
 
 ### The test runners' conditions
@@ -247,6 +247,20 @@ A setting only the owner tunes for checks (the wait times and the like) lives in
 - **Why:** "I think what we want right now for the beta version is to make sure that just everything plays correctly, regardless of time" ... "Maybe just different things for the dev option, but prioritize playing no fails" (owner, 2026-11-30, settings UI grilling).
 - **Enforced by:** no tool; by hand.
 
+### A builder's DONE is pushed and checked
+
+A building agent's report ends with one line `DONE <branch> <sha>` naming a pushed commit that passed the brief's test commands, its branch carries no mutation-testing commits, and it never force-pushes.
+
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): fix323-ui wrote its report with placeholders while its tests still ran, which woke the lead's watcher; it pushed b238085 before `npm run check`, which the byte guard failed; and it left WIP and MUTATION commits, then force-pushed its branch to fold them.
+- **Enforced by:** `~/.local/bin/kf-wait-agent` (waits for the DONE or BLOCKED line), `guard.py` (refuses a force push; `test_guard.py`); the rest by hand.
+
+### Long agents keep a progress file
+
+Every review or build brief has the agent keep `<name>-progress.md` beside its report from its first step, updated after each part, so an agent cut off by the usage limit resumes from it.
+
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the usage limit cut off #323's second review, and its parts were saved only because the lead asked mid-run for progress files.
+- **Enforced by:** no tool; by hand.
+
 ## The tracker and git
 
 ### Ticket first, order in the tracker
@@ -279,10 +293,10 @@ Right after a push `prwatch.py <n>` runs in the background, and on GREEN a PR th
 
 ### Merging into an integration branch
 
-A build merges each ticket's branch into its integration branch (one draft PR to main closing all its tickets) in a merge worktree with `git merge --no-ff`, runs `npm run check:brain` under the suite lock (`kf-suite-lock`), pushes after every merge and comments "merged into `<branch>` at <sha>" on the ticket.
+A build merges each ticket's branch into its integration branch (one draft PR to main closing all its tickets) in a merge worktree with `git merge --no-ff`, runs `revcheck.py` against every earlier ticket merge and `npm run check` under the suite lock (`kf-suite-lock`), pushes after every merge, comments "merged into `<branch>` at <sha>" on the ticket and watches the draft PR with `prwatch.py`, whose RED stops further merges until it is fixed.
 
-- **Why:** saving as it goes lets a stopped session resume from the branch, the ticket comments and the note (#279).
-- **Enforced by:** no tool; by hand.
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the draft PR's CI tests the branch merged with main and went red at 04:04 on main's new tests, but nobody watched it until the lead's own merge of main about two hours later; `check:brain` does not compile; twice a builder's squash undid a merged ticket (#326 undid #332, #336 deleted #329). Saving as it goes lets a stopped session resume from the branch, the ticket comments and the note (#279).
+- **Enforced by:** `revcheck.py` (`test_revcheck.py`), `prwatch.py` (`test_prwatch.py`); the order by hand.
 
 ### Close when done
 
@@ -349,4 +363,11 @@ At a stopping point the session updates "Next command", pushes the note and runs
 Every stop-and-ask raises `~/.local/bin/kf-alert "<what to type next>"`, and a question goes through AskUserQuestion plus `kf-ask "<question>"`, cleared with `kf-ask clear` once answered.
 
 - **Why:** the owner may be away from the screen (#183: a blocked pane is answered, otherwise `kf-alert`).
+- **Enforced by:** no tool; by hand.
+
+### An owner's answer is written as given
+
+With more than one question open, a bare "yes" or "no" is asked about before anything is written, and an owner's decision in the tracker quotes the owner's words.
+
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the lead took a "yes" as the answer to the other open question and posted owner confirmations on #338 and #323 the owner had not given.
 - **Enforced by:** no tool; by hand.

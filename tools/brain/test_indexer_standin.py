@@ -162,6 +162,23 @@ class StandinTest(unittest.TestCase):
         self.assertEqual([line.split(' from=')[0] for line in s.state.log_lines if line.startswith('MISS ')],
                          ['MISS fake api q=never&t=search'])
 
+    def test_a_search_and_an_nzb_that_hit_the_limit_are_counted_by_the_allowance(self):
+        # #322: the LIMIT_REACHED line names the indexer, the kind and the time, as RECORD and ERROR lines do
+        import allowance
+        s, base = self.standin('record')
+        links = [link.decode().replace('&amp;', '&')
+                 for link in re.findall(rb'<link>([^<]*)</link>', fetch(f'{base}/fake/api?t=search&q=ok&apikey=d')[1])]
+        FakeIndexer.limit = True
+        self.addCleanup(setattr, FakeIndexer, 'limit', False)
+        fetch(f'{base}/fake/api?t=search&q=limited&apikey=d')
+        fetch(links[0])
+        log = os.path.join(self.store, 'standin.log')
+        with open(log, 'w') as f:
+            f.write(''.join(line + '\n' for line in s.state.log_lines))
+        kinds = [kind for slug, kind, _ in allowance.requests_in(log)]
+        self.assertEqual(kinds.count('search'), 2, s.state.log_lines)  # the first search, then the limited one
+        self.assertEqual(kinds.count('download'), 1, s.state.log_lines)
+
     def test_a_missed_nzb_is_named_by_its_own_key_and_release_title(self):
         for o, links in (('', lambda b: [x.decode().replace('&amp;', '&') for x in re.findall(rb'<link>([^<]*)</link>', b)]),
                          ('&o=json', self.json_links)):
