@@ -48,6 +48,8 @@ import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
 import { createExternalApiRoutes } from './routes/externalApis.js';
 import { createStatsRoutes } from './routes/stats.js';
 import { createLogRoutes } from './routes/logs.js';
+import { createStatusRoutes } from './routes/status.js';
+import { clearReadyCache, forgetDeadSources } from './play/index.js';
 import { createSetupRoutes } from './routes/setup.js';
 import { createUsenetProviderRoutes } from './routes/usenetProvider.js';
 import { getSetupState, markSetupStarted } from './setup/setupState.js';
@@ -196,6 +198,12 @@ app.use('/api/stats', createStatsRoutes({
 app.use('/api/logs', createLogRoutes({
   getLogBuffer,
   subscribeToLogs,
+}));
+
+// The Status page (#329): Clear cache forgets saved searches and remembered Sources (ready and dead); settings stay.
+app.use('/api/status', createStatusRoutes({
+  version: APP_VERSION,
+  clearCache: () => ({ searches: clearSearchCache(), sources: clearReadyCache() + forgetDeadSources() }),
 }));
 
 // --- The settings app's pages (#324): each page address answers with the app, ahead of the manifest-key routes ---
