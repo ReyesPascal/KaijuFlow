@@ -6,7 +6,9 @@
 // from the captures, so `/tv/1?append_to_response=external_ids` and `/tv/1/external_ids` answer alike, in any order. A
 // part the captures do not hold for a title answers 500 naming it: capture it (README in the fixtures folder).
 // tests/unit/fake-tmdb-shape.test.ts holds the fake to the captured replies.
-// Contract: { url, key, asked[] ("GET /3/<path>?<query>", the key left out) }.
+// A scenario may add a show TMDB knows under an IMDb id of its own (`addShow`): a captured show's replies, its id, names,
+// first air date and alternative titles replaced (a new title no capture holds keeps a captured one's layout).
+// Contract: { url, key, asked[] ("GET /3/<path>?<query>", the key left out), addShow }.
 
 export const TMDB_KEY = 'synthetic-tmdb-key';
 const REFUSED = { status_code: 7, status_message: 'Invalid API key: You must be granted a valid key.', success: false };
@@ -63,5 +65,14 @@ export async function createFakeTmdb(listen, captures) {
     }
     return json(200, reply);
   });
-  return { url, key: TMDB_KEY, asked };
+  /** A show TMDB knows under `imdbId`: the captured show found under `like`'s IMDb id, as `id` with these names. */
+  const addShow = (imdbId, { like, id, name, original, firstAired, alternatives = [] }) => {
+    const hit = found.get(like).tv_results[0];
+    const own = { id, name, original_name: original, first_air_date: firstAired };
+    found.set(imdbId, { ...FOUND_NOTHING, tv_results: [{ ...hit, ...own }] });
+    details.set(`tv/${id}`, { ...details.get(`tv/${hit.id}`), ...own });
+    parts.set(`tv/${id}/alternative_titles`, { results: alternatives.map(title => ({ iso_3166_1: 'JP', title, type: '' })) });
+    parts.set(`tv/${id}/external_ids`, { ...parts.get(`tv/${hit.id}/external_ids`), imdb_id: imdbId });
+  };
+  return { url, key: TMDB_KEY, asked, addShow };
 }

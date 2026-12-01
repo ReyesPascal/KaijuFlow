@@ -15,11 +15,11 @@ import { ProwlarrSearcher } from '../searchers/prowlarrSearcher.js';
 import { NzbhydraSearcher } from '../searchers/nzbhydraSearcher.js';
 import { EasynewsSearcher } from '../searchers/easynewsSearcher.js';
 import { UsenetIndexer, type IndexerCaps } from '../types.js';
-import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type NameFrom, type RememberedWay } from './kaijuSearch.js';
+import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, asking, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type NameFrom, type RememberedWay } from './kaijuSearch.js';
 import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
-import type { AnimeNumbers } from '../anime/animeNumbering.js';
+import { absoluteOf, type AnimeNumbers } from '../anime/animeNumbering.js';
 import { forgetSearchWay } from '../play/searchMemory.js';
 
 // When SEARCH_TIMEOUT env is set, force it onto every Newznab indexer for this search cycle.
@@ -29,6 +29,9 @@ function applySearchTimeoutOverride(indexer: UsenetIndexer): UsenetIndexer {
     ? { ...indexer, timeoutEnabled: true, timeout: config.searchTimeoutOverride }
     : indexer;
 }
+
+/** A Newznab indexer's searcher for one pass of a title's search, its answers counted for Search memory (`asking`). */
+const searcherOf = (indexer: UsenetIndexer): UsenetSearcher => asking(new UsenetSearcher(applySearchTimeoutOverride(indexer)));
 
 /** One Newznab indexer's pass, kept as its last search (statsTracker), which Status and the Indexers page read: failed,
  *  with the reason, when none of its requests was answered and one got an error (`UsenetSearcher.failure`), such as a
@@ -89,8 +92,9 @@ export interface SearchContext {
 /**
  * The query Search memory adds (#387): the remembered name in the remembered numbering, when the search does not ask it
  * already: the main name and the other names of an anime or a foreign title (#386) in their season, and counted
- * straight through or in its own cour when it asks by its numbers from the start. Counted straight through, with the number the absolute fallback takes. None
- * for a cour's own numbering the search does not know, or without a season and an episode.
+ * straight through or in its own cour when it asks by its numbers from the start. Counted straight through, with the
+ * number the absolute fallback takes (`absoluteOf`). None for a cour's own numbering the search does not know, or
+ * without a season and an episode.
  */
 function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numbering: 'season' | 'absolute'; absoluteEp?: number } | undefined {
   const way = ctx.remembered?.way;
@@ -99,9 +103,7 @@ function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numb
   if (way.numbering === 'season') return named ? undefined : { name: way.name, numbering: 'season' };
   if (way.numbering !== 'absolute') return undefined;
   if (fromStart && ctx.animeNumbers?.absolute !== undefined && named) return undefined;
-  const absoluteEp = ctx.animeNumbers?.absolute ?? ctx.absoluteEpisodeNumber
-    ?? (ctx.tvdbPriorSeasonsCount !== undefined ? ctx.tvdbPriorSeasonsCount + ctx.episode : undefined)
-    ?? (ctx.priorSeasonsEpisodeCount !== undefined ? ctx.priorSeasonsEpisodeCount + ctx.episode : undefined);
+  const absoluteEp = absoluteOf(ctx)?.number;
   return absoluteEp === undefined ? undefined : { name: way.name, numbering: 'absolute', absoluteEp };
 }
 
@@ -111,11 +113,12 @@ function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numb
 export function indexManagerSearch(ctx: SearchContext, onAnswer?: OnAnswer): Promise<any[]> {
   const title = flowTitleOf(ctx);
   const dev = devSwitchOn();
-  return withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, async memoryAsked => {
+  return withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, async memory => {
     const asked: AskedIndexer[] = [];
     const results = await askIndexManager(ctx, asked, onAnswer);
-    // One miss forgets it (#387): the remembered way was asked and found nothing.
-    if (ctx.remembered && memoryAsked() && !results.some(r => (r.foundBy ?? []).some(isMemoryWay))) {
+    // One miss forgets it (#387): the remembered way was asked, answered, and found nothing. A search an indexer did not
+    // answer (a timeout, an error) is no miss (r2-3).
+    if (ctx.remembered && memory.asked() && memory.answered() && !results.some(r => (r.foundBy ?? []).some(isMemoryWay))) {
       forgetSearchWay(ctx.remembered.show, 'it found nothing');
     }
     if (dev) logSearchLines(searchLog(ctx), asked, markSources(results, title), droppedBy(), managerName());
@@ -257,10 +260,10 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const startTime = Date.now();
     const timeoutEnabled = config.searchTimeoutOverride !== undefined ? true : config.prowlarrTimeoutEnabled;
     const timeoutSeconds = config.searchTimeoutOverride ?? config.prowlarrTimeout;
-    const searcher = new ProwlarrSearcher(
+    const searcher = asking(new ProwlarrSearcher(
       through.url, through.apiKey, enabledSynced,
       timeoutEnabled, timeoutSeconds,
-    );
+    ));
 
     try {
       const { result: results, lines } = await withBuffer(async (): Promise<any[]> => {
@@ -320,11 +323,11 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const startTime = Date.now();
     const nzbhydraTimeoutEnabled = config.searchTimeoutOverride !== undefined ? true : config.nzbhydraTimeoutEnabled;
     const nzbhydraTimeoutSeconds = config.searchTimeoutOverride ?? config.nzbhydraTimeout;
-    const searcher = new NzbhydraSearcher(
+    const searcher = asking(new NzbhydraSearcher(
       through.url, through.apiKey, enabledSynced,
       config.nzbhydraUsername, config.nzbhydraPassword,
       nzbhydraTimeoutEnabled, nzbhydraTimeoutSeconds,
-    );
+    ));
 
     try {
       const { result: results, lines } = await withBuffer(async (): Promise<any[]> => {
@@ -405,7 +408,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     };
 
     if (askAll && !!additionalTitles?.length && enabledIndexers.length > 0) {
-      console.log(`🎌 Newznab other-names fan-out: querying primary + ${additionalTitles!.length} alt(s)`);
+      console.log(`🎌 Newznab other names: the main name and ${additionalTitles!.length} other name(s) asked at once`);
     }
 
     // An anime episode is asked by its numbers from the first search (#384), so its zero-result absolute fallback goes.
@@ -418,7 +421,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
         const startTime = Date.now();
         const methodArr = waysFor(indexer);
 
-        const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+        const searcher = searcherOf(indexer);
 
         const { result, lines } = await withBuffer(async (): Promise<any[]> => {
           try {
@@ -518,7 +521,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const altSearchesOf = (indexer: typeof enabledIndexers[number]) => parallelAltEnabled
       ? additionalTitles!.map(async (altTitle) => {
           const startTime = Date.now();
-          const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+          const searcher = searcherOf(indexer);
           const { result, lines } = await withBuffer(async (): Promise<any[]> => {
             try {
               let altResults: any[] = [];
@@ -588,7 +591,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
             const subResults = await Promise.all(searchAliases!.map(alias =>
               withSubBuffer(`Alias fallback: "${alias}"`, async () => {
                 const startTime = Date.now();
-                const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+                const searcher = searcherOf(indexer);
                 try {
                   let fbResults: any[] = [];
                   if (type === 'movie') {
@@ -644,19 +647,11 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
         slog(`⚠️  Every indexer timed out in the main search, skipping absolute-episode fallback`);
       }
       if (retryIndexers.length > 0) {
-        // Three-tier source chain: TVDB canonical → TVDB cumulative → Cinemeta cumulative → per-season E{episode}.
-        // Tiers 1 and 2 come from the same eager TVDB call during title resolve, so picking between them is free.
-        let absoluteEp: number;
-        if (typeof absoluteEpisodeNumber === 'number') {
-          absoluteEp = absoluteEpisodeNumber;
-        } else if (typeof tvdbPriorSeasonsCount === 'number') {
-          absoluteEp = tvdbPriorSeasonsCount + episode;
-        } else if (priorSeasonsEpisodeCount !== undefined) {
-          absoluteEp = priorSeasonsEpisodeCount + episode;
-        } else {
-          console.warn(`⚠️  Absolute episode fallback: priorSeasonsEpisodeCount unavailable (Cinemeta gap), using per-season E${episode}`);
-          absoluteEp = episode;
-        }
+        // The episode counted straight through (`absoluteOf`: TVDB's own number, else TVDB's or Cinemeta's count), else
+        // its number in the season.
+        const absolute = absoluteOf(ctx);
+        if (!absolute) console.warn(`⚠️  Absolute episode fallback: no count of the seasons before (Cinemeta gap), using per-season E${episode}`);
+        const absoluteEp = absolute?.number ?? episode;
         // When parallel mode is on, fan the absolute pass over primary + alts
         // upfront — the standard alt-title retry below is gated off in that
         // mode, so this is the only place alts get an E{absolute} probe.
@@ -668,7 +663,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
             const subResults = await Promise.all(titlesToRetry.map(t =>
               withSubBuffer(`Absolute fallback: "${t} E${absoluteEp}"`, async () => {
                 const startTime = Date.now();
-                const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+                const searcher = searcherOf(indexer);
                 try {
                   // Pass additionalTitles only for primary pass — alt passes filter
                   // strictly against the alt to avoid loose cross-title matches.
@@ -716,7 +711,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
           const { result, lines } = await withBuffer(async (): Promise<any[]> => {
             return withSubBuffer(`Alt-title retry: "${altTitle}"`, async () => {
               const startTime = Date.now();
-              const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+              const searcher = searcherOf(indexer);
               try {
                 let r: any[] = [];
                 if (type === 'movie') {
@@ -756,26 +751,15 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
           && SEARCH_SWITCHES.absoluteEpisodeFallback
           && !fromStart
         ) {
-          // Same three-tier source chain as the primary-title block above. The
-          // values are imdbId-scoped on titleResolve so alt-title iterations
-          // share the same number — no extra TVDB call here.
-          let absoluteEp: number;
-          if (typeof absoluteEpisodeNumber === 'number') {
-            absoluteEp = absoluteEpisodeNumber;
-          } else if (typeof tvdbPriorSeasonsCount === 'number') {
-            absoluteEp = tvdbPriorSeasonsCount + episode;
-          } else if (priorSeasonsEpisodeCount !== undefined) {
-            absoluteEp = priorSeasonsEpisodeCount + episode;
-          } else {
-            absoluteEp = episode;
-          }
+          // The same number as the primary-title block above (`absoluteOf`): no extra TVDB call here.
+          const absoluteEp = absoluteOf(ctx)?.number ?? episode;
           const absoluteAltIndexers = altIndexers.filter(i => !timedOutIndexers.has(i.name));
           if (absoluteAltIndexers.length > 0) {
             const absPromises = absoluteAltIndexers.map(async (indexer) => {
               const { result, lines } = await withBuffer(async (): Promise<any[]> => {
                 return withSubBuffer(`Alt-title absolute fallback: "${altTitle} E${absoluteEp}"`, async () => {
                   const startTime = Date.now();
-                  const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+                  const searcher = searcherOf(indexer);
                   try {
                     const fbResults = foundByName(await searcher.searchTVShow(
                       imdbId, altTitle, season, episode, episodesInSeason, year, country,
@@ -819,7 +803,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       const lastResults = await Promise.all(lastIndexers.map(async (indexer) => {
         const { result, lines } = await withBuffer(() => withSubBuffer('Yearless film search', async (): Promise<any[]> => {
           const startTime = Date.now();
-          const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+          const searcher = searcherOf(indexer);
           try {
             const r = await searcher.searchMovieYearless(title, year, country, additionalTitles, titleYear);
             if (searcher.timedOut) timedOutIndexers.add(indexer.name);

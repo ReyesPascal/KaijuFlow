@@ -477,6 +477,16 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
 
     const flowTitle = flowTitleOf(searchCtx);
     const titleMeta = (now: number): TitleMeta => ({ episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, now, runtime: titleInfo.runtime, flow: flowTitle });
+    // A source of the title lookup that missed its limit is kept for the title's next request (#382), a replay of this
+    // episode too (story 15, r2-5): once its facts are in, this list, asked without them, leaves the cache and is not
+    // cached again (an empty one would stay 2.5 h).
+    let lateFactsIn = false;
+    void titleInfo.lateFacts?.then(got => {
+      if (!got) return;
+      lateFactsIn = true;
+      cache.del(cacheKey);
+      console.log(`⏱️  Title lookup: a late answer came for ${type} ${id}; its list is searched again when asked`);
+    });
     // An answer of Kaiju Search as the list holds it (and caches it): every Source tagged with its origin, deduped,
     // pre-filtered (content-dependent) and marked by Search Flow (#282: The Play entry's Walk tries the sure ones first).
     const rawOf = (answer: KaijuAnswer, logged: boolean) => {
@@ -498,6 +508,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     };
     // Cache raw results + deprioritized packs (filters, sorts and marks reapply on cache hits).
     const cacheList = (rawResults: any[], deprioritizedPacks: any[]) => {
+      if (lateFactsIn) return;
       const skipEmptyCache = !SEARCH_SWITCHES.cacheEmptyResults && rawResults.length === 0;
       if (!skipEmptyCache) {
         cache.set(cacheKey, {

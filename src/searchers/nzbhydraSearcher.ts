@@ -25,6 +25,14 @@ import { timeIndexerPage } from '../utils/stepTiming.js';
 export class NzbhydraSearcher {
   private authHeader?: string;
   private timedOut = false;
+  /** A request of this search got no answer: it timed out or failed (Search memory, r2-3). */
+  private unanswered = false;
+
+  /** Whether every request of this search was answered (none timed out or failed): only then did a way that found
+   *  nothing miss, so Search memory forgets it (r2-3). */
+  allAnswered(): boolean {
+    return !this.timedOut && !this.unanswered;
+  }
 
   constructor(
     private url: string,
@@ -96,14 +104,14 @@ export class NzbhydraSearcher {
     // Movie name queries run against every indexer (Kaiju Search, #285).
     const allTextNames = [...new Set(textMethodNames)];
     const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
-    const animeFanoutEnabled = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
+    const otherNamesAtOnce = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
 
     const canonicalTextPromise = allTextNames.length > 0 && title
       ? this.runTitleSearchMovie(title, title, year, country, additionalTitles, titleYear, allTextNames)
       : Promise.resolve([] as (NZBSearchResult & { indexerName: string })[]);
 
     const altPromises: Promise<(NZBSearchResult & { indexerName: string })[]>[] = [];
-    if ((parallelAltEnabled || animeFanoutEnabled) && additionalTitles?.length && allTextNames.length > 0) {
+    if ((parallelAltEnabled || otherNamesAtOnce) && additionalTitles?.length && allTextNames.length > 0) {
       slog(parallelAltEnabled
         ? `🔀 NZBHydra parallel alt-title movie search: querying primary + ${additionalTitles.length} alt(s) concurrently`
         : `🎌 NZBHydra anime dual-title fan-out: querying primary + ${additionalTitles.length} alt(s)`);
@@ -119,7 +127,7 @@ export class NzbhydraSearcher {
     ]);
     let allResults: (NZBSearchResult & { indexerName: string })[] = [...idResults, ...canonicalResults, ...altResults.flat()];
 
-    const skipSequentialAlt = parallelAltEnabled || animeFanoutEnabled;
+    const skipSequentialAlt = parallelAltEnabled || otherNamesAtOnce;
     if (allResults.length === 0 && additionalTitles?.length && this.timedOut) {
       slog(`   ⏱️  NZBHydra: skipping alt-title retry (prior timeout)`);
     }
@@ -266,7 +274,7 @@ export class NzbhydraSearcher {
 
     const packIndexerNames = [...new Set([...textMethodNames, ...idSearchedNames])];
     const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
-    const animeFanoutEnabled = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
+    const otherNamesAtOnce = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
     const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
     // Mirrors the gates inside runTitleSearchTV: SxxExx text query needs an indexer asked by name,
     // pack work needs at least one pack feature enabled (and episodesInSeason for season packs).
@@ -284,7 +292,7 @@ export class NzbhydraSearcher {
       : Promise.resolve([] as (NZBSearchResult & { indexerName: string })[]);
 
     const altPromises: Promise<(NZBSearchResult & { indexerName: string })[]>[] = [];
-    if ((parallelAltEnabled || animeFanoutEnabled) && additionalTitles?.length && hasAnyTextWork) {
+    if ((parallelAltEnabled || otherNamesAtOnce) && additionalTitles?.length && hasAnyTextWork) {
       slog(parallelAltEnabled
         ? `🔀 NZBHydra parallel alt-title search: querying primary + ${additionalTitles.length} alt(s) concurrently`
         : `🎌 NZBHydra anime dual-title fan-out: querying primary + ${additionalTitles.length} alt(s)`);
@@ -300,7 +308,7 @@ export class NzbhydraSearcher {
     ]);
     let allResults: (NZBSearchResult & { indexerName: string })[] = [...idResults, ...canonicalResults, ...altResults.flat()];
 
-    const skipSequentialAlt = parallelAltEnabled || animeFanoutEnabled;
+    const skipSequentialAlt = parallelAltEnabled || otherNamesAtOnce;
     if (allResults.length === 0 && additionalTitles?.length && this.timedOut) {
       slog(`   ⏱️  NZBHydra: skipping alt-title retry (prior timeout)`);
     }
@@ -332,7 +340,7 @@ export class NzbhydraSearcher {
         slog(`⚠️  No indexer enabled for search to ask by name, skipping absolute-episode fallback`);
       }
       if (allNames.length > 0) {
-        const titlesToRetry = (parallelAltEnabled || animeFanoutEnabled) && additionalTitles?.length
+        const titlesToRetry = (parallelAltEnabled || otherNamesAtOnce) && additionalTitles?.length
           ? [title, ...additionalTitles]
           : [title];
         const absPromises = titlesToRetry.map(t => this.runAbsoluteSearchTV(t, t, season, episode, year, country, titleYear, allNames, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount));
@@ -596,6 +604,7 @@ export class NzbhydraSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
+            this.unanswered = true;
             if (pageError.code === 'ECONNABORTED') {
               this.timedOut = true;
               slog(`⏱️  NZBHydra pagination page ${page} timed out after ${this.timeoutSeconds}s`);
@@ -614,6 +623,7 @@ export class NzbhydraSearcher {
         indexerName: NzbhydraSearcher.resolveIndexerName(r.attributes) || 'NZBHydra',
       }));
     } catch (error: any) {
+      this.unanswered = true;
       if (error.code === 'ECONNABORTED') {
         this.timedOut = true;
         slog(`⏱️  NZBHydra request timed out after ${this.timeoutSeconds ?? DEFAULT_INDEXER_TIMEOUT_SECONDS}s`);

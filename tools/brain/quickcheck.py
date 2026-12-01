@@ -28,19 +28,21 @@ import testbed  # noqa: E402
 QUICK_KINDS = {'popular-film': 2, 'rare-film': 1, 'popular-episode': 1, 'rare-episode': 1}  # the 5 titles' kinds (draw.KINDS)
 SLOW_PLAY_S = 60  # video later than this after the press is a slow play (GLOSSARY "Slow play")
 PLAY_TIMEOUT_S = 300  # how long the press is waited on: a slow play still shows, a play that never starts ends as a fail
-# The searches one title can ask of each indexer (#388): those of the title that asks most, an anime episode past its
-# first season with 3 other names and a cour of its own that nothing is found for (KaijuFlow's searchOrchestrator; the
-# integration world counts its 20 name queries, tests/integration/title-lookup.mjs), one request per query. A foreign
-# show asks 24 at most (its other names not counted straight through, no own cour, but the absolute fallback by every
-# name), a film 11 (3 IDs, 4 names, the 3 other names again, the yearless search).
+# The searches one title can ask of each indexer (#388): the owner's 25 ("rise to match"), one more than the titles that
+# ask most, 24, one request per query. An anime episode past its first season with 3 other names and a cour of its own
+# that nothing is found for (KaijuFlow's searchOrchestrator; the integration world counts its 20 name queries,
+# tests/integration/title-lookup.mjs): its Search memory way is one of its 3 other names or its numbers, never a query
+# of its own (r2-11). A foreign show asks 24 too (4 IDs, 4 names, 2 packs, Search memory's way counted straight through,
+# the absolute fallback, its 3 other names again with their 2 packs and absolute fallback each), a film 11 (3 IDs, 4
+# names, the 3 other names again, the yearless search).
 SEARCHES_OF_A_TITLE = {
     'by ID': 4,  # IMDb, TMDB, TVDB and TVmaze, as many as the indexer's caps list (Kaiju Search, #285)
     'by name in its season': 4,  # its main name and its 3 other names (#383, #386)
     'by number counted straight through': 4,  # one per name (#384)
     "by its own cour's name": 1,  # name:anilist:own or name:manami:own (#384, #385)
-    "by Search memory's way": 1,  # when the queries above do not ask it (#387)
     'packs': 2,  # its season pack and the series pack from season 1
     'its other names again': 9,  # the alt-title retry when nothing was found: each of the 3 with its 2 packs (#386)
+    'one more than any title asks': 1,  # the owner's 25 (#388); no title asks it today
 }
 # What one title can ask of an indexer at most, for the allowance check: its searches and the Walk's 30 grabs (#228).
 NEED_PER_TITLE = {'search': sum(SEARCHES_OF_A_TITLE.values()), 'download': 30}
@@ -204,6 +206,38 @@ def right_title(release, title, names=()):
     if seasons:
         return False, f'it is a pack of season {min(seasons)}, not season {season}'
     return False, f'it names no season or episode (S{season:02d}E{episode:02d} wanted)'
+
+
+NUMBER_WORDS = {'e', 'ep', 'episode'}  # what a fansub name may put between a name and its number (`One Piece - Episode 1179`)
+
+
+def right_number(release, title, numbers=()):
+    """Whether the release played is the drawn episode by its number, as fansubs name anime (spec #369, #384, #385):
+    one of the episode's numbers KaijuFlow asked by (its played line's `numbers`, dev switch on: counted straight through
+    or in its own cour, each with the names a release puts before it) is the next word after one of its names, past
+    `ep` or `episode` (`One Piece - 1179`, `One.Piece.E1179`, `Sousou no Frieren 2nd Season - 05`; a version `v2` may
+    follow), not followed by another number; and no episode marker in the name says another episode (`- 14 [S02E02]`).
+    A number KaijuFlow counted from the seasons before is no proof (`counted`: a count misses what TVDB files in season
+    0, One Piece S23E24 counts 1178 where TVDB says 1179). KaijuFlow's copy: Search Flow's number proof (`fitsNumber`,
+    `saysAnother`)."""
+    m = EPISODE_LABEL.match(title[2]) if title[0] == 'series' else None
+    if not m:
+        return False
+    rel = words(release)
+    episodes, _ = _markers(rel)
+    if episodes and (int(m.group(2)), int(m.group(3))) not in episodes:
+        return False
+    for number in numbers or ():
+        if number.get('counted') or not isinstance(number.get('episode'), int):
+            continue
+        for name in number.get('names') or ():
+            for j in _after(rel, words(name)):
+                while j < len(rel) and rel[j] in NUMBER_WORDS:
+                    j += 1
+                hit = re.fullmatch(r'(?:e|ep)?(\d{1,4})(?:v\d)?', rel[j]) if j < len(rel) else None
+                if hit and int(hit.group(1)) == number['episode'] and not (j + 1 < len(rel) and rel[j + 1].isdigit()):
+                    return True
+    return False
 
 
 def odd_word(release, title, names=()):
@@ -370,6 +404,9 @@ def judge(visit, names=lambda: (), indexers=()):
         # yearlessFilmMatch in Search Flow), as anime groups name a film. A sure Source is never judged by it.
         if not ok and title[0] == 'movie' and played.get('flow') == 'maybe' and clues.release_of(
                 played['title'], title[2], [title[2], *other], (title[4] or '')[:4])[0]:
+            ok = True
+        # An anime episode named by its number (spec #369): one of the numbers KaijuFlow asked it by follows its name.
+        if not ok and why.startswith('the name') and right_number(played['title'], title, played.get('numbers')):
             ok = True
         if not ok:
             return end(FAIL, f"the wrong title played: {played['title']} ({why})")

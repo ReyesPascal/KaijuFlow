@@ -28,11 +28,12 @@ async function withKeys(w, fn) {
   try { return await fn(); } finally { w.configData.searchConfig = saved; }
 }
 
-/** Frieren (tt22248376): asked by its main name and its top 3 other names (#383); "Frieren of the Funeral" (TVDB's)
- *  ranks fourth, so it is never asked by unless Search memory holds it. */
+/** Frieren (tt22248376): asked by its main name and its top 3 other names (#383, r2-6); "Soso no Furiren" (TMDB's
+ *  "Sōsō no Furīren", Manami's too) ranks fifth, so it is never asked by unless Search memory holds it (no name asked
+ *  is part of it: a release named by it is found by ID only). */
 const FRIEREN = 'tt22248376';
-const MAIN = 'Sousou no Frieren', TOP3 = ['Frieren Beyond Journeys End', 'Frieren', 'Soso no Frieren'];
-const FOURTH = 'Frieren of the Funeral';
+const MAIN = 'Sousou no Frieren', TOP3 = ['Frieren Beyond Journeys End', 'Frieren of the Funeral', 'Frieren'];
+const FOURTH = 'Soso no Furiren', FOURTH_FROM = 'tmdb';
 
 const mediaFor = tag => Buffer.from(`KaijuFlow search memory bytes for ${tag}: 0123456789abcdefghijklmnopqrstuvwxyz`);
 const GB = 1024 ** 3;
@@ -62,12 +63,13 @@ async function withSteps(w, fn) {
   } finally { console.log = saved.log; w.configData.devDiagnostics = saved.dev; }
 }
 
-/** Ask for Frieren's (or `show`'s) episode's list and press the Play entry on it. Returns what was asked by name, each search line's
- *  way with its kept results ([release, flow, proof]), the `played` lines' releases, and the player's answer. */
-async function listAndPlay(w, episode, show = FRIEREN) {
+/** Ask for Frieren's (or `show`'s, in `season`) episode's list and press the Play entry on it. Returns what was asked by
+ *  name, each search line's way with its kept results ([release, flow, proof]), the `played` and `play_failed` lines'
+ *  releases, and the player's answer. */
+async function listAndPlay(w, episode, show = FRIEREN, season = 1) {
   const names = w.indexer.names.length;
   const { result, steps } = await withSteps(w, async () => {
-    const streams = await w.list('series', `${show}:1:${episode}`);
+    const streams = await w.list('series', `${show}:${season}:${episode}`);
     if (!streams.length) return { status: 0, body: Buffer.alloc(0) }; // nothing listed: the caller's asserts say why
     const res = await fetch(streams[0].url, { signal: AbortSignal.timeout(30000) });
     return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
@@ -77,15 +79,26 @@ async function listAndPlay(w, episode, show = FRIEREN) {
     ways[s.way] = s.results.filter(r => r.flow !== 'dropped').map(r => [r.release, r.flow, r.proof ?? null]);
   }
   const queries = w.indexer.names.slice(names).map(n => n.q);
-  return { queries, names: namesAsked(queries), ways, played: steps.filter(s => s.step === 'played').map(s => s.title), answer: result };
+  return {
+    queries, names: namesAsked(queries), ways, answer: result, playedLine: steps.find(s => s.step === 'played'),
+    played: steps.filter(s => s.step === 'played').map(s => s.title), failed: steps.filter(s => s.step === 'play_failed').map(s => s.title),
+  };
 }
 
-/** What one stream list asked by name (no play). */
-async function listOnly(w, episode) {
+/** What one stream list asked by name (no play), of Frieren's episode or `show`'s. */
+async function listOnly(w, episode, show = FRIEREN) {
   const names = w.indexer.names.length;
-  await w.list('series', `${FRIEREN}:1:${episode}`);
+  await w.list('series', `${show}:1:${episode}`);
   const queries = w.indexer.names.slice(names).map(n => n.q);
   return { queries, names: namesAsked(queries) };
+}
+
+/** Money Heist (tt6468322, with TVDB): a playable Source named by TVDB's alias "Papírový dům" as releases write it
+ *  ("Papirovy.dum.S01E05..."), its file the episode `file` (its named episode unless given). */
+const HEIST = 'tt6468322', HEIST_ALIAS = 'Papírový dům', HEIST_QUERY = 'Papirovy dum';
+function heistSource(w, episode, tag, gb, file = episode) {
+  const title = `Papirovy.dum.S01E${pad(episode)}.1080p.WEB.H264-${tag}`, media = mediaFor(tag);
+  return { tag, title, media, link: w.backend.addSeries(tag, title, [{ season: 1, episode: file, media }]), size: gb * GB };
 }
 
 /** Episode `episode` plays from the fourth-ranked name: its only Source is named by it, found by Frieren's IMDb id. */
@@ -114,7 +127,7 @@ const scenarios = [
       assert.ok(next.queries.includes(`${FOURTH} S01E12`), `asked by the remembered name and numbering: ${JSON.stringify(next.queries)}`);
       assert.deepEqual([...next.names].sort(), [MAIN, ...TOP3.slice(0, 2), FOURTH].sort(),
         `the remembered name takes one of the 3 slots: ${JSON.stringify(next.names)}`);
-      assert.deepEqual(next.ways[`memory:tvdb:season "${FOURTH}"`]?.map(([r, f]) => [r, f]), [[remembered.title, 'sure']],
+      assert.deepEqual(next.ways[`memory:${FOURTH_FROM}:season "${FOURTH}"`]?.map(([r, f]) => [r, f]), [[remembered.title, 'sure']],
         `found-by names Search memory, and its find is sure: ${JSON.stringify(next.ways)}`);
       assert.equal(next.answer.status, 200);
       assertBytes(next.answer.body, remembered.media, 'the Play entry tries the remembered way\'s find first');
@@ -156,11 +169,8 @@ const scenarios = [
     name: 'a show that is not anime is asked the remembered way too, and what it finds is sure',
     run: async w => withKeys(w, async () => {
       // The searcher asks by a name without its accents ("Papirovy dum"); found-by names it as TVDB writes it.
-      const show = 'tt6468322', alias = 'Papírový dům', query = 'Papirovy dum';
-      const source = (episode, tag, gb) => {
-        const title = `Papirovy.dum.S01E${pad(episode)}.1080p.WEB.H264-${tag}`, media = mediaFor(tag);
-        return { tag, title, media, link: w.backend.addSeries(tag, title, [{ season: 1, episode, media }]), size: gb * GB };
-      };
+      const show = HEIST, alias = HEIST_ALIAS, query = HEIST_QUERY;
+      const source = (episode, tag, gb) => heistSource(w, episode, tag, gb);
       const first = source(3, 'KFSMH3', 3);
       w.indexer.offer(show, [first]);
       const names = w.indexer.names.length;
@@ -178,6 +188,107 @@ const scenarios = [
       assert.ok(seen.queries.includes(`${query} S01E04`), `asked by the remembered alias: ${JSON.stringify(seen.queries)}`);
       assert.deepEqual(seen.ways[`memory:tvdb:season "${alias}"`], [[next.title, 'sure', 'search memory']], JSON.stringify(seen.ways));
       assertBytes(seen.answer.body, next.media, 'its find plays');
+      return seen;
+    }),
+  },
+  {
+    // r2-2: a find of the remembered way is sure only when its name says no other season or episode, the remembered name
+    // one of the title's names. Money Heist's alias query for episode 5 also brings back episode 3 (the bigger, listed
+    // first): a maybe, which the Walk does not try before episode 5's Source, so nothing fails and the memory stays.
+    name: 'what the remembered way finds is never sure when its name says another episode, and the Walk does not try it first',
+    run: async w => withKeys(w, async () => {
+      const wrong = heistSource(w, 3, 'KFSMH5W', 5), right = heistSource(w, 5, 'KFSMH5', 2);
+      w.indexer.offer(HEIST, []);
+      w.indexer.offerByName(`${HEIST_QUERY} S01E05`, [wrong, right]);
+      const seen = await listAndPlay(w, 5, HEIST);
+      const found = seen.ways[`memory:tvdb:season "${HEIST_ALIAS}"`] ?? [];
+      assert.deepEqual(found.find(([r]) => r === wrong.title), [wrong.title, 'maybe', null], `another episode is a maybe: ${JSON.stringify(seen.ways)}`);
+      assert.deepEqual(found.find(([r]) => r === right.title), [right.title, 'sure', 'search memory'], JSON.stringify(seen.ways));
+      assert.deepEqual(seen.failed, [], 'the Walk tried no Source of another episode');
+      assertBytes(seen.answer.body, right.media, 'episode 5 plays its Source');
+      return seen;
+    }),
+  },
+  {
+    // r2-3: an indexer that does not answer is no miss. With the one indexer refusing connections (episode 6), then
+    // timing out (episode 7), Money Heist's remembered alias finds nothing because nothing answered; episode 8 is still
+    // asked by it.
+    name: 'an indexer that does not answer leaves Search memory as it is',
+    run: async w => withKeys(w, async () => {
+      const saved = w.configData.indexers;
+      const refusing = await listen(req => req.socket.destroy());
+      const asked = [];
+      try {
+        w.configData.indexers = [{ ...saved[0], url: refusing }];
+        asked.push(await listOnly(w, 6, HEIST));
+        w.configData.indexers = [{ ...saved[0], timeoutEnabled: true, timeout: 1 }];
+        w.indexer.slow(3000);
+        asked.push(await listOnly(w, 7, HEIST));
+      } finally {
+        w.configData.indexers = saved;
+        w.indexer.slow(0);
+      }
+      assert.ok(asked[1].queries.includes(`${HEIST_QUERY} S01E07`), `episode 7 asked the remembered way: ${JSON.stringify(asked[1].queries)}`);
+      const after = await listOnly(w, 8, HEIST);
+      assert.ok(after.queries.includes(`${HEIST_QUERY} S01E08`), `still asked by the remembered alias: ${JSON.stringify(after.queries)}`);
+      return { asked, after };
+    }),
+  },
+  {
+    // r2-2 with r2-1: a show that is not anime remembered by its number counted straight through ("Title E05", its
+    // absolute fallback's way). The strict rule reads no E number, so a find numbered as another episode must not be sure
+    // by Search memory; and a number counted from the seasons before (no TVDB) is no proof at all.
+    name: 'a show remembered by its number counted straight through: a find numbered as another episode, or a counted number, is never sure',
+    run: async w => withKeys(w, async () => {
+      const show = 'tt0387201', name = 'KaijuFlow Memory Dock';
+      const episodes = [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3]];
+      w.cinemeta.addShow(show, { name, year: '2026', episodes: episodes.map(([season, episode]) => ({ season, episode })) });
+      w.tvdb.addShow(show, name, episodes.map(([season, episode], i) => ({ season, episode, aired: `2026-03-${pad(i + 1)}`, absolute: i + 1 })));
+      // A release numbered `n` straight through, its file season 2's episode `file`.
+      const dock = (n, file, tag, gb) => {
+        const title = `KaijuFlow.Memory.Dock.E${pad(n)}.1080p.WEB.H264-${tag}`, media = mediaFor(tag);
+        return { tag, title, media, link: w.backend.addSeries(tag, title, [{ season: 2, episode: file, media }]), size: gb * GB };
+      };
+      // S02E01 is found only by its number counted straight through, the absolute fallback once its name found nothing.
+      const first = dock(4, 1, 'KFMD4', 3);
+      w.indexer.offerByName(`${name} E04`, [first]);
+      const played = await listAndPlay(w, 1, show, 2);
+      assertBytes(played.answer.body, first.media, `S02E01 plays its Source numbered E04: ${JSON.stringify(played.queries)}`);
+      // S02E02: Search memory asks E05 (TVDB's own number); the indexer answers E04 too (the bigger, listed first).
+      const again = dock(4, 1, 'KFMD4B', 5), right = dock(5, 2, 'KFMD5', 2);
+      w.indexer.offerByName(`${name} E05`, [again, right]);
+      const seen = await listAndPlay(w, 2, show, 2);
+      const found = seen.ways['memory:main:absolute'] ?? [];
+      assert.deepEqual(found.find(([r]) => r === again.title), [again.title, 'maybe', null], `another number is a maybe: ${JSON.stringify(seen.ways)}`);
+      assert.deepEqual(found.find(([r]) => r === right.title), [right.title, 'sure', 'search memory'], JSON.stringify(seen.ways));
+      assert.deepEqual(seen.failed, [], 'the Walk tried no Source of another episode');
+      assertBytes(seen.answer.body, right.media, 'S02E02 plays its Source');
+      // S02E03 without the keys: the number is counted from Cinemeta's seasons (3 + 3), so its find is no sure Source.
+      const counted = dock(6, 3, 'KFMD6', 2);
+      w.indexer.offerByName(`${name} E06`, [counted]);
+      const saved = w.configData.searchConfig;
+      w.configData.searchConfig = { ...saved, tmdbApiKey: undefined, tvdbApiKey: undefined };
+      let noKeys;
+      try { noKeys = await listAndPlay(w, 3, show, 2); } finally { w.configData.searchConfig = saved; }
+      assert.deepEqual(noKeys.ways['memory:main:absolute'], [[counted.title, 'maybe', null]], `a counted number is no proof: ${JSON.stringify(noKeys.ways)}`);
+      return { played, seen, noKeys };
+    }),
+  },
+  {
+    // Spec review a1: the check's verdict (tools/brain/quickcheck.py, right_number) judges a release named by the
+    // episode's number from the played line, which names the numbers KaijuFlow asked the episode by (dev switch on).
+    // Frieren S01E20 plays "Sousou.no.Frieren.20...", TVDB's own number 20, found by the main name counted straight through.
+    name: 'the played line names the episode\'s numbers, so the verdict can judge a release named by its number',
+    run: async w => withKeys(w, async () => {
+      const tag = 'KFSMN20', media = mediaFor(tag), title = 'Sousou.no.Frieren.20.1080p.WEB.H264-KFSMN20';
+      const link = w.backend.addSeries(tag, title, [{ season: 1, episode: 20, media }]);
+      w.indexer.offer(FRIEREN, []);
+      w.indexer.offerByName(`${MAIN} 20`, [{ tag, title, media, link, size: 3 * GB }]);
+      const seen = await listAndPlay(w, 20);
+      assertBytes(seen.answer.body, media, 'episode 20 plays its Source named by its number');
+      const absolute = (seen.playedLine?.numbers ?? []).find(n => n.numbering === 'absolute');
+      assert.deepEqual(absolute && [absolute.episode, absolute.names.includes(MAIN), absolute.counted ?? false], [20, true, false],
+        `the played line names the number counted straight through, TVDB's own: ${JSON.stringify(seen.playedLine)}`);
       return seen;
     }),
   },

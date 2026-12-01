@@ -46,6 +46,14 @@ interface NewznabParams {
 
 export class ProwlarrSearcher {
   private timedOut = false;
+  /** A request of this search got no answer: it timed out or failed (Search memory, r2-3). */
+  private unanswered = false;
+
+  /** Whether every request of this search was answered (none timed out or failed): only then did a way that found
+   *  nothing miss, so Search memory forgets it (r2-3). */
+  allAnswered(): boolean {
+    return !this.timedOut && !this.unanswered;
+  }
 
   constructor(
     private url: string,
@@ -110,7 +118,7 @@ export class ProwlarrSearcher {
     // Movie name queries run against every indexer (Kaiju Search, #285).
     const allTextIndexerIds = [...new Set(textMethodIds)];
     const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
-    const animeFanoutEnabled = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
+    const otherNamesAtOnce = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
 
     // Canonical text query
     const canonicalTextPromise = allTextIndexerIds.length > 0 && title
@@ -119,7 +127,7 @@ export class ProwlarrSearcher {
 
     // Parallel-alt or anime fan-out
     const altPromises: Promise<(NZBSearchResult & { indexerName: string })[]>[] = [];
-    if ((parallelAltEnabled || animeFanoutEnabled) && additionalTitles?.length && allTextIndexerIds.length > 0) {
+    if ((parallelAltEnabled || otherNamesAtOnce) && additionalTitles?.length && allTextIndexerIds.length > 0) {
       slog(parallelAltEnabled
         ? `🔀 Prowlarr parallel alt-title movie search: querying primary + ${additionalTitles.length} alt(s) concurrently`
         : `🎌 Prowlarr anime dual-title fan-out: querying primary + ${additionalTitles.length} alt(s)`);
@@ -136,7 +144,7 @@ export class ProwlarrSearcher {
     let allResults = [...idResults, ...canonicalResults, ...altResults.flat()];
 
     // Sequential alt-title retry: skipped when parallel/anime fan-out fired.
-    const skipSequentialAlt = parallelAltEnabled || animeFanoutEnabled;
+    const skipSequentialAlt = parallelAltEnabled || otherNamesAtOnce;
     if (allResults.length === 0 && additionalTitles?.length && this.timedOut) {
       slog(`   ⏱️  Prowlarr: skipping alt-title retry (prior timeout)`);
     }
@@ -272,7 +280,7 @@ export class ProwlarrSearcher {
 
     const packIndexerIds = [...new Set([...textMethodIds, ...idSearchedIndexerIds])];
     const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
-    const animeFanoutEnabled = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
+    const otherNamesAtOnce = !!askOtherNames && !!additionalTitles?.length && !parallelAltEnabled;
     const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
     // Mirrors the gates inside runTitleSearchTV: SxxExx text query needs an indexer asked by name,
     // pack work needs at least one pack feature enabled (and episodesInSeason for season packs).
@@ -291,7 +299,7 @@ export class ProwlarrSearcher {
 
     // Parallel-alt or anime fan-out: per-alt text+packs concurrent with canonical
     const altPromises: Promise<(NZBSearchResult & { indexerName: string })[]>[] = [];
-    if ((parallelAltEnabled || animeFanoutEnabled) && additionalTitles?.length && hasAnyTextWork) {
+    if ((parallelAltEnabled || otherNamesAtOnce) && additionalTitles?.length && hasAnyTextWork) {
       slog(parallelAltEnabled
         ? `🔀 Prowlarr parallel alt-title search: querying primary + ${additionalTitles.length} alt(s) concurrently`
         : `🎌 Prowlarr anime dual-title fan-out: querying primary + ${additionalTitles.length} alt(s)`);
@@ -308,7 +316,7 @@ export class ProwlarrSearcher {
     let allResults = [...idResults, ...canonicalResults, ...altResults.flat()];
 
     // Sequential alt-title retry: skipped when parallel/anime fan-out fired.
-    const skipSequentialAlt = parallelAltEnabled || animeFanoutEnabled;
+    const skipSequentialAlt = parallelAltEnabled || otherNamesAtOnce;
     if (allResults.length === 0 && additionalTitles?.length && this.timedOut) {
       slog(`   ⏱️  Prowlarr: skipping alt-title retry (prior timeout)`);
     }
@@ -342,7 +350,7 @@ export class ProwlarrSearcher {
         slog(`⚠️  No indexer enabled for search to ask by name, skipping absolute-episode fallback`);
       }
       if (allIndexerIds.length > 0) {
-        const titlesToRetry = (parallelAltEnabled || animeFanoutEnabled) && additionalTitles?.length
+        const titlesToRetry = (parallelAltEnabled || otherNamesAtOnce) && additionalTitles?.length
           ? [title, ...additionalTitles]
           : [title];
         const absPromises = titlesToRetry.map(t => this.runAbsoluteSearchTV(t, t, season, episode, year, country, titleYear, allIndexerIds, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount));
@@ -623,6 +631,7 @@ export class ProwlarrSearcher {
             slog(`   📄 Page ${page}: +${pageResults.length} (total so far: ${results.length})`);
             if (pageResp.data.length < 100) break; // Last page
           } catch (pageError: any) {
+            this.unanswered = true;
             if (pageError.code === 'ECONNABORTED') {
               this.timedOut = true;
               slog(`⏱️  Prowlarr pagination page ${page} timed out after ${this.timeoutSeconds}s`);
@@ -636,6 +645,7 @@ export class ProwlarrSearcher {
 
       return results;
     } catch (error: any) {
+      this.unanswered = true;
       if (error.code === 'ECONNABORTED') {
         this.timedOut = true;
         slog(`⏱️  Prowlarr request timed out after ${this.timeoutSeconds}s`);
@@ -713,6 +723,7 @@ export class ProwlarrSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
+            this.unanswered = true;
             if (pageError.code === 'ECONNABORTED') {
               this.timedOut = true;
               slog(`⏱️  Prowlarr pagination page ${page} timed out after ${this.timeoutSeconds}s (${indexerName})`);
@@ -726,6 +737,7 @@ export class ProwlarrSearcher {
 
       return results.map(r => ({ ...r, indexerName }));
     } catch (error: any) {
+      this.unanswered = true;
       if (error.code === 'ECONNABORTED') {
         slog(`⏱️  Prowlarr request for ${indexerName} timed out after ${this.timeoutSeconds}s`);
       }

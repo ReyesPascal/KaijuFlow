@@ -175,8 +175,9 @@ function cleanupRecentDeliveries(): void {
 const playedLogged = new Set<string>();
 const PLAYED_LOG_TTL_MS = 15_000;
 
-/** The press's `played` step line (#242): this Source's video is served now. Search memory learns the way that found
- *  it (#387). */
+/** The press's `played` step line (#242): this Source's video is served now, with (dev switch) the episode's numbers
+ *  KaijuFlow asked it by, so the check's verdict can judge a release named by its number (spec #369). Search memory
+ *  learns the way that found it (#387). */
 function logPlayedOnce(req: Request, source: { title: string; indexerName?: string; flow?: string; proof?: string; foundBy?: string[] }, videoPath: string | undefined, press: Press | undefined, play: PlayContext | undefined): void {
   // The Status page's play (#329): this press played now (a repeat of an ended press is ignored there).
   press?.played(source.title, source.indexerName);
@@ -185,7 +186,7 @@ function logPlayedOnce(req: Request, source: { title: string; indexerName?: stri
   if (playedLogged.has(entry)) return;
   playedLogged.add(entry);
   setTimeout(() => playedLogged.delete(entry), PLAYED_LOG_TTL_MS).unref?.();
-  logPlayed(source.title, source.indexerName, { flow: source.flow, proof: source.proof, video: videoPath?.split('/').pop() });
+  logPlayed(source.title, source.indexerName, { flow: source.flow, proof: source.proof, video: videoPath?.split('/').pop(), numbers: play?.flow?.numbers });
 }
 
 /** The lobby's line for a press of the Play entry it serves, once per video in LOBBY_LOG_THROTTLE_MS (range probes and seeks repeat it). */

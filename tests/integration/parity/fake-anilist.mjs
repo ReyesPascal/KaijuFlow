@@ -9,7 +9,8 @@
 // "Cannot query field"; a field captured for other entries but not this one answers 500 naming it: capture it.
 // tests/unit/fake-anilist-shape.test.ts holds the fake to the captured replies.
 // A scenario may make AniList answer a search otherwise, with captured entries and copies of them under ids of their own
-// (`copy(id, newId)`, `answerSearch(search, ids)`, which returns the undo): an ambiguous match, as no capture holds one.
+// (`copy(id, newId, fields)`, `answerSearch(search, ids)`, which returns the undo): an ambiguous match, as no capture
+// holds one, or a new anime, a copy with names of its own.
 // Contract: { url, asked[] ({ query, variables }), copy, answerSearch }.
 
 const MEDIA_ARGS = new Set(['id', 'idMal', 'search', 'type', 'format', 'format_in']);
@@ -165,7 +166,7 @@ export async function createFakeAnilist(listen, calls) {
     }
     return json(200, { data });
   });
-  const copy = (id, newId) => { full.set(newId, { ...full.get(id), id: newId }); };
+  const copy = (id, newId, fields = {}) => { full.set(newId, { ...full.get(id), id: newId, ...fields }); };
   const answerSearch = (search, ids) => {
     const before = searches.get(search);
     searches.set(search, ids);

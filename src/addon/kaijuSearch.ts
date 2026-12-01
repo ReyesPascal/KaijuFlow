@@ -57,15 +57,31 @@ export const isIdWay = (way: string): boolean => way.startsWith('id');
 export const idWay = (way: Exclude<SearchWay, 'text'>): FoundBy => `id:${way}`;
 
 /** The names a title's search asks by: its main name, where each other name came from (the title lookup's), and the
- *  way Search memory holds for the show (`remembered`; `asked` once a query asked it). */
-interface Naming { main: string; origins: Record<string, NameFrom>; remembered?: RememberedWay; asked: boolean }
+ *  way Search memory holds for the show (`remembered`; `asked` once a query asked it); and the searchers it asked
+ *  through (`asking`). */
+interface Naming { main: string; origins: Record<string, NameFrom>; remembered?: RememberedWay; asked: boolean; searchers: Answering[] }
 const naming = new AsyncLocalStorage<Naming>();
 
+/** A searcher, as Search memory asks it whether its requests were answered. */
+interface Answering { allAnswered(): boolean }
+
+/** What a title's search tells Search memory (#387): whether a query asked the remembered way, and whether every
+ *  request of the search was answered, so that the way finding nothing is a miss (r2-3: an indexer that timed out or
+ *  failed was not asked at all). */
+export interface MemoryAsked { asked: () => boolean; answered: () => boolean }
+
 /** Run a title's search with its names' origins, and the way Search memory holds for it, known to `nameWay` inside it.
- *  `fn` is told whether a query asked the remembered way. */
-export function withNames<T>(ctx: { title: string; nameOrigins?: Record<string, NameFrom>; remembered?: RememberedWay }, fn: (memoryAsked: () => boolean) => T): T {
-  const store: Naming = { main: ctx.title, origins: ctx.nameOrigins ?? {}, remembered: ctx.remembered, asked: false };
-  return naming.run(store, () => fn(() => store.asked));
+ *  `fn` is told whether a query asked the remembered way and whether every request was answered. */
+export function withNames<T>(ctx: { title: string; nameOrigins?: Record<string, NameFrom>; remembered?: RememberedWay }, fn: (memory: MemoryAsked) => T): T {
+  const store: Naming = { main: ctx.title, origins: ctx.nameOrigins ?? {}, remembered: ctx.remembered, asked: false, searchers: [] };
+  return naming.run(store, () => fn({ asked: () => store.asked, answered: () => store.searchers.every(s => s.allAnswered()) }));
+}
+
+/** A searcher this title's search asks through (`withNames`): whether its requests were answered counts for Search
+ *  memory's miss. Returns it. */
+export function asking<T extends Answering>(searcher: T): T {
+  naming.getStore()?.searchers.push(searcher);
+  return searcher;
 }
 
 /** The way of asking by `name` (and, for an episode, its numbering) in the current title's search: the main name is
