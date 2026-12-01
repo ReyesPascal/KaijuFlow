@@ -95,7 +95,9 @@ function offerDailyPackThenEpisode({ backend, indexer, tvdb }, tag) {
  */
 function offerSseePackThenNamedPack({ backend, indexer }, tag) {
   const show = `tt${nextImdb++}`;
-  const pack = (group, name, size) => {
+  const pack = (name, size, group) => {
+    // The tag in the group keeps each scenario's titles and file names (fake AltMount's paths) its own.
+    group = `${group}${tag}`;
     const title = `KaijuFlow.PlayTime.Wire.S04.1080p.BluRay.DD5.1.x264-${group}`;
     const episodes = [6, 7, 8].map(episode => ({ season: 4, episode, media: mediaFor(`${tag}-${group}-e${episode}`),
       name: `KaijuFlow.PlayTime.Wire.${name(episode)}.1080p.BluRay.DD5.1.x264-${group}` }));
@@ -103,8 +105,8 @@ function offerSseePackThenNamedPack({ backend, indexer }, tag) {
     p.link = backend.addSeries(p.tag, title, episodes, { matchNames: true });
     return p;
   };
-  const ssee = pack('CtrlHD', e => `S04${String(e).padStart(2, '0')}`, 80 * GB);
-  const named = pack('XILEF', e => `S04E${String(e).padStart(2, '0')}`, 40 * GB);
+  const ssee = pack(e => `S04${String(e).padStart(2, '0')}`, 80 * GB, 'CtrlHD');
+  const named = pack(e => `S04E${String(e).padStart(2, '0')}`, 40 * GB, 'XILEF');
   indexer.offer(show, [ssee, named]);
   return { id: `${show}:4:7`, ssee, named };
 }
