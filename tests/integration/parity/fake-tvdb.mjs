@@ -5,7 +5,8 @@
 // real TVDB's, captured in tests/fixtures/tvdb/ (tests/unit/fake-tvdb-shape.test.ts holds it to them).
 // Given `captures` (tests/fixtures/tvdb/proof-titles.json, `{ path: { status, body } }`, spec #369's 15 proof titles), it
 // also answers those as captured: search by IMDb id, a show's or film's extended record and translations, a show's
-// episodes pages. A request the captures do not hold for a captured show or film answers 500 naming it: capture it.
+// episodes pages; a show a scenario adds under the same IMDb id comes first. A request the captures do not hold for a
+// captured show or film answers 500 naming it: capture it.
 // Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired }]), asked[], logins[] (each login's
 // body) }. TVDB_SUBSCRIBER is a subscriber key that logs in only with its PIN (#327).
 
@@ -62,7 +63,9 @@ export async function createFakeTvdb(listen, captures = {}) {
       return apikey === TVDB_KEY || subscriber ? json(200, { status: 'success', data: { token: TOKEN } }) : refuse(401, 'InvalidAPIKey: apikey invalid');
     }
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return json(401, { message: 'Unauthorized' });
-    const capture = Object.hasOwn(captures, path + u.search) && captures[path + u.search];
+    // A show a scenario adds comes before the captures (its search by IMDb id, its episodes).
+    const added = /^\/v4\/search\/remoteid\/([^/]+)$/.exec(path);
+    const capture = !(added && shows.has(decodeURIComponent(added[1]))) && Object.hasOwn(captures, path + u.search) && captures[path + u.search];
     if (capture) return json(capture.status, capture.body);
     const title = /^\/v4\/(series|movies)\/(\d+)\//.exec(path);
     if (title && captured.has(`${title[1]}/${title[2]}`)) {
