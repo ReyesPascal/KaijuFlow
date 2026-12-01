@@ -64,6 +64,10 @@ _Avoid_: reorder, repair, fix names
 KaijuFlow preparing the Healthy Sources of a list on the Backend in the background, right after the list was built and before any play (setting `autoQueueMode`: the top one, all of them, or off). Deleted in #226 with its setting and UI control; an old config's `autoQueueMode` is dropped at startup. Head start replaces it (owner, 2026-11-20).
 _Avoid_: pre-warm, preload, prefetch
 
+**Entry style**:
+How each entry of KaijuFlow's stream list reads in a player: one of three ready-made styles, set on the Results page (#337). Detailed (the default) gives the title, then a line each for the language, codec and size, HDR and audio, and group, indexer and age; Compact gives two short lines; Release name gives the release's own name, then its size and indexer. The Play entry reads the same in every style. It replaced upstream's drag-to-build stream display; an old layout loads as its nearest style.
+_Avoid_: stream display, display config, format, template
+
 **Head start**:
 The Play-time check of the Play entry's Sources and the prepare of the first Healthy one, begun in the background as soon as any player asks for a title's stream list, so a press of Play finds the check done and the video ready. In Stremio the list is asked for when a film's page opens or an episode is picked. Only the newest list request has a Head start: a new one stops what is unfinished for the one before, unless a press of Play is waiting on it (a press makes it a play). Once that play's video arrives, the next list request stops the rest of its walk too. On by default (#206): Ultimate Fallback's "On Search" (`whenToResolve` on-results); "On Click" turns it off, and Play then starts on the press.
 _Avoid_: prefetch, pre-warm, auto-queue
