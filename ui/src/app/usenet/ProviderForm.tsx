@@ -55,6 +55,8 @@ export function ProviderForm({ onResult }: { onResult?: (passed: boolean) => voi
       if ('error' in r) return setLoading(r.error);
       setLoading(null);
       setSaved(r.provider);
+      // A saved provider passed its test when it was saved: the footer says so until the next Save and test.
+      if (r.provider) setResult({ phase: 'done', ok: true, text: 'Saved after a passing test' });
       if (r.provider) {
         const p = r.provider;
         reset({
@@ -110,7 +112,12 @@ export function ProviderForm({ onResult }: { onResult?: (passed: boolean) => voi
         control={control}
         name="useTLS"
         render={({ field }) => (
-          <Toggle label="Encrypted connection (TLS)" note="Keep on; 563 is the usual TLS port" checked={field.value} onChange={field.onChange} />
+          <Toggle
+            label="Encrypted connection (TLS)"
+            note={field.value ? 'Keep on; 563 is the usual TLS port' : 'Off: your login goes over the network unencrypted'}
+            checked={field.value}
+            onChange={field.onChange}
+          />
         )}
       />
       <div className="grid gap-4 sm:grid-cols-2">

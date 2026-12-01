@@ -104,13 +104,14 @@ export function CreateLoginStep() {
   const { state } = useSetupState();
   return (
     <div className="flex flex-col gap-6">
-      <PageHead title="Create login" sub="Setup, step 1 of 3" />
+      <PageHead
+        title="Create login"
+        sub="Setup, step 1 of 3. This is the login for this KaijuFlow: you sign in with it to open these settings from any browser; your player doesn't need it."
+      />
       <MainAndRail
         main={
           <>
-            <p className="m-0 max-w-[640px]">
-              This is the login for this KaijuFlow. You sign in with it to open these settings from any browser; your player doesn't need it.
-            </p>
+            {/* The intro is the page's sub line, so the main and rail heads stay level (K). */}
             {status === 'loading' ? null : status === 'setup_required' ? (
               <Block title="Your login" note="Only you will use it">
                 <CreateLoginForm />

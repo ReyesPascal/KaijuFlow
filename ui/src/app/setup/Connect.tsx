@@ -33,11 +33,22 @@ function Part({ n, title, lead, end, children }: { n: number; title: string; lea
 function PartState({ passed, failed, optional }: { passed: boolean | undefined; failed?: boolean; optional?: boolean }) {
   if (passed) return <StateLine tone="ok">Passed</StateLine>;
   if (failed) return <StateLine tone="danger">Test failed</StateLine>;
-  return <span className="text-text-muted">{optional ? 'Optional' : 'Not done'}</span>;
+  return <span className="text-text-muted">{optional ? 'Optional' : 'Needed'}</span>;
 }
 
 /** A part #327 builds: said plainly, with where to enter it until then. */
-function Later({ what }: { what: string }) {
+function Later({ what, passed }: { what: string; passed?: boolean }) {
+  if (passed) {
+    return (
+      <p className="m-0">
+        Added. This part of setup is being built; until it is, change it in{' '}
+        <a href="/old/" className="font-medium text-accent-text underline decoration-1 underline-offset-[3px] hover:decoration-2">
+          the old settings
+        </a>
+        .
+      </p>
+    );
+  }
   return (
     <p className="m-0">
       This part of setup is being built. Until it is, add {what} in{' '}
@@ -82,13 +93,13 @@ export function ConnectStep() {
                 <ProviderForm onResult={heard('provider')} />
               </Part>
               <Part n={2} title="TMDB key" lead="Free, about two minutes" end={<PartState passed={state?.passed.tmdb} />}>
-                <Later what="the TMDB key (Search settings)" />
+                <Later what="the TMDB key (Search settings)" passed={state?.passed.tmdb} />
               </Part>
               <Part n={3} title="First indexer" lead="Pick yours, paste its key" end={<PartState passed={state?.passed.indexer} />}>
-                <Later what="your indexer (Indexers)" />
+                <Later what="your indexer (Indexers)" passed={state?.passed.indexer} />
               </Part>
               <Part n={4} title="TVDB key" lead="Finds more TV releases" end={<PartState passed={state?.passed.tvdb} optional />}>
-                <Later what="the TVDB key (Search settings)" />
+                <Later what="the TVDB key (Search settings)" passed={state?.passed.tvdb} />
               </Part>
             </>
           )
