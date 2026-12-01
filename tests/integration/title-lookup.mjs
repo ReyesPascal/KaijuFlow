@@ -112,7 +112,9 @@ const scenarios = [
       const film = await asked(w, 'movie', 'tt6751668');
       assert.ok(film.tmdb.includes('GET /3/find/tt6751668?external_source=imdb_id'), JSON.stringify(film.tmdb));
       assert.ok(film.tmdb.includes('GET /3/movie/496243?append_to_response=release_dates%2Calternative_titles'), JSON.stringify(film.tmdb));
-      assert.deepEqual(film.names, ['Parasite 2019', 'Parasite'], 'the film asked by TMDB\'s name and year');
+      // Asked first by TMDB's name and year; a foreign film by its alternative titles too (#386).
+      assert.equal(film.names[0], 'Parasite 2019', 'the film asked by TMDB\'s name and year');
+      assert.ok(film.names.includes('Gisaengchung 2019'), JSON.stringify(film.names));
       return { anime, film };
     }),
   },
@@ -263,9 +265,9 @@ const scenarios = [
       const original = { title: 'El.Laberinto.Del.Fauno.2006.1080p.BluRay.x264-KFF1', link: w.indexer.nzbLink('KFF1'), size: 9100 * 1024 ** 2 };
       w.indexer.offerByName('El laberinto del fauno 2006', [original]);
       const { result, search } = await withSearchLines(w, () => asked(w, 'movie', id));
-      assert.ok(result.names.includes('Pan\'s Labyrinth 2006'), JSON.stringify(result.names));
+      assert.equal(result.names[0], 'Pans Labyrinth 2006', JSON.stringify(result.names));
       assert.ok(result.names.includes('El laberinto del fauno 2006'), `asked by the original title: ${JSON.stringify(result.names)}`);
-      assert.ok(result.names.includes('Ha\'mavokh shel Pan 2006'), `asked by an alternative title: ${JSON.stringify(result.names)}`);
+      assert.ok(result.names.includes('Hamavokh shel Pan 2006'), `asked by an alternative title: ${JSON.stringify(result.names)}`);
       const marks = marksOf(search);
       assert.deepEqual(marks[original.title]?.ways, ['name:tmdb-original "El laberinto del fauno"'], JSON.stringify(marks));
       assert.equal(marks[original.title].flow, 'sure');
@@ -287,7 +289,7 @@ const scenarios = [
       assert.ok(names.includes('La casa de papel'), `asked by the original title: ${JSON.stringify(result.names)}`);
       assert.ok(result.tmdb.includes('GET /3/tv/71446/alternative_titles'), JSON.stringify(result.tmdb));
       const marks = marksOf(search);
-      assert.deepEqual(marks[original.title]?.ways, ['name:tmdb-original:season "La casa de papel"'], JSON.stringify(marks));
+      assert.deepEqual(marks[original.title]?.ways, ['name:tmdb-original:season "La casa de papel"'], JSON.stringify({ marks, names: result.names, search }));
       assert.equal(marks[original.title].flow, 'sure');
       const squid = await asked(w, 'series', 'tt10919420:1:2');
       assert.ok(namesAsked(squid.names).includes('Ojingeo Geim'), `an alternative title asked by: ${JSON.stringify(squid.names)}`);
