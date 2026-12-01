@@ -22,8 +22,9 @@ import type { ReleaseSource } from '../play/types.js';
 /** A way of asking an indexer: by one of its IDs, or by name (`text`, the searchers' own word for it). */
 export type SearchWay = 'imdb' | 'tmdb' | 'tvdb' | 'tvmaze' | 'text';
 /** Where a name the search asks by came from (#380): the title's main name, or the place that gave the other name
- *  (`kitsu`: the Kitsu title of the offline anime lists, when the stylized-title rule searched by another). */
-export type NameFrom = 'main' | 'cinemeta' | 'tvdb' | 'tmdb' | 'kitsu' | 'manami' | 'anilist' | 'native';
+ *  (`kitsu`: the Kitsu title of the offline anime lists, when the stylized-title rule searched by another;
+ *  `tmdb-original`, `tmdb-alternative`: a foreign title's original and alternative titles on TMDB, #386). */
+export type NameFrom = 'main' | 'cinemeta' | 'tvdb' | 'tmdb' | 'tmdb-original' | 'tmdb-alternative' | 'kitsu' | 'manami' | 'anilist' | 'native';
 /** How an episode was numbered in a name query: in its season (SxxEyy), counted straight through (absolute), or by
  *  its air date. */
 export type Numbering = 'season' | 'absolute' | 'date';

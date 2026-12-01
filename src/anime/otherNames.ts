@@ -15,7 +15,7 @@ import type { NameFrom } from '../addon/kaijuSearch.js';
 /** A name and the place that gave it. */
 export interface OtherName { name: string; from: NameFrom }
 
-/** The fixed cap on the other names an anime is asked by (spec #369): no setting. */
+/** The fixed cap on the other names an anime or a foreign title is asked by (spec #369): no setting. */
 export const ASKED_OTHER_NAMES = 3;
 
 /** A name with its accents taken off ("Sōsō no Furīren" → "Soso no Furiren"), as releases spell it. */
@@ -53,4 +53,26 @@ export function rankOtherNames(main: string, english: OtherName[], romaji: Other
   ranked.push(...rest);
   const others = ranked.filter(k => k !== spelling(main)).map(k => first.get(k)!);
   return { asked: others.slice(0, ASKED_OTHER_NAMES), known: others.slice(ASKED_OTHER_NAMES) };
+}
+
+/**
+ * Rank a foreign title's other names (#386): TMDB's original title, then its alternative titles, the most given first
+ * (TMDB lists a name once per country that gives it), the shortest first among as many. The same names count as for an
+ * anime (Latin letters, 4 or more; one spelling once). `alternatives` as TMDB lists them, repeats kept. Returns the
+ * names asked by (at most `ASKED_OTHER_NAMES`) and the rest, neither holding the main name.
+ */
+export function rankForeignNames(main: string, original: string | undefined, alternatives: string[]): { asked: OtherName[]; known: OtherName[] } {
+  const given = new Map<string, { name: string; times: number }>();
+  for (const name of alternatives.filter(isReleaseName)) {
+    const key = spelling(name);
+    const seen = given.get(key) ?? given.set(key, { name: unaccented(name), times: 0 }).get(key)!;
+    seen.times++;
+  }
+  const ranked: OtherName[] = [];
+  const taken = new Set([spelling(main)]);
+  const take = (n: OtherName) => { const key = spelling(n.name); if (!taken.has(key)) { taken.add(key); ranked.push(n); } };
+  if (original && isReleaseName(original)) take({ name: unaccented(original), from: 'tmdb-original' });
+  [...given.values()].sort((a, b) => b.times - a.times || a.name.length - b.name.length)
+    .forEach(n => take({ name: n.name, from: 'tmdb-alternative' }));
+  return { asked: ranked.slice(0, ASKED_OTHER_NAMES), known: ranked.slice(ASKED_OTHER_NAMES) };
 }
