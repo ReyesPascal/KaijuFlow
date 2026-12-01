@@ -20,7 +20,7 @@ export const ENTRY_STYLES = ['detailed', 'compact', 'releaseName'] as const;
 export type EntryStyle = (typeof ENTRY_STYLES)[number];
 
 /** One entry as a player gets it: the left column's `name` and the lines beside it. */
-export type EntryPreview = { name: string; title: string };
+export type EntryPreview = { name: string; title: string; resolution: string };
 
 export const PREFER_DEFAULT = ['quality', 'videoTag', 'size', 'visualTag', 'audioTag'];
 

@@ -11,7 +11,7 @@ import type { Page } from '@/pages';
 import { loadResults, saveResults, type ResultsSettings } from './api';
 import { useAuth } from '@/auth/auth';
 import { SignInForm } from '@/auth/SignIn';
-import { EntryStylePicker, EntryStylePreview } from './EntryStyle';
+import { EntryStylePicker, EntryStylePreview, useEntryPreviews } from './EntryStyle';
 
 /** The resolutions, best first, as the tick boxes show them. */
 const RESOLUTIONS: [string, string][] = [
@@ -70,6 +70,7 @@ function ResultsEditor() {
   const [load, setLoad] = useState<Load>({ phase: 'loading' });
   const [draft, setDraft] = useState<ResultsSettings | null>(null);
   const [saveState, setSaveState] = useState<DraftState>({ phase: 'clean' });
+  const previews = useEntryPreviews();
 
   useEffect(() => {
     let live = true;
@@ -125,11 +126,13 @@ function ResultsEditor() {
           <PreferOrder order={draft.sortOrder} setOrder={(sortOrder) => edit((d) => ({ ...d, sortOrder }))} />
           <PerResolution draft={draft} edit={edit} />
           <EntryStylePicker value={draft.entryStyle} onChange={(entryStyle) => edit((d) => ({ ...d, entryStyle }))} />
+          {/* Below 1280px the rail goes under the page: the preview stays right under the picker instead. */}
+          <EntryStylePreview style={draft.entryStyle} previews={previews} hidden={draft.enabledPriorities.resolution} className="flex xl:hidden" />
           {/* In the main column, so it is as wide as the settings it saves. */}
           <UnsavedBar state={bar} onSave={save} onDiscard={discard} />
         </>
       }
-      rail={<EntryStylePreview style={draft.entryStyle} />}
+      rail={<EntryStylePreview style={draft.entryStyle} previews={previews} hidden={draft.enabledPriorities.resolution} className="hidden xl:sticky xl:top-4 xl:flex" />}
     />
   );
 }

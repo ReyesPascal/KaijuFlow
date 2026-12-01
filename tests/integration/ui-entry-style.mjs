@@ -77,7 +77,7 @@ try {
     return { ctx, page };
   };
   const style = (page, name) => page.getByRole('radio', { name: new RegExp(`^${name}`) });
-  const preview = (page) => page.getByRole('figure', { name: /How entries read in a player/ });
+  const preview = (page) => page.getByRole('figure', { name: 'In a player' });
 
   await check('picking a style saves and the stream list\'s entries use it', async () => {
     await setStyle('detailed');
@@ -115,6 +115,11 @@ try {
     // Real size: the player's own 13px text, not a scaled-down picture.
     const size = await fig.getByText('58.2 GB · GALAXY').evaluate((e) => getComputedStyle(e).fontSize);
     assert.equal(size, '13px');
+    // The example list follows the draft's resolutions: an unticked one's entry is left out, as in the real list.
+    assert.equal(await fig.getByRole('listitem').filter({ hasText: '720p' }).count(), 1);
+    await page.getByRole('checkbox', { name: '720p' }).uncheck();
+    assert.equal(await fig.getByRole('listitem').filter({ hasText: '720p' }).count(), 0, 'the 720p example is left out');
+    assert.equal(await fig.getByRole('listitem').count(), 2);
     await page.getByRole('button', { name: 'Discard changes' }).click();
     assert.equal(await style(page, 'Detailed').isChecked(), true, 'Discard goes back to the saved style');
     await ctx.close();

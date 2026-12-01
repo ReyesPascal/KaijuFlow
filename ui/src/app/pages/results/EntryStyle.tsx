@@ -2,7 +2,7 @@
 // stream list reads in a player, picked in the main column as part of the page's draft, with a real-size preview in
 // the rail. The preview is a made-up list written by the server's own builder (GET /api/entry-styles), drawn in a
 // neutral player mock (prototype K): plain greys, not KaijuFlow's colours and not any real player's look.
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Block, row } from '@/components/layout';
 import { cn } from '@/lib/utils';
 import { ENTRY_STYLES, loadEntryPreviews, type EntryPreview, type EntryStyle } from './api';
@@ -41,10 +41,10 @@ export function EntryStylePicker({ value, onChange }: { value: EntryStyle; onCha
   );
 }
 
-type Previews = { phase: 'loading' } | { phase: 'failed'; error: string } | { phase: 'ready'; previews: Record<EntryStyle, EntryPreview[]> };
+export type Previews = { phase: 'loading' } | { phase: 'failed'; error: string } | { phase: 'ready'; previews: Record<EntryStyle, EntryPreview[]> };
 
-/** A player's stream list, at a phone's size, in the picked style. */
-export function EntryStylePreview({ style }: { style: EntryStyle }) {
+/** Each style's made-up list, loaded once for the page. */
+export function useEntryPreviews(): Previews {
   const [p, setP] = useState<Previews>({ phase: 'loading' });
   useEffect(() => {
     let live = true;
@@ -56,26 +56,35 @@ export function EntryStylePreview({ style }: { style: EntryStyle }) {
       live = false;
     };
   }, []);
+  return p;
+}
 
+/**
+ * A player's stream list, at a phone's size, in the picked style, without the entries whose resolution the draft
+ * leaves out. Beside the settings in the rail from 1280px, under the picker below that (`className` says which).
+ */
+export function EntryStylePreview({ style, previews: p, hidden, className }: { style: EntryStyle; previews: Previews; hidden: Record<string, boolean>; className?: string }) {
+  const head = useId();
+  const entries = p.phase === 'ready' ? p.previews[style].filter((e) => hidden[e.resolution] !== false) : [];
   return (
-    <figure aria-labelledby="entry-preview-head" className="m-0 flex min-w-0 flex-col gap-2 xl:sticky xl:top-4">
+    <figure aria-labelledby={head} className={cn('m-0 min-w-0 flex-col gap-2', className)}>
       <figcaption className="flex min-h-7 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <span id="entry-preview-head" className="text-[17px] leading-6 font-bold">
-          How entries read in a player
+        <span id={head} className="text-[17px] leading-6 font-bold">
+          In a player
         </span>
-        <span className="text-[13px] text-text-muted">{WORDS[style].name}, at a phone's size</span>
+        <span className="text-[13px] text-text-muted">{WORDS[style].name}, an example at a phone's size</span>
       </figcaption>
       <div className="w-full max-w-[360px] overflow-hidden rounded-md border border-mock-line bg-mock-bg text-mock-text [font-family:system-ui,sans-serif]">
         <div className="border-b border-mock-line px-4 py-3">
           <p className="m-0 text-[14px] font-semibold">Neon Horizon (2025)</p>
-          <p className="m-0 text-[13px] text-mock-muted">{p.phase === 'ready' ? `${p.previews[style].length} streams` : 'Streams'}</p>
+          <p className="m-0 text-[13px] text-mock-muted">{p.phase === 'ready' ? `${entries.length} ${entries.length === 1 ? 'stream' : 'streams'}` : 'Streams'}</p>
         </div>
-        {p.phase === 'ready' ? (
+        {p.phase === 'ready' && entries.length > 0 ? (
           <ul className="m-0 flex list-none flex-col gap-1.5 p-2" aria-label={`Entries in the ${WORDS[style].name} style`}>
-            {p.previews[style].map((e, i) => (
+            {entries.map((e, i) => (
               <li key={i} className="grid grid-cols-[76px_minmax(0,1fr)] gap-3 rounded-sm bg-mock-row px-3 py-2.5 text-[13px] leading-snug">
                 <span className="font-semibold whitespace-pre-line">{e.name}</span>
-                <span className="whitespace-pre-line text-mock-muted [overflow-wrap:anywhere]">
+                <span className="text-mock-muted [overflow-wrap:anywhere]">
                   {e.title.split('\n').map((line, j) => (
                     <span key={j} className="block">
                       {line}
@@ -87,10 +96,15 @@ export function EntryStylePreview({ style }: { style: EntryStyle }) {
           </ul>
         ) : (
           <p className="m-0 p-4 text-[13px] text-mock-muted" role={p.phase === 'failed' ? 'alert' : 'status'}>
-            {p.phase === 'failed' ? `The preview could not be loaded: ${p.error} Reload the page to try again.` : 'Loading the preview…'}
+            {p.phase === 'failed'
+              ? `The preview could not be loaded: ${p.error} Reload the page to try again.`
+              : p.phase === 'loading'
+                ? 'Loading the preview…'
+                : "The example's releases are 4K, 1080p and 720p, and each is unticked above, so the list would be empty."}
           </p>
         )}
       </div>
+      <p className="m-0 text-[13px] text-text-muted">✅ marks a release already checked and healthy.</p>
     </figure>
   );
 }
