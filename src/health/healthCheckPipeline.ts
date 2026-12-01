@@ -20,7 +20,7 @@ import { extractFilename, isVideoFile, isCompressedArchive, getVideoContainerTyp
 import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments } from './archiveGrouper.js';
 import { NntpConnectionPool } from './nntpConnection.js';
 import { checkArticlesMultiProvider } from './articleChecker.js';
-import { whyAltMountCannotStream, whyAltMountCannotFindEpisode } from './altmountPassRule.js';
+import { whyAltMountCannotStream, whyAltMountCannotFindEpisode, whyPackLacksEpisode, archiveVideoNames } from './altmountPassRule.js';
 import { seasonEpisodeOf } from '../backends/altmount.js';
 
 /**
@@ -131,7 +131,9 @@ async function checkNzb(
       // A pack AltMount v0.4.0 can't find the asked episode in (its file named S0407, no E, #315) is blocked for
       // that episode before a segment is sampled: AltMount would import it and serve nothing.
       const asked = seasonEpisodeOf(options.episodePattern);
-      const notFound = asked && whyAltMountCannotFindEpisode(videoFiles.map(f => extractFilename(f.subject)), asked.season, asked.episode);
+      const names = videoFiles.map(f => extractFilename(f.subject));
+      // Nor a pack whose files name other episodes of the season and not the asked one (#346).
+      const notFound = asked && (whyAltMountCannotFindEpisode(names, asked.season, asked.episode) ?? whyPackLacksEpisode(names, asked.season, asked.episode));
       if (notFound) {
         log(`→ Blocked: ${notFound}`);
         return { status: 'blocked', message: notFound, playable: false, password, containerType, episodeOnly: true };
@@ -288,6 +290,14 @@ async function checkNzb(
           password,
           containerType,
         };
+      }
+      // An archive whose files name other episodes of the season and not the asked one (#346): blocked for that
+      // episode only, before a segment is sampled.
+      const asked = seasonEpisodeOf(options.episodePattern);
+      const lacks = asked && whyPackLacksEpisode(archiveVideoNames(archiveInfo), asked.season, asked.episode);
+      if (lacks) {
+        log(`→ Blocked: ${lacks}`);
+        return { status: 'blocked', message: lacks, playable: false, password, containerType, episodeOnly: true };
       }
     }
 

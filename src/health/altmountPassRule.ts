@@ -10,6 +10,7 @@
 
 import type { ArchiveInfo } from '../archive/index.js';
 import { hasVideoContent } from '../archive/index.js';
+import { VIDEO_EXTENSIONS } from './fileClassifier.js';
 
 /**
  * Why AltMount can't stream this archive, or null when it can. `info` is the
@@ -87,4 +88,36 @@ export function whyAltMountCannotFindEpisode(names: string[], season: number, ep
   const withoutE = names.find(n => namesEpisodeWithoutE(n, season, episode));
   if (!withoutE || names.some(n => altMountReadsEpisode(n, season, episode))) return null;
   return `Episode file named with no E (${withoutE}): AltMount v0.4.0 cannot pick it out of the pack`;
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** The episodes ([season, episode]) a file name gives in a form AltMount v0.4.0's matcher reads: SxxEyy (with its
+ *  chained episodes, S01E01E02) and NxNN. */
+function episodesAltMountReads(name: string): [number, number][] {
+  const out: [number, number][] = [];
+  for (const m of name.matchAll(SEASON_EPISODE)) for (const e of m[2].matchAll(EPISODE_ONLY)) out.push([Number(m[1]), Number(e[1])]);
+  for (const m of name.matchAll(X_EPISODE)) out.push([Number(m[1]), Number(m[2])]);
+  return out;
+}
+
+/**
+ * Why the asked episode is not in this pack (`names`: its video files, loose in the NZB or inside its archive), or
+ * null (#346, owner's decision of 2026-11-30). Refused only on clear evidence: the files name episodes of the asked
+ * season in a form AltMount reads (SxxEyy, NxNN) and none is the asked one, so AltMount would import the pack and find
+ * no file for it (the 2026 Soul Mate's BLOOM pack, S01E01 to S01E08, for the 2005 telenovela's S01E71). Files with no
+ * episode marker, or naming only other seasons, pass as before; a single video file is not a pack.
+ */
+export function whyPackLacksEpisode(names: string[], season: number, episode: number): string | null {
+  if (names.length < 2) return null;
+  const named = names.flatMap(episodesAltMountReads).filter(([s]) => s === season).map(([, e]) => e);
+  if (named.length === 0 || names.some(n => altMountReadsEpisode(n, season, episode))) return null;
+  const sorted = [...new Set(named)].sort((a, b) => a - b);
+  const span = sorted.length === 1 ? `S${two(season)}E${two(sorted[0])}` : `S${two(season)}E${two(sorted[0])} to S${two(season)}E${two(sorted.at(-1)!)}`;
+  return `No file of the pack is S${two(season)}E${two(episode)}: its files name ${span}`;
+}
+
+/** The video files inside an archive (paths as the archive lists them), for `whyPackLacksEpisode`. */
+export function archiveVideoNames(info: ArchiveInfo | null): string[] {
+  return (info?.files ?? []).map(f => f.name).filter(n => VIDEO_EXTENSIONS.some(ext => n.toLowerCase().endsWith(ext)));
 }
