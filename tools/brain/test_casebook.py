@@ -293,7 +293,11 @@ class RepoCasebookTest(unittest.TestCase):
         # Logs before 2026-11-12 were lost with the old machine; Test 2's cancelled record was deleted (ADR 0008).
         self.assertEqual(sorted(label for label, f in by_label.items() if f['confirm'] == casebook.NO_EVIDENCE),
                          ['A10', 'A11', 'A4', 'A5', 'A6', 'A8', 'A9', 'D6'])
-        self.assertEqual([f['id'] for f in entries.values() if f['status'] in casebook.PROVED], [])
+        # A cause is proved fixed only by a Drill-down (rules.md, "A fix is proved by a drill-down"): its History says so.
+        for f in entries.values():
+            if f['status'] == 'proved fixed':
+                _, body = casebook.read_entry(os.path.join(casebook.FOLDER, f['file']))
+                self.assertIn('by the Drill-down', body['History'], f['id'])
 
 
 class CommandTest(unittest.TestCase):

@@ -4,7 +4,7 @@ title: KaijuFlow's movie search misses a film posted with no year, no IMDb id an
 kind: nothing to play
 step: search
 whose: KaijuFlow
-status: fix in progress
+status: proved fixed
 match:
   - rules: 2
     sign: "nothing to play | * | the list held no Source: KaijuFlow's search kept <n> Source* and its filters kept none*"
@@ -63,3 +63,4 @@ None yet.
 
 - 2026-12-01: written up from Case log `nothing-to-play-indexer-page-1ee0d82c` (proved) by the diagnosing agent (#287).
 - 2026-12-01: fix ticket #345 filed by Diagnosis, proved in 2026-12-01T004045Z-quick-check, Battle Through the Heavens: The Battle of Two Emperors (evidence/02-battle-through-the-heavens-the-battle-of-two-emperors). (Diagnosis, #288)
+- 2026-12-01: proved fixed by the Drill-down 2026-12-01T045631Z-drill-down: Battle Through the Heavens: The Battle of Two Emperors played with no failure (evidence/01-battle-through-the-heavens-the-battle-of-two-emperors). (Drill-down, #272)
