@@ -408,6 +408,7 @@ def real_check(edit=lambda steps: steps):
         since = br.iso(br.parse_ts(v['t_start']) - datetime.timedelta(seconds=1))
         then = [s for s in steps if br.parse_ts(s['t']) <= br.parse_ts(v['t_end']) + datetime.timedelta(seconds=1)]
         v['steps'], v['found'] = qc.visit_steps(then, v['id'], since), qc.found_by_indexer(then, v['id'], since)
+        v['ways'] = qc.found_by_way(then, v['id'], since)
     check.update(status='ok', kind='quick check', folder='2026-11-24T122253Z-quick-check', commit='198e843',
                  requests=qc.requests_by_indexer(allowance.requests_in(os.path.join(folder, 'standin.log'))))
     return check
@@ -538,6 +539,76 @@ class RealCheckTest(unittest.TestCase):
         rows = qc.indexer_rows(check, self.outcomes(check))
         self.assertEqual([r['only_it'] for r in rows], [None, None])
         self.assertIn('| 0 of 5 | not known (no search lines: the dev switch was off) |', qc.render_report(check, self.outcomes(check)))
+
+
+HUNTING = 'Hunting Season 2025 2160p WEB-DL H.265 DTS-HD MA 5.1'
+
+
+def exact_ways(steps):
+    """The real lines as KaijuFlow writes them since #380, each way named exactly: by IMDb, by the main name (an episode's
+    in its season); and Hunting Season's played release gone from DrunkenSlug's name line, so only the ID found it."""
+    out = []
+    for s in steps:
+        if s['step'] == 'search' and s.get('way'):
+            way = 'id:imdb' if s['way'] == 'id' else 'name:main:season' if ':' in s.get('ref', '') else 'name:main'
+            results = s.get('results') or []
+            if way == 'name:main' and s.get('ref') == 'tt32537226' and s['source'] == 'DrunkenSlug':
+                results = [r for r in results if r.get('release') != HUNTING]
+            s = dict(s, way=way, results=results)
+        out.append(s)
+    return out
+
+
+class FoundByTest(unittest.TestCase):
+    """Found-by (#380): from the search lines, per way, the plays from a Release that way found and those only it found,
+    on the real 2026-11-24 quick check (its played Releases: Hunting Season, Forgotten Island and Mad Men found by ID and
+    by name, Miraculous by name only), as it was and with each way named exactly."""
+
+    def outcomes(self, check):
+        return [qc.judge(v, indexers=check['indexers']) for v in qc.judged(check)]
+
+    def test_the_lines_of_a_check_before_the_exact_ways_count_by_id_and_by_name(self):
+        check = real_check()
+        rows = {r['way']: (r['found'], r['only_it']) for r in qc.way_rows(check, self.outcomes(check))}
+        self.assertEqual(rows, {'id': (3, 0), 'name': (4, 1)})
+
+    def test_each_exact_way_counts_the_played_sources_only_it_found(self):
+        check = real_check(exact_ways)
+        rows = qc.way_rows(check, self.outcomes(check))
+        self.assertEqual([(r['way'], r['found'], r['only_it']) for r in rows],
+                         [('id:imdb', 3, 1), ('name:main', 2, 1), ('name:main:season', 1, 0)])
+        self.assertIn('## Found by\n\n| Way | Plays it found | Plays only it found |\n|---|---|---|\n'
+                      '| id:imdb | 3 | 1 |\n| name:main | 2 | 1 |\n| name:main:season | 1 | 0 |\n',
+                      qc.render_report(check, self.outcomes(check)))
+
+    def test_a_way_is_matched_by_the_release_rule_on_the_played_indexers_size(self):
+        # with sizes (since spec #298's review): Forgotten Island played from DrunkenSlug, whose name line no longer holds
+        # it; NinjaCentral's name line holds its name, the same upload or (far) another one 5 % bigger
+        forgotten = 'Forgotten.Island.2026.2160p.iT.WEB-DL.DV.HDR10_-Ben.The.Men'
+
+        def sized(far):
+            def edit(steps):
+                out = []
+                for s in exact_ways(steps):
+                    if s['step'] == 'search' and s.get('results'):
+                        mine = s['way'] == 'name:main' and s.get('ref') == 'tt36583977'
+                        big = far and mine and s['source'] == 'NinjaCentral'
+                        s = dict(s, results=[dict(r, size=1_050_000_000 if big else 1_000_000_000) for r in s['results']
+                                             if not (mine and s['source'] == 'DrunkenSlug' and r.get('release') == forgotten)])
+                    out.append(s)
+                return out
+            return edit
+        for far, rows in ((False, {'id:imdb': (3, 1), 'name:main': (2, 1), 'name:main:season': (1, 0)}),
+                          (True, {'id:imdb': (3, 2), 'name:main': (1, 1), 'name:main:season': (1, 0)})):
+            check = real_check(sized(far))
+            got = {r['way']: (r['found'], r['only_it']) for r in qc.way_rows(check, self.outcomes(check))}
+            self.assertEqual(got, rows, far)
+
+    def test_without_search_lines_found_by_is_not_known(self):
+        check = real_check(lambda steps: [s for s in steps if s['step'] != 'search'])
+        self.assertEqual(qc.way_rows(check, self.outcomes(check)), [])
+        self.assertIn('## Found by\n\nNot known (no search lines: the dev switch was off).\n',
+                      qc.render_report(check, self.outcomes(check)))
 
 
 DRILL_DOWNS = os.path.join(HERE, 'fixtures', '2026-12-01-judge')  # two Drill-downs the judge got wrong (#359)
@@ -790,6 +861,9 @@ class CheckWorld:
     def altmount_image(self):
         return dict(ALTMOUNT)
 
+    def altmount_pool(self):  # no AltMount to read in this world (test_peaks.py adds one)
+        return None
+
     def draw_titles(self, check, kinds):
         self.calls.append(('draw', check.split(' ')[0], dict(kinds)))
         if self.refuse_draw:  # as draw.draw refuses a kind TMDB has no new title of
@@ -853,7 +927,7 @@ class CheckWorld:
                     f'RECORD ninjacentral nzb 6b8caa20c9ff -> 200 2000 bytes from=172.18.0.3 t={ms}\n')
         for line in ({'step': 'indexer_page', 'source': 'NinjaCentral', 'ok': True, 'page': 1, 'ms': 300},
                      {'step': 'list', 'ok': True, 'cache': 'miss', 'ms': 2000},
-                     {'step': 'search', 'source': 'NinjaCentral', 'ok': True, 'way': 'id',
+                     {'step': 'search', 'source': 'NinjaCentral', 'ok': True, 'way': 'id:imdb',
                       'results': [{'release': release, 'flow': 'sure'}] if isinstance(release, str) else []}):
             self.log.append(f'{t_list} [KF-STEP] ' + json.dumps({'ms': 0, **line, 'ref': vid, 't': t_list}))
 
@@ -1049,6 +1123,14 @@ class QuickCheckRunTest(unittest.TestCase):
         report = read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md')
         # each visit: one search and one grab through the stand-in, one page answered in 0.30 s, the list after it
         self.assertIn('| NinjaCentral | 5 | 5 | 0.30 s typical, 0.30 s slowest | 0 of 5 | 5 |', report)
+
+    def test_the_report_counts_per_way_the_plays_only_it_found_from_kaijuflows_lines(self):
+        # #380: each visit's search line names its way (id:imdb), and only it found each of the 5 played Releases
+        cfg, world = check_cfg(self), CheckWorld()
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        report = read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md')
+        self.assertIn('## Found by\n\n| Way | Plays it found | Plays only it found |\n|---|---|---|\n| id:imdb | 5 | 5 |\n', report)
 
     def test_tmdb_failing_the_draw_ends_the_check_with_its_sentence(self):
         cfg = check_cfg(self)

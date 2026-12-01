@@ -19,7 +19,7 @@
  */
 
 import { nameKeeps } from '../parsers/searchFlow.js';
-import { waysOf, foundBy } from '../addon/kaijuSearch.js';
+import { waysOf, foundBy, foundByName, idWay } from '../addon/kaijuSearch.js';
 import axios from 'axios';
 import type { SyncedIndexer, NZBSearchResult, ProwlarrSearchResult } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
@@ -100,7 +100,7 @@ export class ProwlarrSearcher {
             continue;
           }
 
-          idSearches.push(withSubBuffer(`movie ${method} search "${indexerName}"`, () => this.doNewznabSearch(indexerId, indexerName, params, undefined, method)).then(r => foundBy(r, 'id')));
+          idSearches.push(withSubBuffer(`movie ${method} search "${indexerName}"`, () => this.doNewznabSearch(indexerId, indexerName, params, undefined, method)).then(r => foundBy(r, idWay(method as 'imdb'))));
           idSearchedIndexerIds.push(indexerId);
         }
       }
@@ -170,7 +170,7 @@ export class ProwlarrSearcher {
             const r = await this.doAggregateSearch(allIndexerIds, 'search', query, ['2000']);
             const f = r.filter(x => nameKeeps(alias, x.title, year, country, undefined, titleYear));
             if (r.length !== f.length) slog(`   🎯 Alias "${alias}" filter: ${r.length} → ${f.length}`);
-            return f;
+            return foundByName(f, alias);
           });
         });
         const aliasResults = (await Promise.all(aliasPromises)).flat();
@@ -205,7 +205,7 @@ export class ProwlarrSearcher {
         results.filter(r => !nameKeeps(filterTitle, r.title, year, country, additionalFilterTitles, titleYear))
           .forEach(r => slog(`      ✂️  ${r.title}`));
       }
-      return filtered;
+      return foundByName(filtered, queryTitle);
     });
   }
 
@@ -262,7 +262,7 @@ export class ProwlarrSearcher {
             continue;
           }
 
-          idSearches.push(withSubBuffer(`TV ${method} search S${season}E${episode} "${indexerName}"`, () => this.doNewznabSearch(indexerId, indexerName, params, undefined, method)).then(r => foundBy(r, 'id')));
+          idSearches.push(withSubBuffer(`TV ${method} search S${season}E${episode} "${indexerName}"`, () => this.doNewznabSearch(indexerId, indexerName, params, undefined, method)).then(r => foundBy(r, idWay(method as 'imdb'))));
           idSearchedIndexerIds.push(indexerId);
         }
       }
@@ -394,7 +394,7 @@ export class ProwlarrSearcher {
               f = dateFiltered.filter(x => nameKeeps(alias, x.title, year, country, undefined, titleYear));
             }
             if (dateFiltered.length !== f.length) slog(`   🎯 Alias "${alias}" filter: ${dateFiltered.length} → ${f.length}`);
-            return f;
+            return foundByName(f, alias, useDateScheme ? 'date' : 'season');
           });
         });
         const aliasResults = (await Promise.all(aliasPromises)).flat();
@@ -495,7 +495,7 @@ export class ProwlarrSearcher {
     }
 
     const sets = await Promise.all(tasks);
-    return sets.flat();
+    return foundByName(sets.flat(), queryTitle, 'season');
   }
 
   /**
@@ -540,7 +540,7 @@ export class ProwlarrSearcher {
       if (results.length !== filtered.length) {
         slog(`   🎯 Absolute filter: ${results.length} → ${filtered.length}`);
       }
-      return filtered;
+      return foundByName(filtered, queryTitle, 'absolute');
     });
   }
 

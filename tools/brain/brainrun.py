@@ -60,6 +60,7 @@ import fullcheck  # noqa: E402
 import fixing  # noqa: E402
 import indexer_standin  # noqa: E402
 import nntp  # noqa: E402
+import peaks  # noqa: E402
 import pool  # noqa: E402
 import quickcheck  # noqa: E402
 import retired  # noqa: E402
@@ -202,6 +203,11 @@ class RealIO:
                            capture_output=True, text=True, timeout=60)
         label = r.stdout.strip()
         return label if r.returncode == 0 and label and label != '<no value>' else None
+
+    def altmount_pool(self):
+        """AltMount's pool metrics in the test copy (peaks.pool_of: KaijuFlow's AltMount address and the user it made there),
+        read while each play runs (#379); None when KaijuFlow's config names no AltMount of its own."""
+        return peaks.pool_of(self.cfg['test_dir'])
 
     def altmount_image(self):
         """{'image', 'id'} of AltMount's test copy as it runs (docker inspect, read-only), or None when it is not up."""
@@ -1394,19 +1400,26 @@ def played_log(io, vid, since, wait):
     return text
 
 
-def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None):
+def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None):
     """One title of a check: its list, the Browse pause, one press of Best; then KaijuFlow's play step lines for it
-    (quickcheck.visit_steps) and the Releases each indexer's search found (quickcheck.found_by_indexer), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
+    (quickcheck.visit_steps), the Releases each indexer's search found (quickcheck.found_by_indexer) and each way of
+    searching found (quickcheck.found_by_way, #380), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
     to `logbuf` scrubbed (evidence.scrub, with the test copies' `secrets`) and, unscrubbed, to `plays` for the evidence
     folder of a play that fails (write_check_ending).
 
     Its lines are read from 1 s before it started, but never from before `after` (the previous title's end, an ISO time):
     a `played` line names no title, and the next title starts as soon as one ends, with no pause between them. After a
     press that brought video, KaijuFlow's log is read once it holds the press's `played` line (played_log, #295). A full
-    check's play is then watched (`watch`, fullcheck.WATCHED or STOPPED_EARLY: RealIO.check_visit)."""
+    check's play is then watched (`watch`, fullcheck.WATCHED or STOPPED_EARLY: RealIO.check_visit).
+    While it runs, AltMount's pool metrics are read (`pool`, peaks.Poller, every cfg['altmount_poll_s']) and the visit
+    keeps their peak (`altmount_pool`, #379; None with no pool)."""
     kind, vid, label = title[:3]
     t0 = io.now()
-    http = io.check_visit(kind, vid, cfg['browse_pause'], *([watch] if watch else []))
+    poller = peaks.Poller(pool, cfg.get('altmount_poll_s', peaks.POLL_S)).start() if pool else None
+    try:
+        http = io.check_visit(kind, vid, cfg['browse_pause'], *([watch] if watch else []))
+    finally:
+        altmount_pool = poller.stop() if poller else None
     t1 = io.now()
     lo = t0 - datetime.timedelta(seconds=1)
     if after:
@@ -1421,7 +1434,9 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     hi = t1 + datetime.timedelta(seconds=GRACE_S)
     steps = br.parse_step_lines(kf_text)
     return {'title': list(title), 'label': label, 'id': vid, 't_start': br.iso(t0), 't_end': br.iso(t1), **http,
+            'altmount_pool': altmount_pool,
             'steps': quickcheck.visit_steps(steps, vid, since), 'found': quickcheck.found_by_indexer(steps, vid, since),
+            'ways': quickcheck.found_by_way(steps, vid, since),
             'imports': [i for i in br.altmount_imports(be_text) if lo <= br.parse_ts(i['start']) <= hi],
             'limit': br.limit_event(kf_text + '\n' + be_text, cfg['indexers'])}
 
@@ -1501,6 +1516,7 @@ def play_check(cfg, io, kind, steps):
             check['stage'] = 'the reset'
             io.reset(ALL_TESTBED, progress_log(io, 0, check['planned']))
             check['altmount'] = io.altmount_image()  # after the reset, which starts the copy (#287: what changed)
+            altmount = io.altmount_pool()  # read while each play runs (#379): one login for the check
             io.open_check_store(run_dir)
             handle = io.start_standin(os.path.join(run_dir, 'logs', 'standin.log'), mode='record')
             check['stage'] = 'the plays'
@@ -1508,7 +1524,8 @@ def play_check(cfg, io, kind, steps):
             def play(title, watch, role):
                 check['playing'] = {'side': 'kaijuflow', 'phase': 'cold', 'round': None, 'title': title[2]}  # stop_note's shape
                 v = collect_check_visit(cfg, io, title, logbuf, check['plays'], secrets,
-                                        after=check['visits'][-1]['t_end'] if check['visits'] else None, watch=watch)
+                                        after=check['visits'][-1]['t_end'] if check['visits'] else None, watch=watch,
+                                        pool=altmount)
                 if role:
                     v['role'] = role
                 check['visits'].append(v)
@@ -1703,6 +1720,7 @@ def write_check_ending(cfg, io, check, started, logbuf):
             except Exception as e:  # noqa: BLE001  (the report and verdict come first)
                 check['drill_error'] = br.scrub_text(f'{type(e).__name__}: {e}')
     check['headline'] = quickcheck.headline(check, check['outcomes'])
+    peaks.write(run_dir, peaks.check_peaks(check))  # beside report.md, for the Connection split (#379, #370)
     _write(os.path.join(run_dir, 'report.md'), quickcheck.render_report(check, check['outcomes']))
     _write(os.path.join(run_dir, 'raw.json'), json.dumps({'status': check['status'], 'visits': check['visits'],
                                                           'outcomes': check['outcomes'], 'viewer': check.get('viewer') or [],

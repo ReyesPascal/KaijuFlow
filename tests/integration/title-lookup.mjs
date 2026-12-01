@@ -83,7 +83,7 @@ const scenarios = [
     name: 'a source held past its 2 s leaves its facts out, and the next request uses its late answer at once',
     run: async w => withTmdb(w, () => withTvdb(w, async () => {
       const show = 'tt0382101';
-      w.cinemeta.add(show, { name: 'KaijuFlow Lookup Harbor', year: '2026', type: 'series' });
+      w.cinemeta.addShow(show, { name: 'KaijuFlow Lookup Harbor', year: '2026', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
       w.tvdb.addShow(show, 'KaijuFlow Lookup Harbor Lights', [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-01-0${e}` })));
       w.tvdb.source.hold(4000);
       let held;
@@ -111,7 +111,7 @@ const scenarios = [
       const tvdbShow = await asked(w, 'series', 'tt10919420:1:1');
       assert.equal(tvdbShow.names[0], 'KaijuFlow TVDB Squid Game S01E01', 'the show by TVDB\'s name');
       // Money Heist: TVDB does not know it, so TMDB's name before Cinemeta's.
-      w.cinemeta.add('tt6468322', { name: 'KaijuFlow Cinemeta Heist', year: '2017', type: 'series' });
+      w.cinemeta.addShow('tt6468322', { name: 'KaijuFlow Cinemeta Heist', year: '2017', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
       const tmdbShow = await asked(w, 'series', 'tt6468322:1:1');
       assert.equal(tmdbShow.names[0], 'Money Heist S01E01', 'the show by TMDB\'s name, TVDB having none');
       return { film, tvdbShow, tmdbShow };
@@ -133,7 +133,7 @@ const scenarios = [
       const noTmdb = await down(w.tmdb.source, 'movie', 'tt0382201');
       assert.equal(noTmdb.names[0], 'KaijuFlow Lookup Lantern 2026', 'named by Cinemeta with TMDB down');
       // TVDB down: a show it knows named by Cinemeta.
-      w.cinemeta.add('tt0382202', { name: 'KaijuFlow Lookup Ferry', year: '2026', type: 'series' });
+      w.cinemeta.addShow('tt0382202', { name: 'KaijuFlow Lookup Ferry', year: '2026', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
       w.tvdb.addShow('tt0382202', 'KaijuFlow Lookup Ferry Line', [{ season: 1, episode: 1, aired: '2026-01-01' }]);
       const noTvdb = await down(w.tvdb.source, 'series', 'tt0382202:1:1');
       assert.equal(noTvdb.names[0], 'KaijuFlow Lookup Ferry S01E01', 'named by Cinemeta with TVDB down');

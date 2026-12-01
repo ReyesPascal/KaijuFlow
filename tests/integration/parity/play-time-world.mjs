@@ -13,10 +13,11 @@ import { createFakeTmdb } from './fake-tmdb.mjs';
 import { createFakeAnilist } from './fake-anilist.mjs';
 import { createFakeAnimeLists } from './fake-anime-lists.mjs';
 
-export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the Sources a scenario offers for that IMDB id', 'Fake news server holds the articles of healthy Sources only', 'Fake TVDB knows only the shows a scenario adds', 'Fake TMDB, AniList and the offline anime lists answer from replies captured for the 15 proof titles (spec #369)', 'Fake AltMount prepares at once unless a scenario slows an import', 'Synthetic media bytes, not decodable video'];
+export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the Sources a scenario offers for that IMDB id or name query', 'Fake news server holds the articles of healthy Sources only', 'Fake TVDB knows only the shows a scenario adds', 'Fake TMDB, AniList and the offline anime lists answer from replies captured for the 15 proof titles (spec #369)', 'Fake AltMount prepares at once unless a scenario slows an import', 'Synthetic media bytes, not decodable video'];
 
 /**
- * A Newznab indexer that answers a search with the Sources offered for its IMDB id; `searches` says when each came.
+ * A Newznab indexer that answers a search with the Sources offered for its IMDB id, and a name query with those
+ * offered for its text (`offerByName`, none unless offered); `searches` says when each came.
  * With `refuseGrabs` it also hands out its own NZB links (`nzbLink`) and refuses every grab of them, as an indexer at
  * its download limit does: `{ status: 429 }`, or `{ status: 200, body }` with a Newznab error payload as the body;
  * `grabbedTags` lists the tags of the grabs asked for (the fake AltMount's `grabs` holds each grab's times).
@@ -28,6 +29,7 @@ export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the
  */
 async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   const offers = new Map(); // imdb id without "tt" -> [{ title, link, size }]
+  const named = new Map(); // a name query's text (`q`) -> [{ title, link, size }] (#380)
   const requests = [];
   const searches = []; // { imdbid, at }
   const names = []; // { t, q, season, ep }
@@ -61,7 +63,8 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
     requests.push(u.searchParams.get('t'));
     searches.push({ imdbid: u.searchParams.get('imdbid'), at: Date.now() });
     if (u.searchParams.get('q')) names.push({ t: u.searchParams.get('t'), q: u.searchParams.get('q'), season: u.searchParams.get('season'), ep: u.searchParams.get('ep') });
-    const items = offers.get(u.searchParams.get('imdbid')) ?? [];
+    const q = u.searchParams.get('q');
+    const items = (q === null ? offers.get(u.searchParams.get('imdbid')) : named.get(q)) ?? [];
     const cat = u.searchParams.get('t') === 'tvsearch' ? 5040 : 2040;
     res.setHeader('Content-Type', 'application/xml');
     const answer = `<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response total="${items.length}" offset="0"/>` +
@@ -72,6 +75,8 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   return {
     url, requests, searches, names, grabbedTags, nzbLink: tag => `${url}/${tag}.nzb`,
     offer(imdbId, items) { offers.set(imdbId.replace(/^tt/, ''), items); },
+    /** Answer the name query `q` (its exact text, e.g. "Show S01E02") with these Sources; others get none (#380). */
+    offerByName(q, items) { named.set(q, items); },
     slow(ms) { delayMs = ms; },
     /** This indexer's copy of an upload whose NZB is at `from`: its own link. `refuse`: answer every grab of it so. */
     copy(tag, from, { refuse } = {}) { copies.set(tag, { from, refuse }); return `${url}/${tag}.nzb`; },
@@ -146,11 +151,12 @@ export async function createPlayTimeWorld({ root, listen }) {
   // Each lookup source has its switch (sourceSwitch: `tvdb.source.hold(ms)`, `.down()`), as do Cinemeta and TMDB.
   const tvdbSource = sourceSwitch(listen);
   const tvdb = Object.assign(await createFakeTvdb(tvdbSource.listen), { source: tvdbSource });
-  // Cinemeta on loopback too: it names the titles a scenario adds (cinemeta.add) and the 15 proof titles of spec #369
-  // (their captured replies); the rest stay unnamed.
+  // Cinemeta on loopback too: it names the titles a scenario adds (cinemeta.add, a show cinemeta.addShow) and the 15
+  // proof titles of spec #369 (their captured replies); the rest stay unnamed.
   const fixture = name => JSON.parse(fs.readFileSync(`${root}/fixtures/${name}`, 'utf8'));
   const cinemetaSource = sourceSwitch(listen);
-  const cinemeta = await createFakeCinemeta(cinemetaSource.listen, fixture('cinemeta/movie-tt7286456.json'), fixture('cinemeta/proof-titles.json'));
+  const cinemeta = await createFakeCinemeta(cinemetaSource.listen, fixture('cinemeta/movie-tt7286456.json'), fixture('cinemeta/series-tt0804503.json'),
+    fixture('cinemeta/proof-titles.json'));
   // TMDB, AniList and the offline anime lists (spec #369): fakes from replies captured for the 15 proof titles
   // (tests/fixtures/tmdb, anilist, anime-lists). TMDB answers only with its key, which a scenario sets (withTmdb).
   cinemeta.source = cinemetaSource;
