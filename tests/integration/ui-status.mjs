@@ -96,6 +96,72 @@ try {
     await ctx.close();
   });
 
+  // Two real presses of a list entry through the play route: one whose Source is healthy plays, one whose articles are
+  // missing does not (the Play-time check blocks it, and the press ends on the failure video).
+  world.backend.useNews(world.news);
+  const press = async (tag, title, opts) => {
+    const link = world.backend.addMovie(tag, title, Buffer.alloc(64 * 1024, 7), opts);
+    const t = Buffer.from(JSON.stringify({ url: link, title, indexer: 'Fake indexer' })).toString('base64url');
+    const ac = new AbortController();
+    const r = await fetch(`${base}/${user.manifestKey}/play/stream/${encodeURIComponent(title)}?t=${t}`, { signal: ac.signal });
+    assert.equal(r.status, 200, `${tag} answers with a video`);
+    ac.abort();
+  };
+  const GOOD = 'KaijuFlow.Status.Good.2026.1080p.WEB-DL.H264-GRP';
+  const DEAD = 'KaijuFlow.Status.Dead.2026.1080p.WEB-DL.H264-GRP';
+
+  await check('recent plays show a play that played in N s and a failed play with its reason; Today counts them', async () => {
+    await press('status-good', GOOD);
+    await press('status-dead', DEAD, { dead: true });
+    const { plays } = await (await api('/api/status')).json();
+    const failed = plays.find((p) => p.title === DEAD);
+    assert.ok(failed?.reason && failed.result === 'failed', `the failed play has a reason: ${JSON.stringify(plays)}`);
+    assert.notEqual(failed.reason, 'No Source in the list could play', 'the reason is the play step line\'s, not the fallback words');
+    const { ctx, page } = await open();
+    await page.goto(base + '/status');
+    const recent = page.getByRole('region', { name: 'Recent plays' });
+    const deadRow = recent.getByRole('listitem').filter({ hasText: DEAD });
+    await deadRow.getByText('Did not play').waitFor({ timeout: 30_000 });
+    await deadRow.getByText(failed.reason).waitFor();
+    const goodRow = recent.getByRole('listitem').filter({ hasText: GOOD });
+    await goodRow.getByText(/^Played in \d+\.\d s$/).waitFor();
+    const today = page.getByRole('region', { name: 'Today' });
+    assert.match(await today.innerText(), /Plays[\s\S]*\b2\b[\s\S]*Did not play[\s\S]*\b1\b[\s\S]*Title to video[\s\S]*\d\.\d s/);
+    await ctx.close();
+  });
+
+  await check('Clear cache says what it cleared, and a second press finds it empty', async () => {
+    const { ctx, page } = await open();
+    await page.goto(base + '/status');
+    const rail = page.getByRole('region', { name: 'This KaijuFlow' });
+    await rail.getByRole('button', { name: 'Clear cache' }).click();
+    // The play above left its Source remembered ready.
+    await rail.getByText(/^Cleared \d+ saved search(es)? and [1-9]\d* remembered Sources?\. Settings stay\.$/).waitFor();
+    await rail.getByRole('button', { name: 'Clear cache' }).click();
+    await rail.getByText('The cache was already empty. Settings stay.').waitFor();
+    await ctx.close();
+  });
+
+  await check('with data, the page has no axe violations and no sideways scroll, light and dark, desktop and phone', async () => {
+    const found = [];
+    for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [1280, 'light'], [390, 'light'], [390, 'dark']]) {
+      const { ctx, page } = await open(width, scheme);
+      await page.goto(base + '/status');
+      await page.getByRole('region', { name: 'Recent plays' }).getByText('Did not play').waitFor({ timeout: 30_000 });
+      const r = await new AxeBuilder({ page }).analyze();
+      for (const v of r.violations) found.push(`${width} ${scheme}: ${v.id} ${v.nodes[0]?.target}`);
+      const m = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+      if (m.scroll > m.client) found.push(`${width}: ${m.scroll}px wide in ${m.client}px`);
+      if (width === 390) {
+        // One column on a phone: every block starts at the same x.
+        const xs = await page.evaluate(() => [...document.querySelectorAll('main section[aria-labelledby]')].map((e) => Math.round(e.getBoundingClientRect().x)));
+        if (new Set(xs).size !== 1) found.push(`390: blocks at x ${xs}`);
+      }
+      await ctx.close();
+    }
+    assert.deepEqual(found, []);
+  });
+
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
 } catch (e) {
   Object.assign(report, { status: 'fail', error: String(e?.stack || e), server_output: world?.log().slice(-4000) });
