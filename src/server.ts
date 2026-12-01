@@ -36,6 +36,7 @@ const { version: APP_VERSION } = _require('../package.json');
 // Route modules
 import { createAuthRoutes, createPasswordRoute } from './routes/auth.js';
 import { createIndexerRoutes } from './routes/indexers.js';
+import { createIndexerTableRoutes } from './routes/indexerTable.js';
 import { createIntegrationRoutes } from './routes/integrations.js';
 import { createSettingsRoutes } from './routes/settings.js';
 import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
@@ -141,6 +142,8 @@ const playDeps = {
   isStreamCached,
 };
 
+// The Indexers page's calls (#330) first: their paths are not indexer names.
+app.use('/api/indexers', createIndexerTableRoutes({ proxyFetch }));
 app.use('/api/indexers', createIndexerRoutes({
   config,
   getIndexers,

@@ -13,6 +13,7 @@ import { isAltmountBuiltIn } from '../backends/altmountSetup.js';
 import { connectToUsenet, closeGracefully } from '../health/nntpConnection.js';
 import { fetchIndexerCaps } from '../parsers/newznabClient.js';
 import { getIndexerStats } from '../statsTracker.js';
+import { tvdbLoginBody } from '../lookups/keyTests.js';
 
 export const CHECK_TTL_MS = 60_000;
 const LOOKUP_TIMEOUT_MS = 8_000;
@@ -68,8 +69,14 @@ async function checkProvider(): Promise<Connections['provider']> {
   }
 }
 
+/** An indexer was changed (a new key, switched, removed) on the Indexers page (#330): the next read of the
+ *  connections checks again instead of showing the last minute's check. */
+export function noteIndexerChanged(): void {
+  last = null;
+}
+
 /** The indexer's answer to a request, in words: its error description, or the request's failure. */
-async function checkIndexer(ix: { name: string; url: string; apiKey: string }): Promise<IndexerState> {
+export async function checkIndexer(ix: { name: string; url: string; apiKey: string }): Promise<IndexerState> {
   const now = new Date().toISOString();
   let state: IndexerState;
   try {
@@ -120,10 +127,10 @@ async function checkTmdb(key: string): Promise<{ ok: boolean; why?: string }> {
   }
 }
 
-async function checkTvdb(key: string): Promise<{ ok: boolean; why?: string }> {
+async function checkTvdb(key: string, pin?: string): Promise<{ ok: boolean; why?: string }> {
   try {
     const r = await fetch('https://api4.thetvdb.com/v4/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apikey: key }), signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tvdbLoginBody(key, pin)), signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
     });
     if (r.ok) return { ok: true };
     return { ok: false, why: r.status === 401 ? 'TVDB says this key is not valid' : `TVDB answered ${r.status}` };
@@ -132,9 +139,9 @@ async function checkTvdb(key: string): Promise<{ ok: boolean; why?: string }> {
   }
 }
 
-async function checkLookups(): Promise<Connections['lookups']> {
-  const { tmdbApiKey, tvdbApiKey } = config.searchConfig ?? {};
-  const [tmdb, tvdb] = await Promise.all([tmdbApiKey ? checkTmdb(tmdbApiKey) : null, tvdbApiKey ? checkTvdb(tvdbApiKey) : null]);
+export async function checkLookups(): Promise<Connections['lookups']> {
+  const { tmdbApiKey, tvdbApiKey, tvdbPin } = config.searchConfig ?? {};
+  const [tmdb, tvdb] = await Promise.all([tmdbApiKey ? checkTmdb(tmdbApiKey) : null, tvdbApiKey ? checkTvdb(tvdbApiKey, tvdbPin) : null]);
   const tmdbTone: Tone = !tmdb ? 'off' : tmdb.ok ? 'ok' : 'danger';
   const tvdbTone: Tone = !tvdb ? 'off' : tvdb.ok ? 'ok' : 'danger';
   const tvdbLine = !tvdb ? 'TVDB not set (optional)' : tvdb.ok ? 'TVDB connected' : tvdb.why!;

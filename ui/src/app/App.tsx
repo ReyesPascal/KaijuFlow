@@ -15,6 +15,7 @@ import { PlaybackPage } from '@/pages/playback/PlaybackPage';
 import { InstallPage } from '@/pages/install/InstallPage';
 import { TryItStep } from '@/setup/TryIt';
 import { AccountPage } from '@/pages/Account';
+import { IndexersPage } from '@/pages/indexers/IndexersPage';
 
 /** The pages built so far; the others are stubs saying what will be there. */
 const built: Partial<Record<PageId, (p: Page) => ReactNode>> = {
@@ -24,6 +25,7 @@ const built: Partial<Record<PageId, (p: Page) => ReactNode>> = {
   playback: () => <PlaybackPage />,
   install: () => <InstallPage />,
   account: () => <AccountPage />,
+  indexers: () => <IndexersPage />,
 };
 
 /** The setup steps built so far; the rest are stubs until their tickets. */

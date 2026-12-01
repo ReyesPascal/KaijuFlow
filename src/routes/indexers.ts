@@ -33,7 +33,7 @@ function validateIndexerTimeoutFields(body: { timeout?: unknown; timeoutEnabled?
  * Users often paste just the base URL (e.g. https://indexer.example.com)
  * when they mean https://indexer.example.com/api.
  */
-function normalizeNewznabUrl(raw: string): string {
+export function normalizeNewznabUrl(raw: string): string {
   if (!raw) return raw;
   const trimmed = raw.replace(/\/+$/, '');
   // Already ends with /api — nothing to do
