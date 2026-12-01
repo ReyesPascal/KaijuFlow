@@ -6,6 +6,7 @@ answers (fixtures/2026-11-24-live-clues/README.md) and run once right after a ch
 import copy
 import json
 import os
+import re
 import unittest
 from unittest import mock
 
@@ -18,7 +19,7 @@ import nntp
 import yenc
 from test_evidence import CHECK, FailedPlayWorld
 from test_quickcheck import CheckWorld, check_cfg, read, run_check
-from test_diagnosis import DEAD_PACK, HHWEB, READ_ERROR, SIC, TWILIGHT, TWO_REFUSALS
+from test_diagnosis import CTRLHD, DEAD_PACK, HHWEB, READ_ERROR, SIC, TWILIGHT, TWO_REFUSALS, WIRE_S0407
 from test_settings import SECRET, make_copies
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -164,6 +165,82 @@ class AltMountAnswerTest(unittest.TestCase):
         got = self.ask(READ_ERROR, PLAYWEB)
         self.assertEqual(got['answer'], 'no', got['facts'])
         self.assertEqual(got['facts'], ['queue item 11: Successfully processed queue item'])
+
+
+class EpisodeNameUnreadTest(unittest.TestCase):
+    """altmount-episode-name-unread on The Wire's capture (fixtures/2026-12-01-episode-match/), its WARN line's file list
+    changed to the edge cases the captures do not hold."""
+
+    def ask(self, files=None, season=4, episode=7, release=CTRLHD, listed=None, nzb_name=None):
+        """`listed` is the available_files value as slog writes it; by default the files joined in brackets, quoted."""
+        ev = evidence.read(WIRE_S0407)
+        warn = 'msg="No media file in Stremio release matched the requested episode"'
+        if files is not None or listed is not None:
+            listed = listed or '"[' + ' '.join(files) + ']"'
+            ev.am_lines = [re.sub(r'season=\d+ episode=\d+ available_files="\[.*\]"',
+                                  lambda m: f'season={season} episode={episode} available_files={listed}', line)
+                           if warn in line else line for line in ev.am_lines]
+        if nzb_name is not None:  # the Source renamed in AltMount's lines and its own steps alike
+            ev.am_lines = [line.replace(f'nzb_name={CTRLHD}', f'nzb_name={nzb_name}') for line in ev.am_lines]
+        return clues.run('altmount-episode-name-unread', ev, {'release': release})
+
+    def test_a_name_holding_spaces_is_named_whole(self):
+        got = self.ask(['The Wire S0406 1080p.mkv', 'The Wire S0407 1080p.mkv', 'The Wire S0408 1080p.mkv'])
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertEqual(got['facts'][1], "The Wire S0407 1080p.mkv names S04E07 as S0407, with no E, which AltMount "
+                                          "v0.4.0's matcher does not read")
+
+    def test_a_three_digit_episode_is_read(self):
+        got = self.ask(['Show.S01070.mkv', 'Show.s01071.mkv'], season=1, episode=71)
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][1].startswith('Show.s01071.mkv names S01E71 as s01071'), got['facts'])
+
+    def test_another_episode_or_a_longer_number_is_not_it(self):
+        got = self.ask(['Show.S0406.mkv', 'Show.S04071.mkv', 'Show.XS0407.mkv'])
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertEqual(got['facts'][1], 'none of the 3 files AltMount listed names S04E07 with no E (as S0407)')
+
+    def test_a_name_with_its_sxxeyy_marker_too_is_not_it(self):
+        got = self.ask(['Show.S04E07.S0407.mkv'])
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_no_such_warn_line_answers_no(self):
+        ev = evidence.read(WIRE_S0407)
+        ev.am_lines = [line for line in ev.am_lines if 'No media file in Stremio release' not in line]
+        got = clues.run('altmount-episode-name-unread', ev, {'release': CTRLHD})
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn('says no media file in the Stremio release matched the requested episode', got['facts'][0])
+
+    def test_one_file_listed_unquoted_is_read(self):  # slog quotes a value only when it holds a space, = or "
+        got = self.ask(listed='[The.Wire.S0407.mkv]')
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][1].startswith('The.Wire.S0407.mkv names S04E07'), got['facts'])
+
+    def test_no_file_listed_answers_no(self):
+        got = self.ask(listed='[]')
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertEqual(got['facts'][1], 'none of the 0 files AltMount listed names S04E07 with no E (as S0407)')
+
+    def test_a_quoted_nzb_name_is_this_sources_line(self):
+        got = self.ask(['Show.S0407.mkv'], nzb_name=f'"{CTRLHD}"')
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+    def test_a_dotted_word_mid_name_does_not_cut_the_name(self):
+        got = self.ask(['Show 1080p.WEB S0407.mkv'])
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][1].startswith('Show 1080p.WEB S0407.mkv names'), got['facts'])
+
+    def test_a_folder_named_ssee_is_not_the_file(self):
+        got = self.ask(['Show.S0407.Extras/Show.Behind.The.Scenes.mkv'])
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_an_escaped_quote_in_a_name_is_read_as_a_quote(self):
+        got = self.ask(listed='"[Show \\"Pilot\\" S0407.mkv]"')
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][1].startswith('Show "Pilot" S0407.mkv names'), got['facts'])
+
+    def test_a_failure_with_no_source_cannot_tell(self):
+        self.assertEqual(self.ask(release=None)['answer'], "can't tell")
 
 
 class YencTest(unittest.TestCase):
