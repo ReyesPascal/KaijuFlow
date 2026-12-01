@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import unittest
 
@@ -348,8 +349,18 @@ class StoredFailuresTest(unittest.TestCase):
 
 
 def casebook_copy(case):
+    """A copy of the repo's Casebook as the tests were written for: no entry proved fixed or reopened yet (the live
+    Casebook's real proofs, from build-fix-1130 on, would move the scoreboard's counts)."""
     folder = os.path.join(tempdir(case), 'casebook')
     shutil.copytree(casebook.FOLDER, folder)
+    for name in os.listdir(folder):
+        if name.endswith('.md'):
+            path = os.path.join(folder, name)
+            text = open(path).read()
+            new = re.sub(r'(?m)^status: (proved fixed|reopened)$', 'status: fix in progress', text, count=1)
+            if new != text:
+                open(path, 'w').write(new)
+    casebook.write_index(folder)
     return folder
 
 
