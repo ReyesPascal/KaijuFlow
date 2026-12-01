@@ -41,7 +41,8 @@ import { recall } from '../play/sourceMemory.js';
 import type { ReleaseSource } from '../play/types.js';
 import { requestContext } from '../requestContext.js';
 import { parseAnimeId, resolveAnimeId } from '../anime/animeIdResolver.js';
-import { isDatabaseLoaded } from '../anime/animeDatabase.js';
+import { isDatabaseLoaded, lookupByImdbId } from '../anime/animeDatabase.js';
+import { animeNumbers } from '../anime/animeNumbering.js';
 import { resolveEpisodeCountFromTvdbId, resolveTmdbExternalIds } from '../idResolver.js';
 import { getSelfUrl } from '../utils/selfUrl.js';
 
@@ -172,6 +173,13 @@ async function resolveTitleAndBuildSearchCtx(args: {
     }
   }
 
+  // An anime episode's numbers (#384): counted straight through, and its own cour's (the Anime-Lists offsets of its
+  // TVDB show).
+  const showTvdbId = tvdbIdFromRequest ?? (animeResolved?.tvdbId ? parseInt(animeResolved.tvdbId, 10) : undefined) ?? lookupByImdbId(imdbId)?.tvdbId;
+  const numbers = titleInfo.isAnime && type === 'series'
+    ? animeNumbers({ season, episode, absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber, tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount, priorSeasonsEpisodeCount: titleInfo.priorSeasonsEpisodeCount, tvdbId: showTvdbId })
+    : undefined;
+
   const searchCtx: SearchContext = {
     type, imdbId,
     title: titleInfo.title,
@@ -192,6 +200,7 @@ async function resolveTitleAndBuildSearchCtx(args: {
     runtime: titleInfo.runtime,
     animeResolvedIds: animeResolved ?? undefined,
     tvdbIdFromRequest,
+    ...(numbers && (numbers.absolute !== undefined || numbers.own) ? { animeNumbers: numbers } : {}),
   };
 
   return { titleInfo, searchCtx };

@@ -19,6 +19,7 @@ import { waysOf, idWaysOf, foundBy, foundByName, nameWay, idWay, withNames, merg
 import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
+import type { AnimeNumbers } from '../anime/animeNumbering.js';
 
 // When SEARCH_TIMEOUT env is set, force it onto every Newznab indexer for this search cycle.
 // Returns the original reference when no override is active — no allocation cost in the common path.
@@ -74,6 +75,9 @@ export interface SearchContext {
   // `tvdb:` prefix. Seeds resolvedIds.tvdb directly so indexer searches use
   // tvdbid= without needing an IMDB id to drive resolveExternalId.
   tvdbIdFromRequest?: number;
+  /** An anime episode's numbers (#384): counted straight through, and its own cour's (Anime-Lists). Kaiju Search asks
+   *  by them from its first search, and Search Flow takes a release that fits one as sure. */
+  animeNumbers?: AnimeNumbers;
 }
 
 /**
@@ -373,6 +377,10 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       console.log(`🎌 Newznab anime dual-title fan-out: querying primary + ${additionalTitles!.length} alt(s)`);
     }
 
+    // An anime episode is asked by its numbers from the first search (#384), so its zero-result absolute fallback goes.
+    const animeNumbers = ctx.animeNumbers;
+    const fromStart = isAnime && type === 'series' && (animeNumbers?.absolute !== undefined || !!animeNumbers?.own);
+
     // Search across all enabled indexers, each with its own methods and resolved IDs
     const searchPromises = enabledIndexers
       .map(async (indexer) => {
@@ -406,6 +414,21 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                   }
                 }
               }
+            }
+
+            // An anime episode by its numbers from the first search (#384): by each name asked, counted straight
+            // through ("One Piece 1071"), and by its own cour's name in that cour's numbering ("Spy x Family Part 2 02").
+            if (fromStart && season !== undefined && episode !== undefined) {
+              const { absolute, own } = animeNumbers!;
+              const byNumber = (name: string, n: number, why: string) => withSubBuffer(`TV text search [${why}: "${name} ${n}"]`, () => searcher.searchTVShow(
+                imdbId, name, season, episode, episodesInSeason, year, country, undefined, 'text', name === title ? additionalTitles : undefined, titleYear,
+                { numberingScheme: 'number', absoluteEp: n }));
+              if (absolute !== undefined) {
+                for (const name of new Set([title, ...(additionalTitles ?? [])])) {
+                  tasks.push(byNumber(name, absolute, 'absolute').then(r => foundByName(r, name, 'absolute')));
+                }
+              }
+              if (own) tasks.push(byNumber(own.name, own.episode, 'own cour').then(r => foundBy(r, `name:manami:own`)));
             }
 
             if (type === 'series' && season !== undefined) {
@@ -573,6 +596,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       && season !== undefined
       && episode !== undefined
       && SEARCH_SWITCHES.absoluteEpisodeFallback
+      && !fromStart
     ) {
       const retryIndexers = enabledIndexers.filter(i => !timedOutIndexers.has(i.name));
       if (retryIndexers.length === 0 && enabledIndexers.length > 0) {
@@ -689,6 +713,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
           && season !== undefined
           && episode !== undefined
           && SEARCH_SWITCHES.absoluteEpisodeFallback
+          && !fromStart
         ) {
           // Same three-tier source chain as the primary-title block above. The
           // values are imdbId-scoped on titleResolve so alt-title iterations

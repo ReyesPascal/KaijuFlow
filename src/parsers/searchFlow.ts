@@ -37,6 +37,10 @@ export interface FlowTitle {
   /** Other TMDB/TVDB names of the title the search does not ask by (TVDB's aliases, TMDB's alternative titles): a
    *  maybe that fits one is sure (extra proof, #286). */
   knownNames?: string[];
+  /** An anime episode's numbers, each with the names it goes with (#384): its number counted straight through with the
+   *  title's names, its own cour's with that cour's name. A release whose name is followed by its number is kept and
+   *  sure (extra proof). */
+  numbers?: { names: string[]; episode: number }[];
 }
 
 /** How sure a Source in the list is, and why. */
@@ -291,7 +295,7 @@ export function nameKeeps(name: string, release: string, year?: string, country?
   const s = searching.getStore();
   if (s === undefined) return false;
   const strict = strictMatch(release, s.title);
-  if (strict.ok || fitsKnownName(release, s.title)) return true;
+  if (strict.ok || fitsKnownName(release, s.title) || fitsNumber(release, s.title, strict.against === true)) return true;
   if (s.dropped) {
     const key = s.indexer ?? '';
     if (!s.dropped.has(key)) s.dropped.set(key, new Map());
@@ -312,6 +316,7 @@ export function yearlessFilmKeeps(name: string, release: string, year?: string, 
 export function flowTitleOf(ctx: {
   type: string; title: string; year?: string; season?: number; episode?: number; country?: string; titleYear?: string;
   additionalTitles?: string[]; searchAliases?: string[]; episodeAired?: string; knownNames?: string[]; runtime?: number;
+  animeNumbers?: { absolute?: number; own?: { name: string; episode: number } };
 }): FlowTitle {
   const otherNames = [...new Set([...(ctx.additionalTitles ?? []), ...(ctx.searchAliases ?? [])].filter(n => n && n !== ctx.title))];
   return {
@@ -320,12 +325,25 @@ export function flowTitleOf(ctx: {
     country: ctx.country, titleYear: ctx.titleYear,
     ...(ctx.knownNames?.length ? { knownNames: ctx.knownNames.filter(n => n && n !== ctx.title && !otherNames.includes(n)) } : {}),
     ...(ctx.runtime ? { runtime: ctx.runtime } : {}),
+    ...(numbersOf(ctx, otherNames)),
   };
 }
 
+/** An anime episode's numbers with the names each goes with (#384): counted straight through with every name of the
+ *  title, its own cour's episode with the cour's name. */
+function numbersOf(ctx: Parameters<typeof flowTitleOf>[0], otherNames: string[]): Pick<FlowTitle, 'numbers'> {
+  const { absolute, own } = ctx.animeNumbers ?? {};
+  const numbers = [
+    ...(absolute !== undefined ? [{ names: [ctx.title, ...otherNames, ...(ctx.knownNames ?? [])].filter(Boolean), episode: absolute }] : []),
+    ...(own ? [{ names: [own.name], episode: own.episode }] : []),
+  ];
+  return numbers.length > 0 ? { numbers } : {};
+}
+
 /** The kinds of extra proof that make a maybe sure (#286): the ID search returned it too, the video file inside its NZB
- *  fits, its runtime or its size fits, or it fits another TMDB/TVDB name of the title. */
-export type FlowProof = 'id' | 'nzb video' | 'runtime' | 'size' | 'other name';
+ *  fits, its runtime or its size fits, it fits another TMDB/TVDB name of the title, or an anime's number follows its
+ *  name (#384). */
+export type FlowProof = 'id' | 'nzb video' | 'runtime' | 'size' | 'other name' | 'episode number';
 
 /** A Source of a title's list as Search Flow marks it: its release name, and what Kaiju Search knows of it: the ways
  *  that found it, its size (bytes) and its own runtime (seconds, the indexer's). */
@@ -349,6 +367,32 @@ function fitsKnownName(release: string, title: FlowTitle): string | undefined {
   return (title.knownNames ?? []).find(n => strictMatch(release, { ...title, name: n, otherNames: [] }).ok);
 }
 
+/** A word that numbers an episode: `1071`, `e1071`, `ep1071`, each maybe with a version (`1071v2`). */
+const NUMBERED = /^(?:e|ep)?(\d{1,4})(?:v\d)?$/;
+/** Words a fansub name may put between a name and its number: `ep`, `episode`, `e` (`One Piece - Episode 1071`). */
+const NUMBER_WORDS = new Set(['e', 'ep', 'episode']);
+
+/**
+ * The anime number a release's name is followed by, with the name (#384): `[SubsPlease] One Piece - 1071 (1080p)`,
+ * `One.Piece.E1071.1080p` fit One Piece's 1071. The number must be the next word after the name (past `ep` or
+ * `episode`), not followed by another number (`Show 2 - 05` is not episode 2); none when the release's name says
+ * another season or episode (`against`, the strict rule's), as no proof makes that sure.
+ */
+function fitsNumber(release: string, title: FlowTitle, against: boolean): { name: string; episode: number } | undefined {
+  if (against || !title.numbers?.length) return undefined;
+  const rel = words(release);
+  for (const { names, episode } of title.numbers) {
+    for (const name of names) {
+      for (let j of after(rel, words(name))) {
+        while (NUMBER_WORDS.has(rel[j])) j++;
+        const m = full(NUMBERED, rel[j]);
+        if (m && Number(m[1]) === episode && !isDigits(rel[j + 1])) return { name, episode };
+      }
+    }
+  }
+  return undefined;
+}
+
 /**
  * The extra proof a maybe has in its list, with why; none when it has none. The ID search and the runtime back only a
  * name the loose rule keeps (an indexer files a release under a wrong ID, many films run as long); another TMDB/TVDB
@@ -364,6 +408,8 @@ function listProof(source: FlowSource, title: FlowTitle, loose: boolean, against
   if (twin) return { proof: 'size', why: `it is the size of a sure Source, ${twin.title}` };
   const other = fitsKnownName(source.title, title);
   if (other) return { proof: 'other name', why: `it fits another name of the title, "${other}"` };
+  const numbered = fitsNumber(source.title, title, against);
+  if (numbered) return { proof: 'episode number', why: `its number fits, "${numbered.name}" episode ${numbered.episode}` };
   return undefined;
 }
 
