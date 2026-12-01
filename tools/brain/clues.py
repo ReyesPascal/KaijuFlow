@@ -1,7 +1,7 @@
 """The Clue library (spec #279, #283): small reusable yes / no / can't-tell tests, registered here by name.
 
 A Clue answers one question about one failure from its evidence folder (or, from #284, a live read-only look at Usenet
-or AltMount): it is a function `(evidence, failure) -> (answer, facts)`, `evidence` an `evidence.Saved`, `failure` the
+or AltMount, and from #287 a live search of the indexers through the stand-in): it is a function `(evidence, failure) -> (answer, facts)`, `evidence` an `evidence.Saved`, `failure` the
 failure Diagnosis is proving (`release`, the Source that failed, or None for a play with no failed Source; `kind`;
 `step`, its failing step line), `answer` one of YES, NO, CANT, and `facts` the lines and fields it saw, quoted from the
 evidence so every claim can be checked against it. A Casebook entry's `confirm` is a recipe of Clue names, each with the
@@ -629,3 +629,283 @@ def segment_crc_bad(evidence, failure, usenet):
     if damaged:
         return YES, facts
     return (NO if read == len(picks) else CANT), facts
+
+
+# --------------------------------------------------------------------------- live indexer Clues (#287)
+#
+# A play with nothing to play has no Source and no NZB, so the Usenet Clues have nothing to ask; what fades is what the
+# indexers hold. A live search Clue asks the indexers the play's own searches asked, through the stand-in in record mode
+# on an empty store of its own (brainrun.StandinSearch; rules.md, "Every indexer request goes through the stand-in,
+# untouched"), each request counted by the allowance: `(evidence, failure, search) -> (answer, facts)`, `search(slug,
+# params)` giving (status, body), or None when the indexer could not be reached. It is asked once per nothing-to-play
+# play right after the check (diagnosis.live_searches), its answer kept in the evidence folder's live.json under `play`,
+# and the Clue registered under the same name in CLUES reads that kept answer.
+
+LIVE_SEARCH = {}
+NOTHING = 'nothing to play'
+
+
+def live_search_clue(name, question):
+    """Registers a live search Clue under `name` in LIVE_SEARCH, and in CLUES the reader of its kept answer."""
+    def register(fn):
+        LIVE_SEARCH[name] = fn
+        clue(name, question)(lambda evidence, failure: kept_play_answer(evidence, failure, name))
+        return fn
+    return register
+
+
+def kept_play_answer(evidence, failure, name):
+    if failure.get('release') or failure.get('kind') != NOTHING:
+        return CANT, [f"the failure is a {failure.get('kind')}, not a play with nothing to play, so the indexers were not "
+                      'asked about it']
+    play = evidence.live.get('play')
+    if not play:
+        return CANT, [f'{name} was not asked live: the live searches did not run after this check']
+    if play.get('error'):
+        return CANT, [f"the live searches could not run after this check: {play['error']}"]
+    kept = (play.get('clues') or {}).get(name)
+    if kept is None:
+        return CANT, [f'{name} was not asked live after this check']
+    return kept['answer'], [f"asked live at {play.get('t')}"] + list(kept['facts'])
+
+
+def run_live_search(name, evidence, failure, search):
+    """{'clue', 'answer', 'facts'} of one live search Clue, asked now. A Clue that raises answers can't tell, with the
+    error."""
+    try:
+        answer, facts = LIVE_SEARCH[name](evidence, failure, search)
+    except Exception as e:  # noqa: BLE001  (an indexer that drops the connection never stops the other Clues)
+        answer, facts = CANT, [br.scrub_text(f'the Clue failed: {type(e).__name__}: {e}')]
+    return {'clue': name, 'answer': answer, 'facts': [fact(f) for f in facts]}
+
+
+STANDIN_REQUEST = re.compile(r'^(RECORD|HIT|MISS|ERROR) (\S+) api (\S.*?)(?: -> (\d+)\b.*| from=.*)?$')
+ITEM = re.compile(rb'<item\b.*?</item>', re.DOTALL)
+TAG = r'<{0}\b[^>]*>(.*?)</{0}>'
+ATTR = re.compile(r'<newznab:attr\s+name="([^"]*)"\s+value="([^"]*)"')
+ENCLOSURE_LENGTH = re.compile(r'<enclosure\b[^>]*\blength="(\d+)"')
+YEAR = re.compile(r'(?<![A-Za-z0-9])((?:19|20)\d\d)(?![A-Za-z0-9])')
+# a name holding one of these is an episode, a season or a part of a series: never the film
+EPISODE = re.compile(r'(?<![A-Za-z0-9])(?:S\d{1,2}[ ._-]*E\d{1,4}|S\d{1,2}|E\d{2,4}|ep\.?[ ._-]*\d+|episode|season'
+                     r'|\d{1,2}x\d{2,3})(?![A-Za-z0-9])|\s-\s\d{1,4}(?=\s|$|\[|\()', re.IGNORECASE)
+# where a release name's own words end and its tags begin (a year ends them too)
+TAG_WORDS = {'480p', '576p', '720p', '1080p', '1080i', '2160p', '4k', 'uhd', 'hd', 'sd', 'bluray', 'bdrip', 'brrip',
+             'bdremux', 'remux', 'web', 'webrip', 'webdl', 'hdtv', 'dvdrip', 'dvd', 'hdrip', 'x264', 'x265', 'h264', 'h265',
+             'hevc', 'avc', 'hdr', 'hdr10', 'dv', 'proper', 'repack', 'internal', 'multi', 'dual', 'uncut', 'extended',
+             'remastered', 'imax', '10bit', 'aac', 'ddp', 'dts', 'ac3', 'subbed', 'dubbed', 'complete'}
+# not a service's tag (NF, AMZN): `Battle.Through.the.Heavens.NF.182` is an episode whose number follows it
+FILLER = {'movie', 'film', 'the', 'of', 'a', 'an', 'and'}  # words a film's release may add to its name
+HITS_SHOWN = 5
+TOTAL = re.compile(rb'<newznab:response\b[^>]*\btotal="(\d+)"')
+SEARCH_LIMIT = 100  # results asked per search: one request each, however many come back
+
+
+def words(text):
+    return re.findall(r'[a-z0-9]+', text.lower())
+
+
+def main_name(label):
+    """The title's main name, the part of its label before a subtitle (`Battle Through the Heavens: The Battle of Two
+    Emperors` -> `Battle Through the Heavens`): what a release names first, the subtitle often in other words."""
+    return re.split(r':\s| - ', label, maxsplit=1)[0].strip()
+
+
+def play_searches(evidence):
+    """[(slug, {param: value}, status or None)] of every api request the play sent the stand-in, from its logs/standin.log,
+    in order; status None for a MISS (no answer)."""
+    out = []
+    path = os.path.join(evidence.folder, 'logs', 'standin.log')
+    try:
+        with open(path, errors='replace') as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        m = STANDIN_REQUEST.match(line.strip())
+        if not m:
+            continue
+        params = dict(p.split('=', 1) if '=' in p else (p, '') for p in m.group(3).split('&'))
+        out.append((m.group(2), params, int(m.group(4)) if m.group(4) else (200 if m.group(1) == 'HIT' else None)))
+    return out
+
+
+def kept_answer(evidence, slug, params):
+    """The bytes of the play's kept answer (answers/<slug>/) to one search, or None when it was not kept."""
+    d = os.path.join(evidence.folder, 'answers', slug)
+    request = 'api ' + '&'.join(f'{k}={v}' for k, v in params.items())
+    try:
+        names = sorted(n[:-len('.meta.json')] for n in os.listdir(d) if n.endswith('.meta.json'))
+    except OSError:
+        return None
+    for n in names:
+        try:
+            with open(os.path.join(d, n + '.meta.json')) as f:
+                if json.load(f).get('request') != request:
+                    continue
+            with open(os.path.join(d, n + '.body'), 'rb') as f:
+                return f.read()
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def hits(body):
+    """[{'title', 'categories' (the <category> text, then each newznab category), 'size' (bytes or None), 'imdb'}] of a
+    newznab search answer's items."""
+    import html
+    out = []
+    for raw in ITEM.findall(body):
+        item = raw.decode('utf-8', 'replace')
+        title = re.search(TAG.format('title'), item, re.DOTALL)
+        text = re.search(TAG.format('category'), item, re.DOTALL)
+        attrs = [(k, html.unescape(v)) for k, v in ATTR.findall(item)]
+        size = next((v for k, v in attrs if k == 'size'), None) or (ENCLOSURE_LENGTH.search(item) or [None, None])[1]
+        out.append({'title': html.unescape(title.group(1).strip()) if title else '',
+                    'categories': ([html.unescape(text.group(1).strip())] if text and text.group(1).strip() else [])
+                    + [v for k, v in attrs if k == 'category'],
+                    'size': int(size) if size and size.isdigit() else None,
+                    'imdb': next((v for k, v in attrs if k == 'imdb'), None)})
+    return out
+
+
+def release_of(name, title, names, year):
+    """(True, why) when the release `name` is of the film: its name, after any leading [group] tags, begins with the
+    title's main name, and every word after it up to its first tag (a resolution, a source, a codec, a year, a bracket)
+    is a word of the title's names or `movie`, `film`, `the`, `of`, `a`, `an`, `and`; it holds no episode or season
+    marker (SxxEyy, Sxx, Exx, epN, `- 219`), and no year other than the play's. Else (False, why)."""
+    head = re.sub(r'^\s*"?(?:\s*[\[(【][^\])】]*[\])】])+', '', name)
+    marker = EPISODE.search(name)
+    if marker:
+        return False, f'an episode or season marker ({marker.group(0).strip()})'
+    other = [y for y in YEAR.findall(name) if y != str(year)]
+    if other:
+        return False, f'another year ({other[0]})'
+    head = re.split(r'[\[(【]', head, maxsplit=1)[0]
+    got, main = words(head), words(main_name(title))
+    if got[:len(main)] != main:
+        return False, f'a name not beginning with {main_name(title)}'
+    allowed = FILLER | {w for n in names for w in words(n)}
+    for w in got[len(main):]:
+        if w in TAG_WORDS or YEAR.fullmatch(w) or re.fullmatch(r'\d{3,4}p', w):
+            break
+        if w not in allowed:
+            return False, f'a word not in the title\'s names ({w})'
+    return True, ''
+
+
+def _gb(size):
+    return f'{size / 1e9:.1f} GB' if size else 'size not given'
+
+
+def _missed_by(hit, params):
+    """Why one of the play's searches did not return `hit`: its year not in the name, its category not the hit's, a word
+    of its query not in the name, or an id the hit does not carry."""
+    why, name = [], words(hit['title'])
+    q = params.get('q')
+    if q:
+        qw = words(q)
+        if qw and YEAR.fullmatch(qw[-1]) and qw[-1] not in name:
+            why.append(f'the year {qw[-1]}, not in the name')
+            qw = qw[:-1]
+        lacking = [w for w in qw if w not in name]
+        if lacking:
+            why.append(f"the words {', '.join(lacking)}, not in the name")
+    cat = params.get('cat')
+    if cat:
+        wanted = cat.split(',')
+        nums = [c for c in hit['categories'] if c.isdigit()]
+        if nums and not any(n == w or (w.endswith('000') and n[:1] == w[:1]) for n in nums for w in wanted):
+            why.append(f"category {cat}, not {'/'.join(nums)}")
+    if params.get('imdbid') and (hit.get('imdb') or '').lstrip('t') != params['imdbid'].lstrip('t'):
+        why.append('no IMDb id on the hit' if not hit.get('imdb') else f"the hit's IMDb id {hit['imdb']}")
+    return why
+
+
+def _search_text(params):
+    return '&'.join(f'{k}={v}' for k, v in params.items() if k != 'extended')
+
+
+@live_search_clue('search-missed-yearless-release',
+                  "Did a search with no year and no category find a release of the title that the play's own searches "
+                  'did not?')
+def search_missed_yearless_release(evidence, failure, search):
+    """One `t=search&q=<main name>` (no year, no category, up to SEARCH_LIMIT results) of each indexer the play's own
+    searches asked: one search per indexer, two with two switched on. Yes when a hit is a release of the film
+    (release_of) that none of the play's kept answers holds, with which of its searches missed it and why; no when no
+    hit is; can't tell when an indexer answered with an error or its limit, or a play's answer was not kept and a hit
+    might be in it. A series' episode is not asked about: its matching is another question."""
+    if failure.get('release') or failure.get('kind') != NOTHING:
+        return CANT, [f"the failure is a {failure.get('kind')}, not a play with nothing to play"]
+    meta = evidence.meta
+    kind, title = (meta.get('title') or [None])[0], meta.get('label') or ''
+    if kind != 'movie':
+        return CANT, [f'{title} is not a film: only a film is asked about']
+    own = play_searches(evidence)
+    slugs = list(dict.fromkeys(slug for slug, _, _ in own))
+    if not slugs:
+        return CANT, ['the play sent the stand-in no search, so no indexer is known to ask']
+    years = [w for _, p, _ in own for w in words(p.get('q', ''))[-1:] if YEAR.fullmatch(w)]
+    year = years[0] if years else None
+    names = [title] + list(dict.fromkeys(' '.join(words(p['q'])[:-1] if year and words(p['q'])[-1:] == [year]
+                                                  else words(p['q'])) for _, p, _ in own if p.get('q')))
+    kept, unkept = set(), []
+    for slug, params, status in own:
+        body = kept_answer(evidence, slug, params)
+        if body is None:
+            unkept.append(f"{slug} {_search_text(params)}")
+        else:
+            kept |= {(slug, h['title']) for h in hits(body)}
+    main = main_name(title)
+    facts = [f"searched {', '.join(slugs)}: t=search&q={main} (no year, no category, up to {SEARCH_LIMIT} hits)",
+             f'a hit counts when its name, after any [group] tag, begins with {main}, adds only words of the title\'s '
+             f"names (or movie, film) before its tags, and holds no episode or season marker and no year but {year or 'none'}"]
+    found, trouble, other = [], [], {}
+    for slug in slugs:
+        got = search(slug, {'t': 'search', 'q': main, 'extended': '1', 'limit': str(SEARCH_LIMIT)})
+        if got is None:
+            trouble.append(f'{slug} did not answer')
+            continue
+        status, body = got
+        import indexer_standin  # the stand-in's own reading of a limit and an error answer
+        if indexer_standin.is_limit(status, body):
+            trouble.append(f'{slug} says its limit is reached ({status})')
+            continue
+        if status != 200 or indexer_standin.has_error(body):
+            trouble.append(f'{slug} answered {status} with an error')
+            continue
+        items, total = hits(body), TOTAL.search(body)
+        mine = 0
+        for h in items:
+            ok, why = release_of(h['title'], title, names, year)
+            if not ok:
+                why = why.split(' (')[0]
+                other[why] = other.get(why, 0) + 1
+                continue
+            mine += 1
+            if (slug, h['title']) not in kept and (slug, h['title']) not in [(s, x['title']) for s, x in found]:
+                found.append((slug, h))
+        of = f' of {int(total.group(1))}' if total and int(total.group(1)) > len(items) else ''
+        facts.append(f'{slug}: {len(items)} hits{of}, {mine} of them a release of the film')
+    if other:
+        facts.append('not counted: ' + ', '.join(f'{n} with {why}' for why, n in sorted(other.items(), key=lambda x: -x[1])))
+    shown = []
+    for slug, h in found[:HITS_SHOWN]:
+        has_year = f'the year {year} in its name' if year and year in words(h['title']) else 'no year in its name'
+        shown.append(f"{slug}: {h['title']} (category {', '.join(h['categories']) or 'not given'}; {_gb(h['size'])}; "
+                     f'{has_year})')
+    for slug in dict.fromkeys(s for s, _ in found):
+        theirs = [h for s, h in found if s == slug]
+        for s, params, _ in own:
+            if s != slug:
+                continue
+            why = list(dict.fromkeys(w for h in theirs for w in _missed_by(h, params)))
+            shown.append(f"the play's search of {slug} {_search_text(params)} missed "
+                         f"{'it' if len(theirs) == 1 else f'these {len(theirs)}'}: {'; '.join(why) or 'no reason in their names or categories'}")
+    if found and not unkept:
+        return YES, facts + [f"{len(found)} release name{'' if len(found) == 1 else 's'} of the film that the play's "
+                             'answers did not hold' + (f' (the first {HITS_SHOWN} below)' if len(found) > HITS_SHOWN else '')] + shown
+    if found:
+        return CANT, facts + shown + [f"the play's answer to {u} was not kept, so it may hold them" for u in unkept[:3]]
+    if trouble:
+        return CANT, facts + trouble
+    return NO, facts + ['no hit is a release of the film the play\'s answers did not hold']

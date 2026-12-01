@@ -385,6 +385,11 @@ class RealIO:
         except OSError:
             return None
 
+    def indexer_search(self):
+        """The live search Clues' stand-in (#287): searches sent to the switched-on indexers through the stand-in's own
+        code, on the check's stand-in port (its own stand-in has stopped by then), counted by the allowance."""
+        return StandinSearch(_key_path(self.cfg), self.cfg.get('standin_port', 1340), self.cfg.get('runs_root'))
+
     def usenet(self):
         """The live Clues' one read-only connection to the test copy's AltMount provider (#284), opened at its first
         command."""
@@ -892,32 +897,54 @@ def _get(url, timeout):
         return None
 
 
+class StandinSearch:
+    """Searches sent through the stand-in's own code in record mode (the key file's address, key and dropped parameters)
+    on loopback, on an empty store of its own that is deleted at `close`, so every request reaches the real indexer and
+    nothing is kept (rules.md, "Every indexer request goes through the stand-in, untouched"). `close` adds its RECORD and
+    ERROR lines to the runs root's preflight search log, where the allowance counts each as a search. Used by the
+    preflight's search (ping_search) and the live search Clues (diagnosis.live_searches, #287)."""
+
+    def __init__(self, key_file, port, runs_root, timeout=PING_TIMEOUT_S, listname='ping'):
+        cfg = br.read_json(key_file) or {'indexers': {}}
+        self.port, self.runs_root, self.timeout = port, runs_root, timeout
+        self.store = tempfile.mkdtemp(prefix='search-ping-')
+        try:
+            with open(os.devnull, 'w') as quiet, contextlib.redirect_stderr(quiet):  # its lines go to the search log
+                self.srv = indexer_standin.make_server(cfg, self.store, 'record', listname, port, bind='127.0.0.1')
+        except BaseException:
+            shutil.rmtree(self.store, ignore_errors=True)
+            raise
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def get(self, slug, params):
+        """(status, body) of one request (`params` a query string or a dict), or None when the indexer gave no answer."""
+        query = params if isinstance(params, str) else urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
+        with open(os.devnull, 'w') as quiet, contextlib.redirect_stderr(quiet):
+            got = _get(f'http://127.0.0.1:{self.port}/{urllib.parse.quote(slug)}/api?{query}'
+                       f'&apikey={testbed.STANDIN_API_KEY}', self.timeout)
+        return None if got is None or tuple(got) == NOT_REACHED else got
+
+    def close(self):
+        try:
+            self.srv.shutdown()
+            self.srv.server_close()
+        finally:
+            shutil.rmtree(self.store, ignore_errors=True)
+        lines = self.srv.state.log_lines
+        if self.runs_root and lines:
+            os.makedirs(self.runs_root, exist_ok=True)
+            with open(os.path.join(self.runs_root, PING_LOG), 'a') as f:
+                f.write(''.join(line + '\n' for line in lines))
+
+
 def ping_search(key_file, slugs, port, runs_root, timeout=PING_TIMEOUT_S):
-    """{slug: (status, body), or None when the indexer gave no answer} for one one-result search of each indexer, sent through
-    the stand-in's own code in record mode (the key file's address, key and dropped parameters) on loopback, on an empty
-    store of its own that is deleted after, so every request reaches the real indexer and nothing is kept. Its RECORD and
-    ERROR lines are added to the runs root's preflight search log, where the allowance counts each as a search."""
-    cfg = br.read_json(key_file) or {'indexers': {}}
-    store, out = tempfile.mkdtemp(prefix='search-ping-'), {}
+    """{slug: (status, body), or None when the indexer gave no answer} for one one-result search of each indexer, sent
+    through the stand-in (StandinSearch), each counted by the allowance as a search."""
+    search = StandinSearch(key_file, port, runs_root, timeout)
     try:
-        with open(os.devnull, 'w') as quiet, contextlib.redirect_stderr(quiet):  # its lines go to the search log instead
-            srv = indexer_standin.make_server(cfg, store, 'record', 'ping', port, bind='127.0.0.1')
-            threading.Thread(target=srv.serve_forever, daemon=True).start()
-            try:
-                for slug in slugs:
-                    got = _get(f'http://127.0.0.1:{port}/{urllib.parse.quote(slug)}/api?{PING_REQUEST}'
-                               f'&apikey={testbed.STANDIN_API_KEY}', timeout)
-                    out[slug] = None if got == NOT_REACHED else got
-            finally:
-                srv.shutdown()
-                srv.server_close()
+        return {slug: search.get(slug, PING_REQUEST) for slug in slugs}
     finally:
-        shutil.rmtree(store, ignore_errors=True)
-    if runs_root and srv.state.log_lines:
-        os.makedirs(runs_root, exist_ok=True)
-        with open(os.path.join(runs_root, PING_LOG), 'a') as f:
-            f.write(''.join(line + '\n' for line in srv.state.log_lines))
-    return out
+        search.close()
 
 
 def _error_text(body):
@@ -1656,7 +1683,8 @@ def write_check_ending(cfg, io, check, started, logbuf):
     try:  # Diagnosis runs by itself on a check with a failure (#283), the live read-only Clues first (#284); its report
         # section says if it could not
         # a proved KaijuFlow cause files its fix ticket, unless the check is a dry run (#288)
-        check['diagnosis'] = diagnosis.after_check(run_dir, cfg['runs_root'], usenet=io.usenet, cases=cfg.get('cases'),
+        check['diagnosis'] = diagnosis.after_check(run_dir, cfg['runs_root'], usenet=io.usenet, search=io.indexer_search,
+                                                   cases=cfg.get('cases'),
                                                    agent=io.start_diagnosing_agent, alert=io.alert, book=cfg.get('casebook'),
                                                    tracker=None if cfg.get('tickets_dry_run') else io.tracker())
     except Exception as e:  # noqa: BLE001  (the check's report and verdict come first)
