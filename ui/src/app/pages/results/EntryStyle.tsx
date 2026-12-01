@@ -72,7 +72,7 @@ export function EntryStylePreview({ style, previews: p, hidden, className }: { s
         <span id={head} className="text-[17px] leading-6 font-bold">
           In a player
         </span>
-        <span className="text-[13px] text-text-muted">{WORDS[style].name}, an example at a phone's size</span>
+        <span className="text-[13px] text-text-muted">{WORDS[style].name}, an example list</span>
       </figcaption>
       <div className="w-full max-w-[360px] overflow-hidden rounded-md border border-mock-line bg-mock-bg text-mock-text [font-family:system-ui,sans-serif]">
         <div className="border-b border-mock-line px-4 py-3">
