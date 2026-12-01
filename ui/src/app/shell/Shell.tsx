@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuSe
 import { SearchBox } from '@/search/SearchBox';
 import { Wordmark } from './Wordmark';
 import { useVersion } from './useVersion';
+import { useFailingIndexers } from '@/indexers/failing';
 
 interface Where {
   path: string;
@@ -125,12 +126,10 @@ function PhoneBar({ failing }: { failing: number }) {
   );
 }
 
-/**
- * The frame of every page. `failing` is the number of failing indexers shown beside Indexers (the Status and Indexers
- * pages' tickets feed it; none until then).
- */
-export function Shell({ children, failing = 0 }: { children: ReactNode; failing?: number }) {
+/** The frame of every page, with the number of failing indexers beside Indexers (#330). */
+export function Shell({ children }: { children: ReactNode }) {
   const version = useVersion();
+  const failing = useFailingIndexers();
   return (
     <div className="flex min-h-screen">
       <a

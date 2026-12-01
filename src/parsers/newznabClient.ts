@@ -18,6 +18,26 @@ export interface NewznabParsedResponse {
   results: NZBSearchResult[];
   total?: number;    // from <newznab:response total="...">
   offset?: number;   // from <newznab:response offset="...">
+  apiLimits?: ApiLimits; // from <newznab:apilimits>, when the indexer reports its day's use (#330)
+}
+
+/** The day's use an indexer reports in a search reply: searches (api) and NZB downloads (grab), each with its limit. */
+export interface ApiLimits {
+  searches?: number;
+  searchesMax?: number;
+  downloads?: number;
+  downloadsMax?: number;
+}
+
+/** <newznab:apilimits apiCurrent="16" apiMax="100" grabCurrent="3" grabMax="25"/>; names in any case, any may be missing. */
+function apiLimitsOf(channel: any): ApiLimits | undefined {
+  const a = channel?.['newznab:apilimits']?.[0]?.$;
+  if (!a) return undefined;
+  const lower: Record<string, string> = {};
+  for (const [k, v] of Object.entries(a)) lower[k.toLowerCase()] = String(v);
+  const num = (k: string) => (/^\d+$/.test(lower[k] ?? '') ? Number(lower[k]) : undefined);
+  const limits = { searches: num('apicurrent'), searchesMax: num('apimax'), downloads: num('grabcurrent'), downloadsMax: num('grabmax') };
+  return Object.values(limits).some((v) => v !== undefined) ? limits : undefined;
 }
 
 // Shared Newznab XML parser with pagination metadata
@@ -28,6 +48,7 @@ export async function parseNewznabXmlWithMeta(xmlData: string): Promise<NewznabP
   // Extract pagination from <newznab:response offset="0" total="500" />
   let total: number | undefined;
   let offset: number | undefined;
+  const apiLimits = apiLimitsOf(parsed.rss?.channel?.[0]);
   const newznabResponse = parsed.rss?.channel?.[0]?.['newznab:response']?.[0];
   if (newznabResponse?.$) {
     total = parseInt(newznabResponse.$.total, 10) || undefined;
@@ -35,7 +56,7 @@ export async function parseNewznabXmlWithMeta(xmlData: string): Promise<NewznabP
   }
 
   if (!parsed.rss?.channel?.[0]?.item) {
-    return { results: [], total, offset };
+    return { results: [], total, offset, apiLimits };
   }
 
   const items = parsed.rss.channel[0].item;
@@ -77,7 +98,7 @@ export async function parseNewznabXmlWithMeta(xmlData: string): Promise<NewznabP
     };
   });
 
-  return { results, total, offset };
+  return { results, total, offset, apiLimits };
 }
 
 // Backward-compatible wrapper — extracts NZBSearchResult[] only

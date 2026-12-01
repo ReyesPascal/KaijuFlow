@@ -26,6 +26,7 @@
   --danger-soft: #feebec;
   --focus: #b84300;
   --pop-shadow: 0 12px 32px rgb(0 0 0 / 0.2);
+  --scrim: rgb(16 18 17 / 0.45); /* behind a dialog */
   --radius: 10px;
   --radius-sm: 6px;
   color-scheme: light;
@@ -53,6 +54,7 @@
     --danger-soft: #3b1219;
     --focus: #ff9a52;
     --pop-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+    --scrim: rgb(0 0 0 / 0.6);
     color-scheme: dark;
   }
 }

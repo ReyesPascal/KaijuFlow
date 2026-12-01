@@ -17,6 +17,7 @@ import { parseNewznabXmlWithMeta } from './newznabClient.js';
 import { stripDiacritics, tagSeasonPack, normalizeTitle, extractTitleFromRelease, runSeriesPackQueries, buildSeriesPackPaginationMaxPages, buildSeasonPackPaginationMaxPages, extractSeasonTokens } from './titleMatching.js';
 import { slog, withSubBuffer } from './searchLogger.js';
 import { timeIndexerPage } from '../utils/stepTiming.js';
+import { noteApiLimits } from '../indexers/usage.js';
 
 // Return the proxy exit IP only when pre- and post-request probes agree.
 // A disagreement means the VPN rotated while the axios call was in flight;
@@ -35,6 +36,13 @@ export class UsenetSearcher {
   public timedOut = false;
 
   constructor(private indexer: UsenetIndexer) {}
+
+  /** A search reply's releases. The day's use the indexer reports in it is kept for the Indexers page (#330). */
+  private async parseReply(xml: string) {
+    const parsed = await parseNewznabXmlWithMeta(xml);
+    noteApiLimits(this.indexer.name, parsed.apiLimits);
+    return parsed;
+  }
 
   // Resolved timeout in ms, or undefined when timeouts are disabled.
   private getTimeoutMs(): number | undefined {
@@ -90,7 +98,7 @@ export class UsenetSearcher {
 
       slog(`✅ Response received (${response.status}), parsing...`);
 
-      const { results, total } = await parseNewznabXmlWithMeta(response.data);
+      const { results, total } = await this.parseReply(response.data);
       slog(`   📦 Found ${results.length} results${total ? ` (total: ${total})` : ''}`);
 
       if (searchExitIp) {
@@ -118,7 +126,7 @@ export class UsenetSearcher {
             const pagePostIp = await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name);
             const pageExitIp = consensusSearchIp(pagePreIp, pagePostIp, this.indexer.name, 'search');
 
-            const pageData = await parseNewznabXmlWithMeta(pageResponse.data);
+            const pageData = await this.parseReply(pageResponse.data);
             if (pageData.results.length === 0) break;
 
             if (pageExitIp) {
@@ -221,7 +229,7 @@ export class UsenetSearcher {
 
       slog(`✅ Response received (${response.status}), parsing...`);
 
-      const { results, total } = await parseNewznabXmlWithMeta(response.data);
+      const { results, total } = await this.parseReply(response.data);
       slog(`   📦 Found ${results.length} results${total ? ` (total: ${total})` : ''}`);
 
       if (searchExitIp) {
@@ -249,7 +257,7 @@ export class UsenetSearcher {
             const pagePostIp = await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name);
             const pageExitIp = consensusSearchIp(pagePreIp, pagePostIp, this.indexer.name, 'movie-search');
 
-            const pageData = await parseNewznabXmlWithMeta(pageResponse.data);
+            const pageData = await this.parseReply(pageResponse.data);
             if (pageData.results.length === 0) break;
 
             if (pageExitIp) {
@@ -520,7 +528,7 @@ export class UsenetSearcher {
 
         slog(`✅ Response received (${response.status}), parsing...`);
 
-        const parsed = await parseNewznabXmlWithMeta(response.data);
+        const parsed = await this.parseReply(response.data);
         results = parsed.results;
         total = parsed.total;
         slog(`   📦 Found ${results.length} results${total ? ` (total: ${total})` : ''}`);
@@ -559,7 +567,7 @@ export class UsenetSearcher {
             const pagePostIp = await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name);
             const pageExitIp = consensusSearchIp(pagePreIp, pagePostIp, this.indexer.name, 'tv-search');
 
-            const pageData = await parseNewznabXmlWithMeta(pageResponse.data);
+            const pageData = await this.parseReply(pageResponse.data);
             if (pageData.results.length === 0) break;
 
             if (pageExitIp) {
