@@ -4,8 +4,8 @@
 
 ARG VERSION=dev
 
-# Stage 1: Build the React UI
-FROM node:20-alpine AS ui-builder
+# Stage 1: Build the settings app (React 19, Vite 8, Tailwind 4: Node 22)
+FROM node:22-alpine AS ui-builder
 WORKDIR /app/ui
 COPY ui/package.json ui/package-lock.json* ./
 RUN npm ci
