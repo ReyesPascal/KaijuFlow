@@ -3,7 +3,7 @@
 // start off and on. Checked: the switch's cost line names the NZBs a Head start grabs (the server's Sources checked at
 // once, set here to 4 by its env), each change saves at once and says Saved, reaches KaijuFlow's config and survives a
 // reload; a save that doesn't reach KaijuFlow says so in words and the switch goes back; the page shows the Play entry
-// as a player lists it; signed out it asks to sign in, in place. Plus axe, keyboard and overflow on this page, signed in.
+// as a player lists it; signed out it asks to sign in, in place; the search box finds the switch. Plus axe, keyboard and overflow on this page, signed in.
 // What a list request does with the switch off or on is seam 2, in parity/play-time-scenarios.mjs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -110,6 +110,21 @@ try {
     await page.getByRole('button', { name: 'Sign in' }).click();
     await headStart(page).waitFor();
     assert.equal(new URL(page.url()).pathname, '/playback', 'still on Playback');
+    await ctx.close();
+  });
+
+  await check('the search box finds the Head start, and Enter puts focus on its switch', async () => {
+    const { ctx, page } = await open();
+    await page.goto(base + '/status');
+    await page.locator('main h1').filter({ hasText: 'Status' }).waitFor();
+    await page.keyboard.press('/');
+    await page.keyboard.type('head start');
+    const option = page.getByRole('listbox', { name: 'Search results' }).getByRole('option', { name: /Head start/ });
+    await option.waitFor();
+    await page.keyboard.press('Enter');
+    await page.locator('main h1').filter({ hasText: 'Playback' }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'switch');
+    assert.equal(await headStart(page).evaluate((e) => e === document.activeElement), true, 'focus on the Head start switch');
     await ctx.close();
   });
 
