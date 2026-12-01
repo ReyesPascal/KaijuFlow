@@ -25,3 +25,5 @@ Started from the owner's questions: do we want Stremio's catalogue (Cinemeta), a
 19. **When it is wrong:** a remembered way that finds nothing, or whose Source fails, is forgotten at once; the normal order comes back and whatever works next is remembered.
 20. **Term:** Search memory (GLOSSARY).
 21. **Search memory survives a restart:** kept on disk, as Source memory is.
+22. **A live anime source:** AniList (no key), asked only when the offline lists don't know an anime title (a new seasonal show), as one more source in the same title lookup (2 s, no extra wait); its names count as other names.
+23. **Only AniList for now** (owner): Kitsu's API, Jikan and AniDB are not used for now.
