@@ -81,6 +81,23 @@ try {
     await ctx.close();
   });
 
+  await check('on a phone the switch stays put when Saved appears; a click on its name switches it too', async () => {
+    const { ctx, page } = await open({ width: 390 });
+    const sw = headStart(page);
+    await sw.waitFor();
+    const before = await sw.boundingBox();
+    await sw.click();
+    await page.getByRole('status').filter({ hasText: 'Saved' }).waitFor();
+    const after = await sw.boundingBox();
+    assert.deepEqual([after.x, after.y], [before.x, before.y], 'the switch did not move');
+    assert.equal(diskWhen(), 'on-tile-selection');
+    await page.getByText('Head start', { exact: true }).last().click();
+    await page.waitForFunction(() => document.querySelector('[role=switch]')?.getAttribute('aria-checked') === 'true');
+    await page.getByRole('status').filter({ hasText: 'Saved' }).waitFor();
+    assert.equal(diskWhen(), 'on-results', 'the click on the name saved');
+    await ctx.close();
+  });
+
   await check('a save that does not reach KaijuFlow says so in words and the switch goes back', async () => {
     const { ctx, page } = await open();
     await page.route('**/api/settings', (r) => r.abort('connectionrefused'));
@@ -96,7 +113,7 @@ try {
 
   await check('the page shows the Play entry as a player lists it', async () => {
     const { ctx, page } = await open();
-    await page.getByText('KaijuFlow ▶ Play', { exact: true }).waitFor();
+    await page.getByText('KaijuFlow ▶\uFE0E Play', { exact: true }).waitFor(); // drawn as text, never as an emoji
     await page.getByText('Plays the first release that is checked and ready', { exact: true }).waitFor();
     await ctx.close();
   });

@@ -28,8 +28,9 @@ function HeadStart({ load, setPlayback }: { load: Load; setPlayback: (p: Playbac
         cost={`Start checking when a title is opened: about ${playback.downloads} indexer downloads each time`}
         checked={playback.headStart}
         save={async (on) => setPlayback(await saveHeadStart(on))}
+        describedBy="head-start-means"
       />
-      <p className="m-0 text-[13px] text-text-muted">
+      <p id="head-start-means" className="m-0 text-[13px] text-text-muted">
         {playback.headStart
           ? 'A title is often ready by the time you press Play.'
           : 'Checking starts when you press Play, so the first play of a title takes longer. It still plays.'}
@@ -42,7 +43,7 @@ function PlayEntry() {
   return (
     <Block title="In your player" note="First in every title's list">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 px-4 py-3">
-        <span className="font-semibold whitespace-nowrap">KaijuFlow ▶ Play</span>
+        <span className="font-semibold whitespace-nowrap">KaijuFlow ▶︎ Play</span>
         <span className="text-text-muted">Plays the first release that is checked and ready</span>
       </div>
     </Block>
