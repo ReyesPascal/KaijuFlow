@@ -345,10 +345,11 @@ const scenarios = [
     },
   },
   {
-    // #384: Search Flow's extra proof by the number. A fansub release whose number is the absolute episode, or its cour's
-    // own episode under the cour's name, is sure; one whose number is another episode is not.
+    // #384: Search Flow's extra proof by the number. A fansub release whose number is the absolute episode (TVDB's own:
+    // a counted one is no proof, r2-1), or its cour's own episode under the cour's name, is sure; one whose number is
+    // another episode is not.
     name: 'a release with the right absolute number is sure, a wrong one is not',
-    run: async w => {
+    run: async w => withTvdb(w, async () => {
       const right = '[SubsPlease] Spy x Family - 15 (1080p) [A1B2C3D4].mkv', wrong = '[SubsPlease] Spy x Family - 16 (1080p) [B2C3D4E5].mkv';
       offerNamed(w, 'Spy x Family 15', [right, wrong]);
       const cour = '[KFSubs] Spy x Family Part 2 - 03 [1080p].mkv', courWrong = '[KFSubs] Spy x Family Part 2 - 04 [1080p].mkv';
@@ -363,7 +364,7 @@ const scenarios = [
       assert.ok(seen.ways['name:main:absolute']?.some(([r]) => r === right), 'found by the main name counted straight through');
       assert.ok(seen.ways['name:manami:own "Spy x Family Part 2"']?.some(([r]) => r === cour), `found by the cour's Manami name in its own numbering: ${JSON.stringify(Object.keys(seen.ways))}`);
       return seen;
-    },
+    }),
   },
   {
     // #384, r2-12: the number is no proof for a release whose name says another episode anywhere, a marker after its

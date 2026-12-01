@@ -38,12 +38,15 @@ export interface FlowTitle {
    *  maybe that fits one is sure (extra proof, #286). */
   knownNames?: string[];
   /** An anime episode's numbers, each with the names it goes with (#384): its number counted straight through with the
-   *  title's names, its own cour's with that cour's name. A release whose name is followed by its number is kept and
-   *  sure (extra proof). */
-  numbers?: { names: string[]; episode: number; numbering?: 'absolute' | 'own' }[];
+   *  title's names, its own cour's with that cour's name. A release whose name is followed by its number is kept, and
+   *  sure (extra proof) unless the number was `counted` from the seasons before it rather than TVDB's own (r2-1). */
+  numbers?: FlowNumber[];
   /** Where each other name came from (the title lookup's `nameOrigins`): Search memory keeps it with the name (#387). */
   origins?: Record<string, string>;
 }
+
+/** An anime episode's number in one numbering, with the names a release puts before it (`FlowTitle.numbers`). */
+export interface FlowNumber { names: string[]; episode: number; numbering?: 'absolute' | 'own'; counted?: true }
 
 /** How sure a Source in the list is, and why. */
 export interface FlowMark {
@@ -318,7 +321,7 @@ export function yearlessFilmKeeps(name: string, release: string, year?: string, 
 export function flowTitleOf(ctx: {
   type: string; title: string; year?: string; season?: number; episode?: number; country?: string; titleYear?: string;
   additionalTitles?: string[]; searchAliases?: string[]; episodeAired?: string; knownNames?: string[]; runtime?: number;
-  animeNumbers?: { absolute?: number; own?: { name: string; episode: number } }; nameOrigins?: Record<string, string>;
+  animeNumbers?: { absolute?: number; counted?: true; own?: { name: string; episode: number } }; nameOrigins?: Record<string, string>;
 }): FlowTitle {
   const otherNames = [...new Set([...(ctx.additionalTitles ?? []), ...(ctx.searchAliases ?? [])].filter(n => n && n !== ctx.title))];
   return {
@@ -333,11 +336,11 @@ export function flowTitleOf(ctx: {
 }
 
 /** An anime episode's numbers with the names each goes with (#384): counted straight through with every name of the
- *  title, its own cour's episode with the cour's name. */
+ *  title (`counted` when not TVDB's own, r2-1), its own cour's episode with the cour's name. */
 function numbersOf(ctx: Parameters<typeof flowTitleOf>[0], otherNames: string[]): Pick<FlowTitle, 'numbers'> {
-  const { absolute, own } = ctx.animeNumbers ?? {};
-  const numbers = [
-    ...(absolute !== undefined ? [{ names: [ctx.title, ...otherNames, ...(ctx.knownNames ?? [])].filter(Boolean), episode: absolute, numbering: 'absolute' as const }] : []),
+  const { absolute, counted, own } = ctx.animeNumbers ?? {};
+  const numbers: FlowNumber[] = [
+    ...(absolute !== undefined ? [{ names: [ctx.title, ...otherNames, ...(ctx.knownNames ?? [])].filter(Boolean), episode: absolute, numbering: 'absolute' as const, ...(counted ? { counted } : {}) }] : []),
     ...(own ? [{ names: [own.name], episode: own.episode, numbering: 'own' as const }] : []),
   ];
   return numbers.length > 0 ? { numbers } : {};
@@ -381,12 +384,13 @@ const NUMBER_WORDS = new Set(['e', 'ep', 'episode']);
  * The anime number a release's name is followed by, with the name (#384): `[SubsPlease] One Piece - 1071 (1080p)`,
  * `One.Piece.E1071.1080p` fit One Piece's 1071. The number must be the next word after the name (past `ep` or
  * `episode`), not followed by another number (`Show 2 - 05` is not episode 2); none when the release's name says
- * another season or episode (`against`, the strict rule's), as no proof makes that sure.
+ * another season or episode (`against`, the strict rule's), as no proof makes that sure. `numbers`: the title's, or
+ * only those that are proof.
  */
-function fitsNumber(release: string, title: FlowTitle, against: boolean): { name: string; episode: number; numbering: 'absolute' | 'own' } | undefined {
-  if (against || !title.numbers?.length) return undefined;
+function fitsNumber(release: string, title: FlowTitle, against: boolean, numbers = title.numbers): { name: string; episode: number; numbering: 'absolute' | 'own' } | undefined {
+  if (against || !numbers?.length) return undefined;
   const rel = words(release);
-  for (const { names, episode, numbering } of title.numbers) {
+  for (const { names, episode, numbering } of numbers) {
     for (const name of names) {
       for (let j of after(rel, words(name))) {
         while (NUMBER_WORDS.has(rel[j])) j++;
@@ -397,6 +401,9 @@ function fitsNumber(release: string, title: FlowTitle, against: boolean): { name
   }
   return undefined;
 }
+
+/** The title's numbers that prove a release is the episode: not one counted from the seasons before it (r2-1). */
+const proofNumbers = (title: FlowTitle): FlowNumber[] => (title.numbers ?? []).filter(n => !n.counted);
 
 /**
  * The extra proof a maybe has in its list, with why; none when it has none. The ID search and the runtime back only a
@@ -414,7 +421,7 @@ function listProof(source: FlowSource, title: FlowTitle, loose: boolean, against
   if (twin) return { proof: 'size', why: `it is the size of a sure Source, ${twin.title}` };
   const other = fitsKnownName(source.title, title);
   if (other) return { proof: 'other name', why: `it fits another name of the title, "${other}"` };
-  const numbered = fitsNumber(source.title, title, against);
+  const numbered = fitsNumber(source.title, title, against, proofNumbers(title));
   if (numbered) return { proof: 'episode number', why: `its number fits, "${numbered.name}" episode ${numbered.episode}` };
   return undefined;
 }

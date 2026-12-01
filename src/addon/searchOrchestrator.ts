@@ -19,7 +19,7 @@ import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, wit
 import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
-import type { AnimeNumbers } from '../anime/animeNumbering.js';
+import { absoluteOf, type AnimeNumbers } from '../anime/animeNumbering.js';
 import { forgetSearchWay } from '../play/searchMemory.js';
 
 // When SEARCH_TIMEOUT env is set, force it onto every Newznab indexer for this search cycle.
@@ -89,8 +89,9 @@ export interface SearchContext {
 /**
  * The query Search memory adds (#387): the remembered name in the remembered numbering, when the search does not ask it
  * already: the main name and the other names of an anime or a foreign title (#386) in their season, and counted
- * straight through or in its own cour when it asks by its numbers from the start. Counted straight through, with the number the absolute fallback takes. None
- * for a cour's own numbering the search does not know, or without a season and an episode.
+ * straight through or in its own cour when it asks by its numbers from the start. Counted straight through, with the
+ * number the absolute fallback takes (`absoluteOf`). None for a cour's own numbering the search does not know, or
+ * without a season and an episode.
  */
 function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numbering: 'season' | 'absolute'; absoluteEp?: number } | undefined {
   const way = ctx.remembered?.way;
@@ -99,9 +100,7 @@ function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numb
   if (way.numbering === 'season') return named ? undefined : { name: way.name, numbering: 'season' };
   if (way.numbering !== 'absolute') return undefined;
   if (fromStart && ctx.animeNumbers?.absolute !== undefined && named) return undefined;
-  const absoluteEp = ctx.animeNumbers?.absolute ?? ctx.absoluteEpisodeNumber
-    ?? (ctx.tvdbPriorSeasonsCount !== undefined ? ctx.tvdbPriorSeasonsCount + ctx.episode : undefined)
-    ?? (ctx.priorSeasonsEpisodeCount !== undefined ? ctx.priorSeasonsEpisodeCount + ctx.episode : undefined);
+  const absoluteEp = absoluteOf(ctx)?.number;
   return absoluteEp === undefined ? undefined : { name: way.name, numbering: 'absolute', absoluteEp };
 }
 
@@ -644,19 +643,11 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
         slog(`⚠️  Every indexer timed out in the main search, skipping absolute-episode fallback`);
       }
       if (retryIndexers.length > 0) {
-        // Three-tier source chain: TVDB canonical → TVDB cumulative → Cinemeta cumulative → per-season E{episode}.
-        // Tiers 1 and 2 come from the same eager TVDB call during title resolve, so picking between them is free.
-        let absoluteEp: number;
-        if (typeof absoluteEpisodeNumber === 'number') {
-          absoluteEp = absoluteEpisodeNumber;
-        } else if (typeof tvdbPriorSeasonsCount === 'number') {
-          absoluteEp = tvdbPriorSeasonsCount + episode;
-        } else if (priorSeasonsEpisodeCount !== undefined) {
-          absoluteEp = priorSeasonsEpisodeCount + episode;
-        } else {
-          console.warn(`⚠️  Absolute episode fallback: priorSeasonsEpisodeCount unavailable (Cinemeta gap), using per-season E${episode}`);
-          absoluteEp = episode;
-        }
+        // The episode counted straight through (`absoluteOf`: TVDB's own number, else TVDB's or Cinemeta's count), else
+        // its number in the season.
+        const absolute = absoluteOf(ctx);
+        if (!absolute) console.warn(`⚠️  Absolute episode fallback: no count of the seasons before (Cinemeta gap), using per-season E${episode}`);
+        const absoluteEp = absolute?.number ?? episode;
         // When parallel mode is on, fan the absolute pass over primary + alts
         // upfront — the standard alt-title retry below is gated off in that
         // mode, so this is the only place alts get an E{absolute} probe.
@@ -756,19 +747,8 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
           && SEARCH_SWITCHES.absoluteEpisodeFallback
           && !fromStart
         ) {
-          // Same three-tier source chain as the primary-title block above. The
-          // values are imdbId-scoped on titleResolve so alt-title iterations
-          // share the same number — no extra TVDB call here.
-          let absoluteEp: number;
-          if (typeof absoluteEpisodeNumber === 'number') {
-            absoluteEp = absoluteEpisodeNumber;
-          } else if (typeof tvdbPriorSeasonsCount === 'number') {
-            absoluteEp = tvdbPriorSeasonsCount + episode;
-          } else if (priorSeasonsEpisodeCount !== undefined) {
-            absoluteEp = priorSeasonsEpisodeCount + episode;
-          } else {
-            absoluteEp = episode;
-          }
+          // The same number as the primary-title block above (`absoluteOf`): no extra TVDB call here.
+          const absoluteEp = absoluteOf(ctx)?.number ?? episode;
           const absoluteAltIndexers = altIndexers.filter(i => !timedOutIndexers.has(i.name));
           if (absoluteAltIndexers.length > 0) {
             const absPromises = absoluteAltIndexers.map(async (indexer) => {

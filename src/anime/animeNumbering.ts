@@ -15,20 +15,29 @@ export interface OwnNumbering { anidbId?: number; name: string; episode: number;
 export interface AnimeNumbers {
   /** The episode counted straight through, when known. */
   absolute?: number;
+  /** `absolute` was counted from the seasons before it, not TVDB's own number: asked, but no proof (`absoluteOf`). */
+  counted?: true;
   /** The episode in its own entry, when that entry numbers it otherwise than `absolute`. */
   own?: OwnNumbering;
 }
 
+/** An episode's number counted straight through, and whether it was counted rather than TVDB's own (`absoluteOf`). */
+export interface Absolute { number: number; counted: boolean }
+
 /**
- * The episode counted straight through: TVDB's own absolute number, else the episodes of the seasons before it (TVDB's
- * count, then Cinemeta's) plus the episode. A first season counts from 1; a later one with no count before it is not known.
+ * The episode counted straight through, the one place it is worked out (#384's ask from the start, the absolute
+ * fallback, Search memory's way): TVDB's own absolute number, else a count, the episodes of the seasons before it
+ * (TVDB's count, then Cinemeta's) plus the episode, a first season's episode itself when no count is known. A count
+ * misses what TVDB files in season 0 (One Piece's 2013 special is absolute 590, so every One Piece episode after it
+ * counts one short: S23E24 counts 1178, TVDB and fansubs say 1179), so a counted number is asked but is no proof that a
+ * release is the episode (r2-1).
  */
-export function absoluteOf(n: { season?: number; episode?: number; absoluteEpisodeNumber?: number; tvdbPriorSeasonsCount?: number; priorSeasonsEpisodeCount?: number }): number | undefined {
-  if (n.season === undefined || n.episode === undefined || n.season < 1) return undefined;
-  if (typeof n.absoluteEpisodeNumber === 'number') return n.absoluteEpisodeNumber;
-  if (typeof n.tvdbPriorSeasonsCount === 'number') return n.tvdbPriorSeasonsCount + n.episode;
-  if (typeof n.priorSeasonsEpisodeCount === 'number') return n.priorSeasonsEpisodeCount + n.episode;
-  return n.season === 1 ? n.episode : undefined;
+export function absoluteOf(n: { season?: number; episode?: number; absoluteEpisodeNumber?: number; tvdbPriorSeasonsCount?: number; priorSeasonsEpisodeCount?: number }): Absolute | undefined {
+  if (n.season === undefined || n.episode === undefined) return undefined;
+  if (typeof n.absoluteEpisodeNumber === 'number') return { number: n.absoluteEpisodeNumber, counted: false };
+  if (typeof n.tvdbPriorSeasonsCount === 'number') return { number: n.tvdbPriorSeasonsCount + n.episode, counted: true };
+  if (typeof n.priorSeasonsEpisodeCount === 'number') return { number: n.priorSeasonsEpisodeCount + n.episode, counted: true };
+  return n.season === 1 ? { number: n.episode, counted: true } : undefined;
 }
 
 /**
@@ -47,11 +56,15 @@ export function ownNumbering(tvdbId: number, season: number, episode: number): O
   return { anidbId: entry.anidbId, name, episode: episode - offsetOf(entry) };
 }
 
-/** An anime episode's numbers: counted straight through, and its own entry's when it has one. */
+/** An anime episode's numbers: counted straight through (none for TVDB's specials, season 0), and its own entry's when
+ *  it has one. */
 export function animeNumbers(n: Parameters<typeof absoluteOf>[0] & { tvdbId?: number }): AnimeNumbers {
-  const absolute = absoluteOf(n);
+  const absolute = n.season !== undefined && n.season >= 1 ? absoluteOf(n) : undefined;
   const own = n.tvdbId && n.season !== undefined && n.episode !== undefined ? ownNumbering(n.tvdbId, n.season, n.episode) : undefined;
-  return { ...(absolute !== undefined ? { absolute } : {}), ...(own && own.episode !== absolute ? { own } : {}) };
+  return {
+    ...(absolute ? { absolute: absolute.number, ...(absolute.counted ? { counted: true as const } : {}) } : {}),
+    ...(own && own.episode !== absolute?.number ? { own } : {}),
+  };
 }
 
 /** An anime's own entry for an episode, as AniList's season pick needs it (#385): how many own entries (seasons and
