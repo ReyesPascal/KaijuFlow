@@ -481,8 +481,9 @@ class NoEarlierEvidenceTest(unittest.TestCase):
         self.assertNotIn('visit', [c[0] for c in world.calls])
 
 
-ONE_PIECE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-01-cinemeta',
-                                        'one-piece-tt0388629.json')))  # Cinemeta's reply, trimmed (its README)
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-01-cinemeta',
+                       'one-piece-tt0388629.json')) as _f:
+    ONE_PIECE = json.load(_f)  # Cinemeta's reply, trimmed (its README)
 TMDB_ONE_PIECE = {'/find/tt0388629': (200, {'movie_results': [], 'tv_results': [{'id': 37854, 'name': 'One Piece'}]}),
                   '/tv/37854/season/1/episode/1': (200, {'air_date': '1999-10-20', 'name': "I'm Luffy!"})}
 
