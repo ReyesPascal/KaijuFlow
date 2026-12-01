@@ -85,10 +85,11 @@ function marksOf(search) {
   return out;
 }
 
-/** An episode's release on the suite's indexer (its link a copy the indexer does not hold: never grabbed here). */
-const episodeRelease = (w, name, episode, tag) => ({
+/** An episode's release on the suite's indexer (its link a copy the indexer does not hold: never grabbed here), its size
+ *  its own (`mb`), so no two are one upload's size (Search Flow's size proof). */
+const episodeRelease = (w, name, episode, tag, mb) => ({
   title: `${name.replaceAll(' ', '.')}.S01E${String(episode).padStart(2, '0')}.1080p.WEB.H264-${tag}`,
-  link: w.indexer.nzbLink(`${tag}-${episode}`), size: 1400 * 1024 ** 2,
+  link: w.indexer.nzbLink(`${tag}-${episode}`), size: mb * 1024 ** 2,
 });
 
 /** The title lookup's fixed limit per source (spec #369): 2 s. A list waits no longer than it, plus the search's own time. */
@@ -102,11 +103,11 @@ const scenarios = [
     name: 'the stream lists of an anime episode and a foreign film are asked by the names the fakes hold',
     run: async w => withTmdb(w, async () => {
       assert.deepEqual([...w.animeLists.asked].sort(), [...LIST_DOWNLOADS].sort(), 'every offline list came from the fake lists');
-      // Frieren S01E05: the lists' Kitsu title, "Sousou no Frieren", names it, Cinemeta's name after it (#398).
+      // Frieren S01E05: the lists' Kitsu title, "Sousou no Frieren", names it (#398), its top 3 other names after it
+      // (#383): TMDB's English name, then Manami's synonyms.
       const anime = await asked(w, 'series', 'tt22248376:1:5');
-      assert.deepEqual(anime.names, ['Sousou no Frieren S01E05', 'Frieren Beyond Journeys End S01E05', 'Sousou no Frieren S01', 'Sousou no Frieren E05',
-        'Frieren Beyond Journeys End S01E05', 'Frieren Beyond Journeys End S01', 'Frieren Beyond Journeys End E05'],
-        'the anime episode asked by its Kitsu title, then Cinemeta\'s name');
+      assert.deepEqual(namesAsked(anime.names), ['Sousou no Frieren', 'Frieren Beyond Journeys End', 'Frieren', 'Soso no Frieren'],
+        'the anime episode asked by its Kitsu title, then its other names');
       // Parasite (Korean film): TMDB names it.
       const film = await asked(w, 'movie', 'tt6751668');
       assert.ok(film.tmdb.includes('GET /3/find/tt6751668?external_source=imdb_id'), JSON.stringify(film.tmdb));
@@ -122,7 +123,7 @@ const scenarios = [
     name: 'an anime is asked by TMDB\'s name, and found-by says it came from TMDB',
     run: async w => withTmdb(w, async () => {
       const id = 'tt22248376', episode = 9;
-      const english = episodeRelease(w, 'Frieren Beyond Journeys End', episode, 'KFO4');
+      const english = episodeRelease(w, 'Frieren Beyond Journeys End', episode, 'KFO4', 1700);
       w.indexer.offerByName('Frieren Beyond Journeys End S01E09', [english]);
       w.cinemeta.source.down();
       let seen;
@@ -234,9 +235,9 @@ const scenarios = [
     name: 'an anime is asked by exactly its top 3 other names, and a release named by an other name is sure',
     run: async w => withTmdb(w, () => withTvdb(w, async () => {
       const id = 'tt22248376', episode = 7;
-      const asked3 = episodeRelease(w, 'Frieren', episode, 'KFO1');
-      const unasked = episodeRelease(w, 'Frieren of the Funeral', episode, 'KFO2');
-      const otherEpisode = episodeRelease(w, 'Frieren of the Funeral', 8, 'KFO3');
+      const asked3 = episodeRelease(w, 'Frieren', episode, 'KFO1', 1400);
+      const unasked = episodeRelease(w, 'Frieren of the Funeral', episode, 'KFO2', 1500);
+      const otherEpisode = episodeRelease(w, 'Frieren of the Funeral', 8, 'KFO3', 1600);
       w.indexer.offerByName('Frieren S01E07', [asked3]);
       w.indexer.offer(id, [unasked, otherEpisode]);
       const { result, search } = await withSearchLines(w, () => asked(w, 'series', `${id}:1:${episode}`));
