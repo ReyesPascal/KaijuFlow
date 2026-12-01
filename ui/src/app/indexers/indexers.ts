@@ -1,7 +1,7 @@
 // Indexers for the settings app (#327): the popular presets (address filled in, the viewer pastes only the key), the
 // saved list, and Add and run a test search.
 import { api } from '@/lib/api';
-// The one preset list, shared with the old settings app until it goes (#341); its "Custom" entry is our manual entry.
+// The one preset list (name, Newznab address, where to find the key); its "Custom" entry is our manual entry.
 import presetList from '../../indexerPresets.json';
 
 export interface Preset {

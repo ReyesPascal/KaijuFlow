@@ -78,6 +78,20 @@ try {
     await ctx.close();
   });
 
+  await check('a change undone by hand is no change: with two resolutions hidden, reticking and unticking the first shows no bar (r2 nit 13)', async () => {
+    await api('/api/settings', { method: 'PUT', body: JSON.stringify({ filters: { sortOrder: DEFAULT_ORDER, enabledPriorities: { resolution: { '720p': false, '480p': false } } } }) });
+    try {
+      const { ctx, page } = await open();
+      await page.getByRole('checkbox', { name: '720p' }).check();
+      await bar(page).filter({ hasText: 'Unsaved changes' }).waitFor();
+      await page.getByRole('checkbox', { name: '720p' }).uncheck();
+      await bar(page).filter({ hasText: 'Unsaved changes' }).waitFor({ state: 'detached' });
+      await ctx.close();
+    } finally {
+      await reset();
+    }
+  });
+
   await check('leaving without saving keeps the saved settings; Discard puts them back', async () => {
     await reset();
     const { ctx, page } = await open();
@@ -163,7 +177,7 @@ try {
   await check('with the bar open: zero axe violations, light and dark, desktop and phone; no horizontal overflow', async () => {
     await reset();
     const found = [];
-    for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark'], [1280, 'light'], [1920, 'dark']]) {
+    for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark'], [1280, 'light'], [1366, 'light'], [1920, 'dark']]) {
       const { ctx, page } = await open(width, scheme);
       await page.getByRole('checkbox', { name: '720p' }).uncheck();
       await page.getByText('Unsaved changes').waitFor();

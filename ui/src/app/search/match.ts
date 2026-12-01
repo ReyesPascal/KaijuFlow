@@ -1,5 +1,5 @@
 // Which entries a query finds, and in what order (#339). Every word typed must appear in the entry's label, detail,
-// other words or group name. An empty query lists the pages and actions. Results come grouped in SEARCH_GROUPS order;
+// other words or group name. An empty query lists all the pages and actions; a query shows at most MAX_RESULTS. Results come grouped in SEARCH_GROUPS order;
 // within a group, labels that start with the query come first, then the pages' own order.
 import { SEARCH_GROUPS, type SearchEntry, type SearchGroup } from './entries';
 
@@ -15,7 +15,8 @@ export function findEntries(entries: SearchEntry[], query: string): { group: Sea
       })
     : entries.filter((e) => e.group === 'Pages' || e.group === 'Actions');
   const starts = (e: SearchEntry) => (q && e.label.toLowerCase().startsWith(q) ? 0 : 1);
-  let left = MAX_RESULTS;
+  // An empty box lists every page and action (r2: ten pages left room for two of the three actions).
+  let left = words.length ? MAX_RESULTS : Infinity;
   const out: { group: SearchGroup; entries: SearchEntry[] }[] = [];
   for (const group of SEARCH_GROUPS) {
     const inGroup = hit

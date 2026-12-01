@@ -19,6 +19,7 @@ import http from 'http';
 import { createHash } from 'crypto';
 import { config } from './config/index.js';
 import { requestContext } from './requestContext.js';
+import { configuredBaseUrl } from './utils/urlHelpers.js';
 
 /**
  * Deterministic short hash of a proxy egress IP. Used as the stable stamp on
@@ -128,7 +129,7 @@ function isDirectUrl(targetUrl: string): boolean {
 /**
  * Hide the addon's own deployment hostname in proxy log lines so a shared log
  * doesn't expose the operator's public URL. Indexer hostnames pass through
- * unchanged; only the live request's baseUrl or env-configured BASE_URL
+ * unchanged; only the live request's baseUrl or the configured base URL
  * is redacted.
  */
 function redactOwnHost(hostname: string): string {
@@ -136,9 +137,10 @@ function redactOwnHost(hostname: string): string {
     const reqBase = requestContext.getStore()?.baseUrl;
     if (reqBase && new URL(reqBase).hostname === hostname) return '<addon>';
   } catch { /* ignore parse errors */ }
-  if (process.env.BASE_URL) {
+  const configured = configuredBaseUrl();
+  if (configured) {
     try {
-      if (new URL(process.env.BASE_URL).hostname === hostname) return '<addon>';
+      if (new URL(configured).hostname === hostname) return '<addon>';
     } catch { /* ignore */ }
   }
   return hostname;

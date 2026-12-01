@@ -1,4 +1,5 @@
 // Signing in to this KaijuFlow (#326): shown where a page needs the login and the browser isn't signed in, and at `/`.
+// "Forgot your login?" beside Sign in resets a lost login (Forgot.tsx).
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -7,6 +8,7 @@ import { Block, MainAndRail, PageHead } from '@/components/layout';
 import { Button, FormFooter, TextField, type SaveResult } from '@/components/form';
 import { api } from '@/lib/api';
 import { useAuth } from './auth';
+import { ForgotLogin } from './Forgot';
 
 const schema = z.object({
   username: z.string().trim().min(1, 'Enter your username.'),
@@ -48,6 +50,7 @@ export function SignInForm() {
         <Button kind="primary" type="submit" disabled={result.phase === 'busy'}>
           Sign in
         </Button>
+        <ForgotLogin />
       </FormFooter>
     </form>
   );

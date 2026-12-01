@@ -164,6 +164,27 @@ try {
   } finally {
     await world.stop();
   }
+
+  // r2: the old app's "Max Streams Per Resolution" had no top; the Results page offers 1 to 50. An old 100 used to be
+  // kept, then refused on every save, so no Results change could be saved at all.
+  const big = await createUiWorld({ root, config: { filters: { sortOrder: MAIN.sortOrder, enabledPriorities: { resolution: {} }, maxStreamsPerResolution: 100 } } });
+  try {
+    await step('an old limit above 50 loads as 50, and a save from the Results page then goes through', async () => {
+      const login = await (await fetch(big.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'viewer', password: 'synthetic-password' }) })).json();
+      const auth = { 'Content-Type': 'application/json', Authorization: `Bearer ${login.token}` };
+      const loaded = (await (await fetch(big.base + '/api/config', { headers: auth })).json()).filters;
+      assert.equal(loaded.maxStreamsPerResolution, 50, 'loaded as the page\'s top');
+      assert.equal(diskConfig().filters.maxStreamsPerResolution, 50);
+      // The page sends back what it loaded, with one resolution hidden.
+      const r = await fetch(big.base + '/api/settings', { method: 'PUT', headers: auth,
+        body: JSON.stringify({ filters: { ...loaded, enabledPriorities: { resolution: { '720p': false } } } }) });
+      assert.equal(r.status, 200, await r.text());
+      assert.deepEqual(diskConfig().filters.enabledPriorities, { resolution: { '720p': false } });
+    });
+  } finally {
+    await big.stop();
+  }
   report.status = 'pass';
 } catch (e) {
   Object.assign(report, { status: 'fail', error: String(e?.stack || e) });

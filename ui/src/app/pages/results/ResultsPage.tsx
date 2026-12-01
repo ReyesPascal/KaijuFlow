@@ -29,7 +29,13 @@ const PREFER: Record<string, { name: string; how: string }> = {
 
 const PER_RESOLUTION = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 50];
 
-const same = (a: ResultsSettings, b: ResultsSettings) => JSON.stringify(a) === JSON.stringify(b);
+/** JSON with every object's keys sorted: the hidden resolutions are a map, and their order means nothing. */
+const canonical = (v: unknown): string =>
+  v && typeof v === 'object' && !Array.isArray(v)
+    ? `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(',')}}`
+    : Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : JSON.stringify(v);
+// Compared by value, not by key order (r2: hiding resolutions again in another order showed Unsaved changes).
+const same = (a: ResultsSettings, b: ResultsSettings) => canonical(a) === canonical(b);
 
 type Load = { phase: 'loading' } | { phase: 'failed'; error: string } | { phase: 'ready'; saved: ResultsSettings };
 

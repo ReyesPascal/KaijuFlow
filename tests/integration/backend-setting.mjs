@@ -4,7 +4,8 @@
 // the list-time health-check settings (#191), Auto-queue's setting (#226) and the backup settings (#192) are dropped
 // from an old config and from a save by an old page, an old config on the Play entry on a press gets the Head start once (#206),
 // the old fallback group's settings are dropped and an old config with its main switch off plays with the
-// Play entry on (#332), AltMount settings save and reload, AltMount "test connection".
+// Play entry on (#332), AltMount "test connection"; the config the UI reads and a page's save hold only the Results
+// settings and the Head start (spec #323's reduced shape: AltMount's settings are KaijuFlow's own, ADR 0011).
 // Real config/settings/test routes over HTTP; the Backend is a fake AltMount on loopback.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -92,7 +93,35 @@ try {
     assert.equal(d.altmountUrl, fake); assert.equal(d.altmountApiKey, GOOD);
     const { json } = await call('GET', '/api/config');
     for (const k of Object.keys(NZBDAV_KEYS)) assert.equal(json[k], undefined, k);
-    assert.equal(json.altmountCategory, 'kaijuflow');
+  });
+
+  // Spec #323 "Settings API: it holds the reduced settings shape"; review round: it still sent the browser the hidden
+  // Prowlarr, NZBHydra, EasyNews and AltMount credentials and the old card order.
+  await check('the config the UI reads holds only what the pages show: the Results settings and the Head start', async () => {
+    const { json } = await call('GET', '/api/config');
+    assert.deepEqual(Object.keys(json).sort(), ['entryStyle', 'filters', 'headStartDownloads', 'play']);
+    assert.deepEqual(Object.keys(json.play), ['whenToResolve']);
+  });
+
+  await check('a page\'s save stores only those: connection settings (keys, providers, AltMount) are never saved untested through it', async () => {
+    const before = diskConfig();
+    const put = await call('PUT', '/api/settings', {
+      searchConfig: { tmdbApiKey: 'untested-key' }, healthChecks: { providers: [] }, altmountUrl: dead, altmountApiKey: 'untested',
+      prowlarrApiKey: 'x', cardOrder: ['a'], indexers: [], entryStyle: 'compact',
+    });
+    assert.equal(put.status, 200, JSON.stringify(put.json));
+    const d = diskConfig();
+    for (const k of ['searchConfig', 'healthChecks', 'altmountUrl', 'altmountApiKey', 'indexers']) assert.deepEqual(d[k], before[k], k);
+    assert.equal('prowlarrApiKey' in d, 'prowlarrApiKey' in before);
+    assert.equal(d.entryStyle, 'compact', 'the page\'s own setting is saved');
+  });
+
+  await check('an old tab\'s save of the Head start under upstream\'s group name is saved as play (#340)', async () => {
+    const put = await call('PUT', '/api/settings', { ultimateFallback: { whenToResolve: 'on-tile-selection' } });
+    assert.equal(put.status, 200, JSON.stringify(put.json));
+    assert.equal(diskConfig().play.whenToResolve, 'on-tile-selection');
+    assert.equal('ultimateFallback' in diskConfig(), false);
+    await call('PUT', '/api/settings', { play: { whenToResolve: 'on-results' } });
   });
 
   // Old play settings (#200) are renamed and then go with the delivery, buffer and Source memory settings (#334).
@@ -106,23 +135,19 @@ try {
   });
 
   await check('a delivery, buffer, User-Agent, cache or Source memory setting sent by an old page is not saved (#334)', async () => {
-    const put = await call('PUT', '/api/settings', { ...FIXED, altmountCategory: 'kaijuflow' });
+    const put = await call('PUT', '/api/settings', { ...FIXED });
     assert.equal(put.status, 200);
     const d = diskConfig();
     for (const k of Object.keys(FIXED)) {
       assert.equal(k in d, false, `${k} on disk`);
       assert.equal(k in put.json, false, `${k} in the answer`);
     }
-    assert.equal(d.altmountCategory, 'kaijuflow');
   });
 
   await check('an old config holding Auto-queue loads without it; its other health-check settings are kept (#226)', async () => {
     const d = diskConfig().healthChecks;
     assert.equal('autoQueueMode' in d, false, 'on disk');
     assert.deepEqual(d.providers, [provider]); assert.equal(d.maxTotalConnections, 9); assert.equal(d.verifyTlsCertificates, false);
-    const { json } = await call('GET', '/api/config');
-    assert.equal('autoQueueMode' in json.healthChecks, false, 'in the config the UI reads');
-    assert.equal(json.healthChecks.maxTotalConnections, 9); assert.equal(json.healthChecks.verifyTlsCertificates, false);
   });
 
   await check('an old config loses the list-time health-check settings and keeps the rest (#191)', async () => {
@@ -131,9 +156,6 @@ try {
     assert.deepEqual(d.healthChecks.providers, [provider]);
     assert.equal(d.healthChecks.maxTotalConnections, 9); assert.equal(d.healthChecks.verifyTlsCertificates, false);
     assert.equal(d.syncedIndexers[0].enabledForHealthCheck, undefined); assert.equal(d.syncedIndexers[0].enabledForSearch, true);
-    const { json } = await call('GET', '/api/config');
-    for (const k of Object.keys(OLD_LIST_TIME)) assert.equal(json.healthChecks[k], undefined, k);
-    assert.equal(json.healthChecks.maxTotalConnections, 9);
   });
 
   await check('an old config loses the search methods, on every indexer and in the search settings; the rest is kept (#285)', async () => {
@@ -145,9 +167,6 @@ try {
     for (const k of ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime']) assert.equal(k in d.searchConfig, false, `searchConfig.${k}`);
     assert.equal('useTextSearch' in d, false);
     assert.equal(d.indexers[0].name, 'Direct'); assert.equal(d.searchConfig.tmdbApiKey, 'synthetic-tmdb');
-    const { json } = await call('GET', '/api/config');
-    assert.equal('movieSearchMethod' in json.indexers[0], false, 'in the config the UI reads');
-    assert.equal('useTextSearch' in json, false);
   });
 
   await check('an old config on the Play entry on a press gets the Head start, and loses the backup settings and the attempts cap (#206, #192, #228)', async () => {
@@ -198,15 +217,6 @@ try {
     assert.equal(put.status, 200);
     assert.equal(diskConfig().play.whenToResolve, 'on-tile-selection');
     assert.equal(diskConfig().headStartMigrated, true);
-  });
-
-  await check('AltMount settings save to disk and reload', async () => {
-    const put = await call('PUT', '/api/settings', { altmountUrl: fake, altmountApiKey: GOOD, altmountCategory: 'kf' });
-    assert.equal(put.status, 200);
-    const d = diskConfig();
-    assert.equal(d.altmountUrl, fake); assert.equal(d.altmountCategory, 'kf');
-    const { json } = await call('GET', '/api/config');
-    assert.equal(json.altmountApiKey, GOOD);
   });
 
   await check('asking for NzbDAV changes nothing: AltMount stays the Backend', async () => {

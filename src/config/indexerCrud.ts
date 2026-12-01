@@ -6,7 +6,7 @@
  */
 
 import type { UsenetIndexer, SyncedIndexer } from '../types.js';
-import { configData, saveConfigFile } from './schema.js';
+import { changeConfig, configData, saveConfigFile } from './schema.js';
 
 export function getIndexers(): UsenetIndexer[] {
   return [...configData.indexers];
@@ -17,75 +17,85 @@ export function getIndexer(name: string): UsenetIndexer | undefined {
 }
 
 export function addIndexer(indexer: Omit<UsenetIndexer, 'enabled'>): UsenetIndexer {
-  const newIndexer: UsenetIndexer = {
-    ...indexer,
-    enabled: true,
-  };
+  return changeConfig(() => {
+    const newIndexer: UsenetIndexer = {
+      ...indexer,
+      enabled: true,
+    };
 
-  // Check for duplicate names
-  if (configData.indexers.some(i => i.name === newIndexer.name)) {
-    throw new Error('Indexer with this name already exists');
-  }
+    // Check for duplicate names
+    if (configData.indexers.some(i => i.name === newIndexer.name)) {
+      throw new Error('Indexer with this name already exists');
+    }
 
-  configData.indexers.push(newIndexer);
-  saveConfigFile(configData);
-  return newIndexer;
+    configData.indexers.push(newIndexer);
+    saveConfigFile(configData);
+    return newIndexer;
+  });
 }
 
 export function updateIndexer(name: string, updates: Partial<UsenetIndexer>): UsenetIndexer {
-  const index = configData.indexers.findIndex(i => i.name === name);
+  return changeConfig(() => {
+    const index = configData.indexers.findIndex(i => i.name === name);
 
-  if (index === -1) {
-    throw new Error('Indexer not found');
-  }
-
-  // If renaming, check for duplicate
-  if (updates.name && updates.name !== name) {
-    if (configData.indexers.some(i => i.name === updates.name)) {
-      throw new Error('Indexer with this name already exists');
+    if (index === -1) {
+      throw new Error('Indexer not found');
     }
-  }
 
-  configData.indexers[index] = {
-    ...configData.indexers[index],
-    ...updates,
-  };
+    // If renaming, check for duplicate
+    if (updates.name && updates.name !== name) {
+      if (configData.indexers.some(i => i.name === updates.name)) {
+        throw new Error('Indexer with this name already exists');
+      }
+    }
 
-  saveConfigFile(configData);
-  return configData.indexers[index];
+    configData.indexers[index] = {
+      ...configData.indexers[index],
+      ...updates,
+    };
+
+    saveConfigFile(configData);
+    return configData.indexers[index];
+  });
 }
 
 export function deleteIndexer(name: string): void {
-  const index = configData.indexers.findIndex(i => i.name === name);
+  return changeConfig(() => {
+    const index = configData.indexers.findIndex(i => i.name === name);
 
-  if (index === -1) {
-    throw new Error('Indexer not found');
-  }
+    if (index === -1) {
+      throw new Error('Indexer not found');
+    }
 
-  configData.indexers.splice(index, 1);
+    configData.indexers.splice(index, 1);
 
-  // Clean up the orphaned proxy entry for the deleted indexer
-  if (configData.proxyIndexers) delete configData.proxyIndexers[name];
+    // Clean up the orphaned proxy entry for the deleted indexer
+    if (configData.proxyIndexers) delete configData.proxyIndexers[name];
 
-  saveConfigFile(configData);
+    saveConfigFile(configData);
+  });
 }
 
 export function reorderIndexers(indexers: UsenetIndexer[]): void {
-  // Validate that the reordered list contains the same indexers
-  if (indexers.length !== configData.indexers.length) {
-    throw new Error('Indexer count mismatch');
-  }
+  return changeConfig(() => {
+    // Validate that the reordered list contains the same indexers
+    if (indexers.length !== configData.indexers.length) {
+      throw new Error('Indexer count mismatch');
+    }
 
-  // Update the order
-  configData.indexers = indexers;
-  saveConfigFile(configData);
+    // Update the order
+    configData.indexers = indexers;
+    saveConfigFile(configData);
+  });
 }
 
 export function reorderSyncedIndexers(syncedIndexers: SyncedIndexer[]): void {
-  const existing = configData.syncedIndexers || [];
-  if (syncedIndexers.length !== existing.length) {
-    throw new Error('Synced indexer count mismatch');
-  }
-  configData.syncedIndexers = syncedIndexers;
-  saveConfigFile(configData);
+  return changeConfig(() => {
+    const existing = configData.syncedIndexers || [];
+    if (syncedIndexers.length !== existing.length) {
+      throw new Error('Synced indexer count mismatch');
+    }
+    configData.syncedIndexers = syncedIndexers;
+    saveConfigFile(configData);
+  });
 }

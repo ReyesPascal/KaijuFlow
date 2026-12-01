@@ -202,6 +202,20 @@ try {
     assert.equal(dialogs, 0, 'no alert or confirm');
   });
 
+  await check('Remove of an indexer already removed elsewhere says why in words, and the table shows it gone (r2: it did nothing)', async () => {
+    const gone = await api('/api/indexers/' + encodeURIComponent('Limits indexer') + '/remove', { method: 'POST', body: '{}' });
+    assert.equal(gone.status, 200, JSON.stringify(gone.json));
+    try {
+      await row('Limits indexer').getByRole('button', { name: 'Remove Limits indexer' }).click();
+      await page.getByRole('alert').getByText(/Not removed: .*Limits indexer/).waitFor();
+      await row('Limits indexer').waitFor({ state: 'detached' });
+    } finally {
+      await api('/api/indexers/restore', { method: 'POST', body: JSON.stringify({ undo: gone.json.undo }) });
+      await page.reload();
+      await row('Limits indexer').waitFor();
+    }
+  });
+
   await check('adding from the rail works as in setup: pick a preset, paste the key, a test search, then it is in the table', async () => {
     const rail = page.getByRole('region', { name: 'Add indexer' });
     await rail.getByLabel('Search indexers').fill('geek');

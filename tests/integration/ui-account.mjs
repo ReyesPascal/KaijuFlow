@@ -1,8 +1,9 @@
 // The Account page through a real browser (seam 1 of spec #323, #338): the real KaijuFlow server serves the built UI
 // with its fakes on loopback (ui-world/world.mjs), and headless Chromium, as the viewer, changes the password on
-// /account and then signs in through the API with the old and the new one. Also: a wrong current password or two new
-// passwords that differ say so by the form and keep what was typed; a session signed in before the change is signed
-// out; signed out, the page asks to sign in (the app's sign-in, #326) and then offers the change; the credits TMDB's and TVDB's terms require show once, on Account only; and the
+// /account and then signs in through the API with the old and the new one (the username change, sign-in on and off and
+// the resets are ui-login.mjs). Also: a wrong current password or two new passwords that differ say so by the form and
+// keep what was typed; a change KaijuFlow can't save changes nothing; a session signed in before the change, even in
+// the same second, is signed out; signed in, no overflow at the spec's five widths; signed out, the page asks to sign in (the app's sign-in, #326) and then offers the change; the credits TMDB's and TVDB's terms require show once, on Account only; and the
 // signed-in page has zero axe violations and every control reached by Tab.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -51,10 +52,11 @@ try {
     return { ctx, page };
   };
   const form = (page) => ({
-    current: page.getByLabel('Current password'),
+    username: page.locator('form[data-search-target="password"]').getByLabel('Username', { exact: true }),
+    current: page.locator('form[data-search-target="password"]').getByLabel('Current password', { exact: true }),
     next: page.getByLabel('New password', { exact: true }),
-    again: page.getByLabel('New password again'),
-    save: page.getByRole('button', { name: 'Change password' }),
+    again: page.getByLabel('New password again', { exact: true }),
+    save: page.getByRole('button', { name: 'Save login' }),
     status: page.getByRole('status').filter({ hasText: /\S/ }),
   });
 
@@ -66,8 +68,10 @@ try {
     await f.next.fill('synthetic-password-2');
     await f.again.fill('synthetic-password-2');
     await f.save.click();
-    await f.status.filter({ hasText: 'Password changed.' }).waitFor();
-    assert.equal(await f.current.inputValue(), '', 'the form empties after a change');
+    await f.status.filter({ hasText: 'Login changed.' }).waitFor();
+    await page.getByRole('button', { name: 'I kept it' }).click(); // the new recovery key (ui-login.mjs checks it)
+    assert.equal(await f.current.inputValue(), '', 'the passwords empty after a change');
+    assert.equal(await f.username.inputValue(), user.username, 'the username stays');
     assert.equal((await login(user.username, user.password)).status, 401, 'the old password no longer signs in');
     assert.equal((await login(user.username, 'synthetic-password-2')).status, 200, 'the new password signs in');
     await page.reload();
@@ -80,15 +84,15 @@ try {
   await check('a session signed in before the change is signed out by it; the one that changed it stays in', async () => {
     const other = await open({ token: user.token });
     await other.page.getByText(`Signed in as ${user.username}`).waitFor();
-    // JWTs carry whole seconds: start the change in a later second than the other session's sign-in.
-    await new Promise((r) => setTimeout(r, 1100));
+    // No wait: a session signed in earlier in the same second as the change is signed out too (r2 nit 7; a JWT's
+    // `iat` is whole seconds, so the token carries the login's version).
     const mine = await open({ token: user.token });
     const f = form(mine.page);
     await f.current.fill(user.password);
     await f.next.fill('synthetic-password-3');
     await f.again.fill('synthetic-password-3');
     await f.save.click();
-    await f.status.filter({ hasText: 'Password changed.' }).waitFor();
+    await f.status.filter({ hasText: 'Login changed.' }).waitFor();
     const status = await (await fetch(base + '/api/auth/status', { headers: { Authorization: `Bearer ${user.token}` } })).json();
     assert.equal(status.status, 'login_required', 'the token from before the change no longer works');
     await other.page.reload();
@@ -108,11 +112,51 @@ try {
     await f.next.fill('synthetic-password-4');
     await f.again.fill('synthetic-password-4');
     await f.save.click();
-    await f.status.filter({ hasText: 'Not changed: the current password is wrong.' }).waitFor();
+    await page.getByText('The current password is wrong.').waitFor();
+    await f.status.filter({ hasText: 'Not changed' }).waitFor();
     assert.equal(await f.current.inputValue(), 'not-the-password');
     assert.equal(await f.next.inputValue(), 'synthetic-password-4');
     assert.equal((await login(user.username, user.password)).status, 200, 'the password is unchanged');
     await ctx.close();
+  });
+
+  await check('a change KaijuFlow cannot save says "Not changed" and changes nothing: the old password still signs in and the session stays', async () => {
+    // r2 finding 1: the change went live in memory before the write failed, so "Not changed" signed the viewer out.
+    const { ctx, page } = await open({ token: user.token });
+    const f = form(page);
+    await f.current.fill(user.password);
+    await f.next.fill('synthetic-password-unsaved');
+    await f.again.fill('synthetic-password-unsaved');
+    const file = root + '/config/users.json';
+    fs.chmodSync(file, 0o444); // a read-only config folder, as on a wrong volume owner
+    try {
+      await f.save.click();
+      await f.status.filter({ hasText: 'Not changed: KaijuFlow could not save the login.' }).waitFor();
+    } finally {
+      fs.chmodSync(file, 0o644);
+    }
+    assert.equal((await login(user.username, user.password)).status, 200, 'the old password still signs in');
+    assert.equal((await login(user.username, 'synthetic-password-unsaved')).status, 401, 'the unsaved one does not');
+    const status = await (await fetch(base + '/api/auth/status', { headers: { Authorization: `Bearer ${user.token}` } })).json();
+    assert.equal(status.status, 'authenticated', 'the session that asked is still signed in');
+    await ctx.close();
+  });
+
+  await check('signed in, no horizontal overflow and the page on the search box\'s left edge at 1280, 1366, 1440, 1920 and 390', async () => {
+    for (const width of [1280, 1366, 1440, 1920, 390]) {
+      const { ctx, page } = await open({ width, token: user.token });
+      await page.getByText(`Signed in as ${user.username}`).waitFor();
+      const m = await page.evaluate(() => {
+        const w = document.documentElement.clientWidth;
+        const over = [...document.querySelectorAll('body *')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > w + 0.5; })
+          .slice(0, 5).map((e) => `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 60)}`);
+        return { scroll: document.documentElement.scrollWidth, client: w, over, main: document.querySelector('main').getBoundingClientRect().x, search: document.querySelector('[role=search]').getBoundingClientRect().x };
+      });
+      assert.ok(m.scroll <= m.client, `${width}: page is ${m.scroll}px wide in ${m.client}px`);
+      assert.deepEqual(m.over, [], `${width}: elements past the right edge`);
+      assert.equal(m.main, m.search, `${width}: the page and the search box share one left edge`);
+      await ctx.close();
+    }
   });
 
   await check('two new passwords that differ, or one too short, say so and send nothing', async () => {
@@ -128,7 +172,7 @@ try {
     await f.next.fill('abc');
     await f.again.fill('abc');
     await f.save.click();
-    await page.getByText('Use at least 4 characters.').waitFor();
+    await page.getByText('Use at least 4 characters, or leave it empty to keep the password.').waitFor();
     assert.deepEqual(asked, []);
     assert.equal(await f.next.inputValue(), 'abc');
     await ctx.close();
@@ -137,13 +181,13 @@ try {
   await check('signed out, the page asks to sign in there, then offers the change; the credits show either way', async () => {
     const { ctx, page } = await open();
     await page.getByRole('button', { name: 'Sign in' }).waitFor();
-    assert.equal(await page.getByLabel('Current password').count(), 0);
+    assert.equal(await page.getByLabel('Current password', { exact: true }).count(), 0);
     await page.getByText(TMDB_NOTICE).waitFor();
     await page.getByLabel('Username').fill(user.username);
     await page.getByLabel('Password', { exact: true }).fill(user.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.getByText(`Signed in as ${user.username}`).waitFor();
-    await page.getByLabel('Current password').waitFor();
+    await page.getByLabel('Current password', { exact: true }).waitFor();
     assert.equal(new URL(page.url()).pathname, '/account', 'still on Account');
     await ctx.close();
   });
@@ -178,7 +222,7 @@ try {
     await page.locator('main h1').filter({ hasText: 'Status' }).waitFor();
     const box = page.getByRole('combobox', { name: /Search pages, indexers/ });
     const results = page.getByRole('listbox', { name: 'Search results' });
-    for (const [typed, label, target] of [['password', 'Change password', 'password'], ['tmdb', 'Credits', 'credits']]) {
+    for (const [typed, label, target] of [['password', 'Change login', 'password'], ['tmdb', 'Credits', 'credits']]) {
       await box.click(); // after the first landing focus is in a field, where / is typed, not a shortcut
       await page.keyboard.type(typed);
       await results.waitFor();
@@ -187,7 +231,7 @@ try {
       await results.locator('[role=option]').filter({ has: page.locator('[data-label]', { hasText: label }) }).first().click();
       await page.locator('main h1').filter({ hasText: 'Account' }).waitFor();
       await page.waitForFunction((t) => document.activeElement?.closest(`[data-search-target="${t}"]`), target);
-      if (target === 'password') assert.equal(await page.evaluate(() => document.activeElement?.labels?.[0]?.textContent), 'Current password');
+      if (target === 'password') assert.equal(await page.evaluate(() => document.activeElement?.labels?.[0]?.textContent), 'Username');
       assert.equal(await box.inputValue(), '');
     }
     await ctx.close();
@@ -200,7 +244,7 @@ try {
       await page.getByText(`Signed in as ${user.username}`).waitFor();
       // A failed change shows the error state too.
       await form(page).save.click();
-      await page.getByText('Enter your current password.').waitFor();
+      await page.getByText('Enter your current password to confirm.').waitFor();
       const r = await new AxeBuilder({ page }).analyze();
       for (const v of r.violations) found.push(`${width} ${colorScheme}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`);
       if (colorScheme === 'light') {

@@ -26,7 +26,8 @@ const altmountLog = readFileSync(new URL(
 const CTRLHD = /available_files="\[([^\]]+)\]"/.exec(altmountLog)![1].split(' ');
 
 /** The Play-time check of an NZB of these video files, every article on the fake news server. */
-async function check(names: string[], season: number, episode: number, allowMulti = false, missing: string[] = []) {
+// Multi-episode files are listed, fixed (#336): there is no switch to run these under both ways.
+async function check(names: string[], season: number, episode: number, missing: string[] = []) {
   const { url, provider } = await nzbWithNews(names.map(name => ({ name, segs: 3 })), { missing });
   configData.healthChecks = { ...savedHealthChecks, providers: [provider] } as typeof savedHealthChecks;
   return checkSource({ nzbUrl: url, title: 'The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD', indexerName: 'Parity',
@@ -39,15 +40,13 @@ test('the capture holds the CtrlHD pack, S0407 among its files', () => {
 });
 
 test('the CtrlHD pack, naming S04E07 only as S0407, passes for S04E07, checked on the file AltMount will get', async () => {
-  for (const allowMulti of [false, true]) {
-    const result = await check(CTRLHD, 4, 7, allowMulti);
-    assert.equal(result.status, 'verified', result.message);
-    assert.equal(result.videoName, 'The.Wire.S04E07.1080p.BluRay.DD5.1.x264-CtrlHD.mkv', 'the name it goes up with');
-  }
+  const result = await check(CTRLHD, 4, 7);
+  assert.equal(result.status, 'verified', result.message);
+  assert.equal(result.videoName, 'The.Wire.S04E07.1080p.BluRay.DD5.1.x264-CtrlHD.mkv', 'the name it goes up with');
 });
 
 test('the CtrlHD pack whose S0407 file is gone is blocked for that episode only, though S0401 is complete', async () => {
-  const result = await check(CTRLHD, 4, 7, false, ['The.Wire.S0407.1080p.BluRay.DD5.1.x264-CtrlHD.mkv']);
+  const result = await check(CTRLHD, 4, 7, ['The.Wire.S0407.1080p.BluRay.DD5.1.x264-CtrlHD.mkv']);
   assert.equal(result.status, 'blocked', result.message);
   assert.equal(result.episodeOnly, true);
 });
@@ -75,7 +74,7 @@ test('a three-digit episode named SSEEE only passes, checked on its own file', a
   const result = await check(names, 1, 71);
   assert.equal(result.status, 'verified', result.message);
   assert.equal(result.videoName, 'Soul.Mate.S01E71.720p.WEB-DL.mkv');
-  assert.equal((await check(names, 1, 71, false, ['Soul.Mate.S01071.720p.WEB-DL.mkv'])).status, 'blocked');
+  assert.equal((await check(names, 1, 71, ['Soul.Mate.S01071.720p.WEB-DL.mkv'])).status, 'blocked');
 });
 
 test('a pack that does not name the asked episode at all is checked as before', async () => {

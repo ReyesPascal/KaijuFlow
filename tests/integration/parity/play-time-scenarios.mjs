@@ -276,7 +276,10 @@ function brainRead(lines, visit) {
 /** Why a Source whose first byte AltMount answers 400 failed, in KaijuFlow's words without the file path. */
 const FIRST_BYTE_400 = 'First byte failed (status 400); the Source is kept';
 
-const isPlayEntry = s => s.name.includes('KaijuFlow ▶ Play');
+// Found by its address, not its name (#333's fix-up: the name carries U+FE0E so players draw ▶ as text).
+const isPlayEntry = s => String(s.url).includes('/play/stream/play-entry');
+/** The Play entry's name: ▶ then U+FE0E, the text presentation selector (owner, 2026-12-01). */
+const PLAY_ENTRY_NAME = 'KaijuFlow \u25B6\uFE0E Play';
 /** The release name a list entry plays (from its tile envelope). */
 const entryTitle = s => JSON.parse(Buffer.from(new URL(s.url).searchParams.get('t'), 'base64url').toString()).title;
 
@@ -775,14 +778,14 @@ export const playTimeScenarios = [
   },
   {
     // The Play entry (GLOSSARY, #333): the stream list's first entry reads "KaijuFlow ▶ Play", with the line saying
-    // what a press does.
+    // what a press does; its ▶ carries U+FE0E so a player draws it as text, never as an emoji (owner, 2026-12-01).
     id: 'the-play-entry-is-first-and-reads-kaijuflow-play',
     async run(w) {
       const { id } = offerMovie(w, [{ tag: 'pe-a' }, { tag: 'pe-b' }]);
       const streams = await withLogs(async lines => { const out = await w.list('movie', id); await playEntryDone(lines, id); return out; }).then(r => r.result);
-      assert.equal(streams[0].name, 'KaijuFlow ▶ Play');
+      assert.equal(streams[0].name, PLAY_ENTRY_NAME);
       assert.equal(streams[0].title, 'Plays the first release that is checked and ready');
-      assert.equal(streams.filter(s => s.name.includes('▶ Play')).length, 1, 'one Play entry');
+      assert.equal(streams.filter(isPlayEntry).length, 1, 'one Play entry');
     },
   },
   {
@@ -804,7 +807,7 @@ export const playTimeScenarios = [
       for (const s of sources) assert.equal(checked(w, s.tag), 0, `${s.tag} not checked before a press`);
       assert.equal(w.backend.submitted.length, before, 'nothing handed to AltMount before a press');
       assert.equal(stepsOf(lines).filter(s => s.step === 'head_start' && s.ref === id).length, 0, 'no Head start line');
-      assert.equal(streams[0].name, 'KaijuFlow ▶ Play');
+      assert.equal(streams[0].name, PLAY_ENTRY_NAME);
       const r = await play(streams[0].url);
       assert.equal(r.status, 200, 'the Play entry plays');
       assertBytes(r.body, sources[1].media, 'the press plays the first healthy Source');

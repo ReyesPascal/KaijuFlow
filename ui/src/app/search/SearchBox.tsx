@@ -14,9 +14,14 @@ interface Landing {
   searchTarget: string | null;
 }
 
+/** Inputs that take no typed text: `/` from one of them opens the search (r2: a focused checkbox swallowed it). */
+const NOT_TEXT = ['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'];
+
 function typing(t: EventTarget | null) {
   const e = t as HTMLElement | null;
-  return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable);
+  if (!e) return false;
+  if (e.tagName === 'INPUT') return !NOT_TEXT.includes((e as HTMLInputElement).type);
+  return e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable;
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -37,7 +42,9 @@ function land(target: string | null, isCurrent: () => boolean) {
     if (moved || !isCurrent()) return done();
     const el = target ? document.querySelector<HTMLElement>(`[data-search-target="${CSS.escape(target)}"]`) : null;
     if (el) {
-      const to = el.matches(FOCUSABLE) || el.tabIndex >= 0 || el.hasAttribute('tabindex') ? el : (el.querySelector<HTMLElement>(FOCUSABLE) ?? el);
+      // In a radio group the picked radio, as Tab reaches it (r2: landing on Entry style focused the first, Detailed).
+      const to = el.matches(FOCUSABLE) || el.tabIndex >= 0 || el.hasAttribute('tabindex') ? el
+        : (el.querySelector<HTMLElement>('input[type=radio]:checked') ?? el.querySelector<HTMLElement>(FOCUSABLE) ?? el);
       to.focus({ preventScroll: true });
       to.scrollIntoView({ block: 'center' });
       return done();

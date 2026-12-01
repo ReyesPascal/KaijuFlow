@@ -17,7 +17,6 @@ const __dirname = path.dirname(__filename);
 export const CONFIG_FILE = path.join(__dirname, '..', '..', 'config', 'config.json');
 
 export interface ConfigData {
-  addonEnabled?: boolean;
   /**
    * The dev switch (#280, spec #279): off by default, on in the test copies only (tools/brain/expected-settings.json).
    * Every diagnostic line and field goes behind it; with it off, KaijuFlow logs exactly what a release logs.
@@ -48,6 +47,11 @@ export interface ConfigData {
    * from before #326 never has it, so it counts as set up.
    */
   setupFinished?: boolean;
+  /**
+   * The address other devices reach KaijuFlow at, saved on the Install page when it couldn't tell (opened at localhost
+   * in a container with no BASE_URL; owner, 2026-12-01). It counts as BASE_URL does; BASE_URL wins when both are set.
+   */
+  baseUrl?: string;
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
   easynewsPassword?: string;
@@ -61,7 +65,6 @@ export interface ConfigData {
   proxyUrl?: string;
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
-  cardOrder?: string[];
   syncedIndexers?: SyncedIndexer[];
   autoPlay?: AutoPlayConfig;
   entryStyle?: EntryStyle;
@@ -126,6 +129,22 @@ export function saveConfigFile(data: ConfigData): void {
     try { fs.unlinkSync(tmpFile); } catch { /* best-effort cleanup */ }
     console.error('Error saving config file:', error);
     throw new Error('Failed to save configuration');
+  }
+}
+
+/**
+ * Make a change to configData that ends in saveConfigFile all or nothing: when anything in it throws (the write to a
+ * read-only or full config folder), configData is put back, in place, as it was before, so a save the caller is told
+ * failed is never left live until a restart (the review round of spec #323, second review #8's class).
+ */
+export function changeConfig<T>(change: () => T): T {
+  const before = structuredClone(configData);
+  try {
+    return change();
+  } catch (error) {
+    for (const k of Object.keys(configData)) delete (configData as unknown as Record<string, unknown>)[k];
+    Object.assign(configData, before);
+    throw error;
   }
 }
 

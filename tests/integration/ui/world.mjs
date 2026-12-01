@@ -130,8 +130,10 @@ async function startFakeUsenetLogin() {
  *   (origins such as 'https://api.nzbgeek.info') are sent to it, so an indexer preset's real address reaches it.
  * - `redirects` (#328): more fixed https origins sent to fakes the suite runs ({ 'https://v3-cinemeta.strem.io': url }).
  * - `env` (#328): more environment for the server, such as BASE_URL.
+ * - `selfAliases` (#328's fix-up): origins such as 'http://192.168.1.20:1337' the server's own requests reach itself
+ *   at, as a machine's LAN address does (the sandbox has loopback only).
  */
-export async function createUiWorld({ root, config = {}, altmountBuiltIn = false, presetHosts = [], redirects = {}, env = {} }) {
+export async function createUiWorld({ root, config = {}, altmountBuiltIn = false, presetHosts = [], redirects = {}, env = {}, selfAliases = [] }) {
   const servers = [];
   const listen = async (handler) => {
     const s = http.createServer(handler);
@@ -164,16 +166,17 @@ export async function createUiWorld({ root, config = {}, altmountBuiltIn = false
 
   const port = await listen(() => {}).then((u) => { servers.pop().close(); return Number(new URL(u).port); });
   let out = '';
+  const base = `http://127.0.0.1:${port}`;
   const app = spawn(process.execPath, ['--import', root + '/ui-world/redirect-lookups.mjs', root + '/dist/server.js'], {
     cwd: root,
     env: { ...process.env, PORT: String(port), UI_WORLD_TMDB: tmdb.url, UI_WORLD_TVDB: tvdb.url,
-      UI_WORLD_REDIRECTS: JSON.stringify({ ...Object.fromEntries(presetHosts.map((h) => [h, keyedIndexer.url])), ...redirects }),
+      UI_WORLD_REDIRECTS: JSON.stringify({ ...Object.fromEntries(presetHosts.map((h) => [h, keyedIndexer.url])), ...redirects,
+        ...Object.fromEntries(selfAliases.map((a) => [a, base])) }),
       ...(altmountBuiltIn ? { ALTMOUNT_BUILT_IN: 'true', ALTMOUNT_URL: altmountUrl } : {}), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   app.stdout.on('data', (d) => { out += d; });
   app.stderr.on('data', (d) => { out += d; });
-  const base = `http://127.0.0.1:${port}`;
   for (const end = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 100))) {
     if (app.exitCode !== null) throw new Error('KaijuFlow exited at startup:\n' + out);
     if (await fetch(base + '/health').then((r) => r.ok, () => false)) break;

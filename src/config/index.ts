@@ -10,7 +10,7 @@
  */
 
 // 1. Schema first — loads config from disk and initialises configData
-export { configData, saveConfigFile, CONFIG_FILE } from './schema.js';
+export { configData, saveConfigFile, changeConfig, CONFIG_FILE } from './schema.js';
 export type { ConfigData } from './schema.js';
 
 // 2. Migrations — runs all one-time data migrations (side-effect import)
@@ -21,10 +21,14 @@ export { config } from './accessors.js';
 import { config as loadedConfig } from './accessors.js';
 import { bindHealthCheckConnectionCap } from '../health/nntpConnection.js';
 import { bindDevSwitch } from '../utils/stepTiming.js';
+import { bindSavedBaseUrl } from '../utils/urlHelpers.js';
+import { configData as savedConfig } from './schema.js';
 // Every health-check connection (a Play-time check's, Unscramble's) follows the connection cap setting.
 bindHealthCheckConnectionCap(() => loadedConfig.healthChecks?.maxTotalConnections);
 // Every step line follows the dev switch (#280): with it on, each line says so.
 bindDevSwitch(() => loadedConfig.devDiagnostics);
+// The base URL saved on the Install page (#328's fix-up) counts as BASE_URL does, when BASE_URL isn't set.
+bindSavedBaseUrl(() => savedConfig.baseUrl);
 
 // 4. Indexer CRUD
 export { getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, reorderSyncedIndexers } from './indexerCrud.js';

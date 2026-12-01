@@ -181,6 +181,25 @@ try {
     await am.getByText('Connected, built in').waitFor();
   });
 
+  await check('when KaijuFlow knows why AltMount is not set up, its line says that, not "restart" (r2: a restart repeats the same failed login)', async () => {
+    const u = altmount.state.users[0];
+    const saved = { ...u };
+    Object.assign(u, { password: 'changed-elsewhere-synthetic', api_key: 'changed-elsewhere-synthetic' });
+    try {
+      const p = (await api('/api/usenet/provider')).body.provider;
+      await api('/api/usenet/provider', { method: 'POST', body: JSON.stringify({ host: p.host, port: p.port, useTLS: p.useTLS, username: p.username, connections: p.connections }) });
+      await openUsenet();
+      const am = page.getByRole('region', { name: 'AltMount' });
+      await am.getByText('Not set up').waitFor();
+      await am.getByText(/Remove AltMount's config volume/).waitFor();
+      assert.equal(await am.getByText(/Restart KaijuFlow/).count(), 0);
+    } finally {
+      Object.assign(u, saved);
+      const p = (await api('/api/usenet/provider')).body.provider;
+      await api('/api/usenet/provider', { method: 'POST', body: JSON.stringify({ host: p.host, port: p.port, useTLS: p.useTLS, username: p.username, connections: p.connections }) });
+    }
+  });
+
   await check('the search box finds the provider and the TLS check, and lands on each: Advanced opens for the switch', async () => {
     const box = page.getByRole('combobox', { name: /Search pages, indexers/ });
     const focusedTarget = () => page.evaluate(() => document.activeElement?.closest('[data-search-target]')?.getAttribute('data-search-target') ?? null);

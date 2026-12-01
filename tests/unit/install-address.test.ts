@@ -34,7 +34,7 @@ test('opened at localhost on the machine itself, the link uses its LAN address, 
 test('in a container opened at localhost, it says it cannot tell instead of giving an internal address', () => {
   const a = installAddress({ ...facts, interfaces: container, inContainer: true, requestHost: 'localhost:1337' });
   assert.equal(a.base, null);
-  assert.match(String((a as { why: string }).why), /BASE_URL/);
+  assert.match(String((a as { why: string }).why), /Type the address below/);
 });
 
 test("in a container, the container's own address is never used even when the browser came in on it", () => {

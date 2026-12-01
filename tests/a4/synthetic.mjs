@@ -135,23 +135,24 @@ try {
   }));
   const s=await serve(app);
   try {
-    const one=await request(s.port,'/api/settings',jsonReq('PUT',{altmountCategory:'kf-9300'},jwt));
+    // A page's setting (spec #323's reduced settings shape: the Results settings and the Head start only).
+    const one=await request(s.port,'/api/settings',jsonReq('PUT',{entryStyle:'compact'},jwt));
     assert.equal(one.status,200);
-    assert.equal(one.json?.altmountCategory,'kf-9300');
-    assert.equal(configData.altmountCategory,'kf-9300');
-    assert.equal(JSON.parse(fs.readFileSync(CONFIG_FILE,'utf8')).altmountCategory,'kf-9300');
-    const two=await request(s.port,'/api/settings',jsonReq('PUT',{altmountCategory:'kf-9400'},jwt));
+    assert.equal(one.json?.entryStyle,'compact');
+    assert.equal(configData.entryStyle,'compact');
+    assert.equal(JSON.parse(fs.readFileSync(CONFIG_FILE,'utf8')).entryStyle,'compact');
+    const two=await request(s.port,'/api/settings',jsonReq('PUT',{entryStyle:'releaseName'},jwt));
     assert.equal(two.status,200);
     const disk=JSON.parse(fs.readFileSync(CONFIG_FILE,'utf8'));
-    assert.equal(disk.altmountCategory,'kf-9400');
+    assert.equal(disk.entryStyle,'releaseName');
     const bad=await request(s.port,'/api/settings',{
       method:'PUT',headers:{Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:'{broken-json'
     });
     assert.equal(bad.status,400);
     const oversized=await request(s.port,'/api/settings',jsonReq('PUT',{extra:'A'.repeat(5*1024*1024+100)},jwt));
     assert.equal(oversized.status,413);
-    assert.equal(JSON.parse(fs.readFileSync(CONFIG_FILE,'utf8')).altmountCategory,'kf-9400');
-    const metrics={save:one.status,replacement:two.status,memory:configData.altmountCategory,disk:disk.altmountCategory,invalidJSON:bad.status,oversize:oversized.status};
+    assert.equal(JSON.parse(fs.readFileSync(CONFIG_FILE,'utf8')).entryStyle,'releaseName');
+    const metrics={save:one.status,replacement:two.status,memory:configData.entryStyle,disk:disk.entryStyle,invalidJSON:bad.status,oversize:oversized.status};
     record('A4-AUTOSAVE-004','pass',metrics,'Real settings route plus synchronous persistence; UI debounce and reordering of in-flight UI responses NOT exercised');
   } finally {await s.close();}
 } catch(e) {record('A4-AUTOSAVE-004','fail',{error:String(e)},'Settings backend behavior not confirmed; UI timer/concurrency remain unverified');}

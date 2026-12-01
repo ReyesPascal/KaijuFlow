@@ -1,9 +1,11 @@
 // Install (#328, spec #323 story 17): only the manifest link, built from the configured base URL or the address other
 // devices on the network reach this machine at, never localhost, with the address it used said in words. It is also
-// setup's last screen; while setup can't play yet it is locked with the reason, as Try it and install is.
+// setup's last screen; while setup can't play yet it is locked with the reason, as Try it and install is. When it can't
+// tell the machine's address (opened at localhost in a container, no BASE_URL), it asks for it (owner, 2026-12-01):
+// prefilled from what the browser shows, tested and saved as the base URL, then the link shows.
 import { useEffect, useRef, useState } from 'react';
 import { Block, MainAndRail, PageHead, box } from '@/components/layout';
-import { Button, StateLine } from '@/components/form';
+import { Button, FormFooter, StateLine, TextField, type SaveResult } from '@/components/form';
 import { useAuth } from '@/auth/auth';
 import { SignInForm } from '@/auth/SignIn';
 import { api } from '@/lib/api';
@@ -12,18 +14,57 @@ import { useSetupState } from '@/setup/useSetupState';
 import { lockReason } from '@/setup/lock';
 import { Locked } from '@/setup/TryIt';
 
-type Link = { url: string; address: string; from: 'base-url' | 'browser' | 'lan' } | { url: null; why: string };
+type From = 'base-url' | 'saved' | 'browser' | 'lan';
+type Link = { url: string; address: string; from: From } | { url: null; why: string; askAddress?: boolean };
 
-const FROM: Record<'base-url' | 'browser' | 'lan', string> = {
+const FROM: Record<From, string> = {
   'base-url': 'Built from BASE_URL',
+  saved: 'Built from the address you saved',
   browser: 'Built from the address you opened KaijuFlow at',
   lan: "Built from this machine's network address",
 };
 
-function ManifestLink({ link }: { link: Link }) {
+/** "This machine's address": typed (prefilled from the browser's address bar), tested by KaijuFlow, then saved. */
+function AddressForm({ why, onSaved, initial }: { why?: string; onSaved: () => void; initial?: string }) {
+  const [address, setAddress] = useState(initial ?? window.location.origin);
+  const [result, setResult] = useState<SaveResult>({ phase: 'idle' });
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResult({ phase: 'busy' });
+    const r = await api<{ ok?: boolean; message?: string; error?: string }>('/api/install/address', { method: 'POST', body: { address } });
+    if (r.status === 200 && r.body.ok) return onSaved();
+    setResult({ phase: 'done', ok: false, text: r.body.message ?? r.body.error ?? `KaijuFlow answered ${r.status}.` });
+  };
+  return (
+    <form noValidate onSubmit={save} data-search-target="install-address" className="flex flex-col gap-4 p-4">
+      {why && <StateLine tone="warn">{why}</StateLine>}
+      <TextField
+        label="This machine's address"
+        inputMode="url"
+        autoComplete="off"
+        wrapClass="max-w-[420px]"
+        hint="The address other devices on your network open KaijuFlow at, with its port"
+        value={address}
+        onChange={(e) => setAddress(e.target.value)}
+      />
+      <FormFooter result={result}>
+        <Button kind="primary" type="submit" disabled={result.phase === 'busy'}>
+          Test and save
+        </Button>
+      </FormFooter>
+    </form>
+  );
+}
+
+function ManifestLink({ link, onAddressSaved }: { link: Link; onAddressSaved: () => void }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  if (link.url === null) return <div className="px-4 py-3"><StateLine tone="warn">{link.why}</StateLine></div>;
+  const [changing, setChanging] = useState(false);
+  if (link.url === null) {
+    if (link.askAddress) return <AddressForm why={link.why} onSaved={onAddressSaved} />;
+    return <div className="px-4 py-3"><StateLine tone="warn">{link.why}</StateLine></div>;
+  }
+  if (changing) return <AddressForm initial={link.address} onSaved={() => { setChanging(false); onAddressSaved(); }} />;
   const url = link.url;
   const copy = async () => {
     try {
@@ -60,6 +101,14 @@ function ManifestLink({ link }: { link: Link }) {
         />
         <p id="manifest-from" className="m-0 text-[13px] text-text-muted [overflow-wrap:anywhere]">
           {FROM[link.from]}, {link.address}. Other devices on your network open KaijuFlow at this address.
+          {link.from === 'saved' && (
+            <>
+              {' '}
+              <Button kind="quiet" className="text-[13px]" onClick={() => setChanging(true)}>
+                Change it
+              </Button>
+            </>
+          )}
         </p>
         <p className="m-0">In Stremio, paste the link into the add-on search box, then press Install.</p>
       </div>
@@ -81,13 +130,14 @@ export function InstallPage() {
   const [link, setLink] = useState<Link | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const unlocked = !!state?.installUnlocked;
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     if (!unlocked) return;
     void api<Link & { message?: string }>('/api/install/link').then((r) => {
       if (r.status === 200) setLink(r.body);
       else if (r.status !== 401) setLinkError(r.body?.message ?? `KaijuFlow answered ${r.status}. Reload this page.`);
     });
-  }, [unlocked]);
+  }, [unlocked, asked]);
 
   const reason = state && lockReason(state);
   return (
@@ -115,7 +165,7 @@ export function InstallPage() {
           ) : (
             <Block title="Manifest link" note="For every player on your network">
               {link ? (
-                <ManifestLink link={link} />
+                <ManifestLink link={link} onAddressSaved={() => setAsked((n) => n + 1)} />
               ) : (
                 <p role="status" className="m-0 px-4 py-3 text-text-muted">
                   Making the link…
