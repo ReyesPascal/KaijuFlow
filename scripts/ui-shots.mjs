@@ -42,7 +42,14 @@ try {
   // A page that needs a state sets it up here (#326): Connect needs a signed-in viewer, so its login is made the first
   // time it is shot; pages are shot one at a time in PATHS order, so Create login (before it) is shot on a fresh install.
   let login = null;
+  const signIn = async (page) => {
+    login ??= await world.setupUser();
+    await page.goto(world.base + '/status');
+    await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
+  };
   const before = {
+    // The Usenet page (#331) shows the saved provider to a signed-in viewer.
+    '/usenet': signIn,
     '/setup/connect': async (page) => {
       login ??= await world.setupUser();
       await page.goto(world.base + '/status');
