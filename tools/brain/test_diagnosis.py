@@ -263,6 +263,41 @@ class CluesOnRealCapturesTest(unittest.TestCase):
         self.assertEqual(runs, sorted([r[0] for r in RECIPE_CAPTURES] + [r[0] for r in RECIPE_NO_ABSENT_CAPTURE_YET]))
 
 
+
+class EntriesFrom287Test(unittest.TestCase):
+    """The three entries written up from 2026-12-01T004045Z-quick-check's Case logs (#287): Diagnosis itself offers each
+    as a lead and finds it on its own capture, and their signs catch the same cause told another way."""
+    def entry(self, name):
+        return next(e for e in diagnosis.load_index() if e['id'] == name)
+
+    def fits(self, name, fp):
+        return any(diagnosis.sign_fits(m['sign'], fp) for m in self.entry(name)['match'])
+
+    def test_diagnosis_finds_each_entry_on_its_own_capture(self):
+        for folder, name in ((WIRE_S0407, 'altmount-ssee-episode-names'), (SOUL_MATE, 'yearless-pack-of-another-show'),
+                             (HEAVENS, 'film-posted-yearless-as-anime')):
+            with self.subTest(entry=name):
+                self.assertIn(f'found: {name}', [f['says'].split(',')[0] for f in diagnosis.diagnose(folder)['failures']])
+
+    def test_an_episode_pick_failure_is_a_lead_for_both_causes_whatever_its_kind(self):
+        for kind in ('check miss', 'fail', 'fallback'):
+            fp = f'{kind} | import_wait not ok | AltMount returned no ready file for this Source'
+            for name in ('altmount-ssee-episode-names', 'yearless-pack-of-another-show'):
+                with self.subTest(kind=kind, entry=name):
+                    self.assertTrue(self.fits(name, fp))
+
+    def test_a_film_missed_by_the_search_is_a_lead_however_the_empty_list_is_told(self):
+        reason = "the list held no Source: KaijuFlow's search kept <n> Source{} and its filters kept none{}"
+        for step in ('indexer_page ok', 'none'):
+            for plural, down in (('s', ''), ('', ''), ('s', '; <indexer> did not answer its search')):
+                fp = f'nothing to play | {step} | ' + reason.format(plural, down)
+                with self.subTest(fingerprint=fp):
+                    self.assertTrue(self.fits('film-posted-yearless-as-anime', fp))
+
+    def test_ghost_in_the_shell_with_no_step_lines_gets_the_entry_as_a_lead(self):
+        [f] = diagnosis.diagnose(GHOST)['failures']
+        self.assertIn('film-posted-yearless-as-anime', [t['id'] for t in f['leads']])
+
 def stored_check(case, name='2026-11-24T070000Z-quick-check', plays=(READ_ERROR, DEAD_PACK)):
     """A runs root holding one check whose evidence/ holds copies of the captured plays, as a check stores them."""
     root = tempdir(case)
