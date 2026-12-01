@@ -190,6 +190,9 @@ function isTextSearchMatchSingle(expectedTitle: string, releaseTitle: string, ye
   const extracted = extractTitleFromRelease(releaseTitle);
   const normExpected = normalizeTitle(expectedTitle);
   const normExtracted = normalizeTitle(extracted);
+  // A name with no Latin letter or digit (주간 아이돌) is empty to this rule, as is any release in another script or
+  // named only by its episode tag: it can judge none of them (#409).
+  if (normExpected === '') return false;
   // Hoisted so the loose-match paths can reuse it for the sequel-vs-year check.
   const parsedReleaseYear = parseYear(releaseTitle);
 
