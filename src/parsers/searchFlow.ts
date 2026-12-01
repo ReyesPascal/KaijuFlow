@@ -6,7 +6,7 @@
  * - The strict rule, ported from the quick check's right-title rule (`tools/brain/quickcheck.py`, `right_title`,
  *   #278), only sorts, never removes: a Source that passes it is **sure**, one only the loose rule keeps is **maybe**.
  *   Results found by ID (which no name rule drops) are marked the same way.
- * - Best's Walk tries sure Sources before maybe ones (`sureFirst`, run by `ultimateFallbackFromCandidates`).
+ * - the Play entry's Walk tries sure Sources before maybe ones (`sureFirst`, run by `playEntryFromCandidates`).
  *
  * The two copies of the strict rule (this one and the quick check's) are tested on one shared table of real release
  * names, `tests/fixtures/release-names/table.tsv`, so they cannot drift: change both or neither.
@@ -402,7 +402,7 @@ export function videoProof<T extends { title: string; flow?: FlowMark['flow']; f
   return { ...source, flow: 'sure', proof: 'nzb video', flowWhy: `${why}; by its name alone: ${source.flowWhy ?? ''}` };
 }
 
-/** Best's Walk order: the sure Sources first, then the maybe ones, each in list order. A Source with no mark (a list
+/** The Play entry's Walk order: the sure Sources first, then the maybe ones, each in list order. A Source with no mark (a list
  *  from before Search Flow) counts as sure, so an old list keeps its order. */
 export function sureFirst<T extends { flow?: FlowMark['flow'] }>(sources: T[]): T[] {
   return [...sources.filter(s => s.flow !== 'maybe'), ...sources.filter(s => s.flow === 'maybe')];

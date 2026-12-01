@@ -1,8 +1,8 @@
 /**
- * Best's Walk (GLOSSARY: Walk): one play's progress down a list, grabbing and checking Sources a few at a time from
+ * The Play entry's Walk (GLOSSARY: Walk): one play's progress down a list, grabbing and checking Sources a few at a time from
  * the top until one is healthy, the list runs out, or the Walk stops. Pure: it takes events (a grab done or failed, a
  * check's verdict, a prepare done or failed, a stop) and returns decisions (grab, check, hand to the Backend, cancel,
- * settle, keep a library hit beside the played Source, mark dead). The adapter in ultimateFallback.ts runs the
+ * settle, keep a library hit beside the played Source, mark dead). The adapter in playEntry.ts runs the
  * decisions against the NZB grab, the Play-time check and the Backend, and tells the Walk what they answered.
  *
  * Its rules, all here:
@@ -36,7 +36,7 @@ import { shiftPlaces } from './lateSources.js';
 export const WALK_MAX_GRABS = 30;
 
 /**
- * The Walk's limits on asking indexers (ADR 0004, "The walk's grabs"; #228, #243), one set per Walk: Best's Walk keeps
+ * The Walk's limits on asking indexers (ADR 0004, "The walk's grabs"; #228, #243), one set per Walk: The Play entry's Walk keeps
  * one, and so does a clicked list entry's walk-on across the requests of its play (#255). Only a grab is limited: a
  * Source that needs none (a library hit, a Source remembered ready) is never held back by them.
  */

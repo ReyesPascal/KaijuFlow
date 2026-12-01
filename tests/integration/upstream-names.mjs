@@ -92,6 +92,10 @@ try {
       assert.equal(m.name, 'KaijuFlow');
       assert.equal(m.id, 'com.kaijuflow.addon');
       assert.doesNotMatch(JSON.stringify(m), UPSTREAM);
+      assert.match(m.logo, /\/icon-512\.png$/, 'KaijuFlow\'s icon, not upstream\'s');
+      const logo = await fetch(m.logo);
+      assert.equal(logo.status, 200);
+      assert.equal(logo.headers.get('content-type'), 'image/png');
     });
 
     await step('a series\' Play entry and its entries share the binge group kaijuflow', async () => {

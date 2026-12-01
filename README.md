@@ -10,11 +10,11 @@
 
 [![KaijuFlow CI](https://github.com/ReyesPascal/KaijuFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/ReyesPascal/KaijuFlow/actions/workflows/ci.yml)
 
-Private, self-hosted Usenet discovery, verification, fallback, and original-quality streaming for Stremio, based on the complete Usenet Ultimate v1.4.1 release.
+Private, self-hosted Usenet discovery, verification, fallback, and original-quality streaming for Stremio and other players.
 
 KaijuFlow checks a Source's health, so the title you press is the one that plays, and hands it to AltMount, its one Backend, to stream. Every change is measured on Brain against KaijuFlow's own previous run: first no fails, then the fastest time from title to video.
 
-It started from that release: the backend, React UI and media assets, search and indexer integrations, NNTP providers, Smart and Fixed health checks (deleted in #191: KaijuFlow checks a Source when it is played), archive inspection, automatic fallback, caches, installation scripts, and Docker tooling. It streams through AltMount alone; NzbDAV streaming was removed (#188). See [UPSTREAM.md](UPSTREAM.md) for provenance and licensing.
+It started from an upstream MIT-licensed release (v1.4.1): the backend, React UI and media assets, search and indexer integrations, NNTP providers, Smart and Fixed health checks (deleted in #191: KaijuFlow checks a Source when it is played), archive inspection, automatic fallback, caches, installation scripts, and Docker tooling. It streams through AltMount alone; NzbDAV streaming was removed (#188). See [UPSTREAM.md](UPSTREAM.md) for provenance and licensing.
 
 ## Getting started
 
@@ -96,4 +96,4 @@ Brain and its working containers and streaming configuration are outside this de
 
 ## License
 
-The original upstream [MIT license](LICENSE), copyright (c) 2026 Usenet Ultimate Contributors, is preserved exactly at the root. The previous ReyesPascal MIT notice is preserved [separately](docs/kaijuflow/LICENSE.ReyesPascal), on `archive/pre-upstream-import`, and in Git history.
+The original upstream [MIT license](LICENSE), with its copyright notice, is preserved exactly at the root. The previous ReyesPascal MIT notice is preserved [separately](docs/kaijuflow/LICENSE.ReyesPascal), on `archive/pre-upstream-import`, and in Git history.

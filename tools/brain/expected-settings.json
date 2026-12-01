@@ -15,7 +15,7 @@
   {
    "copies": ["kaijuflow"],
    "settings": {
-    "ultimateFallback.whenToResolve": "on-results"
+    "play.whenToResolve": "on-results"
    }
   },
   {

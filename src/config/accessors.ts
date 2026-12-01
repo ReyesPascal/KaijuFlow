@@ -9,12 +9,12 @@
  *   env var > config.json > hardcoded default
  */
 
-import type { Config, SearchConfig, HealthCheckConfig, AutoPlayConfig, SyncedIndexer, UltimateFallbackConfig, FilterConfig } from '../types.js';
+import type { Config, SearchConfig, HealthCheckConfig, AutoPlayConfig, SyncedIndexer, PlayConfig, FilterConfig } from '../types.js';
 import { PREFER_DEFAULT } from './resultsSettings.js';
 import { DEFAULT_ENTRY_STYLE, type EntryStyle } from './entryStyle.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { configData } from './schema.js';
-import { UF_TIMEOUT_DEFAULTS } from '../play/timeoutDefaults.js';
+import { PLAY_WAIT_DEFAULTS } from '../play/timeoutDefaults.js';
 import { DEFAULT_HEALTH_CHECK_CONNECTION_CAP } from '../health/nntpConnection.js';
 
 /** Parse a 'true'/'false' env var string. Returns undefined if not set. */
@@ -223,22 +223,22 @@ export const config: Config = {
   get easynewsHealthCheck() {
     return configData.easynewsHealthCheck ?? true;
   },
-  get ultimateFallback(): UltimateFallbackConfig {
-    const ur = configData.ultimateFallback;
-    const whenToResolve = envEnum('ULTIMATE_FALLBACK_WHEN_TO_RESOLVE', ['on-results', 'on-tile-selection']) ?? ur?.whenToResolve ?? 'on-results';
+  get play(): PlayConfig {
+    const saved = configData.play;
+    const whenToResolve = envEnum('PLAY_WHEN_TO_RESOLVE', ['on-results', 'on-tile-selection']) ?? saved?.whenToResolve ?? 'on-results';
     // The rest is env only (#332): owner-only tuning stays out of the release UI.
     // How many Sources the Play-time check checks at once, from the top of the list down (#190, default 3).
-    const candidateCount = Math.max(1, Math.min(10, envInt('ULTIMATE_FALLBACK_CANDIDATE_COUNT') ?? 3));
+    const candidateCount = Math.max(1, Math.min(10, envInt('PLAY_CANDIDATE_COUNT') ?? 3));
     const wait = (name: string, fallback: number) => Math.max(0, Math.min(90, envInt(name) ?? fallback));
     return {
       whenToResolve,
       candidateCount,
       waitTimes: {
-        movies: wait('ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT', UF_TIMEOUT_DEFAULTS.movies),
-        tv: wait('ULTIMATE_FALLBACK_PRIORITY_TV_TIMEOUT', UF_TIMEOUT_DEFAULTS.tv),
-        seasonPack: wait('ULTIMATE_FALLBACK_PRIORITY_SEASON_PACK_TIMEOUT', UF_TIMEOUT_DEFAULTS.seasonPack),
+        movies: wait('PLAY_MOVIES_TIMEOUT', PLAY_WAIT_DEFAULTS.movies),
+        tv: wait('PLAY_TV_TIMEOUT', PLAY_WAIT_DEFAULTS.tv),
+        seasonPack: wait('PLAY_SEASON_PACK_TIMEOUT', PLAY_WAIT_DEFAULTS.seasonPack),
       },
-      healthCheckIndexers: ur?.healthCheckIndexers,
+      healthCheckIndexers: saved?.healthCheckIndexers,
     };
   },
 };

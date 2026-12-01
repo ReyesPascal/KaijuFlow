@@ -81,7 +81,7 @@ export interface ConfigData {
   };
   // The old group's other settings (main switch, presets, preference mode, wait times, Sources checked at once,
   // articles to sample, archive switch) were deleted in #332; an old config loses them at startup.
-  ultimateFallback?: {
+  play?: {
     whenToResolve?: 'on-results' | 'on-tile-selection';
     healthCheckIndexers?: Record<string, boolean>;
   };
@@ -178,8 +178,8 @@ const ENV_OVERRIDES: readonly string[] = [
   'PROXY_MODE', 'PROXY_URL',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',
-  'ULTIMATE_FALLBACK_CANDIDATE_COUNT', 'ULTIMATE_FALLBACK_WHEN_TO_RESOLVE',
-  'ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_TV_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_SEASON_PACK_TIMEOUT',
+  'PLAY_CANDIDATE_COUNT', 'PLAY_WHEN_TO_RESOLVE',
+  'PLAY_MOVIES_TIMEOUT', 'PLAY_TV_TIMEOUT', 'PLAY_SEASON_PACK_TIMEOUT',
   'ALTMOUNT_PREPARE_TIMEOUT',
 ] as const;
 const active = ENV_OVERRIDES.filter(name => process.env[name] !== undefined && process.env[name] !== '');

@@ -358,7 +358,7 @@ try {
     const missing='/stremio/'+manifestKey+'/play/v?path='+encodeURIComponent('/content/movies/MissingMedia');
     const gone=await fetch('http://127.0.0.1:'+s.port+missing);
     assert.equal(gone.status,404);
-    const fb='/stremio/'+manifestKey+'/play/stream/ultimate-fallback';
+    const fb='/stremio/'+manifestKey+'/play/stream/play-entry';
     const fallback=await fetch('http://127.0.0.1:'+s.port+missing+'&_fb='+encodeURIComponent(fb),
       {redirect:'manual'});
     assert.equal(fallback.status,302);

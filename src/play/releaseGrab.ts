@@ -1,6 +1,6 @@
 /**
  * A Release's NZB (#300; GLOSSARY: Release): which indexer it is fetched from, and the Walk's grab of it. One path for
- * Best's Walk (ultimateFallback.ts) and a clicked list entry's walk-on (streamHandler.ts), so both grab a Release alike.
+ * The Play entry's Walk (playEntry.ts) and a clicked list entry's walk-on (streamHandler.ts), so both grab a Release alike.
  *
  * - The NZB is fetched from the indexer whose recent NZB downloads were fastest (KaijuFlow's stats), a tie going to
  *   the indexer listed first (`nzbOrder`).

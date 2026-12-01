@@ -99,7 +99,7 @@ async function fakeIndexer(byName: string[], byId: string[]) {
   return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}/api`, close: () => server.close() };
 }
 
-test('a list from an indexer asked by name and by ID keeps every loose match, marks each sure or maybe with why, and Best tries sure first', async () => {
+test('a list from an indexer asked by name and by ID keeps every loose match, marks each sure or maybe with why, and the Play entry tries sure first', async () => {
   // Release names of Joker (2019) from the store's recordings, and two of other films an answer may hold.
   const geneMige = 'Joker 2019 1080p BluRay x264-GeneMige';
   const nlSubs = 'Joker 1080p WEB-DL DD5.1 H264 (2019) NL Subs'; // the obscure one: the year after the video tags

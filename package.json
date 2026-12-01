@@ -1,7 +1,7 @@
 {
-  "name": "usenet-ultimate",
+  "name": "kaijuflow",
   "version": "1.4.1",
-  "description": "Modern Usenet streaming addon for Stremio",
+  "description": "Self-hosted Usenet streaming for Stremio and other players",
   "main": "dist/server.js",
   "type": "module",
   "scripts": {

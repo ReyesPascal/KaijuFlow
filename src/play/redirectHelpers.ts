@@ -1,7 +1,7 @@
 /**
  * Tile URL envelope helpers + self-redirect counter mutation.
  *
- * Every tile URL in the addon (regular indexer-result tiles, the UF lobby
+ * Every tile URL in the addon (regular indexer-result tiles, the Play entry's lobby
  * tile, and the library-delete tiles) is encoded as a single base64url-JSON
  * envelope under the `t` query param. iOS / Infuse handoff truncates URLs
  * at the first `&`, so a single-param URL is the only iOS-safe shape.
@@ -56,7 +56,7 @@ export const toContentType = (t: string | undefined): ContentType =>
   t === 'movie' ? 'movie' : 'series';
 
 /** Typed payload shape for stream-handler tile URLs. Unifies the regular
- *  result-tile fields and the UF tile fields under one schema; per-route
+ *  result-tile fields and the Play entry fields under one schema; per-route
  *  call sites read only the subset they expect. */
 export type TilePayload = {
   sk?: string;
@@ -76,11 +76,11 @@ export type TilePayload = {
   aired?: string;
   /** Content type for category resolution. Travels in the envelope so the
    *  stream handler files TV under the TV category even when no in-memory
-   *  fallback group exists (Ultimate Fallback disabled, group evicted, or
+   *  fallback group exists (the Play entry off, group evicted, or
    *  post-restart). */
   ty?: ContentType;
   /** Proxy exit IP captured at search time. Travels in the envelope so the
-   *  stream handler can hydrate the sentinel candidate (Ultimate Fallback
+   *  stream handler can hydrate the sentinel candidate (the Play entry
    *  disabled, missing fbg, expired group) and verifyProxyCircuit still has
    *  a baseline to check against. Same field as `NZBSearchResult.searchExitIp`
    *  / `FallbackCandidate.searchExitIp`; just routed through the URL. */

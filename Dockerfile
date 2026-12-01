@@ -1,5 +1,5 @@
 # ============================================================================
-# Usenet Ultimate - Multi-stage Docker Build
+# KaijuFlow - Multi-stage Docker Build
 # ============================================================================
 
 ARG VERSION=dev
@@ -24,10 +24,10 @@ RUN npm run build
 # Stage 3: Production runtime
 FROM node:20-alpine AS runtime
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="Usenet Ultimate"
-LABEL org.opencontainers.image.description="Modern Usenet streaming addon for Stremio"
+LABEL org.opencontainers.image.title="KaijuFlow"
+LABEL org.opencontainers.image.description="Self-hosted Usenet streaming for Stremio and other players"
 LABEL org.opencontainers.image.version="${VERSION}"
-LABEL org.opencontainers.image.source="https://github.com/DSmart33/Usenet-Ultimate"
+LABEL org.opencontainers.image.source="https://github.com/ReyesPascal/KaijuFlow"
 WORKDIR /app
 
 COPY package.json package-lock.json* ./

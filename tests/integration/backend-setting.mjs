@@ -2,8 +2,8 @@
 // its nzbdav* play settings load with no streaming-mode key (#200) and lose the delivery, buffers, User-Agents, search cache
 // and Source memory settings (#334),
 // the list-time health-check settings (#191), Auto-queue's setting (#226) and the backup settings (#192) are dropped
-// from an old config and from a save by an old page, an old config on Best-on-a-press gets the Head start once (#206),
-// the old Ultimate Fallback group's settings are dropped and an old config with its main switch off plays with the
+// from an old config and from a save by an old page, an old config on the Play entry on a press gets the Head start once (#206),
+// the old fallback group's settings are dropped and an old config with its main switch off plays with the
 // Play entry on (#332), AltMount settings save and reload, AltMount "test connection".
 // Real config/settings/test routes over HTTP; the Backend is a fake AltMount on loopback.
 import assert from 'node:assert/strict';
@@ -42,7 +42,7 @@ try {
   const OLD_LIST_TIME = { enabled: true, mode: 'full', archiveInspection: true, sampleCount: 7, nzbsToInspect: 6, inspectionMethod: 'smart',
     smartBatchSize: 3, smartAdditionalRuns: 1, smartMinHealthy: 1, hideBlocked: true, maxConnections: 12, healthCheckIndexers: { Ninja: false } };
   const healthChecks = { ...OLD_LIST_TIME, providers: [provider], maxTotalConnections: 9, verifyTlsCertificates: false, autoQueueMode: 'top' };
-  // Its fallback settings: the old default, Best on a press (before #206), backups (before #192) and the list entry's attempts cap (before #228).
+  // Its fallback settings: the old default, the Play entry on a press (before #206), backups (before #192) and the list entry's attempts cap (before #228).
   // And every setting of the old group (before #332), its main switch off.
   const OLD_GROUP = { enabled: false, userPickFallback: 'uf-lobby', preferenceMode: 'speed', candidateCount: 5, sampleCount: 7, archiveInspection: false,
     priorityMoviesTimeoutSeconds: 60, priorityTvTimeoutSeconds: 20, prioritySeasonPackTimeoutSeconds: 45,
@@ -151,21 +151,21 @@ try {
     assert.equal('useTextSearch' in json, false);
   });
 
-  await check('an old config on Best-on-a-press gets the Head start, and loses the backup settings and the attempts cap (#206, #192, #228)', async () => {
-    const d = diskConfig().ultimateFallback;
+  await check('an old config on the Play entry on a press gets the Head start, and loses the backup settings and the attempts cap (#206, #192, #228)', async () => {
+    const d = diskConfig().play;
     assert.equal(d.whenToResolve, 'on-results', 'on disk');
     for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(k in d, false, `${k} on disk`);
     const { json } = await call('GET', '/api/config');
-    assert.equal(json.ultimateFallback.whenToResolve, 'on-results', 'in the config the UI reads');
-    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(k in json.ultimateFallback, false, `${k} in the config the UI reads`);
+    assert.equal(json.play.whenToResolve, 'on-results', 'in the config the UI reads');
+    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(k in json.play, false, `${k} in the config the UI reads`);
   });
 
   await check('an old config loses every setting of the old fallback group and the AltMount prepare cap (#332)', async () => {
     const d = diskConfig();
-    for (const k of Object.keys(OLD_GROUP)) assert.equal(k in d.ultimateFallback, false, `${k} on disk`);
+    for (const k of Object.keys(OLD_GROUP)) assert.equal(k in d.play, false, `${k} on disk`);
     assert.equal('altmountPrepareTimeout' in d, false, 'the prepare cap on disk');
     const { json } = await call('GET', '/api/config');
-    for (const k of Object.keys(OLD_GROUP)) assert.equal(k in json.ultimateFallback, false, `${k} in the config the UI reads`);
+    for (const k of Object.keys(OLD_GROUP)) assert.equal(k in json.play, false, `${k} in the config the UI reads`);
     assert.equal('altmountPrepareTimeout' in json, false, 'the prepare cap in the config the UI reads');
   });
 
@@ -176,28 +176,28 @@ try {
     const built = requestContext.run({ baseUrl: 'http://kf.example', pathPrefix: '', manifestKey: 'm' },
       () => buildStreams({ allResults: [result], healthResults: new Map(), play: { sessionKey: 'sk-332', type: 'movie' }, now: Date.now() }));
     assert.equal(built.streams.length, 2, 'the Play entry above the one list entry');
-    assert.match(new URL(built.streams[0].url).pathname, /\/play\/stream\/ultimate-fallback$/, 'the first entry is the Play entry');
+    assert.match(new URL(built.streams[0].url).pathname, /\/play\/stream\/play-entry$/, 'the first entry is the Play entry');
     assert.ok(built.fallbackGroupId, 'a list entry that fails walks on down the list');
   });
 
   await check('a deleted setting sent by an old page is not saved (#191, #226, #192, #228, #332)', async () => {
     const put = await call('PUT', '/api/settings', {
       healthChecks: { providers: [provider], maxTotalConnections: 9, inspectionMethod: 'fixed', nzbsToInspect: 4, hideBlocked: false, autoQueueMode: 'all' },
-      ultimateFallback: { ...OLD_GROUP, desiredBackups: 2, backupProcessingLimit: 1, maxAttempts: 5 },
+      play: { ...OLD_GROUP, desiredBackups: 2, backupProcessingLimit: 1, maxAttempts: 5 },
       altmountPrepareTimeout: 90,
     });
     assert.equal(put.status, 200);
     const d = diskConfig();
     for (const k of ['inspectionMethod', 'nzbsToInspect', 'hideBlocked', 'autoQueueMode']) assert.equal(d.healthChecks[k], undefined, k);
     assert.equal(d.healthChecks.maxTotalConnections, 9);
-    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts', ...Object.keys(OLD_GROUP)]) assert.equal(d.ultimateFallback[k], undefined, k);
+    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts', ...Object.keys(OLD_GROUP)]) assert.equal(d.play[k], undefined, k);
     assert.equal(d.altmountPrepareTimeout, undefined, 'the prepare cap');
   });
 
-  await check('the Head start move runs once: a later choice of Best on a press stays (#206)', async () => {
-    const put = await call('PUT', '/api/settings', { ultimateFallback: { enabled: true, whenToResolve: 'on-tile-selection' } });
+  await check('the Head start move runs once: a later choice of the Play entry on a press stays (#206)', async () => {
+    const put = await call('PUT', '/api/settings', { play: { enabled: true, whenToResolve: 'on-tile-selection' } });
     assert.equal(put.status, 200);
-    assert.equal(diskConfig().ultimateFallback.whenToResolve, 'on-tile-selection');
+    assert.equal(diskConfig().play.whenToResolve, 'on-tile-selection');
     assert.equal(diskConfig().headStartMigrated, true);
   });
 

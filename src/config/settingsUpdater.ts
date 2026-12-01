@@ -81,7 +81,7 @@ export function updateSettings(settings: {
     maxTotalConnections?: number;
     verifyTlsCertificates?: boolean;
   };
-  ultimateFallback?: {
+  play?: {
     whenToResolve?: 'on-results' | 'on-tile-selection';
     healthCheckIndexers?: Record<string, boolean>;
   };
@@ -159,7 +159,7 @@ export function updateSettings(settings: {
   // Proxy mode / URL changes invalidate the searchExitIp baseline (each
   // proxy configuration has its own exit IP). Cached search results carry
   // stamps under the old config; on grab they'd fail-closed with
-  // "VPN IP changed." In-flight UF sessions need to be cancelled so they
+  // "VPN IP changed." In-flight Play entry sessions need to be cancelled so they
   // stop walking their backup chain against the dead proxy. Detect any of
   // these settings changing and reset everything downstream together.
   const proxyConfigChanged =
@@ -178,11 +178,11 @@ export function updateSettings(settings: {
   }
 
   if (proxyConfigChanged) {
-    console.log(`🔒 proxy configuration changed; clearing proxy cache, search cache, fallback groups, and in-flight Ultimate Fallback sessions`);
+    console.log(`🔒 proxy configuration changed; clearing proxy cache, search cache, fallback groups, and in-flight Play entry sessions`);
     import('../proxy.js').then(m => m.clearProxyCache()).catch(() => {});
     import('../addon/index.js').then(m => m.clearSearchCache?.()).catch(() => {});
     import('../play/fallbackManager.js').then(m => m.clearFallbackGroups?.()).catch(() => {});
-    import('../play/ultimateFallback.js').then(m => m.cancelAllUltimateFallbacks?.()).catch(() => {});
+    import('../play/playEntry.js').then(m => m.cancelAllPlayEntryWalks?.()).catch(() => {});
   }
   if (settings.searchConfig !== undefined) {
     // Clear the cached TVDB bearer token if the API key changed. The token is
@@ -256,24 +256,24 @@ export function updateSettings(settings: {
     configData.entryStyle = display.entryStyle as EntryStyle;
   }
   // Cache-clear narrowly, so unrelated tweaks don't purge useful search caches.
-  let ufIndexersChanged = false;
-  if (settings.ultimateFallback !== undefined) {
-    const prevHcIndexersJson = JSON.stringify(configData.ultimateFallback?.healthCheckIndexers ?? {});
-    configData.ultimateFallback = { ...configData.ultimateFallback, ...settings.ultimateFallback };
-    ufIndexersChanged =
-      JSON.stringify(configData.ultimateFallback?.healthCheckIndexers ?? {}) !== prevHcIndexersJson;
+  let playIndexersChanged = false;
+  if (settings.play !== undefined) {
+    const prevHcIndexersJson = JSON.stringify(configData.play?.healthCheckIndexers ?? {});
+    configData.play = { ...configData.play, ...settings.play };
+    playIndexersChanged =
+      JSON.stringify(configData.play?.healthCheckIndexers ?? {}) !== prevHcIndexersJson;
   }
 
   // A page loaded before a setting was deleted may still send it (the list-time checks, Auto-queue, backups, the search
   // methods; the search switches and Zyclops, #335; the old fallback group, #332): it is not saved.
   dropDeletedSettings({
-    healthChecks: configData.healthChecks, ultimateFallback: configData.ultimateFallback, searchConfig: configData.searchConfig,
+    healthChecks: configData.healthChecks, play: configData.play, searchConfig: configData.searchConfig,
     indexers: configData.indexers, syncedIndexers: configData.syncedIndexers,
   });
 
 
   // Search cache only needs clearing when the set of vetting indexers changes.
-  if (ufIndexersChanged) {
+  if (playIndexersChanged) {
     import('../addon/index.js').then(m => m.clearSearchCache()).catch(() => {});
   }
 

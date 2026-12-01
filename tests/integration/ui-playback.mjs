@@ -29,12 +29,12 @@ const check = async (id, fn) => {
 };
 
 const COST = 'Start checking when a title is opened: about 4 indexer downloads each time';
-const diskWhen = () => JSON.parse(fs.readFileSync(root + '/config/config.json', 'utf8')).ultimateFallback?.whenToResolve;
+const diskWhen = () => JSON.parse(fs.readFileSync(root + '/config/config.json', 'utf8')).play?.whenToResolve;
 
 let world, browser;
 try {
   // The server's Sources checked at once (env only, #332): not the default 3, so the cost line is seen to come from it.
-  process.env.ULTIMATE_FALLBACK_CANDIDATE_COUNT = '4';
+  process.env.PLAY_CANDIDATE_COUNT = '4';
   world = await createUiWorld({ root });
   const { base } = world;
   const user = await world.setupUser();
@@ -67,7 +67,7 @@ try {
     await page.getByRole('status').filter({ hasText: 'Saved' }).waitFor();
     assert.equal(await sw.getAttribute('aria-checked'), 'false');
     assert.equal(diskWhen(), 'on-tile-selection', 'off on disk');
-    assert.equal((await apiConfig()).ultimateFallback.whenToResolve, 'on-tile-selection', 'off in the settings API');
+    assert.equal((await apiConfig()).play.whenToResolve, 'on-tile-selection', 'off in the settings API');
     await page.reload();
     await sw.waitFor();
     assert.equal(await sw.getAttribute('aria-checked'), 'false', 'still off after a reload');

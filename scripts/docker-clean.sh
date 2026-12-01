@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================================
-# Usenet Ultimate — Docker Cleanup Script
+# KaijuFlow — Docker Cleanup Script
 # ============================================================================
 #
 # Cleans up Docker resources related to this project.
@@ -17,9 +17,9 @@ set -euo pipefail
 # ── Defaults ────────────────────────────────────────────────────────────────
 FORCE=false
 CLEAN_ALL=false
-IMAGE_NAME="usenet-ultimate"
-CONTAINER_NAME="usenet-ultimate"
-BUILDER_NAME="usenet-ultimate-builder"
+IMAGE_NAME="kaijuflow"
+CONTAINER_NAME="kaijuflow"
+BUILDER_NAME="kaijuflow-builder"
 
 # ── Colors ──────────────────────────────────────────────────────────────────
 RED='\033[0;31m'

@@ -616,7 +616,7 @@ class ExpectedSettingsFileTest(unittest.TestCase):
     def test_the_committed_file_holds_kaijuflows_head_start_on(self):
         entry = brainrun.load_expected_settings()[1]  # #185: a fallback counts as played, so KaijuFlow plays as at home
         self.assertEqual((entry['copies'], entry['settings']), (['kaijuflow'], {
-            'ultimateFallback.whenToResolve': 'on-results',  # the Head start (#206, "On Search"); the attempts cap is gone (#228)
+            'play.whenToResolve': 'on-results',  # the Head start (#206, "On Search"); the attempts cap is gone (#228)
             # The Play entry has no switch, and the Sources checked at once and the wait times are env only: KaijuFlow
             # drops them from a config (#332). No search method: Kaiju Search has nothing to set (#285).
         }))
@@ -643,11 +643,11 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         td = make_copies(self, kf_head_start=False)
         cfg = make_cfg(td)  # then the file of the fixture folder gets the Head start entry too
         write_expected(td, [{'copies': ['kaijuflow'], 'settings': rules()},
-                            {'copies': ['kaijuflow'], 'settings': {'ultimateFallback.whenToResolve': 'on-results'}}])
+                            {'copies': ['kaijuflow'], 'settings': {'play.whenToResolve': 'on-results'}}])
         code, text = run_command(cfg, FakeWorld(cfg, allowance=PLENTY))
         self.assertEqual(code, 1, text)
         self.assertEqual([x.split(': change')[0] for x in text.splitlines() if x.strip()], [
-            f"KaijuFlow has ultimateFallback.whenToResolve set to \"on-tile-selection\", but the expected settings file ({cfg['expected_settings']}) says \"on-results\""])
+            f"KaijuFlow has play.whenToResolve set to \"on-tile-selection\", but the expected settings file ({cfg['expected_settings']}) says \"on-results\""])
         cfg = make_cfg(make_copies(self), expected_settings=cfg['expected_settings'])  # the fixture copy as expected: on
         self.assertEqual(run_command(cfg, FakeWorld(cfg, allowance=PLENTY))[0], 0)
 

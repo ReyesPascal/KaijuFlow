@@ -1,4 +1,4 @@
-// The Playback page's calls to KaijuFlow's settings API (#333). The Head start is `ultimateFallback.whenToResolve`:
+// The Playback page's calls to KaijuFlow's settings API (#333). The Head start is `play.whenToResolve`:
 // 'on-results' starts checking when a title's list is asked for, 'on-tile-selection' only on a press of the Play entry.
 import { api } from '@/lib/api';
 
@@ -8,10 +8,10 @@ export interface Playback {
   downloads: number;
 }
 
-type ConfigBody = { ultimateFallback?: { whenToResolve?: string }; headStartDownloads?: number; error?: string; message?: string };
+type ConfigBody = { play?: { whenToResolve?: string }; headStartDownloads?: number; error?: string; message?: string };
 
 const fromConfig = (c: ConfigBody): Playback => ({
-  headStart: c.ultimateFallback?.whenToResolve !== 'on-tile-selection',
+  headStart: c.play?.whenToResolve !== 'on-tile-selection',
   downloads: c.headStartDownloads ?? 3,
 });
 
@@ -27,7 +27,7 @@ export async function loadPlayback(): Promise<Playback> {
 
 /** Save the Head start; resolves with what KaijuFlow now holds. */
 export async function saveHeadStart(on: boolean): Promise<Playback> {
-  const r = await api<ConfigBody>('/api/settings', { method: 'PUT', body: { ultimateFallback: { whenToResolve: on ? 'on-results' : 'on-tile-selection' } } });
+  const r = await api<ConfigBody>('/api/settings', { method: 'PUT', body: { play: { whenToResolve: on ? 'on-results' : 'on-tile-selection' } } });
   if (r.status !== 200) throw new Error(why(r.status, r.body));
   return fromConfig(r.body);
 }

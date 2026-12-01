@@ -253,7 +253,7 @@ const stremioRouter = express.Router({ mergeParams: false });
 stremioRouter.get('/manifest.json', (req, res) => {
   const baseUrl = requestContext.getStore()?.baseUrl || resolveBaseUrl(req);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify({ ...addonManifest, logo: `${baseUrl}/pwa-512x512.png` }));
+  res.end(JSON.stringify({ ...addonManifest, logo: `${baseUrl}/icon-512.png` }));
 });
 stremioRouter.use(getRouter(addon));
 
@@ -319,7 +319,7 @@ process.on('SIGINT', () => {
   prefetchIndexerCaps().catch(err => console.error('Indexer caps fetch error:', err));
 
   app.listen(PORT, () => {
-    console.log(`\n\u{1F680} Usenet Ultimate is running!\n`);
+    console.log(`\n\u{1F680} KaijuFlow is running!\n`);
     console.log(`\u{1F3A8} Configuration UI: http://localhost:${PORT}`);
     console.log(`\u{1F4CB} Configured indexers: ${config.indexers.length} Newznab, ${(config.syncedIndexers || []).length} synced${config.easynewsEnabled ? ', EasyNews enabled' : ''}`);
     console.log(`\u{1F512} Auth: ${hasAnyUsers() ? 'Configured' : 'Setup required (first run)'}\n`);

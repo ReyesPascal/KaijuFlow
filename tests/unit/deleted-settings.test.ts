@@ -18,22 +18,22 @@ test('the deleted settings are dropped; providers, the connection cap, TLS and t
       hideBlocked: true, maxConnections: 12, healthCheckIndexers: { Ninja: false },
       providers: [provider], maxTotalConnections: 8, verifyTlsCertificates: true, autoQueueMode: 'top',
     },
-    ultimateFallback: { whenToResolve: 'on-results', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 },
+    play: { whenToResolve: 'on-results', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 },
     syncedIndexers: [{ name: 'Ninja', enabledForSearch: true, enabledForHealthCheck: false }],
   };
   assert.equal(dropDeletedSettings(c), true);
   assert.deepEqual(c, {
     indexManager: 'newznab',
     healthChecks: { providers: [provider], maxTotalConnections: 8, verifyTlsCertificates: true },
-    ultimateFallback: { whenToResolve: 'on-results' },
+    play: { whenToResolve: 'on-results' },
     syncedIndexers: [{ name: 'Ninja', enabledForSearch: true }],
   });
 });
 
 test('a config without them is left as it is', () => {
-  const c: Record<string, unknown> = { indexManager: 'newznab', healthChecks: { providers: [provider] }, ultimateFallback: { whenToResolve: 'on-results' } };
+  const c: Record<string, unknown> = { indexManager: 'newznab', healthChecks: { providers: [provider] }, play: { whenToResolve: 'on-results' } };
   assert.equal(dropDeletedSettings(c), false);
-  assert.deepEqual(c, { indexManager: 'newznab', healthChecks: { providers: [provider] }, ultimateFallback: { whenToResolve: 'on-results' } });
+  assert.deepEqual(c, { indexManager: 'newznab', healthChecks: { providers: [provider] }, play: { whenToResolve: 'on-results' } });
   assert.equal(dropDeletedSettings({}), false);
 });
 
@@ -132,14 +132,14 @@ test('the delivery, buffer, User-Agent, search cache and Source memory settings 
   assert.deepEqual(c, { altmountUrl: 'http://altmount.example' });
 });
 
-// The old Ultimate Fallback group (#332): the Play entry, the Head start and walking on are just how KaijuFlow plays.
+// The old fallback group (#332): the Play entry, the Head start and walking on are just how KaijuFlow plays.
 // Its main switch, "when a clicked entry fails", the preference mode and both sets of wait times, the sources checked
 // at once, the articles to sample and the archive switch go, and so does the AltMount prepare cap (env only now).
 // The Head start's own choice and the per-indexer opt-out stay.
 test('the old fallback group\'s settings and the AltMount prepare cap are dropped; the Head start choice stays', () => {
   const c: Record<string, unknown> = {
     altmountUrl: 'http://altmount.example', altmountPrepareTimeout: 120,
-    ultimateFallback: {
+    play: {
       enabled: false, whenToResolve: 'on-tile-selection', userPickFallback: 'uf-lobby', candidateCount: 5,
       preferenceMode: 'speed', archiveInspection: false, sampleCount: 7,
       priorityMoviesTimeoutSeconds: 60, priorityTvTimeoutSeconds: 20, prioritySeasonPackTimeoutSeconds: 45,
@@ -150,7 +150,7 @@ test('the old fallback group\'s settings and the AltMount prepare cap are droppe
   assert.equal(dropDeletedSettings(c), true);
   assert.deepEqual(c, {
     altmountUrl: 'http://altmount.example',
-    ultimateFallback: { whenToResolve: 'on-tile-selection', healthCheckIndexers: { Ninja: false } },
+    play: { whenToResolve: 'on-tile-selection', healthCheckIndexers: { Ninja: false } },
   });
   assert.equal(dropDeletedSettings(c), false, 'a second startup finds nothing to drop');
 });

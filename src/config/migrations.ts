@@ -8,6 +8,7 @@
  *  - Legacy gluetunUrl/proxyMode:'gluetun' → proxyUrl/proxyMode:'http'
  *  - One-time filter/sort reset (v1.3.0)
  *  - An old stream display layout → its nearest entry style (#337)
+ *  - Upstream's names renamed (upstreamNames.ts, #340)
  *  - Deleted settings dropped (deletedSettingsMigration.ts), the search methods (#285), the search switches and Zyclops (#335) among them,
  *    and the settings fixed in #334 (delivery, buffers, User-Agents, search cache, Source memory)
  */
@@ -20,6 +21,17 @@ import { dropDeletedSettings, DELETED_ENV, FIXED_ENV } from './deletedSettingsMi
 import { foldResultsSettings } from './resultsSettings.js';
 import { foldEntryStyle, ENTRY_STYLE_NAMES } from './entryStyle.js';
 import { migrateToHeadStart } from './headStartMigration.js';
+import { renameOldPlayKey, readRenamedEnv } from './upstreamNames.js';
+
+// Upstream's names (#340): an old config's group loads under `play`, and an old env name under its new one, before
+// any migration below reads them.
+{
+  if (renameOldPlayKey(configData as unknown as Record<string, unknown>)) {
+    saveConfigFile(configData);
+    console.log('✅ Renamed the config key ultimateFallback to play (#340)');
+  }
+  for (const line of readRenamedEnv()) console.warn(line);
+}
 
 // Migrate from .env if config is empty and .env has indexers
 if (configData.indexers.length === 0) {
@@ -127,7 +139,7 @@ if ((configData as any).gluetunUrl !== undefined || configData.proxyMode === 'gl
   }
   if (dropDeletedSettings(configData as unknown as Record<string, unknown>)) {
     saveConfigFile(configData);
-    console.log('✅ Removed deleted settings: the list-time health checks (#191), Auto-queue (#226), backups (#192), the search methods (#285), the search switches and Zyclops (#335), the old Ultimate Fallback group (#332)');
+    console.log('✅ Removed deleted settings: the list-time health checks (#191), Auto-queue (#226), backups (#192), the search methods (#285), the search switches and Zyclops (#335), the old fallback group (#332)');
   }
   const ignored = DELETED_ENV.filter(name => process.env[name] !== undefined && process.env[name] !== '');
   if (ignored.length > 0) {
@@ -147,8 +159,8 @@ if ((configData as any).gluetunUrl !== undefined || configData.proxyMode === 'gl
   }
 }
 
-// Remove the legacy NZB Fallback fields. Ultimate Fallback (the Play entry, the Head start, walking on) fully replaces
-// it and is always on (#332), so there is nothing to carry over.
+// Remove the legacy NZB Fallback fields. The Play entry, the Head start and walking on fully replace
+// it and are always on (#332), so there is nothing to carry over.
 {
   const c = configData as any;
   const hadFallback = c.nzbdavFallbackEnabled !== undefined
@@ -170,40 +182,14 @@ if ((configData as any).gluetunUrl !== undefined || configData.proxyMode === 'gl
   const removedEnv = ['NZBDAV_FALLBACK_ENABLED', 'NZBDAV_MAX_FALLBACKS', 'NZBDAV_FALLBACK_ORDER', 'AUTO_RESOLVE_ON_SEARCH', 'AUTO_RESOLVE_TARGETS'];
   const stillSet = removedEnv.filter(name => process.env[name] !== undefined && process.env[name] !== '');
   if (stillSet.length > 0) {
-    console.warn(`⚠️  Deprecated env vars set but ignored: ${stillSet.join(', ')}. NZB Fallback was replaced by Ultimate Fallback — remove these from your environment.`);
+    console.warn(`⚠️  Deprecated env vars set but ignored: ${stillSet.join(', ')}. NZB Fallback was replaced by the Play entry — remove these from your environment.`);
   }
 }
 
-// The Head start (#206): a config that saved the old default, Best on a press, gets the new one once.
+// The Head start (#206): a config that saved the old default, the Play entry on a press, gets the new one once.
 {
   if (migrateToHeadStart(configData as unknown as Record<string, unknown>)) {
     saveConfigFile(configData);
-    console.log('✅ Best begins when the list is asked for (the Head start, #206)');
+    console.log('✅ The Play entry begins when the list is asked for (the Head start, #206)');
   }
-}
-
-// Rebrand: Ultimate Fallback → Ultimate Fallback. Pure rename; feature stays
-// enabled. Translates the config object key + the userPickFallback 'uf-lobby'
-// value. The env vars of the deleted settings are warned about with DELETED_ENV (#332).
-{
-  const c = configData as any;
-  const hadOldUR = c.ultimateFallback !== undefined;
-  if (hadOldUR && c.ultimateFallback === undefined) {
-    c.ultimateFallback = c.ultimateFallback;
-    delete c.ultimateFallback;
-    if (c.ultimateFallback?.userPickFallback === 'uf-lobby') {
-      c.ultimateFallback.userPickFallback = 'uf-lobby';
-    }
-    saveConfigFile(configData);
-    console.log('✅ Rebranded ultimateFallback → ultimateFallback');
-  }
-
-  if (Array.isArray(c.cardOrder)) {
-    const idx = c.cardOrder.indexOf('ultimateFallback');
-    if (idx !== -1) {
-      c.cardOrder[idx] = 'ultimateFallback';
-      saveConfigFile(configData);
-    }
-  }
-
 }
