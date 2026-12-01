@@ -47,24 +47,14 @@ try {
     await page.goto(world.base + '/status');
     await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
   };
-<<<<<<< HEAD
-  const before = {
-    // The Usenet page (#331) shows the saved provider to a signed-in viewer.
-    '/usenet': signIn,
-    '/setup/connect': async (page) => {
-      login ??= await world.setupUser();
-      await page.goto(world.base + '/status');
-      await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
-    },
-=======
-  const before = { '/setup/connect': signIn, '/results': signIn };
+  // The Usenet page (#331) shows the saved provider to a signed-in viewer.
+  const before = { '/setup/connect': signIn, '/results': signIn, '/usenet': signIn };
   // A page's extra states, each shot after the page itself as `<page>-<state>-<theme>-<width>`.
   const states = {
     '/results': { draft: async (page) => {
       await page.getByRole('checkbox', { name: '720p' }).uncheck();
       await page.getByText('Unsaved changes').waitFor();
     } },
->>>>>>> origin/settings-ui-323
   };
   for (const p of PATHS) {
     for (const [width, colorScheme] of CASES) {
