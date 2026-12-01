@@ -20,7 +20,7 @@ import { extractFilename, isVideoFile, isCompressedArchive, getVideoContainerTyp
 import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments } from './archiveGrouper.js';
 import { NntpConnectionPool } from './nntpConnection.js';
 import { checkArticlesMultiProvider } from './articleChecker.js';
-import { whyAltMountCannotStream, whyAltMountCannotFindEpisode, altMountEpisodeNames } from './altmountPassRule.js';
+import { whyAltMountCannotStream, whyAltMountCannotFindEpisode, altMountEpisodeNames, whyPackLacksEpisode, archiveVideoNames } from './altmountPassRule.js';
 import { seasonEpisodeOf } from '../backends/altmount.js';
 
 /**
@@ -134,7 +134,8 @@ async function checkNzb(
       const asked = seasonEpisodeOf(options.episodePattern);
       const original = videoFiles.map(f => extractFilename(f.subject));
       const names = asked ? altMountEpisodeNames(original, asked.season, asked.episode) : original;
-      const notFound = asked && whyAltMountCannotFindEpisode(names, asked.season, asked.episode);
+      // Nor a pack whose files name other episodes of the season and not the asked one (#346).
+      const notFound = asked && (whyAltMountCannotFindEpisode(names, asked.season, asked.episode) ?? whyPackLacksEpisode(names, asked.season, asked.episode));
       if (notFound) {
         log(`→ Blocked: ${notFound}`);
         return { status: 'blocked', message: notFound, playable: false, password, containerType, episodeOnly: true };
@@ -291,6 +292,14 @@ async function checkNzb(
           password,
           containerType,
         };
+      }
+      // An archive whose files name other episodes of the season and not the asked one (#346): blocked for that
+      // episode only, before a segment is sampled.
+      const asked = seasonEpisodeOf(options.episodePattern);
+      const lacks = asked && whyPackLacksEpisode(archiveVideoNames(archiveInfo), asked.season, asked.episode);
+      if (lacks) {
+        log(`→ Blocked: ${lacks}`);
+        return { status: 'blocked', message: lacks, playable: false, password, containerType, episodeOnly: true };
       }
     }
 
