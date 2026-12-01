@@ -94,6 +94,8 @@ export interface RawResult {
 export interface SearchConfig {
   tmdbApiKey?: string;
   tvdbApiKey?: string;
+  /** The PIN of a TVDB subscriber ("user-supported") key, sent with the login when set (#327). */
+  tvdbPin?: string;
 }
 
 // Our app configuration

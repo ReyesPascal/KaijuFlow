@@ -11,6 +11,7 @@ import axios from 'axios';
 import NodeCache from 'node-cache';
 import { config } from './config/index.js';
 import { SEARCH_SWITCHES } from './config/searchSwitches.js';
+import { tvdbLoginBody } from './lookups/keyTests.js';
 
 // Cache resolved IDs for 24 hours
 const idCache = new NodeCache({ stdTTL: 86400 });
@@ -806,9 +807,7 @@ async function getTvdbToken(): Promise<string | null> {
 
     try {
       console.log('🔗 Requesting new TVDB token...');
-      const response = await axios.post('https://api4.thetvdb.com/v4/login', {
-        apikey: apiKey,
-      }, {
+      const response = await axios.post('https://api4.thetvdb.com/v4/login', tvdbLoginBody(apiKey, config.searchConfig?.tvdbPin), {
         timeout: 5000,
         headers: { 'Content-Type': 'application/json' },
       });
