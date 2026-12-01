@@ -194,6 +194,17 @@ try {
     await page.waitForURL(lanBase + '/status');
   });
 
+  await check('the search box finds the manifest link and lands on it', async () => {
+    await page.goto(lanBase + '/status');
+    await page.locator('main h1').filter({ hasText: 'Status' }).waitFor();
+    await page.keyboard.press('/');
+    await page.keyboard.type('manifest');
+    await page.getByRole('option', { name: /Manifest link/ }).waitFor();
+    await page.keyboard.press('Enter');
+    await page.waitForURL(lanBase + '/install');
+    await page.waitForFunction(() => document.activeElement?.closest('[data-search-target="manifest-link"]'));
+  });
+
   await check('axe is clean and nothing overflows on Try it and Install, light and dark, 1440 and 390', async () => {
     for (const colorScheme of ['light', 'dark']) {
       for (const width of [1440, 390]) {

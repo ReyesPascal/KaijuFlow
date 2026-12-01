@@ -48,6 +48,7 @@ function ManifestLink({ link }: { link: Link }) {
       <div className="flex flex-wrap items-center gap-2">
         <input
           id="manifest-link"
+          data-search-target="manifest-link"
           ref={input}
           readOnly
           value={url}
