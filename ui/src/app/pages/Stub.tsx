@@ -1,16 +1,21 @@
 // A page whose ticket hasn't built it yet: it says what will be there, and where the old settings still are.
 import { Link } from 'react-router';
 import { Block, MainAndRail, PageHead, row } from '@/components/layout';
-import { setupSteps, type Page, type SetupStep } from '@/pages';
+import { setupSteps, type Coming as ComingItem, type Page, type SetupStep } from '@/pages';
 import { cn } from '@/lib/utils';
 
-function Coming({ items }: { items: string[] }) {
+function Coming({ items }: { items: ComingItem[] }) {
   return (
     <Block title="Coming to this page" note="Being built">
       <ul className="m-0 list-none p-0">
         {items.map((c) => (
-          <li key={c} className={cn(row, 'flex items-center')}>
-            {c}
+          <li
+            key={typeof c === 'string' ? c : c.text}
+            data-search-target={typeof c === 'string' ? undefined : c.target}
+            tabIndex={typeof c === 'string' ? undefined : -1}
+            className={cn(row, 'flex items-center')}
+          >
+            {typeof c === 'string' ? c : c.text}
           </li>
         ))}
       </ul>
