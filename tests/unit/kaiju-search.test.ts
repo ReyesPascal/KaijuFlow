@@ -203,8 +203,8 @@ test('an NZBHydra sync whose caps reply holds no <searching> block keeps its ind
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: hydra.replace(/\/api$/, ''), apiKey: 'k' }) }));
   assert.equal(res.status, 200);
-  assert.deepEqual(saved, [{ syncedIndexers: [{ id: 'DrunkenSlug', name: 'DrunkenSlug', enabledForSearch: true, capabilities: undefined,
-    logo: (saved[0] as { syncedIndexers: { logo: unknown }[] }).syncedIndexers[0].logo }] }]);
+  // No logo: the favicon proxy it pointed at went with the old app (#341, #340).
+  assert.deepEqual(saved, [{ syncedIndexers: [{ id: 'DrunkenSlug', name: 'DrunkenSlug', enabledForSearch: true, capabilities: undefined }] }]);
 });
 
 // Search Flow decides what a name search keeps (#282 decision 4, done here): the loose rule keeps, and a release the

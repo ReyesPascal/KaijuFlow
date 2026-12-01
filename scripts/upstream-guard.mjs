@@ -61,15 +61,6 @@ export const ALLOWED = [
   { path: 'tests/unit/upstream-guard.test.ts', why: 'the guard\'s test feeds it every pattern' },
 ];
 
-/**
- * Waits for #341 (the old app's deletion, building beside #340): the old settings app under ui/ is #341's to delete,
- * and ui/package.json #341's to trim. Remove this once #341 is merged; the guard then covers every file under ui/.
- */
-const WAITS_FOR_341 = (p) => p.startsWith('ui/') && !p.startsWith('ui/src/app/') && !p.startsWith('ui/dist/')
-  && !['ui/index.html', 'ui/public/icon.svg', 'ui/public/icon-512.png', 'ui/public/favicon.ico'].includes(p);
-const BUILT_WAITS_FOR_341 = (p) => p.startsWith('ui/dist/old/')
-  || /^ui\/dist\/(pwa-icon\.svg|pwa-64x64\.png|pwa-192x192\.png|maskable-icon-512x512\.png|apple-touch-icon-180x180\.png)$/.test(p);
-
 /** A built file is allowed as its source is: dist/<x>.js and its map are src/<x>.ts compiled. */
 const sourceOf = (p) => p.replace(/^dist\/(.*)\.js(\.map)?$/, 'src/$1.ts');
 
@@ -98,7 +89,7 @@ export function findIn(path, buf) {
 
 function tracked(repo) {
   return execFileSync('git', ['ls-files', '-z'], { cwd: repo }).toString('utf8').split('\0').filter(Boolean)
-    .filter(p => existsSync(join(repo, p)) && !WAITS_FOR_341(p));
+    .filter(p => existsSync(join(repo, p)));
 }
 
 function walk(dir, repo) {
@@ -113,7 +104,7 @@ function main(argv) {
   const built = argv.includes('--built');
   const repo = argv.find(a => !a.startsWith('--')) ?? process.cwd();
   const files = built
-    ? [...walk(join(repo, 'dist'), repo), ...walk(join(repo, 'ui/dist'), repo)].filter(p => !BUILT_WAITS_FOR_341(p))
+    ? [...walk(join(repo, 'dist'), repo), ...walk(join(repo, 'ui/dist'), repo)]
     : tracked(repo);
   const found = files.flatMap(p => findIn(p, readFileSync(join(repo, p))));
   if (found.length) {

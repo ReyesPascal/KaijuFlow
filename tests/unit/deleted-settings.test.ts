@@ -154,3 +154,16 @@ test('the old fallback group\'s settings and the AltMount prepare cap are droppe
   });
   assert.equal(dropDeletedSettings(c), false, 'a second startup finds nothing to drop');
 });
+
+// The indexer logos (#340): they pointed at the old app's favicon proxy, deleted with it (#341); the new app shows none.
+test('the indexer logos are dropped from direct and synced indexers; the rest of each stays', () => {
+  const c: Record<string, unknown> = {
+    indexers: [{ name: 'Geek', url: 'https://api.nzbgeek.info/api', apiKey: 'k', enabled: true, logo: '/api/favicon?url=https://nzbgeek.info/favicon.ico' }],
+    syncedIndexers: [{ id: '1', name: 'Slug', enabledForSearch: true, logo: '/api/favicon?url=https://drunkenslug.com/favicon.ico' }],
+  };
+  assert.equal(dropDeletedSettings(c), true);
+  assert.deepEqual(c, {
+    indexers: [{ name: 'Geek', url: 'https://api.nzbgeek.info/api', apiKey: 'k', enabled: true }],
+    syncedIndexers: [{ id: '1', name: 'Slug', enabledForSearch: true }],
+  });
+});

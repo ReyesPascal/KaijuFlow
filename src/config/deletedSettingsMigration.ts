@@ -33,10 +33,11 @@ const DELETED: Record<string, string[]> = {
 
 /** Settings deleted from every indexer entry (direct `indexers` and synced `syncedIndexers`), and why. */
 const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
-  // The per-indexer search methods (Kaiju Search, #285). Zyclops, deleted (#335).
-  indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'zyclops'],
-  // The per-indexer list-time check choice (#191), and the search methods (#285).
-  syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod'],
+  // The per-indexer search methods (Kaiju Search, #285). Zyclops, deleted (#335). The logo, which pointed at the old
+  // app's favicon proxy (#341, #340).
+  indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'zyclops', 'logo'],
+  // The per-indexer list-time check choice (#191), the search methods (#285) and the logo (#340).
+  syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'logo'],
 };
 
 /** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), the priority

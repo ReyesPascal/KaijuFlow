@@ -27,7 +27,6 @@ function buildConfigResponse(config: Config) {
       enabled: i.enabled,
       apiKey: i.apiKey,
       website: i.website,
-      logo: i.logo,
       caps: i.caps,
       pagination: i.pagination,
       maxPages: i.maxPages,

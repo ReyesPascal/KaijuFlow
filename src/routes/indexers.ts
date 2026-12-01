@@ -65,7 +65,7 @@ export function createIndexerRoutes(deps: IndexerDeps): Router {
 
   router.post('/', (req, res) => {
     try {
-      const { name, url: rawUrl, apiKey, website, logo, caps, pagination, maxPages, timeoutEnabled, timeout } = req.body;
+      const { name, url: rawUrl, apiKey, website, caps, pagination, maxPages, timeoutEnabled, timeout } = req.body;
 
       if (!name || !rawUrl || !apiKey) {
         return res.status(400).json({ error: 'Name, URL, and API key are required' });
@@ -78,7 +78,7 @@ export function createIndexerRoutes(deps: IndexerDeps): Router {
 
       const url = normalizeNewznabUrl(rawUrl);
 
-      const indexer = addIndexer({ name, url, apiKey, website, logo, caps, pagination, maxPages, timeoutEnabled, timeout });
+      const indexer = addIndexer({ name, url, apiKey, website, caps, pagination, maxPages, timeoutEnabled, timeout });
       res.status(201).json(indexer);
     } catch (error) {
       res.status(400).json({ error: (error as Error).message });

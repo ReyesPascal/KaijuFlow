@@ -43,7 +43,6 @@ export interface UsenetIndexer {
   apiKey: string;    // Your API key
   enabled: boolean;  // Can turn indexers on/off
   website?: string;  // Website URL for getting API key
-  logo?: string;     // Logo/favicon URL
   caps?: IndexerCaps;  // Discovered capabilities from ?t=caps: the IDs Kaiju Search asks it by (#285)
   pagination?: boolean; // Enable paginated search (default false)
   maxPages?: number;    // Max extra pages to fetch when pagination enabled (1-10, default 3)
@@ -228,7 +227,6 @@ export interface SyncedIndexer {
   name: string;                     // Display name from remote service
   enabledForSearch: boolean;        // Include in searches
   capabilities?: IndexerCaps;       // The IDs Kaiju Search asks it by (#285)
-  logo?: string;
   pagination?: boolean;             // Enable paginated search (default false)
   additionalPages?: number;         // Additional pages to fetch when pagination enabled (1-10, default 3)
 }
