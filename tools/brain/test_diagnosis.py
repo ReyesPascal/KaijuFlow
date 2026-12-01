@@ -28,6 +28,11 @@ LOG_CUT = os.path.join(CAPTURES, '287-girlfriends-log-cut')  # video came, the l
 HHWEB = 'The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB'
 SIC = 'The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested'
 TWILIGHT = 'The.Twilight.Zone.(1959).S02.(1080p.BDRip.x265.10bit.FLAC.2.0.-.Frys).[TAoE]'
+FIX_EPISODES = os.path.join(HERE, 'fixtures', '2026-12-01-episode-match')
+WIRE_S0407 = os.path.join(FIX_EPISODES, '04-the-wire-s04e07')  # files named S0407: AltMount found no S4E7 (#287)
+SOUL_MATE = os.path.join(FIX_EPISODES, '05-soul-mate-s01e71')  # another show's 8-episode pack: no episode 71 (#287)
+CTRLHD = 'The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD'
+BLOOM = 'Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM'
 
 
 def answers(folder):
@@ -173,6 +178,7 @@ CLUE_CAPTURES = [
     ('altmount-extension-refused', TWO_REFUSALS, SIC, TWO_REFUSALS, HHWEB),
     ('articles-missing', DEAD_PACK, TWILIGHT, TWO_REFUSALS, SIC),  # asked live (#284), the answers kept in live.json
     ('log-cut-at-press', LOG_CUT, None, READ_ERROR, HHWEB),  # the play's own failure (no Source failed); the log goes on
+    ('altmount-episode-name-unread', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
 ]
 # Every confirming recipe that runs (all its Clues built), the same way.
 RECIPE_CAPTURES = [
