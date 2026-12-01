@@ -142,7 +142,10 @@ try {
       assert.ok(m.scroll <= m.client, `at ${width}: page is ${m.scroll}px wide in ${m.client}px`);
       if (width === 1440 || width === 390) {
         // The picked style's radio is the group's one Tab stop; the arrows move between the styles.
-        await style(page, 'Release name').focus();
+        // Moved to by the arrows, as a keyboard viewer does (a scripted focus after a click shows no ring by design).
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await style(page, 'Release name').evaluate((e) => e === document.activeElement), true);
         const ring = await page.evaluate(() => {
           const s = getComputedStyle(document.activeElement);
           return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2;
