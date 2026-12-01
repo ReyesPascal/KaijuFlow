@@ -82,7 +82,8 @@ try {
   await check('seam 2: the setup state says the login passed, the provider, TMDB key and indexer are needed, Install is locked', async () => {
     const r = await api('/api/setup/state');
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, {
+    const setupState = r.body;
+    assert.deepEqual(setupState, {
       passed: { login: true, provider: false, tmdb: false, indexer: false, tvdb: false },
       needed: ['provider', 'tmdb', 'indexer'], installUnlocked: false, finished: false, next: '/setup/connect',
     });
@@ -101,7 +102,8 @@ try {
     assert.equal(await p.getByLabel(/Connections/).inputValue(), '30');
     assert.deepEqual(usenet.logins, [{ username: USENET_LOGIN.username, ok: false }], 'the provider was asked');
     assert.deepEqual(altmount.state.providers, [], 'AltMount got nothing');
-    assert.deepEqual((await api('/api/health-check/providers')).body, [], 'KaijuFlow kept nothing');
+    const keptProviders = (await api('/api/health-check/providers')).body;
+    assert.deepEqual(keptProviders, [], 'KaijuFlow kept nothing');
     assert.equal((await api('/api/setup/state')).body.passed.provider, false);
   });
 
@@ -133,7 +135,8 @@ try {
 
   await check('seam 2: the setup state now says the provider passed', async () => {
     const r = await api('/api/setup/state');
-    assert.deepEqual(r.body, {
+    const setupState = r.body;
+    assert.deepEqual(setupState, {
       passed: { login: true, provider: true, tmdb: false, indexer: false, tvdb: false },
       needed: ['tmdb', 'indexer'], installUnlocked: false, finished: false, next: '/setup/connect',
     });
