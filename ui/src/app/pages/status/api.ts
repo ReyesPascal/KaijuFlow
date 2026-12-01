@@ -34,7 +34,7 @@ export interface StatusData {
     altmount: Connection;
     provider: Connection;
     indexers: Connection & { list: { name: string; tone: 'ok' | 'danger'; message: string }[]; off: number };
-    lookups: Connection;
+    lookups: Connection & { tmdb: Tone; tvdb: Tone };
   };
   plays: PlayRecord[];
   today: { plays: number; failed: number; medianSeconds: number | null };

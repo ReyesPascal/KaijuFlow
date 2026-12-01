@@ -84,8 +84,8 @@ function Strip({ verdict, checking, onCheck }: { verdict: Verdict | 'loading' | 
   const said = { ok: 'All good', warn: 'Needs a look', danger: 'Not working', checking: 'Checking' }[tone];
   return (
     <section aria-label="Verdict" aria-busy={tone === 'checking'} className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-l-4 border-border py-2.5 pr-3 pl-4', box)}>
-      <Icon aria-hidden size={20} strokeWidth={2.5} className={cn('shrink-0', fg, tone === 'checking' && 'animate-spin')} />
-      <div role="status" aria-live="polite" className="flex min-w-0 flex-[1_1_320px] flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <Icon aria-hidden size={20} strokeWidth={2.5} className={cn('shrink-0 self-start mt-0.5 sm:self-center sm:mt-0', fg, tone === 'checking' && 'animate-spin')} />
+      <div role="status" aria-live="polite" className="flex min-w-0 flex-[1_1_220px] flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <p className="font-display m-0 text-[17px] leading-6 font-bold">
           <span className="sr-only">{said}: </span>
           {text}
@@ -110,12 +110,19 @@ const NAMES = ['AltMount', 'Usenet provider', 'Indexers', 'Title lookups'];
 
 function Connections({ data, now, checking, onCheck }: { data: StatusData | null; now: number; checking: boolean; onCheck: () => void }) {
   const c = data?.connections;
-  const rows: { name: string; tone: StateTone; state: string; detail?: string; to?: { label: string; path: string } }[] = c
+  const rows: { name: string; tone: StateTone; state: string; detail?: string; to?: { label: string; path: string }; }[] = c
     ? [
         { name: 'AltMount', ...c.altmount },
-        { name: 'Usenet provider', ...c.provider, to: { label: c.provider.tone === 'off' ? 'Add provider' : 'Open Usenet', path: '/usenet' } },
-        { name: 'Indexers', ...c.indexers, to: { label: c.indexers.tone === 'off' ? 'Add an indexer' : 'Open indexers', path: '/indexers' } },
-        { name: 'Title lookups', ...c.lookups, to: { label: c.lookups.tone === 'off' ? 'Add TMDB key' : 'Open title lookups', path: '/indexers' } },
+        { name: 'Usenet provider', ...c.provider, to: c.provider.tone === 'ok' ? undefined : { label: c.provider.tone === 'off' ? 'Add provider' : 'Fix provider', path: '/usenet' } },
+        { name: 'Indexers', ...c.indexers, to: c.indexers.tone === 'ok' ? undefined : { label: c.indexers.tone === 'off' ? 'Add an indexer' : 'Open indexers', path: '/indexers' } },
+        {
+          name: 'Title lookups', ...c.lookups,
+          to: c.lookups.tmdb === 'off' ? { label: 'Add TMDB key', path: '/indexers' }
+            : c.lookups.tmdb === 'danger' ? { label: 'Update TMDB key', path: '/indexers' }
+            : c.lookups.tvdb === 'off' ? { label: 'Set up TVDB', path: '/indexers' }
+            : c.lookups.tvdb === 'danger' ? { label: 'Update TVDB key', path: '/indexers' }
+            : undefined,
+        },
       ]
     : NAMES.map((name) => ({ name, tone: 'checking' as const, state: 'Checking…' }));
   return (
@@ -253,7 +260,7 @@ function ThisKaijuFlow({ version }: { version: string | null }) {
               ) : clear.phase === 'done' ? (
                 <StateLine tone={clear.ok ? 'ok' : 'danger'} className="text-[13px]">{clear.text}</StateLine>
               ) : (
-                'Saved searches and remembered Sources. Settings stay.'
+                'Saved searches and Source memory. Settings stay.'
               )}
             </span>
           </span>

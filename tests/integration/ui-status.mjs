@@ -136,7 +136,7 @@ try {
     const rail = page.getByRole('region', { name: 'This KaijuFlow' });
     await rail.getByRole('button', { name: 'Clear cache' }).click();
     // The play above left its Source remembered ready.
-    await rail.getByText(/^Cleared \d+ saved search(es)? and [1-9]\d* remembered Sources?\. Settings stay\.$/).waitFor();
+    await rail.getByText(/^Cleared \d+ saved search(es)? and [1-9]\d* Sources? from Source memory\. Settings stay\.$/).waitFor();
     await rail.getByRole('button', { name: 'Clear cache' }).click();
     await rail.getByText('The cache was already empty. Settings stay.').waitFor();
     await ctx.close();
