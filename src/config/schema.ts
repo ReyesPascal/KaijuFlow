@@ -43,8 +43,6 @@ export interface ConfigData {
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
-  /** Seconds AltMount may take to prepare a Source. */
-  altmountPrepareTimeout?: number;
   /**
    * The built-in AltMount's login KaijuFlow made on first start (#325, ADR 0011), the id of the provider it wrote
    * there and a digest of what it wrote (AltMount never returns a provider's password). Never sent to the UI.
@@ -101,20 +99,10 @@ export interface ConfigData {
     maxTotalConnections?: number;
     verifyTlsCertificates?: boolean;
   };
+  // The old group's other settings (main switch, presets, preference mode, wait times, Sources checked at once,
+  // articles to sample, archive switch) were deleted in #332; an old config loses them at startup.
   ultimateFallback?: {
-    enabled: boolean;
     whenToResolve?: 'on-results' | 'on-tile-selection';
-    userPickFallback?: 'uf-lobby' | 'failure-video' | 'fallback-chain';  // 'failure-video' (old configs) is read as 'fallback-chain'
-    candidateCount?: number;
-    preferenceMode?: 'priority' | 'speed';
-    archiveInspection?: boolean;
-    sampleCount?: 3 | 7;
-    priorityMoviesTimeoutSeconds?: number;
-    priorityTvTimeoutSeconds?: number;
-    prioritySeasonPackTimeoutSeconds?: number;
-    speedMoviesTimeoutSeconds?: number;
-    speedTvTimeoutSeconds?: number;
-    speedSeasonPackTimeoutSeconds?: number;
     healthCheckIndexers?: Record<string, boolean>;
   };
 
@@ -214,11 +202,9 @@ const ENV_OVERRIDES: readonly string[] = [
   'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',
-  'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_CANDIDATE_COUNT', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
-  'ULTIMATE_FALLBACK_SAMPLE_COUNT',
-  'ULTIMATE_FALLBACK_WHEN_TO_RESOLVE', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK',
+  'ULTIMATE_FALLBACK_CANDIDATE_COUNT', 'ULTIMATE_FALLBACK_WHEN_TO_RESOLVE',
   'ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_TV_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_SEASON_PACK_TIMEOUT',
-  'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT',
+  'ALTMOUNT_PREPARE_TIMEOUT',
 ] as const;
 const active = ENV_OVERRIDES.filter(name => process.env[name] !== undefined && process.env[name] !== '');
 if (active.length > 0) {

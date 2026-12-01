@@ -73,7 +73,8 @@ export const config: Config = {
     return envStr('ALTMOUNT_CATEGORY') || configData.altmountCategory || 'kaijuflow';
   },
   get altmountPrepareTimeout() {
-    return Math.max(1, configData.altmountPrepareTimeout ?? 300);
+    // Env only (#332): owner-only tuning stays out of the release UI.
+    return Math.max(1, envInt('ALTMOUNT_PREPARE_TIMEOUT') ?? 300);
   },
   get playCacheTimeouts() {
     const env = envBool('INCLUDE_TIMEOUTS_AS_DEAD_NZBS');
@@ -336,43 +337,19 @@ export const config: Config = {
   },
   get ultimateFallback(): UltimateFallbackConfig {
     const ur = configData.ultimateFallback;
-    const enabled = envBool('ULTIMATE_FALLBACK_ENABLED') ?? ur?.enabled ?? false;
     const whenToResolve = envEnum('ULTIMATE_FALLBACK_WHEN_TO_RESOLVE', ['on-results', 'on-tile-selection']) ?? ur?.whenToResolve ?? 'on-results';
-    // A clicked list entry that fails falls back to the next Source of the list (#190); an old config's
-    // 'failure-video' is read as that too, since the Play-time check always falls back.
-    const savedPick = envEnum('ULTIMATE_FALLBACK_USER_PICK_FALLBACK', ['uf-lobby', 'failure-video', 'fallback-chain']) ?? ur?.userPickFallback ?? 'fallback-chain';
-    const userPickFallback = savedPick === 'uf-lobby' ? 'uf-lobby' : 'fallback-chain';
+    // The rest is env only (#332): owner-only tuning stays out of the release UI.
     // How many Sources the Play-time check checks at once, from the top of the list down (#190, default 3).
-    const candidateCount = Math.max(1, Math.min(10, envInt('ULTIMATE_FALLBACK_CANDIDATE_COUNT') ?? ur?.candidateCount ?? 3));
-    const preferenceMode = envEnum('ULTIMATE_FALLBACK_PREFERENCE_MODE', ['priority', 'speed']) ?? ur?.preferenceMode ?? 'priority';
-    // Archive inspection is mandatory for UF — its container-matching guarantee
-    // (each backup matches the primary's container type) depends on reading
-    // archive headers at health-check time. Without it, archive candidates
-    // come back with unknown container type and UF can't filter mismatches
-    // before handing them to the Backend.
-    const archiveInspection = true;
-    const rawSample = envInt('ULTIMATE_FALLBACK_SAMPLE_COUNT') ?? ur?.sampleCount ?? 3;
-    const sampleCount: 3 | 7 = rawSample === 7 ? 7 : 3;
-    const priorityMoviesTimeoutSeconds = Math.max(0, Math.min(90, envInt('ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT') ?? ur?.priorityMoviesTimeoutSeconds ?? UF_TIMEOUT_DEFAULTS.priority.movies));
-    const priorityTvTimeoutSeconds = Math.max(0, Math.min(90, envInt('ULTIMATE_FALLBACK_PRIORITY_TV_TIMEOUT') ?? ur?.priorityTvTimeoutSeconds ?? UF_TIMEOUT_DEFAULTS.priority.tv));
-    const prioritySeasonPackTimeoutSeconds = Math.max(0, Math.min(90, envInt('ULTIMATE_FALLBACK_PRIORITY_SEASON_PACK_TIMEOUT') ?? ur?.prioritySeasonPackTimeoutSeconds ?? UF_TIMEOUT_DEFAULTS.priority.seasonPack));
-    const speedMoviesTimeoutSeconds = Math.max(0, Math.min(90, envInt('ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT') ?? ur?.speedMoviesTimeoutSeconds ?? UF_TIMEOUT_DEFAULTS.speed.movies));
-    const speedTvTimeoutSeconds = Math.max(0, Math.min(90, envInt('ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT') ?? ur?.speedTvTimeoutSeconds ?? UF_TIMEOUT_DEFAULTS.speed.tv));
-    const speedSeasonPackTimeoutSeconds = Math.max(0, Math.min(90, envInt('ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT') ?? ur?.speedSeasonPackTimeoutSeconds ?? UF_TIMEOUT_DEFAULTS.speed.seasonPack));
+    const candidateCount = Math.max(1, Math.min(10, envInt('ULTIMATE_FALLBACK_CANDIDATE_COUNT') ?? 3));
+    const wait = (name: string, fallback: number) => Math.max(0, Math.min(90, envInt(name) ?? fallback));
     return {
-      enabled,
       whenToResolve,
-      userPickFallback,
       candidateCount,
-      preferenceMode,
-      archiveInspection,
-      sampleCount,
-      priorityMoviesTimeoutSeconds,
-      priorityTvTimeoutSeconds,
-      prioritySeasonPackTimeoutSeconds,
-      speedMoviesTimeoutSeconds,
-      speedTvTimeoutSeconds,
-      speedSeasonPackTimeoutSeconds,
+      waitTimes: {
+        movies: wait('ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT', UF_TIMEOUT_DEFAULTS.movies),
+        tv: wait('ULTIMATE_FALLBACK_PRIORITY_TV_TIMEOUT', UF_TIMEOUT_DEFAULTS.tv),
+        seasonPack: wait('ULTIMATE_FALLBACK_PRIORITY_SEASON_PACK_TIMEOUT', UF_TIMEOUT_DEFAULTS.seasonPack),
+      },
       healthCheckIndexers: ur?.healthCheckIndexers,
     };
   },

@@ -2,7 +2,8 @@
 // its nzbdav* play settings load under the play* names with no streaming-mode key (#200),
 // the list-time health-check settings (#191), Auto-queue's setting (#226) and the backup settings (#192) are dropped
 // from an old config and from a save by an old page, an old config on Best-on-a-press gets the Head start once (#206),
-// AltMount settings save and reload, AltMount "test connection".
+// the old Ultimate Fallback group's settings are dropped and an old config with its main switch off plays with the
+// Play entry on (#332), AltMount settings save and reload, AltMount "test connection".
 // Real config/settings/test routes over HTTP; the Backend is a fake AltMount on loopback.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -41,10 +42,14 @@ try {
     smartBatchSize: 3, smartAdditionalRuns: 1, smartMinHealthy: 1, hideBlocked: true, maxConnections: 12, healthCheckIndexers: { Ninja: false } };
   const healthChecks = { ...OLD_LIST_TIME, providers: [provider], maxTotalConnections: 9, verifyTlsCertificates: false, autoQueueMode: 'top' };
   // Its fallback settings: the old default, Best on a press (before #206), backups (before #192) and the list entry's attempts cap (before #228).
-  const ultimateFallback = { enabled: true, candidateCount: 3, whenToResolve: 'on-tile-selection', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 };
+  // And every setting of the old group (before #332), its main switch off.
+  const OLD_GROUP = { enabled: false, userPickFallback: 'uf-lobby', preferenceMode: 'speed', candidateCount: 5, sampleCount: 7, archiveInspection: false,
+    priorityMoviesTimeoutSeconds: 60, priorityTvTimeoutSeconds: 20, prioritySeasonPackTimeoutSeconds: 45,
+    speedMoviesTimeoutSeconds: 10, speedTvTimeoutSeconds: 5, speedSeasonPackTimeoutSeconds: 10 };
+  const ultimateFallback = { ...OLD_GROUP, whenToResolve: 'on-tile-selection', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 };
   const OLD_METHODS = { movieSearchMethod: ['imdb'], tvSearchMethod: ['imdb', 'text'], animeMovieSearchMethod: ['text'], animeTvSearchMethod: ['text'] };
   const old = { cacheEnabled: true, cacheTTL: 9000, indexManager: 'newznab',
-    altmountUrl: fake, altmountApiKey: GOOD, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, ultimateFallback,
+    altmountUrl: fake, altmountApiKey: GOOD, altmountPrepareTimeout: 120, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, ultimateFallback,
     // Its search methods (before #285), on a synced and a direct indexer and in the search settings.
     indexers: [{ name: 'Direct', url: 'http://direct.example/api', apiKey: 'k', enabled: true, ...OLD_METHODS }],
     searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'synthetic-tmdb' }, useTextSearch: true,
@@ -135,23 +140,43 @@ try {
     const d = diskConfig().ultimateFallback;
     assert.equal(d.whenToResolve, 'on-results', 'on disk');
     for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(k in d, false, `${k} on disk`);
-    assert.equal(d.candidateCount, 3); assert.equal(d.enabled, true);
     const { json } = await call('GET', '/api/config');
     assert.equal(json.ultimateFallback.whenToResolve, 'on-results', 'in the config the UI reads');
     for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(k in json.ultimateFallback, false, `${k} in the config the UI reads`);
   });
 
-  await check('a deleted setting sent by an old page is not saved (#191, #226, #192, #228)', async () => {
+  await check('an old config loses every setting of the old fallback group and the AltMount prepare cap (#332)', async () => {
+    const d = diskConfig();
+    for (const k of Object.keys(OLD_GROUP)) assert.equal(k in d.ultimateFallback, false, `${k} on disk`);
+    assert.equal('altmountPrepareTimeout' in d, false, 'the prepare cap on disk');
+    const { json } = await call('GET', '/api/config');
+    for (const k of Object.keys(OLD_GROUP)) assert.equal(k in json.ultimateFallback, false, `${k} in the config the UI reads`);
+    assert.equal('altmountPrepareTimeout' in json, false, 'the prepare cap in the config the UI reads');
+  });
+
+  await check('an old config with the main switch off plays with the Play entry on (#332)', async () => {
+    const { requestContext } = await import(root + '/dist/requestContext.js');
+    const { buildStreams } = await import(root + '/dist/addon/streamBuilder.js');
+    const result = { title: 'Synthetic.Movie.2026.1080p.WEB-DL.x264-KF', link: 'http://indexer.example/nzb/1', indexerName: 'Direct', size: 2e9 };
+    const built = requestContext.run({ baseUrl: 'http://kf.example', pathPrefix: '', manifestKey: 'm' },
+      () => buildStreams({ allResults: [result], healthResults: new Map(), play: { sessionKey: 'sk-332', type: 'movie' }, now: Date.now() }));
+    assert.equal(built.streams.length, 2, 'the Play entry above the one list entry');
+    assert.match(new URL(built.streams[0].url).pathname, /\/play\/stream\/ultimate-fallback$/, 'the first entry is the Play entry');
+    assert.ok(built.fallbackGroupId, 'a list entry that fails walks on down the list');
+  });
+
+  await check('a deleted setting sent by an old page is not saved (#191, #226, #192, #228, #332)', async () => {
     const put = await call('PUT', '/api/settings', {
       healthChecks: { providers: [provider], maxTotalConnections: 9, inspectionMethod: 'fixed', nzbsToInspect: 4, hideBlocked: false, autoQueueMode: 'all' },
-      ultimateFallback: { enabled: true, candidateCount: 3, desiredBackups: 2, backupProcessingLimit: 1, maxAttempts: 5 },
+      ultimateFallback: { ...OLD_GROUP, desiredBackups: 2, backupProcessingLimit: 1, maxAttempts: 5 },
+      altmountPrepareTimeout: 90,
     });
     assert.equal(put.status, 200);
     const d = diskConfig();
     for (const k of ['inspectionMethod', 'nzbsToInspect', 'hideBlocked', 'autoQueueMode']) assert.equal(d.healthChecks[k], undefined, k);
     assert.equal(d.healthChecks.maxTotalConnections, 9);
-    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(d.ultimateFallback[k], undefined, k);
-    assert.equal(d.ultimateFallback.candidateCount, 3);
+    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts', ...Object.keys(OLD_GROUP)]) assert.equal(d.ultimateFallback[k], undefined, k);
+    assert.equal(d.altmountPrepareTimeout, undefined, 'the prepare cap');
   });
 
   await check('the Head start move runs once: a later choice of Best on a press stays (#206)', async () => {
@@ -162,13 +187,12 @@ try {
   });
 
   await check('AltMount settings save to disk and reload', async () => {
-    const put = await call('PUT', '/api/settings', { altmountUrl: fake, altmountApiKey: GOOD, altmountCategory: 'kf', altmountPrepareTimeout: 120 });
+    const put = await call('PUT', '/api/settings', { altmountUrl: fake, altmountApiKey: GOOD, altmountCategory: 'kf' });
     assert.equal(put.status, 200);
     const d = diskConfig();
-    assert.equal(d.altmountUrl, fake); assert.equal(d.altmountCategory, 'kf'); assert.equal(d.altmountPrepareTimeout, 120);
+    assert.equal(d.altmountUrl, fake); assert.equal(d.altmountCategory, 'kf');
     const { json } = await call('GET', '/api/config');
     assert.equal(json.altmountApiKey, GOOD);
-    assert.equal(json.altmountPrepareTimeout, 120);
   });
 
   await check('asking for NzbDAV changes nothing: AltMount stays the Backend', async () => {

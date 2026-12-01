@@ -56,7 +56,6 @@ export function updateSettings(settings: {
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
-  altmountPrepareTimeout?: number;
   playStreamBufferMB?: number;
   playPipeBufferMB?: number;
   playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';
@@ -101,19 +100,7 @@ export function updateSettings(settings: {
     verifyTlsCertificates?: boolean;
   };
   ultimateFallback?: {
-    enabled: boolean;
     whenToResolve?: 'on-results' | 'on-tile-selection';
-    userPickFallback?: 'uf-lobby' | 'failure-video' | 'fallback-chain';
-    candidateCount?: number;
-    preferenceMode?: 'priority' | 'speed';
-    archiveInspection?: boolean;
-    sampleCount?: 3 | 7;
-    priorityMoviesTimeoutSeconds?: number;
-    priorityTvTimeoutSeconds?: number;
-    prioritySeasonPackTimeoutSeconds?: number;
-    speedMoviesTimeoutSeconds?: number;
-    speedTvTimeoutSeconds?: number;
-    speedSeasonPackTimeoutSeconds?: number;
     healthCheckIndexers?: Record<string, boolean>;
   };
 }): void {
@@ -180,9 +167,6 @@ export function updateSettings(settings: {
   }
   if (settings.altmountCategory !== undefined) {
     configData.altmountCategory = settings.altmountCategory.trim() || 'kaijuflow';
-  }
-  if (settings.altmountPrepareTimeout !== undefined) {
-    configData.altmountPrepareTimeout = Math.max(1, Math.round(Number(settings.altmountPrepareTimeout)) || 300);
   }
   if (settings.playStreamBufferMB !== undefined) {
     configData.playStreamBufferMB = settings.playStreamBufferMB;
@@ -330,22 +314,17 @@ export function updateSettings(settings: {
   if (settings.streamDisplayConfig !== undefined) {
     configData.streamDisplayConfig = settings.streamDisplayConfig;
   }
-  // UF transition detection — gate cancel + cache-clear narrowly so unrelated
-  // UF field tweaks don't nuke in-flight playback or purge useful search caches.
-  let ufEnableTransitioned = false;
+  // Cache-clear narrowly, so unrelated tweaks don't purge useful search caches.
   let ufIndexersChanged = false;
   if (settings.ultimateFallback !== undefined) {
-    const wasUfEnabled = configData.ultimateFallback?.enabled === true;
     const prevHcIndexersJson = JSON.stringify(configData.ultimateFallback?.healthCheckIndexers ?? {});
     configData.ultimateFallback = { ...configData.ultimateFallback, ...settings.ultimateFallback };
-    const isUfEnabled = configData.ultimateFallback?.enabled === true;
-    ufEnableTransitioned = wasUfEnabled && !isUfEnabled;
     ufIndexersChanged =
       JSON.stringify(configData.ultimateFallback?.healthCheckIndexers ?? {}) !== prevHcIndexersJson;
   }
 
   // A page loaded before a setting was deleted may still send it (the list-time checks, Auto-queue, backups, the search
-  // methods; the search switches and Zyclops, #335): it is not saved.
+  // methods; the search switches and Zyclops, #335; the old fallback group, #332): it is not saved.
   dropDeletedSettings({
     healthChecks: configData.healthChecks, ultimateFallback: configData.ultimateFallback, searchConfig: configData.searchConfig,
     indexers: configData.indexers, syncedIndexers: configData.syncedIndexers,
@@ -357,15 +336,8 @@ export function updateSettings(settings: {
   }
 
 
-  // Only cancel UF sessions on a genuine enable→disable transition. Tweaks to
-  // timeouts / candidate count / etc. let in-flight pipelines finish — users
-  // are already watching them. Search cache only needs clearing when the set
-  // of vetting indexers changes (or on a disable, since UF tile injection
-  // depends on the enabled flag).
-  if (ufEnableTransitioned) {
-    import('../play/ultimateFallback.js').then(m => m.cancelAllUltimateFallbacks()).catch(() => {});
-  }
-  if (ufEnableTransitioned || ufIndexersChanged) {
+  // Search cache only needs clearing when the set of vetting indexers changes.
+  if (ufIndexersChanged) {
     import('../addon/index.js').then(m => m.clearSearchCache()).catch(() => {});
   }
 
