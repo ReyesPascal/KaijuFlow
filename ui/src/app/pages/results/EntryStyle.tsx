@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { ENTRY_STYLES, loadEntryPreviews, type EntryPreview, type EntryStyle } from './api';
 
 const WORDS: Record<EntryStyle, { name: string; how: string }> = {
-  detailed: { name: 'Detailed', how: 'The title, then a line each for the codec and size, HDR and audio, and group, indexer and age' },
+  detailed: { name: 'Detailed', how: 'The title, then a line each for the language, codec and size, HDR and audio, and group, indexer and age' },
   compact: { name: 'Compact', how: 'Two short lines: the source, HDR and audio, then the size and group' },
   releaseName: { name: 'Release name', how: "The release's own name as the indexer lists it, then its size and indexer" },
 };

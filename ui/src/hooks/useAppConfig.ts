@@ -837,8 +837,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     // Auto play
     autoPlay, setAutoPlay,
 
-    // Stream display
-
     // Dashboard card order
     cardOrder, setCardOrder,
     draggedCard, setDraggedCard,
