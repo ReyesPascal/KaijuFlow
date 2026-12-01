@@ -20,7 +20,8 @@ import { extractFilename, isVideoFile, isCompressedArchive, getVideoContainerTyp
 import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments } from './archiveGrouper.js';
 import { NntpConnectionPool } from './nntpConnection.js';
 import { checkArticlesMultiProvider } from './articleChecker.js';
-import { whyAltMountCannotStream } from './altmountPassRule.js';
+import { whyAltMountCannotStream, whyAltMountCannotFindEpisode } from './altmountPassRule.js';
+import { seasonEpisodeOf } from '../backends/altmount.js';
 
 /**
  * The video file the episode selector picks (#203): in a season pack of loose
@@ -127,6 +128,14 @@ async function checkNzb(
     let episodeOnly = false;
 
     if (videoFiles.length > 0) {
+      // A pack AltMount v0.4.0 can't find the asked episode in (its file named S0407, no E, #315) is blocked for
+      // that episode before a segment is sampled: AltMount would import it and serve nothing.
+      const asked = seasonEpisodeOf(options.episodePattern);
+      const notFound = asked && whyAltMountCannotFindEpisode(videoFiles.map(f => extractFilename(f.subject)), asked.season, asked.episode);
+      if (notFound) {
+        log(`→ Blocked: ${notFound}`);
+        return { status: 'blocked', message: notFound, playable: false, password, containerType, episodeOnly: true };
+      }
       const wanted = wantedVideoFile(videoFiles, options.episodePattern);
       episodeOnly = wanted !== undefined && videoFiles.length > 1;
       fileToCheck = wanted ?? videoFiles[0];
