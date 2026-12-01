@@ -30,7 +30,7 @@ async function check(names: string[], season: number, episode: number, allowMult
   const { url, provider } = await nzbWithNews(names.map(name => ({ name, segs: 3 })), { missing });
   configData.healthChecks = { ...savedHealthChecks, providers: [provider] } as typeof savedHealthChecks;
   return checkSource({ nzbUrl: url, title: 'The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD', indexerName: 'Parity',
-    episodePattern: buildEpisodePattern(season, episode, allowMulti) });
+    episodePattern: buildEpisodePattern(season, episode) });
 }
 
 test('the capture holds the CtrlHD pack, S0407 among its files', () => {

@@ -63,7 +63,7 @@ const saved = { indexManager: configData.indexManager, indexers: configData.inde
 after(() => Object.assign(configData, saved));
 beforeEach(() => {
   configData.indexManager = 'newznab';
-  configData.searchConfig = { includeSeasonPacks: false, includeMultiSeasonPacks: false, aliasTitleFallback: false };
+  configData.searchConfig = {}; // the search switches are fixed (#335); a film's search doesn't ask for packs
   configData.devDiagnostics = false;
 });
 

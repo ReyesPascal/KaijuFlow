@@ -28,7 +28,7 @@ const episodes = (form: (e: string) => string) => ['01', '02', '03', '04', '05',
 async function check(files: F[], season: number, episode: number, allowMulti = false) {
   const { url, provider } = await nzbWithNews([...files, ...side()]);
   configData.healthChecks = { ...savedHealthChecks, providers: [provider] } as typeof savedHealthChecks;
-  return checkSource({ nzbUrl: url, title: BLOOM, indexerName: 'Parity', episodePattern: buildEpisodePattern(season, episode, allowMulti) });
+  return checkSource({ nzbUrl: url, title: BLOOM, indexerName: 'Parity', episodePattern: buildEpisodePattern(season, episode) });
 }
 
 test("the BLOOM 7z, holding S01E01 to S01E08, is blocked for S01E71, for that episode only", async () => {
