@@ -276,8 +276,7 @@ const scenarios = [
   },
   {
     // #386: a foreign show with no TVDB answer (no key here) is asked by TMDB's original title too, and found-by says
-    // so. Money Heist: "La casa de papel" (Spanish). An English show is not (Squid Game's original is Korean script:
-    // its alternatives in Latin letters stand in).
+    // so. Money Heist: "La casa de papel" (Spanish). A foreign show TVDB answers for is not.
     name: 'a foreign show with TVDB off is asked by TMDB\'s original title, and found-by names it',
     run: async w => withTmdb(w, async () => {
       const id = 'tt6468322', episode = 2;
@@ -290,8 +289,10 @@ const scenarios = [
       const marks = marksOf(search);
       assert.deepEqual(marks[original.title]?.ways, ['name:tmdb-original:season "La casa de papel"'], JSON.stringify({ marks, names: result.names, search }));
       assert.equal(marks[original.title].flow, 'sure');
-      const squid = await asked(w, 'series', 'tt10919420:1:2');
-      assert.ok(namesAsked(squid.names).includes('Ojingeo Geim'), `an alternative title asked by: ${JSON.stringify(squid.names)}`);
+      // With TVDB's answer (Squid Game, TVDB's name its own here, as the facts' scenario set it) TMDB's names are not asked by.
+      const squid = await withTvdb(w, () => asked(w, 'series', 'tt10919420:1:2'));
+      assert.equal(namesAsked(squid.names)[0], 'KaijuFlow TVDB Squid Game', JSON.stringify(squid.names));
+      assert.ok(!namesAsked(squid.names).includes('Ojingeo Geim'), `no TMDB alternative title with TVDB's answer: ${JSON.stringify(squid.names)}`);
       return { names: result.names, marks, squid: squid.names };
     }),
   },
