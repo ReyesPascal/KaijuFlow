@@ -861,6 +861,9 @@ class CheckWorld:
     def altmount_image(self):
         return dict(ALTMOUNT)
 
+    def altmount_pool(self):  # no AltMount to read in this world (test_peaks.py adds one)
+        return None
+
     def draw_titles(self, check, kinds):
         self.calls.append(('draw', check.split(' ')[0], dict(kinds)))
         if self.refuse_draw:  # as draw.draw refuses a kind TMDB has no new title of

@@ -1352,6 +1352,43 @@ export const playTimeScenarios = [
     },
   },
   {
+    // Connection peaks (#379, spec #369 story 38): with the dev switch on, each play_check line carries `conns`, the most
+    // health-check connections KaijuFlow held at once while that check ran (every check counted, the limiter's count), and
+    // `conns_cap`, the limiter's cap; the brain tools keep the largest per play. With 2 allowed and 3 slow Sources checked
+    // at a time, the peak is 2, as many as the fake news server saw open at once. With the switch off, the line is a release's.
+    id: 'play-check-lines-carry-the-checks-connection-peak',
+    async run(w) {
+      const saved = { hc: w.configData.healthChecks, dev: w.configData.devDiagnostics };
+      w.configData.healthChecks = { ...saved.hc, maxTotalConnections: 2 };
+      w.news.slow('peak-', 300);
+      try {
+        w.configData.devDiagnostics = true;
+        const { id, sources } = offerMovie(w, [{ tag: 'peak-a' }, { tag: 'peak-b' }, { tag: 'peak-c' }]);
+        w.news.state.peak = w.news.state.open;
+        const { lines, r } = await capturedVisit(w, id);
+        assertBytes(r.body, sources[0].media, 'The Play entry plays the first Source');
+        const checks = stepsOf(lines).filter(s => s.step === 'play_check' && sources.some(x => x.title === s.title));
+        assert.ok(checks.length >= 2, 'the Sources were checked');
+        for (const c of checks) {
+          assert.ok(Number.isInteger(c.conns) && c.conns >= 1 && c.conns <= 2, `${c.title}: conns ${c.conns}`);
+          assert.equal(c.conns_cap, 2, `${c.title}: the cap`);
+        }
+        assert.equal(Math.max(...checks.map(c => c.conns)), w.news.state.peak, 'the peak is what the news server saw open at once');
+        assert.equal(w.news.state.peak, 2, 'the checks used all 2 connections');
+        w.configData.devDiagnostics = false;
+        const off = offerMovie(w, [{ tag: 'peak-off' }]);
+        const { lines: offLines } = await capturedVisit(w, off.id);
+        const offChecks = stepsOf(offLines).filter(s => s.step === 'play_check' && s.title === off.sources[0].title);
+        assert.equal(offChecks.length, 1, 'the Source was checked');
+        assert.ok(!('conns' in offChecks[0]) && !('conns_cap' in offChecks[0]), 'with the dev switch off, no peak on the line');
+      } finally {
+        w.news.slow('peak-', 0);
+        w.configData.healthChecks = saved.hc;
+        w.configData.devDiagnostics = saved.dev;
+      }
+    },
+  },
+  {
     // Found-by names the exact way (#380): with the dev switch on, a show's search lines name each way that found a
     // Source. One found by its IMDb id and by the show's main name (TVDB's) in its season is listed on both lines; a
     // show only its Cinemeta name finds (the other name, asked when the main name found nothing) is named by it.

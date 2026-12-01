@@ -40,6 +40,19 @@ class ConnectionLimiter {
   private open = 0;
   private waiters: Array<{ grant: () => void; cancel: () => void }> = [];
   private idle = new Set<() => void>();
+  /** The open peak windows (#379): each keeps the most slots held at once since it opened. */
+  private windows = new Set<{ peak: number }>();
+
+  /** Start keeping the most slots held at once, from what is held now; `close` ends it and gives that peak. */
+  peakWindow(): { close: () => number } {
+    const w = { peak: this.open };
+    this.windows.add(w);
+    return { close: () => { this.windows.delete(w); return w.peak; } };
+  }
+
+  private noteHeld(): void {
+    for (const w of this.windows) w.peak = Math.max(w.peak, this.open);
+  }
 
   setCap(cap: number): void {
     this.cap = capOf(cap);
@@ -48,6 +61,7 @@ class ConnectionLimiter {
     while (excess-- > 0 && this.idle.size > 0) this.evictOneIdle();
     while (this.open < this.cap && this.waiters.length > 0) {
       this.open++;
+      this.noteHeld();
       this.waiters.shift()!.grant();
     }
   }
@@ -62,6 +76,7 @@ class ConnectionLimiter {
     if (stop?.aborted) throw new Error('Connection stopped');
     if (this.open < this.cap) {
       this.open++;
+      this.noteHeld();
     } else {
       await new Promise<void>((resolve, reject) => {
         const waiter = {
@@ -129,6 +144,16 @@ export function healthCheckConnectionCap(): number {
 }
 
 const limiter = new ConnectionLimiter();
+
+/**
+ * Keep the most health-check connections held at once (every check's, Unscramble's too, idle pooled ones included: the
+ * limiter's count) from now until `close()`, which gives that peak and the cap (#379, spec #369: the Connection split
+ * starts from what the checks really use). Measuring only: it changes no slot.
+ */
+export function connectionPeak(): { close: () => { peak: number; cap: number } } {
+  const w = limiter.peakWindow();
+  return { close: () => ({ peak: w.close(), cap: healthCheckConnectionCap() }) };
+}
 
 let readVerifyTlsCertificates: () => boolean = () => true;
 

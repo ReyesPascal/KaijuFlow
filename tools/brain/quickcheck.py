@@ -21,6 +21,7 @@ import diagnosis  # noqa: E402
 import drill  # noqa: E402
 import fixing  # noqa: E402
 import fullcheck  # noqa: E402  (it imports this module too; each uses the other only in its functions)
+import peaks  # noqa: E402
 import pool  # noqa: E402
 
 QUICK_KINDS = {'popular-film': 2, 'rare-film': 1, 'popular-episode': 1, 'rare-episode': 1}  # the 5 titles' kinds (draw.KINDS)
@@ -764,6 +765,7 @@ def render_report(check, outcomes):
         lines += [''] + fullcheck.report_lines(check, outcomes)
     lines += ['', '## Indexers', ''] + indexer_lines(check, outcomes)
     lines += ['', '## Found by', ''] + way_lines(check, outcomes)
+    lines += [''] + peaks.report_lines(peaks.check_peaks(check))
     lines += ['', '## Allowed words offered', ''] + (allowed_word_lines(outcomes) or ['None.'])
     lines += [''] + diagnosis.report_section(check.get('diagnosis'), check.get('diagnosis_error'))
     if check.get('kind') == drill.KIND:
