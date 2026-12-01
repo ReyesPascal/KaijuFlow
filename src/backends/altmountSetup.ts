@@ -145,6 +145,11 @@ export function ensureBuiltInAltmount(): Promise<string> {
   return run;
 }
 
+/** The last setup pass's error in words, or '' when it worked (or none has failed). */
+export function builtInAltmountError(): string {
+  return lastError;
+}
+
 /** At startup: set AltMount up, trying again until it answers (compose starts both at once). Never throws. */
 export function startBuiltInAltmountSetup(): void {
   if (!isAltmountBuiltIn()) return;

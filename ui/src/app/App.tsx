@@ -10,6 +10,7 @@ import { AuthProvider } from '@/auth/auth';
 import { Home } from '@/setup/Home';
 import { CreateLoginStep } from '@/setup/CreateLogin';
 import { ConnectStep } from '@/setup/Connect';
+import { UsenetPage } from '@/usenet/UsenetPage';
 import { PlaybackPage } from '@/pages/playback/PlaybackPage';
 import { AccountPage } from '@/pages/Account';
 
@@ -17,6 +18,7 @@ import { AccountPage } from '@/pages/Account';
 const built: Partial<Record<PageId, (p: Page) => ReactNode>> = {
   status: () => <StatusPage />,
   results: (p) => <ResultsPage page={p} />,
+  usenet: () => <UsenetPage />,
   playback: () => <PlaybackPage />,
   account: () => <AccountPage />,
 };
