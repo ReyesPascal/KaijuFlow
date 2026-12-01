@@ -112,7 +112,7 @@ test('#345: the last search is one request per indexer, by the main name with no
 
   assert.deepEqual(lastAsks(asked), ['search cat=2000,5070&q=Battle Through the Heavens']);
   assert.equal(asked.length, 4, `the ID search, the name search, the alt-title retry and the last search: ${asked.join(' | ')}`);
-  assert.ok(results.length > 0 && results.every(r => FILM.includes(r.title) && r.foundBy?.includes('name')));
+  assert.ok(results.length > 0 && results.every(r => FILM.includes(r.title) && r.foundBy?.includes('name:main')));
 });
 
 test('#345: the last search is not asked when the movie search found something, nor for an episode', async () => {

@@ -10,7 +10,7 @@
  */
 
 import { nameKeeps } from '../parsers/searchFlow.js';
-import { waysOf, foundBy } from '../addon/kaijuSearch.js';
+import { waysOf, foundBy, foundByName, idWay } from '../addon/kaijuSearch.js';
 import axios from 'axios';
 import type { SyncedIndexer, NZBSearchResult } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
@@ -89,7 +89,7 @@ export class NzbhydraSearcher {
         slog(`⚠️  ${method} ID unavailable for ${indexerNames.length} indexer(s) — skipping`);
         continue;
       }
-      idTasks.push(withSubBuffer(`movie ${method} search × ${indexerNames.length} indexer(s)`, () => this.doSearch(params)).then(r => foundBy(r, 'id')));
+      idTasks.push(withSubBuffer(`movie ${method} search × ${indexerNames.length} indexer(s)`, () => this.doSearch(params)).then(r => foundBy(r, idWay(method as 'imdb'))));
     }
 
     // Movie name queries run against every indexer (Kaiju Search, #285).
@@ -155,7 +155,7 @@ export class NzbhydraSearcher {
             const r = await this.doSearch(params);
             const f = r.filter(x => nameKeeps(alias, x.title, year, country, undefined, titleYear));
             if (r.length !== f.length) slog(`   🎯 Alias "${alias}" filter: ${r.length} → ${f.length}`);
-            return f;
+            return foundByName(f, alias);
           });
         });
         const aliasResults = (await Promise.all(aliasPromises)).flat();
@@ -192,7 +192,7 @@ export class NzbhydraSearcher {
         results.filter(r => !nameKeeps(filterTitle, r.title, year, country, additionalFilterTitles, titleYear))
           .forEach(r => slog(`      ✂️  ${r.title}`));
       }
-      return filtered;
+      return foundByName(filtered, queryTitle);
     });
   }
 
@@ -259,7 +259,7 @@ export class NzbhydraSearcher {
         slog(`⚠️  ${method} ID unavailable for ${indexerNames.length} indexer(s) — skipping`);
         continue;
       }
-      idTasks.push(withSubBuffer(`TV ${method} search S${season}E${episode} × ${indexerNames.length} indexer(s)`, () => this.doSearch(params)).then(r => foundBy(r, 'id')));
+      idTasks.push(withSubBuffer(`TV ${method} search S${season}E${episode} × ${indexerNames.length} indexer(s)`, () => this.doSearch(params)).then(r => foundBy(r, idWay(method as 'imdb'))));
     }
 
     const packIndexerNames = [...new Set([...textMethodNames, ...idSearchedNames])];
@@ -386,7 +386,7 @@ export class NzbhydraSearcher {
               f = dateFiltered.filter(x => nameKeeps(alias, x.title, year, country, undefined, titleYear));
             }
             if (dateFiltered.length !== f.length) slog(`   🎯 Alias "${alias}" filter: ${dateFiltered.length} → ${f.length}`);
-            return f;
+            return foundByName(f, alias, useDateScheme ? 'date' : 'season');
           });
         });
         const aliasResults = (await Promise.all(aliasPromises)).flat();
@@ -501,7 +501,7 @@ export class NzbhydraSearcher {
     }
 
     const sets = await Promise.all(tasks);
-    return sets.flat();
+    return foundByName(sets.flat(), queryTitle, 'season');
   }
 
   /**
@@ -549,7 +549,7 @@ export class NzbhydraSearcher {
       if (results.length !== filtered.length) {
         slog(`   🎯 Absolute filter: ${results.length} → ${filtered.length}`);
       }
-      return filtered;
+      return foundByName(filtered, queryTitle, 'absolute');
     });
   }
 
