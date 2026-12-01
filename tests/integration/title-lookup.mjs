@@ -340,6 +340,19 @@ const scenarios = [
     },
   },
   {
+    // #384 with #383: each other name is asked by the absolute number too, and what it finds names the other name and
+    // its origin with the numbering. Frieren S01E10 by TVDB's "Frieren": "[SubsPlease] Frieren - 10".
+    name: 'an other name asked by the absolute number names itself in found-by',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const fansub = '[SubsPlease] Frieren - 10 (1080p) [D4E5F6A7].mkv';
+      offerNamed(w, 'Frieren 10', [fansub]);
+      const seen = await searched(w, 'series', 'tt22248376:1:10');
+      assert.ok(seen.names.includes('Frieren 10'), JSON.stringify(seen.names));
+      assert.deepEqual(seen.ways['name:tvdb:absolute "Frieren"'], [[fansub, 'sure', 'episode number']], JSON.stringify(seen.ways));
+      return seen;
+    })),
+  },
+  {
     // #384: a show that is not anime keeps the absolute number for when its name search found nothing (Title E{n}).
     name: 'a show that is not anime is asked by its absolute number only when nothing was found',
     run: async w => {
