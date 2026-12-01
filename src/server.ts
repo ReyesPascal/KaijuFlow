@@ -25,6 +25,7 @@ import { createManifestRoutes } from './routes/manifests.js';
 import { requireAuth, validateManifestKey } from './auth/authMiddleware.js';
 import { requestContext } from './requestContext.js';
 import { resolveBaseUrl } from './utils/urlHelpers.js';
+import { UI_PAGE_PATH, OLD_UI_PATH } from './uiPages.js';
 import { initAnimeDatabase, startDailyRefresh, stopDailyRefresh, getDatabaseStatus } from './anime/animeDatabase.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -181,6 +182,14 @@ app.use('/api/logs', createLogRoutes({
 }));
 
 app.use('/api/rules', createRulesRoutes());
+
+// --- The settings app's pages (#324): each page address answers with the app, ahead of the manifest-key routes ---
+const sendUiPage = (file: string) => (_req: express.Request, res: express.Response) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.sendFile(path.join(__dirname, '..', 'ui', 'dist', file));
+};
+app.get(UI_PAGE_PATH, sendUiPage('index.html'));
+app.get(OLD_UI_PATH, sendUiPage('old/index.html'));
 
 // --- Key-protected proxy routes (no JWT auth, validated by manifest key) ---
 // Mounted at both /:manifestKey/ (legacy) and /stremio/:manifestKey/ (recommended for reverse proxy setups)
