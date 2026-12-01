@@ -6,7 +6,7 @@
  * routing, season-pack detection, and text-match filtering.
  */
 
-import { nameKeeps, withSearchIndexer } from './searchFlow.js';
+import { nameKeeps, withSearchIndexer, mainName, yearlessFilmKeeps } from './searchFlow.js';
 import axios from 'axios';
 import { UsenetIndexer, NZBSearchResult, DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { config } from '../config/index.js';
@@ -29,6 +29,9 @@ function consensusSearchIp(preIp: string | undefined, postIp: string | undefined
   }
   return undefined;
 }
+
+/** The categories of a film's last search (#345): Movies, and TV > Anime, where anime groups post films too. */
+export const YEARLESS_FILM_CATEGORIES = '2000,5070';
 
 export class UsenetSearcher {
   public timedOut = false;
@@ -355,6 +358,23 @@ export class UsenetSearcher {
       }
       return [];
     }
+  }
+
+  /**
+   * A film's last search (#345), asked only when its movie search found nothing: its main name (`mainName`) with no
+   * year, in Movies (2000) and TV > Anime (5070), where anime groups post a film with no year and no IMDb id. One
+   * request: no further pages, whatever the indexer's pagination. Kept: what the name filters keep, and a release the
+   * yearless film rule fits (`yearlessFilmKeeps`).
+   */
+  async searchMovieYearless(title: string, year?: string, country?: string, additionalTitles?: string[], titleYear?: string): Promise<NZBSearchResult[]> {
+    return withSearchIndexer(this.indexer.name, async () => {
+      const query = stripDiacritics(mainName(title));
+      slog(`🔍 Yearless film search for: ${query}`);
+      const results = await this.search(query, YEARLESS_FILM_CATEGORIES, { enabled: false, maxPages: 0 });
+      const filtered = results.filter(r => yearlessFilmKeeps(title, r.title, year, country, additionalTitles, titleYear));
+      if (results.length !== filtered.length) slog(`   🎯 Title filter: ${results.length} → ${filtered.length}`);
+      return filtered;
+    });
   }
 
   async searchTVShow(...args: Parameters<UsenetSearcher['askTVShow']>): Promise<NZBSearchResult[]> {
