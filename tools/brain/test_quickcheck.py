@@ -675,6 +675,9 @@ class CheckWorld:
     def usenet(self):  # this world has no news server: the live Clues' connection is refused (#284)
         raise OSError('no news server in this world')
 
+    def indexer_search(self):  # nor an indexer to search live: the live search Clues' stand-in is refused (#287)
+        raise OSError('no indexer in this world')
+
     def start_diagnosing_agent(self, cases, ids, run_dir):  # the agent a check starts on its unproved failures (#287)
         self.calls.append(('diagnosing agent', list(ids)))
         return 'herdr agent diag-test'

@@ -4,13 +4,17 @@ answers (fixtures/2026-11-24-live-clues/README.md) and run once right after a ch
     python3 -I -m unittest discover -s tools/brain -p 'test_clues.py'
 """
 import copy
+import http.server
 import json
 import os
 import re
 import shutil
+import threading
 import unittest
 from unittest import mock
+from urllib.parse import parse_qs, urlparse
 
+import allowance
 import brainrun
 import clues
 import diagnosis
@@ -19,9 +23,11 @@ import indexer_standin
 import nntp
 import yenc
 from test_evidence import CHECK, FailedPlayWorld
-from test_quickcheck import CheckWorld, check_cfg, read, run_check
-from test_diagnosis import BLOOM, CTRLHD, DEAD_PACK, HHWEB, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS, WIRE_S0407
-from test_settings import SECRET, make_copies, tempdir
+from test_quickcheck import DRAWN, CheckWorld, check_cfg, read, run_check
+from test_diagnosis import (BLOOM, CTRLHD, DEAD_PACK, GHOST, HEAVENS, HHWEB, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
+                            WIRE_S0407, casebook_copy)
+from test_search_ping import WRONG_KEY, captured, free_port
+from test_settings import SECRET, make_copies, put_limits, tempdir
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIVE = os.path.join(HERE, 'fixtures', '2026-11-24-live-clues')
@@ -506,6 +512,299 @@ class AfterACheckTest(unittest.TestCase):
         self.assertEqual(json.loads(read(folder, evidence.LIVE))['error'], 'OSError: connection refused')
         [f] = json.loads(read(folder, diagnosis.STORED))['failures']
         self.assertEqual(f['verdict'], 'found')
+
+
+# --------------------------------------------------------------------------- live search Clues (#287)
+
+YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
+ANSWERS = os.path.join(YEARLESS, 'live-answers')  # the live answers of 2026-12-01, trimmed (README.md)
+SHRIDHUU = '[Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [1080p HEVC + DDP2.0, AAC2.0]'
+
+
+class FakeIndexers(http.server.BaseHTTPRequestHandler):
+    """Both indexers on loopback, told apart by their key: each search answered with its recorded live answer for that
+    name, DrunkenSlug's captured wrong-key error when `wrong` names the indexer."""
+    asked, wrong = [], ()
+    answers = {('nc-key', 'Battle Through the Heavens'): 'heavens-ninjacentral.xml',
+               ('ds-key', 'Battle Through the Heavens'): 'heavens-drunkenslug.xml',
+               ('nc-key', 'Ghost in the Shell'): 'ghost-ninjacentral.xml'}
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+        type(self).asked.append({k: v for k, v in q.items() if k != 'apikey'})
+        slug = {'nc-key': 'ninjacentral', 'ds-key': 'drunkenslug'}[q.get('apikey')]
+        if slug in self.wrong:
+            body = captured(WRONG_KEY)
+        else:
+            with open(os.path.join(ANSWERS, self.answers[(q.get('apikey'), q.get('q'))]), 'rb') as f:
+                body = f.read()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/xml;charset=UTF-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class LiveSearchTest(unittest.TestCase):
+    """A check's nothing-to-play play searched live once per indexer through the real stand-in code, to fake indexers
+    giving the recorded live answers; the answer kept in live.json, the searches counted by the allowance."""
+
+    def setUp(self):
+        FakeIndexers.asked, FakeIndexers.wrong = [], ()
+        real = http.server.ThreadingHTTPServer(('127.0.0.1', 0), FakeIndexers)
+        threading.Thread(target=real.serve_forever, daemon=True).start()
+        self.addCleanup(real.server_close)
+        self.addCleanup(real.shutdown)
+        self.root = tempdir(self)
+        self.key_file = os.path.join(self.root, 'indexers.json')
+        url = 'http://127.0.0.1:%d' % real.server_port
+        with open(self.key_file, 'w') as f:
+            json.dump({'indexers': {'ninjacentral': {'url': url, 'apikey': 'nc-key'},
+                                    'drunkenslug': {'url': url, 'apikey': 'ds-key', 'drop_params': ['o']}}}, f)
+        put_limits(self.key_file, {'ninjacentral': (2000, 450), 'drunkenslug': (1000, 100)})
+        self.runs_root = os.path.join(self.root, 'runs')
+        self.opened = []
+
+    def check_with(self, *plays):
+        """A stored check whose evidence/ holds copies of the captured plays, their live.json left out."""
+        run_dir = os.path.join(self.runs_root, '2026-12-01T004045Z-quick-check')
+        for n, folder in enumerate(plays, 1):
+            copy = os.path.join(run_dir, evidence.DIR, f'{n:02d}-{os.path.basename(folder)}')
+            shutil.copytree(folder, copy, ignore=shutil.ignore_patterns(evidence.LIVE))
+        return run_dir
+
+    def stand_in(self):
+        s = brainrun.StandinSearch(self.key_file, free_port(), self.runs_root)
+        self.opened.append(s)
+        return s
+
+    def after(self, run_dir, search=None):
+        return diagnosis.after_check(run_dir, self.runs_root, search=search or self.stand_in, book=casebook_copy(self))
+
+    def test_a_play_with_nothing_to_play_is_searched_once_per_indexer_with_no_year_and_no_category(self):
+        run_dir = self.check_with(HEAVENS)
+        self.after(run_dir)
+        self.assertEqual(FakeIndexers.asked, [{'t': 'search', 'q': 'Battle Through the Heavens', 'extended': '1',
+                                               'limit': '100'}] * 2)  # the indexers its own searches asked, in their order
+        [stand_in] = self.opened
+        self.assertFalse(stand_in.srv.state.limit_reached)
+        live = json.loads(read(run_dir, evidence.DIR, '01-02-battle-through-the-heavens', evidence.LIVE))
+        kept = live['play']['clues']['search-missed-yearless-release']
+        self.assertEqual(kept['answer'], 'yes', kept['facts'])
+        self.assertIn(f'drunkenslug: {SHRIDHUU} (category TV > Anime, 5070; 3.0 GB; no year in its name)', kept['facts'])
+        self.assertIn("the play's search of drunkenslug cat=2000&q=Battle Through the Heavens The Battle of Two Emperors "
+                      '2026&t=search missed these 5: the year 2026, not in the name; category 2000, not 5070', kept['facts'])
+        self.assertIn('ninjacentral: 10 hits of 977, 0 of them a release of the film', kept['facts'])
+        # the Clue Diagnosis runs reads the kept answer
+        ev = evidence.read(os.path.join(run_dir, evidence.DIR, '01-02-battle-through-the-heavens'))
+        got = clues.run('search-missed-yearless-release', ev, diagnosis.failures(ev)[0])
+        self.assertEqual((got['answer'], got['facts'][0]), ('yes', f"asked live at {live['play']['t']}"))
+
+    def test_the_searches_are_counted_by_the_allowance_and_no_key_is_kept(self):
+        self.after(self.check_with(HEAVENS))
+        left, problem = allowance.left({'key_file': self.key_file, 'runs_root': self.runs_root, 'test_dir': self.root})
+        self.assertIsNone(problem)
+        self.assertEqual((left['ninjacentral']['search'], left['drunkenslug']['search']), (1999, 999))
+        with open(os.path.join(self.runs_root, brainrun.PING_LOG)) as f:
+            text = f.read()
+        self.assertNotIn('nc-key', text)
+        self.assertNotIn('ds-key', text)
+
+    def test_no_missed_release_in_part_of_a_larger_answer_is_cant_tell(self):  # owner's pick, 2026-11-30
+        run_dir = self.check_with(GHOST)
+        self.after(run_dir)
+        self.assertEqual(len(FakeIndexers.asked), 1)  # the play asked NinjaCentral alone
+        kept = json.loads(read(run_dir, evidence.DIR, '01-265-ghost-in-the-shell', evidence.LIVE))['play']['clues']
+        self.assertEqual(kept['search-missed-yearless-release']['answer'], "can't tell")
+        self.assertIn('not counted: 10 with an episode or season marker, 6 with another year',
+                      kept['search-missed-yearless-release']['facts'])
+        self.assertEqual(kept['search-missed-yearless-release']['facts'][-1],
+                         'ninjacentral: 16 of its 2358 hits were read, so a missed release may be among the rest')
+
+    def test_an_indexer_answering_an_error_is_cant_tell_unless_another_found_one(self):
+        FakeIndexers.wrong = ('drunkenslug',)
+        run_dir = self.check_with(HEAVENS)
+        self.after(run_dir)
+        kept = json.loads(read(run_dir, evidence.DIR, '01-02-battle-through-the-heavens', evidence.LIVE))['play']['clues']
+        self.assertEqual(kept['search-missed-yearless-release']['answer'], "can't tell")
+        self.assertEqual(kept['search-missed-yearless-release']['facts'][-1], 'drunkenslug answered 200 with an error')
+
+    def test_only_a_play_with_nothing_to_play_is_searched(self):
+        self.after(self.check_with(READ_ERROR))
+        self.assertEqual((self.opened, FakeIndexers.asked), ([], []))
+        ev = evidence.read(READ_ERROR)
+        got = clues.run('search-missed-yearless-release', ev, diagnosis.failures(ev)[0])
+        self.assertEqual(got['answer'], "can't tell")
+
+    def test_a_stand_in_that_cannot_start_is_said_and_diagnosis_goes_on(self):
+        def refuse():
+            raise OSError('Address already in use')
+        run_dir = self.check_with(HEAVENS)
+        self.after(run_dir, search=refuse)
+        folder = os.path.join(run_dir, evidence.DIR, '01-02-battle-through-the-heavens')
+        self.assertEqual(json.loads(read(folder, evidence.LIVE))['play']['error'], 'OSError: Address already in use')
+        ev = evidence.read(folder)
+        got = clues.run('search-missed-yearless-release', ev, diagnosis.failures(ev)[0])
+        self.assertEqual(got, {'clue': 'search-missed-yearless-release', 'answer': "can't tell",
+                               'facts': ['the live searches could not run after this check: OSError: Address already in use']})
+        self.assertTrue(os.path.exists(os.path.join(folder, diagnosis.STORED)))
+
+    def test_a_kept_answer_of_the_usenet_clues_is_kept_beside_it(self):
+        run_dir = self.check_with(HEAVENS)
+        folder = os.path.join(run_dir, evidence.DIR, '01-02-battle-through-the-heavens')
+        with open(os.path.join(folder, evidence.LIVE), 'w') as f:
+            json.dump({'t': 'earlier', 'clues': {'articles-missing': {}}}, f)
+        self.after(run_dir)
+        live = json.loads(read(folder, evidence.LIVE))
+        self.assertEqual((live['t'], live['clues']), ('earlier', {'articles-missing': {}}))
+        self.assertIn('play', live)
+
+
+def rss(*titles, total=None, category='2000'):
+    """A newznab search answer holding `titles` (made here, in the shape of the recorded ones)."""
+    items = ''.join(f'<item><title>{t}</title><category>Movies</category>'
+                    f'<newznab:attr name="category" value="{category}" /><newznab:attr name="size" value="1000000000" />'
+                    '</item>' for t in titles)
+    return (f'<rss><channel><newznab:response offset="0" total="{total or len(titles)}" />{items}</channel></rss>').encode()
+
+
+def made_play(case, label, lines, kept=()):
+    """An evidence folder of a film's play that had nothing to play: its stand-in `lines`, and `kept` answers
+    ((slug, request, body))."""
+    folder = os.path.join(tempdir(case), 'play')
+    os.makedirs(os.path.join(folder, 'logs'))
+    outcome = {'outcome': 'nothing to play', 'why': 'the list held no Source', 'sources': 0}
+    with open(os.path.join(folder, 'evidence.json'), 'w') as f:
+        json.dump({'format': 1, 'title': ['movie', 'tt1', label, 'popular-film', None], 'label': label,
+                   'kept_because': 'nothing to play', 'outcome': outcome, 'failed_sources': []}, f)
+    open(os.path.join(folder, 'steps.jsonl'), 'w').close()
+    with open(os.path.join(folder, 'logs', 'standin.log'), 'w') as f:
+        f.write(''.join(line + '\n' for line in lines))
+    for n, (slug, request, body) in enumerate(kept):
+        os.makedirs(os.path.join(folder, 'answers', slug), exist_ok=True)
+        with open(os.path.join(folder, 'answers', slug, f'{n}.meta.json'), 'w') as f:
+            json.dump({'status': 200, 'request': request}, f)
+        with open(os.path.join(folder, 'answers', slug, f'{n}.body'), 'wb') as f:
+            f.write(body)
+    ev = evidence.read(folder)
+    return ev, diagnosis.failures(ev)[0]
+
+
+def asked(ev, failure, answers):
+    """The live search Clue on a made play, each indexer answering from `answers` {slug: body}."""
+    return clues.run_live_search('search-missed-yearless-release', ev, failure,
+                                 lambda slug, params: (200, answers[slug]) if slug in answers else None)
+
+
+def record(slug, query):
+    return f'RECORD {slug} api {query} -> 200 900 bytes from=172.18.0.2 t=1'
+
+
+class YearlessMatchTest(unittest.TestCase):
+    """What the Clue counts as a release of the film, on made answers (review of #320)."""
+
+    def test_no_missed_release_in_a_whole_answer_is_no_and_in_part_of_one_cant_tell(self):
+        q = 'cat=2000&extended=1&q=Film Name 2023&t=search'
+        other = 'Film.Name.S01E01.1080p.WEB-DL-GRP'
+        for total, want in ((1, 'no'), (101, "can't tell")):  # the answer gives 1 hit: read whole only when that is all
+            with self.subTest(total=total):
+                ev, f = made_play(self, 'Film Name', [record('nc', q)], [('nc', 'api ' + q, rss())])
+                got = asked(ev, f, {'nc': rss(other, total=total)})
+                self.assertEqual(got['answer'], want, got['facts'])
+        self.assertEqual(got['facts'][-1], 'nc: 1 of its 101 hits were read, so a missed release may be among the rest')
+
+    def test_a_missed_release_in_part_of_a_larger_answer_is_still_yes(self):
+        q = 'cat=2000&extended=1&q=Film Name 2023&t=search'
+        ev, f = made_play(self, 'Film Name', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Film.Name.1080p.WEB-DL-GRP', total=977)})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+    def test_a_number_in_the_films_own_name_is_not_another_year(self):
+        q = 'cat=2000&extended=1&q=Blade Runner 2049 2017&t=search'
+        ev, f = made_play(self, 'Blade Runner 2049', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Blade.Runner.2049.2160p.UHD.BluRay.x265-GRP')})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+    def test_a_play_whose_searches_name_no_year_cannot_compare_years(self):
+        q = 'extended=1&imdbid=1&t=movie'
+        ev, f = made_play(self, 'Film Name', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Film.Name.2023.1080p.WEB-DL-GRP')})
+        self.assertNotEqual(got['answer'], 'no', got['facts'])
+
+    def test_an_episode_word_of_the_films_own_name_is_no_episode_marker(self):
+        q = 'cat=2000&extended=1&q=Star Wars Episode IV A New Hope 1977&t=search'
+        ev, f = made_play(self, 'Star Wars: Episode IV - A New Hope', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Star.Wars.Episode.IV.A.New.Hope.1080p.BluRay.x264-GRP')})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+    def test_a_title_with_an_ampersand_is_read_whole_from_the_stand_ins_log(self):
+        q = 'cat=2000&extended=1&q=Fast & Furious 2009&t=search'
+        ev, f = made_play(self, 'Fast & Furious', [record('nc', q)], [('nc', 'api ' + q, rss())])
+        got = asked(ev, f, {'nc': rss('Fast.and.Furious.1080p.BluRay.x264-GRP')})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+    def test_an_unkept_answer_of_another_indexer_or_an_error_does_not_hide_a_found_release(self):
+        q = 'cat=2000&extended=1&q=Film Name 2023&t=search'
+        lines = [record('nc', q), f'ERROR nc api {q}&offset=100 -> 503 from=172.18.0.2 t=2', record('ds', q)]
+        ev, f = made_play(self, 'Film Name', lines, [('nc', 'api ' + q, rss())])  # DrunkenSlug's answer not kept
+        got = asked(ev, f, {'nc': rss('Film.Name.1080p.WEB-DL-GRP'), 'ds': rss()})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+
+
+class LiveSearchAfterACheckTest(unittest.TestCase):
+    def test_a_check_stopped_by_an_indexers_limit_sends_no_live_search(self):
+        class World(CheckWorld):
+            opened = []
+
+            def indexer_search(self):
+                self.opened.append(1)
+                raise OSError('no indexer in this world')
+        cfg = check_cfg(self)
+        world = World(plays={DRAWN[0][1]: 'indexer down'})
+        world.marker_on_stop = {'indexer': 'ninjacentral', 'time': '2026-11-25T10:05:00Z'}
+        run_check(cfg, world)
+        self.assertEqual(world.opened, [])
+
+    def test_the_live_search_stand_in_takes_a_free_port_of_its_own(self):
+        cfg = dict(check_cfg(self), standin_port=1340)
+        search = brainrun.RealIO(cfg).indexer_search()
+        try:
+            self.assertNotEqual(search.srv.server_address[1], 1340)
+        finally:
+            search.close()
+
+    def test_a_check_with_nothing_to_play_opens_the_stand_in_for_the_live_searches_once(self):
+        class Search:
+            def __init__(self):
+                self.closed, self.asked = False, []
+
+            def get(self, slug, params):
+                self.asked.append((slug, params))
+                return None
+
+            def close(self):
+                self.closed = True
+
+        class World(CheckWorld):
+            opened = []
+
+            def indexer_search(self):
+                s = Search()
+                self.opened.append(s)
+                return s
+        cfg = check_cfg(self)
+        world = World(plays={DRAWN[0][1]: 'indexer down', DRAWN[1][1]: 'indexer down'})
+        run_check(cfg, world)
+        [search] = world.opened  # one stand-in for the whole check, closed at its end
+        self.assertTrue(search.closed)
+        folders = sorted(os.listdir(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', evidence.DIR)))
+        self.assertEqual(len(folders), 2)
+        for name in folders:
+            live = json.loads(read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', evidence.DIR, name, evidence.LIVE))
+            self.assertEqual(sorted(live['play']['clues']), sorted(clues.LIVE_SEARCH))
 
 
 if __name__ == '__main__':

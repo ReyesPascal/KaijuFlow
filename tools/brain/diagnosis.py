@@ -424,6 +424,42 @@ def live_clues(run_dir, open_usenet, now=None):
     return asked
 
 
+def live_searches(run_dir, open_search, now=None):
+    """The live search Clues (clues.LIVE_SEARCH, #287), asked once for every play of the check that had nothing to play,
+    through one stand-in (`open_search()`: an object with `get(slug, params)` and `close()`, opened only when there is
+    such a play and closed at the end); each folder's answers go into its live.json under `play`, beside the live
+    Clues' `clues`. Returns how many plays were asked about."""
+    jobs = []
+    for folder in evidence_folders(run_dir):
+        ev = evidence.read(folder)
+        mine = [f for f in failures(ev) if not f['release'] and f['kind'] == clues.NOTHING]
+        if mine:
+            jobs.append((folder, ev, mine[0]))
+    if not jobs:
+        return 0
+    when = br.iso(now or datetime.datetime.now(datetime.timezone.utc))
+
+    def keep(folder, play):
+        path = os.path.join(folder, evidence.LIVE)
+        br.write_json(path, dict(br.read_json(path) or {}, play=play))
+    try:
+        search = open_search()
+    except Exception as e:  # noqa: BLE001  (no stand-in: the Clues that need it say they could not tell)
+        for folder, _, _ in jobs:
+            keep(folder, {'t': when, 'error': br.scrub_text(f'{type(e).__name__}: {e}')})
+        return 0
+    try:
+        for folder, ev, f in jobs:
+            answers = {}
+            for name in sorted(clues.LIVE_SEARCH):
+                r = clues.run_live_search(name, ev, f, search.get)
+                answers[name] = {'answer': r['answer'], 'facts': r['facts']}
+            keep(folder, {'t': when, 'clues': answers})
+    finally:
+        search.close()
+    return len(jobs)
+
+
 def open_cases(run_dir, cases, library=None):
     """A Case log for every failure of the check with no proved cause (new or suspected): opened, or joined when one
     with its fingerprint is there, the code's attempt written into it (caselog.open_or_join). [{'id', 'status',
@@ -480,9 +516,9 @@ def stored_plays(run_dir):
 
 
 def after_check(run_dir, runs_root, entries=None, library=None, rules=None, usenet=None, cases=None, agent=None,
-                alert=None, book=None, tracker=None):
+                alert=None, book=None, tracker=None, search=None):
     """What a check runs by itself at its end when a play left an evidence folder: the live Clues asked once (when
-    `usenet` opens the connection for them), every stored failure under the runs root fingerprinted again if the masking
+    `usenet` opens the connection for them; the live search Clues when `search` opens the stand-in for them), every stored failure under the runs root fingerprinted again if the masking
     rules changed (the Case logs under `cases` too), then this check's plays diagnosed against the Casebook in `book` (default the repo's), every proved
     cause's fix (fixing.after_check: a KaijuFlow cause's ticket, filed through `tracker` unless it is None, a dry run),
     and every failure with no proved cause put in its Case log under `cases`; when one of those logs is open,
@@ -495,6 +531,8 @@ def after_check(run_dir, runs_root, entries=None, library=None, rules=None, usen
                 'open_cases': None if cases is None else caselog.count_open(cases)}
     if usenet is not None:
         live_clues(run_dir, usenet)
+    if search is not None:
+        live_searches(run_dir, search)
     book = casebook.FOLDER if book is None else book
     rules = load_rules() if rules is None else rules
     entries = load_index(book) if entries is None else entries

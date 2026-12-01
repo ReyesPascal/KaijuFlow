@@ -33,6 +33,9 @@ WIRE_S0407 = os.path.join(FIX_EPISODES, '04-the-wire-s04e07')  # files named S04
 SOUL_MATE = os.path.join(FIX_EPISODES, '05-soul-mate-s01e71')  # another show's 8-episode pack: no episode 71 (#287)
 CTRLHD = 'The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD'
 BLOOM = 'Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM'
+YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
+HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to play; a yearless search found the film (#287)
+GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
 
 
 def answers(folder):
@@ -181,6 +184,13 @@ CLUE_CAPTURES = [
     ('altmount-episode-name-unread', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
     ('pack-lacks-episode', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),  # The Wire's S0407 is episode 7, unread by AltMount
 ]
+# Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
+# Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
+NO_ABSENT_CAPTURE_YET = [
+    ('search-missed-yearless-release', HEAVENS, None, GHOST,
+     "the runs hold two plays with nothing to play; Ghost in the Shell's yearless search read 100 of 2358 hits, so it "
+     "can't tell (owner's pick, 2026-11-30), and no answer of 100 hits or fewer exists yet"),
+]
 # Every confirming recipe that runs (all its Clues built), the same way.
 RECIPE_CAPTURES = [
     ('unscramble-read-error', READ_ERROR, HHWEB, DEAD_PACK, TWILIGHT),
@@ -207,9 +217,18 @@ class CluesOnRealCapturesTest(unittest.TestCase):
                         if f.startswith('20') and ' ' in f:
                             self.assertTrue(any(line.startswith(f.rstrip('…')) for line in seen), f)
 
+    def test_a_clue_with_no_absent_capture_yet_says_yes_on_its_own_and_cannot_tell_on_the_other(self):
+        for name, yes_folder, yes_release, other, why in NO_ABSENT_CAPTURE_YET:
+            for folder, release, want in ((yes_folder, yes_release, 'yes'), (other, None, "can't tell")):
+                with self.subTest(clue=name, capture=os.path.basename(folder)):
+                    got = clues.run(name, *failure_of(folder, release))
+                    self.assertEqual(got['answer'], want, got['facts'])
+            self.assertTrue(why)
+
     def test_every_clue_in_the_library_is_tried_on_two_captures(self):
         from test_clues import TRIED_HERE  # the Clues test_clues.py tries on two captures (#284)
-        self.assertEqual(sorted(clues.CLUES), sorted([c[0] for c in CLUE_CAPTURES] + list(TRIED_HERE)))
+        self.assertEqual(sorted(clues.CLUES), sorted([c[0] for c in CLUE_CAPTURES] + list(TRIED_HERE)
+                                                     + [c[0] for c in NO_ABSENT_CAPTURE_YET]))
 
     def test_every_recipe_that_runs_proves_its_cause_present_and_rules_it_out_absent(self):
         entries = {e['id']: e for e in diagnosis.load_index()}
