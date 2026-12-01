@@ -169,6 +169,21 @@ function isCertificateError(err: unknown): boolean {
 }
 
 /**
+ * A greeting alone doesn't show that KaijuFlow may read: real providers greet anyone, then answer 480 ("authentication
+ * required") to every read until AUTHINFO. So a connection with no login reads once, the health check's own STAT, for
+ * an article no server holds: only an answer about the article (223 or 430) shows the server serves without a login.
+ * Save and test (usenetLoginTest.ts) and every connection here ask it (spec #323's second review, item 3).
+ */
+export const NO_LOGIN_READ = 'STAT <kaijuflow-no-login-read@invalid>';
+
+/** The answer to NO_LOGIN_READ: the server `reads` without a login, `needs-login` (480), or `refused` the read. */
+export function noLoginAnswer(line: string): 'reads' | 'needs-login' | 'refused' {
+  const code = line.slice(0, 3);
+  if (code === '223' || code === '430') return 'reads';
+  return code === '480' ? 'needs-login' : 'refused';
+}
+
+/**
  * Connect to Usenet and authenticate. Waits for a slot under the total
  * health-check connection cap; the slot is freed when the socket closes.
  */
@@ -219,6 +234,8 @@ function openAuthenticatedSocket(provider: NntpProvider, stop?: AbortSignal): Pr
     }, 10000);
 
     let buffer = '';
+    /** No login to send: NO_LOGIN_READ was sent after the greeting, and its answer decides. */
+    let reading = false;
 
     const socket = provider.useTLS
       ? tls.connect(tlsConnectOptions(provider.host, provider.port))
@@ -240,16 +257,24 @@ function openAuthenticatedSocket(provider: NntpProvider, stop?: AbortSignal): Pr
       buffer = lines.pop() || '';
 
       for (const line of lines) {
+        if (reading) {
+          if (resolved) return;
+          resolved = true;
+          cleanup();
+          const answer = noLoginAnswer(line);
+          if (answer === 'reads') return resolve(socket);
+          socket.destroy();
+          return reject(new Error(answer === 'needs-login'
+            ? 'the server needs a login: it asks for a username and password'
+            : `the server refused a read without a username and password ("${line.trim()}")`));
+        }
         // Server greeting
         if (line.startsWith('200') || line.startsWith('201')) {
           if (provider.username && provider.password) {
             socket.write(`AUTHINFO USER ${provider.username}\r\n`);
           } else {
-            if (!resolved) {
-              resolved = true;
-              cleanup();
-              resolve(socket);
-            }
+            reading = true;
+            socket.write(`${NO_LOGIN_READ}\r\n`);
           }
         }
         // Username accepted
