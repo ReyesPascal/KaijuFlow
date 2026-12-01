@@ -2,6 +2,7 @@
  * Indexer routes — /api/indexers/*
  *
  *   GET  /api/indexers     — the indexers as saved
+ *   POST /api/indexers     — save one as given, untested (the browser suites and ui:shots seed a failing one this way)
  *   POST /api/indexers/add — add one after a passing test search (#327)
  * The Indexers page's own calls (table, switch, remove, update, proxy) are routes/indexerTable.ts.
  */
@@ -10,6 +11,22 @@ import { Router } from 'express';
 import type { UsenetIndexer } from '../types.js';
 import { userAgent } from '../userAgent.js';
 import { runTestSearch } from '../parsers/indexerTestSearch.js';
+
+/**
+ * Validate timeoutEnabled/timeout fields on an indexer payload.
+ * Returns an error message string, or null when valid. Used by POST.
+ */
+function validateIndexerTimeoutFields(body: { timeout?: unknown; timeoutEnabled?: unknown }): string | null {
+  if (body.timeout !== undefined) {
+    if (typeof body.timeout !== 'number' || !Number.isFinite(body.timeout) || body.timeout < 1 || body.timeout > 45) {
+      return 'Timeout must be a number between 1 and 45 seconds';
+    }
+  }
+  if (body.timeoutEnabled !== undefined && typeof body.timeoutEnabled !== 'boolean') {
+    return 'timeoutEnabled must be a boolean';
+  }
+  return null;
+}
 
 /**
  * Ensure a Newznab URL ends with /api (the standard endpoint).
@@ -44,6 +61,28 @@ export function createIndexerRoutes(deps: IndexerDeps): Router {
 
   router.get('/', (req, res) => {
     res.json(getIndexers());
+  });
+
+  router.post('/', (req, res) => {
+    try {
+      const { name, url: rawUrl, apiKey, website, logo, caps, pagination, maxPages, timeoutEnabled, timeout } = req.body;
+
+      if (!name || !rawUrl || !apiKey) {
+        return res.status(400).json({ error: 'Name, URL, and API key are required' });
+      }
+
+      const timeoutErr = validateIndexerTimeoutFields({ timeout, timeoutEnabled });
+      if (timeoutErr) {
+        return res.status(400).json({ error: timeoutErr });
+      }
+
+      const url = normalizeNewznabUrl(rawUrl);
+
+      const indexer = addIndexer({ name, url, apiKey, website, logo, caps, pagination, maxPages, timeoutEnabled, timeout });
+      res.status(201).json(indexer);
+    } catch (error) {
+      res.status(400).json({ error: (error as Error).message });
+    }
   });
 
   // Add and run a test search (#327), the settings app's way to add an indexer: { name, url, apiKey, website? }.
