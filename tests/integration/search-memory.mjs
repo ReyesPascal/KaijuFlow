@@ -62,12 +62,12 @@ async function withSteps(w, fn) {
   } finally { console.log = saved.log; w.configData.devDiagnostics = saved.dev; }
 }
 
-/** Ask for Frieren's episode's list and press the Play entry on it. Returns what was asked by name, each search line's
+/** Ask for Frieren's (or `show`'s) episode's list and press the Play entry on it. Returns what was asked by name, each search line's
  *  way with its kept results ([release, flow, proof]), the `played` lines' releases, and the player's answer. */
-async function listAndPlay(w, episode) {
+async function listAndPlay(w, episode, show = FRIEREN) {
   const names = w.indexer.names.length;
   const { result, steps } = await withSteps(w, async () => {
-    const streams = await w.list('series', `${FRIEREN}:1:${episode}`);
+    const streams = await w.list('series', `${show}:1:${episode}`);
     const res = await fetch(streams[0].url, { signal: AbortSignal.timeout(30000) });
     return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
   });
@@ -147,6 +147,36 @@ const scenarios = [
       const afterFail = await listOnly(w, 17);
       assert.deepEqual([...afterFail.names].sort(), [MAIN, ...TOP3].sort(), `its Source failed: forgotten: ${JSON.stringify(afterFail.names)}`);
       return { missed, after, failed, afterFail };
+    }),
+  },
+  {
+    // Every show, not only anime: Money Heist (tt6468322, with TVDB) plays from a release named by a TVDB alias the
+    // search does not ask by; its next episode is asked by that alias, and what it finds is sure by Search memory.
+    name: 'a show that is not anime is asked the remembered way too, and what it finds is sure',
+    run: async w => withKeys(w, async () => {
+      const show = 'tt6468322', alias = 'Papírový dům';
+      const source = (episode, tag, gb) => {
+        const title = `Papirovy.dum.S01E${pad(episode)}.1080p.WEB.H264-${tag}`, media = mediaFor(tag);
+        return { tag, title, media, link: w.backend.addSeries(tag, title, [{ season: 1, episode, media }]), size: gb * GB };
+      };
+      const first = source(3, 'KFSMH3', 3);
+      w.indexer.offer(show, [first]);
+      const names = w.indexer.names.length;
+      const { result: played } = await withSteps(w, async () => {
+        const streams = await w.list('series', `${show}:1:3`);
+        const res = await fetch(streams[0].url, { signal: AbortSignal.timeout(30000) });
+        return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
+      });
+      assertBytes(played.body, first.media, 'episode 3 plays its Source named by the alias');
+      assert.ok(!w.indexer.names.slice(names).some(n => n.q.startsWith(alias)), 'not asked by the alias before it played');
+      const next = source(4, 'KFSMH4', 2);
+      w.indexer.offer(show, []);
+      w.indexer.offerByName(`${alias} S01E04`, [next]);
+      const seen = await listAndPlay(w, 4, show);
+      assert.ok(seen.queries.includes(`${alias} S01E04`), `asked by the remembered alias: ${JSON.stringify(seen.queries)}`);
+      assert.deepEqual(seen.ways[`memory:tvdb:season "${alias}"`], [[next.title, 'sure', 'search memory']], JSON.stringify(seen.ways));
+      assertBytes(seen.answer.body, next.media, 'its find plays');
+      return seen;
     }),
   },
   {
