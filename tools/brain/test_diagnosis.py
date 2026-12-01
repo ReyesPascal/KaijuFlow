@@ -39,6 +39,7 @@ HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to 
 GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
 BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
 GRAB_PAST = os.path.join(HERE, 'fixtures', '2026-12-01-grab-past-standin', '01-battle-through-the-heavens')  # NZBs fetched past the stand-in
+WEEKLY_IDOL = os.path.join(HERE, 'fixtures', '2026-12-01-native-name', '04-weekly-idol-s01e118')  # a Hangul name kept a bare E118
 
 
 def answers(folder):
@@ -163,8 +164,10 @@ class SuspectedAndNewTest(unittest.TestCase):
         self.assertEqual(second['verdict'], 'suspected')
         self.assertEqual(second['says'], 'suspected: no-extension-file-passed (no confirming test)')
         self.assertEqual(second['cause'], 'no-extension-file-passed')
-        [lead] = second['leads']
-        self.assertIn('nzb-file-without-extension', lead['why'])
+        leads = {lead['id']: lead for lead in second['leads']}
+        self.assertIn('nzb-file-without-extension', leads['no-extension-file-passed']['why'])
+        # a refusal for its extension is also this entry's sign; SiC's own name rules it out (#287)
+        self.assertEqual(leads['native-name-keeps-bare-episode']['result'], 'ruled out')
 
     def test_an_unmatched_failure_is_new(self):
         [f] = answers(INDEXER_DOWN)
@@ -188,6 +191,7 @@ CLUE_CAPTURES = [
     ('pack-lacks-episode', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),  # The Wire's S0407 is episode 7, unread by AltMount
     ('sources-counted-by-name', BY_NAME, None, SOUL_MATE, BLOOM),  # the same two Sources; that fail claims no short count
     ('grab-past-standin', GRAB_PAST, None, LOG_CUT, None),  # every grab there went to the stand-in, DrunkenSlug's too
+    ('empty-name-kept-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),  # BLOOM was kept by the plain name search
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
@@ -203,6 +207,7 @@ RECIPE_CAPTURES = [
     ('altmount-ssee-episode-names', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
     ('yearless-pack-of-another-show', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),
     ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
+    ('native-name-keeps-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
