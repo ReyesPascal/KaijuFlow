@@ -193,6 +193,7 @@ async function resolveTitleAndBuildSearchCtx(args: {
     additionalTitles: titleInfo.additionalTitles,
     nameOrigins: titleInfo.nameOrigins,
     isAnime: titleInfo.isAnime,
+    askOtherNames: titleInfo.askOtherNames,
     titleYear: titleInfo.titleYear,
     searchAliases: titleInfo.searchAliases,
     episodeAired: titleInfo.episodeAired,
