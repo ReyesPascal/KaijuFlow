@@ -183,7 +183,9 @@ try {
       await page.getByText('Unsaved changes').waitFor();
       const controls = await page.evaluate(() => {
         const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        // A radio group is one Tab stop, its picked radio (the entry style, #337); the arrows move between the others.
         return [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden')
+          .filter((e) => !(e.type === 'radio' && !e.checked))
           .map((e, i) => { e.dataset.kbControl = String(i); return `${i} ${e.tagName} ${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 30)}`; });
       });
       await page.evaluate(() => document.activeElement?.blur());
