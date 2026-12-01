@@ -7,6 +7,7 @@ import { Button, StateLine } from '@/components/form';
 import { setupSteps } from '@/pages';
 import { cn } from '@/lib/utils';
 import type { SetupPart, SetupState } from './useSetupState';
+import { lockReason } from './lock';
 
 function stepState(n: number, current: number, state: SetupState | null): { text: string; done: boolean; locked: boolean } {
   if (n === current) return { text: 'You are here', done: false, locked: false };
@@ -22,7 +23,8 @@ function stepState(n: number, current: number, state: SetupState | null): { text
       done: !!state && state.needed.length === 0,
       locked: false,
     };
-  return state?.installUnlocked ? { text: 'Ready', done: false, locked: false } : { text: 'Locked until Connect works', done: false, locked: true };
+  if (state?.finished) return { text: 'Done', done: true, locked: false };
+  return state?.installUnlocked ? { text: 'Ready', done: false, locked: false } : { text: state ? `Locked: ${lockReason(state)}` : 'Locked until Connect works', done: false, locked: true };
 }
 
 function Steps({ current, state }: { current: number; state: SetupState | null }) {
@@ -73,9 +75,8 @@ function ThisStep({ state, failed }: { state: SetupState; failed: Partial<Record
     bad: !state.passed[k] && !!failed[k],
     optional: k === 'tvdb',
   }));
-  const missing = state.needed.filter((p): p is Exclude<SetupPart, 'login'> => p !== 'login').map((p) => PART_NAMES[p]);
   return (
-    <Block title="This step" note={state.installUnlocked ? 'Ready' : `${missing.length} to go`}>
+    <Block title="This step" note={state.installUnlocked ? 'Ready' : `${state.needed.length} to go`}>
       <ul className="m-0 list-none p-0">
         {parts.map((r) => (
           <li key={r.k} className="flex min-h-10 items-center justify-between gap-4 border-b border-border px-4 py-2">
@@ -88,7 +89,7 @@ function ThisStep({ state, failed }: { state: SetupState; failed: Partial<Record
       </ul>
       <div className="flex flex-col gap-2 bg-raised px-4 py-3">
         <p role="status" aria-live="polite" className="m-0 text-[13px] text-text-muted">
-          {state.installUnlocked ? 'Everything needed is connected.' : `Opens when these pass: ${missing.join(', ')}.`}
+          {state.installUnlocked ? 'Everything needed is connected.' : `${lockReason(state)}. Try it and install opens when the provider, the TMDB key and an indexer have passed.`}
         </p>
         <Button kind="primary" disabled={!state.installUnlocked} onClick={() => navigate('/setup/try')} className="self-start">
           Next: Try it and install

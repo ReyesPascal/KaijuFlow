@@ -1,0 +1,236 @@
+// Setup's last step, Try it and install, and the Install page (#328), through a real browser (seam 1 of spec #323),
+// plus the manifest link over HTTP (seam 2). The real KaijuFlow server serves the built UI on a fresh install with
+// nothing connected. Headless Chromium, as the stranger, finds the step locked with its reason in words while the
+// Usenet provider, the TMDB key and an indexer are added one by one (over the same test-then-save calls Connect uses),
+// then sees it open: KaijuFlow searches The Matrix by itself on a fake indexer, checks the top Source on the fake news
+// server and says what it found; Finish setup ends on the Install page with the manifest link. The browser reaches
+// KaijuFlow at a network name (kaijuflow.lan, mapped to loopback), as a viewer on the LAN does.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import { chromium } from 'playwright';
+import { AxeBuilder } from '@axe-core/playwright';
+import { createUiWorld, UI_WORLD_BOUNDARIES, TMDB_KEY } from './ui-world/world.mjs';
+import { createFakeCinemeta } from './parity/fake-cinemeta.mjs';
+
+const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
+assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
+assert.match(root, /kaijuflow-a4-[^/]+\/positive\/work$/);
+assert.deepEqual(Object.keys(os.networkInterfaces()), ['lo']);
+const report = {
+  id: 'INT-UI-TRY-001',
+  boundaries: [...UI_WORLD_BOUNDARIES, 'A fake Newznab indexer offering The Matrix, and a fake Cinemeta naming it'],
+  results: [],
+};
+
+let failed = false;
+const check = async (id, fn) => {
+  const started = Date.now();
+  if (failed) return report.results.push({ id, status: 'skipped', reason: 'an earlier step failed; the steps build on each other' });
+  try {
+    await fn();
+    report.results.push({ id, status: 'pass', ms: Date.now() - started });
+  } catch (e) {
+    failed = true;
+    report.results.push({ id, status: 'fail', error: String(e?.stack || e).slice(0, 3000) });
+  }
+};
+
+const servers = [];
+const listen = async (handler) => {
+  const s = http.createServer(handler);
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  servers.push(s);
+  return 'http://127.0.0.1:' + s.address().port;
+};
+
+/** A Newznab indexer that answers caps, and every search with the releases offered (`offer`); `searches` lists each. */
+async function createReleaseIndexer() {
+  let items = [];
+  const searches = [];
+  const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const url = await listen((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    const t = u.searchParams.get('t');
+    res.writeHead(200, { 'Content-Type': 'application/xml' });
+    if (t === 'caps') {
+      return res.end('<?xml version="1.0" encoding="UTF-8"?><caps><searching><search available="yes" supportedParams="q"/>'
+        + '<movie-search available="yes" supportedParams="q,imdbid"/><tv-search available="yes" supportedParams="q,imdbid,season,ep"/></searching></caps>');
+    }
+    searches.push({ t, q: u.searchParams.get('q'), imdbid: u.searchParams.get('imdbid') });
+    res.end(`<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response total="${items.length}" offset="0"/>`
+      + items.map((i) => `<item><title>${xml(i.title)}</title><link>${xml(i.link)}</link><pubDate>Sat, 07 Nov 2026 00:00:00 GMT</pubDate>`
+        + `<newznab:attr name="size" value="${i.size}"/><newznab:attr name="category" value="2040"/></item>`).join('')
+      + '</channel></rss>');
+  });
+  return { url: url + '/api', searches, offer(list) { items = list; } };
+}
+
+/** GET a path with a chosen Host header, as a browser that reached KaijuFlow at that address sends. */
+const getWithHost = (base, path, host, token) => new Promise((resolve, reject) => {
+  const u = new URL(base + path);
+  const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, headers: { Host: host, Authorization: `Bearer ${token}` } }, (res) => {
+    let body = '';
+    res.on('data', (d) => { body += d; });
+    res.on('end', () => resolve({ status: res.statusCode, body, json: JSON.parse(body) }));
+  });
+  req.on('error', reject);
+  req.end();
+});
+
+const GB = 1024 ** 3;
+let world, baseUrlWorld, browser;
+try {
+  const indexer = await createReleaseIndexer();
+  const cinemeta = await createFakeCinemeta(listen, JSON.parse(fs.readFileSync(`${root}/fixtures/cinemeta/movie-tt7286456.json`, 'utf8')));
+  cinemeta.add('tt0133093', { name: 'The Matrix', year: '1999' });
+  // A fresh install with nothing connected: no provider, no TMDB key, no indexer.
+  world = await createUiWorld({
+    root,
+    config: { healthChecks: { providers: [] }, indexers: [] },
+    redirects: { 'https://v3-cinemeta.strem.io': cinemeta.url },
+  });
+  const { base, backend, news } = world;
+  // Releases with NZBs whose articles the fake news server holds (a healthy one on top), and one whose are missing.
+  backend.useNews(news);
+  const top = { title: 'The.Matrix.1999.2160p.UHD.BluRay.x265-KFTOP', size: 20 * GB };
+  top.link = backend.addMovie('kftop', top.title, Buffer.from('synthetic try-it bytes kftop'));
+  const second = { title: 'The.Matrix.1999.1080p.BluRay.x264-KFTWO', size: 8 * GB };
+  second.link = backend.addMovie('kftwo', second.title, Buffer.from('synthetic try-it bytes kftwo'), { dead: true });
+  indexer.offer([top, second]);
+
+  const user = await world.setupUser();
+  const { token, manifestKey } = user;
+  const port = new URL(base).port;
+  const lanBase = `http://kaijuflow.lan:${port}`;
+  browser = await chromium.launch({ args: ['--host-resolver-rules=MAP kaijuflow.lan 127.0.0.1'] });
+  const open = async (width = 1440, colorScheme = 'light') => {
+    const ctx = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, colorScheme, reducedMotion: 'reduce' });
+    await ctx.addInitScript((t) => localStorage.setItem('auth_token', t), token);
+    return { ctx, page: await ctx.newPage() };
+  };
+  const { page } = await open();
+  const api = async (path, init = {}) => {
+    const r = await fetch(base + path, { ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } });
+    return { status: r.status, json: await r.json() };
+  };
+  const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) });
+  const lockedWith = async (reason) => {
+    await page.goto(lanBase + '/setup/try');
+    await page.locator('main h1').filter({ hasText: 'Try it and install' }).waitFor();
+    const locked = page.getByRole('region', { name: 'Locked' });
+    await locked.getByText(reason, { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /Finish setup/ }).count(), 0, 'no way on while locked');
+    assert.equal(indexer.searches.length, 0, 'Try it does not search while locked');
+  };
+
+  await check('locked with nothing connected: "Add your Usenet provider first"', async () => {
+    await lockedWith('Add your Usenet provider first');
+    // The Connect rail gives the same reason by its disabled Next.
+    await page.goto(lanBase + '/setup/connect');
+    await page.getByText('Add your Usenet provider first. Try it and install opens', { exact: false }).waitFor();
+    assert.equal((await post('/api/setup/try', {})).status, 409, 'the server refuses Try it while locked');
+  });
+
+  await check('with the provider passed: "Add the TMDB key first"', async () => {
+    const r = await post('/api/usenet/provider', { host: news.host, port: news.port, useTLS: false, username: 'kf', password: 'kf', connections: 4 });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    await lockedWith('Add the TMDB key first');
+  });
+
+  await check('with the TMDB key passed: "Add an indexer first"', async () => {
+    const r = await post('/api/lookups/tmdb', { key: TMDB_KEY });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    await lockedWith('Add an indexer first');
+  });
+
+  await check('with an indexer passed the step opens: Try it shows the found count and the top Source healthy', async () => {
+    const r = await post('/api/indexers/add', { name: 'Release indexer', url: indexer.url, apiKey: 'synthetic-indexer-key' });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    indexer.searches.length = 0; // the add's own test search
+    const readsBefore = news.state.reads.length + news.state.stats.length;
+    await page.goto(lanBase + '/setup/try');
+    const tryIt = page.getByRole('region', { name: 'Try it' });
+    await tryIt.getByText('The Matrix (1999)').first().waitFor();
+    await tryIt.getByRole('status').getByText('Found 2 releases. The top one checked healthy, so KaijuFlow can play it.').waitFor({ timeout: 30_000 });
+    await tryIt.getByText(top.title).waitFor();
+    await tryIt.getByText('Healthy', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('region', { name: 'Locked' }).count(), 0);
+    // KaijuFlow searched the title by itself and checked the top Source's articles on the news server.
+    assert.ok(indexer.searches.some((s) => s.imdbid === '0133093' || /Matrix/i.test(s.q ?? '')), JSON.stringify(indexer.searches));
+    const asked = [...news.state.reads, ...news.state.stats].slice(readsBefore);
+    assert.ok(asked.some((id) => id.startsWith('kftop')), 'the top Source was checked: ' + JSON.stringify(asked));
+    assert.ok(!asked.some((id) => id.startsWith('kftwo')), 'only the top Source is checked');
+    assert.equal(backend.submitsFor('kftop'), 0, 'Try it hands nothing to AltMount');
+    await page.getByRole('button', { name: 'Finish setup' }).waitFor();
+  });
+
+  await check('seam 2: the manifest link uses the address the viewer reached, never localhost', async () => {
+    const lan = await getWithHost(base, '/api/install/link', '192.168.1.20:1337', token);
+    assert.deepEqual(lan.json, { url: `http://192.168.1.20:1337/stremio/${manifestKey}/manifest.json`, address: 'http://192.168.1.20:1337', from: 'browser' });
+    // Opened at localhost on a machine with no network address (this sandbox: loopback only): no link, the reason.
+    for (const host of [`127.0.0.1:${port}`, `localhost:${port}`]) {
+      const local = await getWithHost(base, '/api/install/link', host, token);
+      assert.equal(local.json.url, null, local.body);
+      assert.ok(local.json.why, local.body);
+      assert.doesNotMatch(local.body, /localhost|127\.0\.0\.1/);
+    }
+  });
+
+  await check('Finish setup ends on the Install page with the manifest link and the address it used', async () => {
+    await page.getByRole('button', { name: 'Finish setup' }).click();
+    await page.waitForURL(lanBase + '/install');
+    await page.locator('main h1').filter({ hasText: 'Install' }).waitFor();
+    const link = page.getByRole('textbox', { name: 'Manifest link' });
+    assert.equal(await link.inputValue(), `${lanBase}/stremio/${manifestKey}/manifest.json`);
+    await page.getByText(`Built from the address you opened KaijuFlow at, ${lanBase}`, { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Copy link' }).waitFor();
+    const state = (await api('/api/setup/state')).json;
+    assert.equal(state.finished, true);
+    assert.equal(state.next, '/status');
+    // The sidebar no longer shows setup, and / now opens Status.
+    await page.goto(lanBase + '/');
+    await page.waitForURL(lanBase + '/status');
+  });
+
+  await check('seam 2: with BASE_URL set the link uses it, whatever address the viewer reached', async () => {
+    baseUrlWorld = await createUiWorld({ root, env: { BASE_URL: 'https://kaijuflow.example.org/' } });
+    const u = await baseUrlWorld.setupUser();
+    for (const host of ['192.168.1.20:1337', `127.0.0.1:${new URL(baseUrlWorld.base).port}`]) {
+      const r = await getWithHost(baseUrlWorld.base, '/api/install/link', host, u.token);
+      assert.deepEqual(r.json, { url: `https://kaijuflow.example.org/stremio/${u.manifestKey}/manifest.json`, address: 'https://kaijuflow.example.org', from: 'base-url' });
+    }
+  });
+
+  await check('axe is clean and nothing overflows on Try it and Install, light and dark, 1440 and 390', async () => {
+    for (const colorScheme of ['light', 'dark']) {
+      for (const width of [1440, 390]) {
+        const { ctx, page: p } = await open(width, colorScheme);
+        for (const path of ['/setup/try', '/install']) {
+          await p.goto(lanBase + path);
+          await p.locator('main h1').waitFor();
+          if (path === '/setup/try') await p.getByRole('region', { name: 'Try it' }).getByRole('status').getByText(/Found 2 releases/).waitFor({ timeout: 30_000 });
+          else await p.getByRole('textbox', { name: 'Manifest link' }).waitFor();
+          const axe = await new AxeBuilder({ page: p }).analyze();
+          assert.deepEqual(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`), [], `${path} ${colorScheme} ${width}`);
+          const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          assert.ok(over <= 0, `${path} ${colorScheme} ${width} overflows by ${over}px`);
+        }
+        await ctx.close();
+      }
+    }
+  });
+  report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
+} catch (e) {
+  Object.assign(report, { status: 'fail', error: String(e?.stack || e), server_output: world?.log().slice(-4000) });
+} finally {
+  await browser?.close();
+  await world?.stop();
+  await baseUrlWorld?.stop();
+  for (const s of servers) s.closeAllConnections?.(), s.close();
+}
+if (report.status !== 'pass') report.server_output ??= world?.log().slice(-4000);
+fs.writeFileSync(output, JSON.stringify(report, null, 2));
+console.log('INTEGRATION RESULT', JSON.stringify(report));
+process.exit(report.status === 'pass' ? 0 : 1);

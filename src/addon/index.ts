@@ -523,5 +523,26 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
   }
 }
 
+/**
+ * A title's Sources as its list ranks them, top first (setup's Try it, #328): the list's own search, dedup and pre-filter,
+ * Search Flow marks and the viewer's Results filters and sort, waiting for every indexer. It builds no list, keeps
+ * nothing in the search cache and starts no Head start: only the top Source's Play-time check follows, by the caller.
+ */
+export async function findSources(type: 'movie' | 'series', imdbId: string): Promise<{ title?: string; year?: string; sources: FallbackCandidate[] }> {
+  const { titleInfo, searchCtx } = await resolveTitleAndBuildSearchCtx({
+    type, imdbId, season: undefined, episode: undefined, animeId: null, animeResolved: null,
+  });
+  const flowTitle = flowTitleOf(searchCtx);
+  const first = await kaijuSearch(searchCtx);
+  const answer = first.late ? await first.late : first;
+  const all = [
+    ...answer.indexer.map(r => (r.origin ? r : { ...r, origin: 'indexer' })),
+    ...answer.easynews.map(r => (r.origin ? r : { ...r, origin: 'easynews' })),
+  ];
+  const deduped = deduplicateAndPreFilter(all, titleInfo.hasRemake, titleInfo.episodeName, titleInfo.year, titleInfo.titleYear);
+  const kept = applyUserFilters(markSources(deduped.results, flowTitle), markSources(deduped.deprioritizedPacks, flowTitle), { quiet: true });
+  return { title: titleInfo.title, year: titleInfo.year, sources: candidatesOf(kept) };
+}
+
 export { manifest as addonManifest };
 export default builder.getInterface();
