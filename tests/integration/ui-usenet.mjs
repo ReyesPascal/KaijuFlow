@@ -112,17 +112,29 @@ try {
     assert.equal(altmount.state.providers.length, 1, 'AltMount updated its provider rather than adding one');
   });
 
-  await check('"Verify TLS certificates" sits under Advanced, on, and turning it off shows its warning', async () => {
+  await check('"Verify TLS certificates" sits under Advanced, on; with TLS on, turning it off shows its warning', async () => {
     await openUsenet();
     const p = provider();
     const verify = () => p.getByRole('switch', { name: 'Verify TLS certificates' });
+    const tls = p.getByRole('switch', { name: /Encrypted connection/ });
     assert.equal(await verify().count(), 0, 'Advanced starts closed');
+    assert.equal(await tls.getAttribute('aria-checked'), 'false', 'the fake provider speaks no TLS');
+    await tls.click();
     await p.getByRole('button', { name: /Advanced/ }).click();
     assert.equal(await verify().getAttribute('aria-checked'), 'true');
     assert.equal(await p.getByText(/Anyone between KaijuFlow and your provider/).count(), 0, 'no warning while it is on');
     await verify().click();
     await p.getByText(/Anyone between KaijuFlow and your provider/).waitFor();
-    assert.equal(await verify().getAttribute('aria-describedby') !== null, true);
+    await p.getByText('Verify TLS certificates: Off').waitFor();
+  });
+
+  await check('with Encrypted connection (TLS) off, Advanced says the check applies only with TLS, and gives no warning', async () => {
+    const p = provider();
+    await p.getByRole('switch', { name: /Encrypted connection/ }).click();
+    await p.getByText('Verify TLS certificates: only with TLS').waitFor();
+    await p.getByText(/only when Encrypted connection \(TLS\) is on/).waitFor();
+    assert.equal(await p.getByText(/Anyone between KaijuFlow and your provider/).count(), 0);
+    assert.equal(await p.getByRole('switch', { name: 'Verify TLS certificates' }).getAttribute('aria-checked'), 'false', 'the setting itself is kept');
   });
 
   await check('saving with the TLS check off saves it in KaijuFlow and tells the built-in AltMount; a reload shows it off', async () => {
@@ -135,7 +147,6 @@ try {
     await openUsenet();
     await provider().getByRole('button', { name: /Advanced/ }).click();
     assert.equal(await provider().getByRole('switch', { name: 'Verify TLS certificates' }).getAttribute('aria-checked'), 'false');
-    await provider().getByText(/Anyone between KaijuFlow and your provider/).waitFor();
   });
 
   await check('seam 2: a failed test leaves the TLS check as it was', async () => {
@@ -151,7 +162,8 @@ try {
   await check('seam 2: AltMount\'s state over HTTP', async () => {
     const r = await api('/api/usenet/altmount');
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, { ok: true, state: 'Connected, built in' });
+    const { ok, state, builtIn } = r.body;
+    assert.deepEqual({ ok, state, builtIn }, { ok: true, state: 'Connected, built in', builtIn: true });
     assert.equal((await fetch(base + '/api/usenet/altmount')).status, 401, 'it needs the login');
   });
 
@@ -159,8 +171,10 @@ try {
     altmount.state.stremio.enabled = false;
     await openUsenet();
     const am = page.getByRole('region', { name: 'AltMount' });
-    await am.getByText('Not answering').waitFor();
-    await am.getByText(/Stremio integration is turned off/).waitFor();
+    // AltMount answers but refuses KaijuFlow's streams: said in KaijuFlow's words, with what to do, never AltMount's own.
+    await am.getByText('Not ready').waitFor();
+    await am.getByText(/Restart KaijuFlow so it sets AltMount up again/).waitFor();
+    assert.equal(await am.getByText(/Stremio|AltMount settings/).count(), 0, 'no AltMount wording the viewer cannot act on');
     assert.equal(await am.getByText('Connected, built in').count(), 0);
     altmount.state.stremio.enabled = true;
     await am.getByRole('button', { name: 'Check again' }).click();

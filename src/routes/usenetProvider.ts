@@ -26,7 +26,7 @@ interface UsenetProviderDeps {
   getVerifyTlsCertificates: () => boolean;
   setVerifyTlsCertificates: (on: boolean) => void;
   /** AltMount's state: whether KaijuFlow runs it, its last setup error, and whether it answers. */
-  altmount: () => Promise<{ builtIn: boolean; setupError: string; ok: boolean; message: string }>;
+  altmount: () => Promise<{ builtIn: boolean; setupError: string; ok: boolean; httpStatus: number; message: string }>;
 }
 
 /** What the form shows. */
@@ -89,11 +89,19 @@ export function createUsenetProviderRoutes(deps: UsenetProviderDeps): Router {
     });
   });
 
+  // The built-in AltMount is said in KaijuFlow's words, with what the viewer can do (they never open AltMount itself).
+  // An AltMount of the viewer's own (from before ADR 0011) gets its check's message as it is.
   router.get('/altmount', async (_req, res) => {
     const a = await deps.altmount();
-    if (a.builtIn && a.setupError) return res.json({ ok: false, state: 'Not set up', detail: `KaijuFlow couldn't set up the built-in AltMount: ${a.setupError}` });
-    if (!a.ok) return res.json({ ok: false, state: 'Not answering', detail: a.message });
-    res.json({ ok: true, state: a.builtIn ? 'Connected, built in' : 'Connected' });
+    const { builtIn } = a;
+    if (a.ok) return res.json({ ok: true, state: builtIn ? 'Connected, built in' : 'Connected', builtIn });
+    if (!builtIn) return res.json({ ok: false, state: 'Not answering', detail: a.message, builtIn });
+    if (a.httpStatus === 500) {
+      return res.json({ ok: false, state: 'Not answering', builtIn,
+        detail: 'KaijuFlow can\'t reach the built-in AltMount. Check that it is running beside KaijuFlow (docker compose ps), then check again.' });
+    }
+    res.json({ ok: false, state: a.setupError ? 'Not set up' : 'Not ready', builtIn,
+      detail: 'The built-in AltMount answers but doesn\'t take KaijuFlow\'s streams. Restart KaijuFlow so it sets AltMount up again, then check again.' });
   });
 
   return router;

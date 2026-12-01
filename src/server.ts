@@ -180,7 +180,7 @@ app.use('/api/usenet', createUsenetProviderRoutes({
   },
   altmount: async () => {
     const s = await getActiveBackend().status();
-    return { builtIn: isAltmountBuiltIn(), setupError: builtInAltmountError(), ok: s.ok, message: s.message };
+    return { builtIn: isAltmountBuiltIn(), setupError: builtInAltmountError(), ok: s.ok, httpStatus: s.httpStatus, message: s.message };
   },
 }));
 

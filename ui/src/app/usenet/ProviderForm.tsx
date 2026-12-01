@@ -43,8 +43,21 @@ const BLANK: Values = {
 /** The search box's targets on this form (usenet.search.ts). */
 export const SEARCH_TARGET = { provider: 'usenet-provider', verifyTls: 'usenet-verify-tls' } as const;
 
-/** Advanced: the TLS certificate check, closed until opened, or until `openRequests` grows (the search box lands). */
-function Advanced({ verify, onVerify, openRequests }: { verify: boolean; onVerify: (on: boolean) => void; openRequests: number }) {
+/**
+ * Advanced: the TLS certificate check, closed until opened, or until `openRequests` grows (the search box lands). With
+ * TLS off there is no certificate to check: it says so, and keeps the setting for when TLS is on.
+ */
+function Advanced({
+  verify,
+  onVerify,
+  tls,
+  openRequests,
+}: {
+  verify: boolean;
+  onVerify: (on: boolean) => void;
+  tls: boolean;
+  openRequests: number;
+}) {
   const [open, setOpen] = useState(openRequests > 0);
   useEffect(() => {
     if (openRequests > 0) setOpen(true);
@@ -54,20 +67,28 @@ function Advanced({ verify, onVerify, openRequests }: { verify: boolean; onVerif
       <Collapsible.Trigger className="group flex min-h-10 w-full cursor-pointer items-center justify-between gap-4 px-4 py-2 text-left hover:bg-raised focus-visible:-outline-offset-2">
         <span className="flex min-w-0 flex-col">
           <span className="text-[13px] font-semibold">Advanced</span>
-          <span className="text-[13px] text-text-muted">Verify TLS certificates: {verify ? 'On' : 'Off'}</span>
+          <span className="text-[13px] text-text-muted">
+            Verify TLS certificates: {tls ? (verify ? 'On' : 'Off') : 'only with TLS'}
+          </span>
         </span>
         <ChevronRight aria-hidden size={18} className="shrink-0 transition-transform duration-200 ease-out group-data-[panel-open]:rotate-90" />
       </Collapsible.Trigger>
-      <Collapsible.Panel className="flex flex-col gap-3 px-4 pt-1 pb-4">
+      <Collapsible.Panel className="flex flex-col gap-3 border-t border-border px-4 pt-3 pb-4">
         <div data-search-target={SEARCH_TARGET.verifyTls}>
           <Toggle
             label="Verify TLS certificates"
-            note={verify ? 'Checks that the server really is your provider' : "Off: the server's certificate isn't checked"}
+            note={
+              !tls
+                ? 'Applies only when Encrypted connection (TLS) is on'
+                : verify
+                  ? 'Checks that the server really is your provider'
+                  : "Off: the server's certificate won't be checked"
+            }
             checked={verify}
             onChange={onVerify}
           />
         </div>
-        {!verify && (
+        {tls && !verify && (
           <p className="m-0 text-[13px]">
             <StateLine tone="warn">
               Anyone between KaijuFlow and your provider could pose as it and read your login. Turn this off only for a
@@ -103,6 +124,7 @@ export function ProviderForm({
     handleSubmit,
     reset,
     setError,
+    watch,
     formState: { errors },
   } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: BLANK });
 
@@ -162,6 +184,7 @@ export function ProviderForm({
   }
 
   const keepsPassword = saved?.hasPassword;
+  const useTLS = watch('useTLS');
   return (
     <form noValidate className="flex flex-col gap-4" onSubmit={submit}>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px]">
@@ -204,7 +227,9 @@ export function ProviderForm({
         <Controller
           control={control}
           name="verifyTlsCertificates"
-          render={({ field }) => <Advanced verify={field.value} onVerify={field.onChange} openRequests={openAdvanced} />}
+          render={({ field }) => (
+            <Advanced verify={field.value} onVerify={field.onChange} tls={useTLS} openRequests={openAdvanced} />
+          )}
         />
       )}
       <FormFooter result={result} busyText="Logging in to your provider…">

@@ -19,7 +19,7 @@ function AltmountLine() {
   }, []);
   useEffect(check, [check]);
   return (
-    <Block title="AltMount" note="Runs beside KaijuFlow">
+    <Block title="AltMount" note="Prepares each release to play">
       <div className="flex flex-col gap-1.5 px-4 py-3" role="status" aria-live="polite">
         {!s ? (
           <StateLine tone="checking">Checking AltMount…</StateLine>
@@ -27,9 +27,11 @@ function AltmountLine() {
           <>
             <StateLine tone={s.ok ? 'ok' : 'danger'}>{s.state}</StateLine>
             <p className="m-0 text-[13px] text-text-muted">
-              {s.ok
-                ? 'KaijuFlow sets it up and gives it your provider; there is nothing to manage.'
-                : (s.detail ?? 'KaijuFlow could not reach it.')}
+              {!s.ok
+                ? (s.detail ?? 'KaijuFlow could not reach it.')
+                : s.builtIn
+                  ? 'KaijuFlow sets it up and gives it your provider; there is nothing to manage.'
+                  : 'Your own AltMount, at the address KaijuFlow was given.'}
             </p>
             {!s.ok && (
               <Button kind="quiet" className="self-start" onClick={check}>
