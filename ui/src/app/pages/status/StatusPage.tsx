@@ -154,7 +154,9 @@ function Connections({ data, now, checking, onCheck }: { data: StatusData | null
 
 function playDetail(p: PlayRecord): string {
   if (p.result === 'failed') return p.reason || 'No Source in the list could play';
-  const from = p.release ? `${p.release}${p.indexer ? ` from ${p.indexer}` : ''}` : 'Played';
+  // The title is the release name when KaijuFlow did not know the title's own name: then only where it came from.
+  const what = p.release && p.release !== p.title ? p.release : '';
+  const from = [what, p.indexer ? `${what ? 'from' : 'From'} ${p.indexer}` : ''].filter(Boolean).join(' ') || 'Played';
   return p.failedSources ? `${from}, after ${p.failedSources} Source${p.failedSources === 1 ? '' : 's'} failed` : from;
 }
 
@@ -240,7 +242,7 @@ function ThisKaijuFlow({ version }: { version: string | null }) {
     <Block title="This KaijuFlow" className="xl:col-start-2 xl:row-start-2">
       <ul className={list}>
         <li className={railRow}>
-          <Two top={<>Version <span className="tabular-nums">{version ?? '…'}</span></>} sub="The KaijuFlow this server runs." />
+          <Two top={<>Version <span className="tabular-nums">{version ?? '…'}</span></>} />
         </li>
         <li className={railRow}>
           <span className="flex min-w-0 flex-col gap-0.5">
