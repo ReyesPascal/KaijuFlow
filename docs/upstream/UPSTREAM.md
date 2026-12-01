@@ -26,3 +26,7 @@ Upstream is MIT licensed: Copyright (c) 2026 Usenet Ultimate Contributors. Root 
 The previous root MIT license, Copyright (c) 2026 ReyesPascal, remains byte-for-byte at `docs/kaijuflow/LICENSE.ReyesPascal`, Git blob `e105fc9452829c8f8308ca1407626209ac892da9`.
 
 The complete pre-import repository, including preliminary plans and helper, is preserved on `archive/pre-upstream-import` at `1d35e9088f7abb5a8b907605b4b06a8960557540`. This ref was verified on GitHub before assembling the cleaned tree. `main` remains unchanged until PR review. After any eventual merge, revert the import commit through a reviewed PR to restore the previous tree; do not force-push or rewrite history.
+
+## Records from before #340's rename
+
+#340 (spec #323) rewrote upstream's names in KaijuFlow's own records too: the ADRs, the audit and research docs, `evidence/`, the Casebook, the brain tools' fixtures, page archive and retired archive. Each one it rewrote is kept here as it was at `70038a1` (the commit before #340), at its own path under `docs/upstream/` (for example `docs/upstream/tools/brain/casebook/index.json`), so a record still quotes its source word for word and the rewrite can be reverted (owner, 2026-12-01, #340): copy the file back over its path. Live docs and code are not archived; git history has them.
