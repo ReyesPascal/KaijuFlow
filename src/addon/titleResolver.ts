@@ -167,7 +167,7 @@ function cinemetaFacts(meta: any, imdbId: string, season?: number): CinemetaFact
 }
 
 /** What TMDB gives a title: its name, year and original title, for a film its runtime and premiere year, and its
- *  alternative titles (a film's always; a show's when it is foreign, #386). */
+ *  alternative titles (a film's always; a show's when it is foreign, #386, an anime's too, #383). */
 interface TmdbFacts { title?: string; year?: string; original?: TmdbOriginal; runtime?: number; premiereYear?: string; alternativeTitles?: string[] }
 
 /** Where each other name of an anime or a foreign title came from (#380), once its names are ranked (#383, #386): the
@@ -183,8 +183,9 @@ const isForeign = (original: TmdbOriginal | undefined): boolean => !!original?.l
 async function askTmdb(type: string, imdbId: string): Promise<TmdbFacts | null> {
   if (type !== 'movie') {
     const named = await resolveTitleFromTmdb(imdbId, 'series');
-    // A foreign show's alternative titles, in case TVDB gives no answer (#386); an anime's names are its own (#383).
-    if (!named || !isForeign(named.original) || isAnimeByImdbId(imdbId)) return named;
+    // A foreign show's alternative titles, in case TVDB gives no answer (#386), and an anime's, among its other names
+    // (#383: TMDB's names are no longer skipped for anime; an anime's original language is Japanese).
+    if (!named || !isForeign(named.original)) return named;
     return { ...named, alternativeTitles: await resolveTvAlternativeTitlesFromTmdb(imdbId) };
   }
   const [named, runtime] = await Promise.all([resolveTitleFromTmdb(imdbId, 'movie'), resolveRuntimeFromTmdb(imdbId)]);
@@ -512,11 +513,13 @@ export async function resolveTitle(
     const manami = (fribb?.mal_id ? getManamiByMalId(fribb.mal_id) : undefined) ?? (fribb?.kitsu_id ? getManamiByKitsuId(fribb.kitsu_id) : undefined);
     const kitsu = resolvedFrom === 'kitsu' && resolvedTitle ? [{ name: resolvedTitle, from: 'kitsu' as const }] : [];
     // AniList's season entry (#385): its English name after the others', its romaji first (a later season's own name),
-    // its synonyms only Search Flow's proof (AniList lists every language's, and short ones like "AoT 4").
+    // its synonyms only Search Flow's proof (AniList lists every language's, and short ones like "AoT 4"). The other
+    // names in the facts' precedence: TVDB's aliases, TMDB's alternative titles (spec review a2), Manami's synonyms.
     const { asked, known } = rankOtherNames(title,
       [...englishNames(tvdbNames, tmdb, tvdbIdHint !== undefined ? '' : cinemetaTitle), ...(anilist?.english ? [{ name: anilist.english, from: 'anilist' as const }] : [])],
       [...(anilist?.romaji ? [{ name: anilist.romaji, from: 'anilist' as const }] : []), ...(manami?.title ? [{ name: manami.title, from: 'manami' as const }] : [])],
       [...kitsu, ...(tvdbNames?.aliases ?? []).map(name => ({ name, from: 'tvdb' as const })),
+        ...(tmdb?.alternativeTitles ?? []).map(name => ({ name, from: 'tmdb' as const })),
         ...(manami?.synonyms ?? []).map(name => ({ name, from: 'manami' as const }))]);
     additionalTitles = asked.length > 0 ? asked.map(n => n.name) : undefined;
     searchAliases = undefined;
