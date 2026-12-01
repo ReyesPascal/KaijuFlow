@@ -28,7 +28,7 @@ import { startProcessTrace } from '../utils/processTrace.js';
 import { config } from '../config/index.js';
 import { SEARCH_CACHE_TTL_SECONDS } from '../config/fixedValues.js';
 import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
-import { clearFallbackGroups, addToFallbackGroup, clearTimeoutEntries, headStart, listAsked, isUltimateFallbackActive, clearResolvedSessions, type FallbackCandidate } from '../play/index.js';
+import { clearFallbackGroups, addToFallbackGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, type FallbackCandidate } from '../play/index.js';
 import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
 import { kaijuSearch, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
@@ -70,11 +70,11 @@ export function clearSearchCache(): number {
 
 // Define addon manifest - tells Stremio what we support
 const manifest = {
-  id: 'com.usenetultimate.addon',
+  id: 'com.kaijuflow.addon',
   version: APP_VERSION,
-  name: 'Usenet Ultimate',
-  description: 'Search Usenet indexers and EasyNews for media content. Supports Newznab, Prowlarr, and NZBHydra with NZB health checking, quality-based sorting, and direct streaming via AltMount or EasyNews.',
-  logo: '/pwa-512x512.png',
+  name: 'KaijuFlow',
+  description: 'Your own Usenet streams: KaijuFlow searches your indexers, checks each release before it plays, and streams it through AltMount. "KaijuFlow ▶ Play" plays the first release that is checked and ready.',
+  logo: '/icon-512.png',
   resources: ['stream'],           // We only provide streams
   types: ['movie', 'series'],      // Support movies and TV shows
   catalogs: [],                    // No catalogs (don't show in discover)
@@ -307,7 +307,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     const requestManifestKey = requestContext.getStore()?.manifestKey || '';
     const cacheKey = buildSearchCacheKey(requestManifestKey, type, id, config);
 
-    // Best's session for this title. Another title's unfinished Walk ends here, before this list's search (#244).
+    // The Play entry's session for this title. Another title's unfinished Walk ends here, before this list's search (#244).
     listAsked(sessionKeyOf(requestManifestKey, type, imdbId, season, episode));
 
     // === SHARED: Filter dead NZBs from raw results ===
@@ -338,13 +338,13 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       return filtered;
     };
 
-    // === SHARED: the Head start (#206): Best's check and prepare begin when the list is asked for ===
-    // On-tile-selection turns it off: UF waits for a press of Best (the lobby in streamHandler.ts).
-    const headStartOn = () => isUltimateFallbackActive() && !!config.ultimateFallback && config.ultimateFallback.whenToResolve !== 'on-tile-selection';
+    // === SHARED: the Head start (#206): the Play entry's check and prepare begin when the list is asked for ===
+    // On-tile-selection turns it off: the Play entry's Walk waits for its press (the lobby in streamHandler.ts).
+    const headStartOn = () => isPlayEntryActive() && !!config.play && config.play.whenToResolve !== 'on-tile-selection';
     // `more`: the whole list's candidates, when a slower indexer is still to answer (#301).
     const startHeadStart = (fallbackCandidates: any[] | undefined, play: PlayContext, more?: Promise<FallbackCandidate[]>) => {
-      // Head start (#206): the list goes out now; Best's check and prepare begin in the background.
-      if (headStartOn()) timeStepSync({ step: 'head_start' }, () => headStart(play, fallbackCandidates ?? [], config.ultimateFallback!, more));
+      // Head start (#206): the list goes out now; the Play entry's check and prepare begin in the background.
+      if (headStartOn()) timeStepSync({ step: 'head_start' }, () => headStart(play, fallbackCandidates ?? [], config.play!, more));
     };
 
     // === SHARED: Process from raw results → streams (filter, sort, build) ===
@@ -446,7 +446,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     const flowTitle = flowTitleOf(searchCtx);
     const titleMeta = (now: number): TitleMeta => ({ episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, now, runtime: titleInfo.runtime, flow: flowTitle });
     // An answer of Kaiju Search as the list holds it (and caches it): every Source tagged with its origin, deduped,
-    // pre-filtered (content-dependent) and marked by Search Flow (#282: Best's Walk tries the sure ones first).
+    // pre-filtered (content-dependent) and marked by Search Flow (#282: The Play entry's Walk tries the sure ones first).
     const rawOf = (answer: KaijuAnswer, logged: boolean) => {
       // Tag indexer/easynews results with origin so downstream code can route correctly.
       // (Searchers don't currently emit origin natively; we tag at orchestrator level.)

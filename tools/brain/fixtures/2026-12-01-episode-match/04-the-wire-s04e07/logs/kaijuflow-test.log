@@ -1,4 +1,4 @@
-2026-12-01T00:41:14.428139160Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::] Walk stopped: its video arrived and a newer list request [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] came
+2026-12-01T00:41:14.428139160Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::] Walk stopped: its video arrived and a newer list request [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] came
 2026-12-01T00:41:14.428692814Z 
 2026-12-01T00:41:14.428702662Z 
 2026-12-01T00:41:14.428704033Z ╔══════════════════════════════════════════════════════════════════════
@@ -6,14 +6,14 @@
 2026-12-01T00:41:14.428708567Z ╚══════════════════════════════════════════════════════════════════════
 2026-12-01T00:41:14.428710421Z 
 2026-12-01T00:41:14.428719715Z ═══ Title Resolution ══════════════════════════════════════════
-2026-12-01T00:41:14.430846456Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T00:41:14.430860880Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   4 checked · 1 healthy · 1 dead · 0 skipped · 4 grabbed · 5.5s
-2026-12-01T00:41:14.430874524Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
-2026-12-01T00:41:14.430881332Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T00:41:14.430894319Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   #1 You.Are.the.Apple.of.My.Eye.2024.1080p.BluRay.REMUX.AVC.True [NinjaCentral] → dead
-2026-12-01T00:41:14.430913712Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   #2 [MKV · 3.67 GB] You.Are.the.Apple.of.My.Eye.2024.1080p.WAVVE.WEB-DL.AAC2.0.H [NinjaCentral] → primary
-2026-12-01T00:41:14.430929161Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   #3 You Are the Apple of My Eye 2025 1080p NF WEB-DL DUAL DDP5 1 [NinjaCentral] → unfinished
-2026-12-01T00:41:14.430938235Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   #4 You Are the Apple of My Eye 2025 1080p NF WEB-DL DUAL DDP5 1 [NinjaCentral] → unfinished
+2026-12-01T00:41:14.430846456Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T00:41:14.430860880Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   4 checked · 1 healthy · 1 dead · 0 skipped · 4 grabbed · 5.5s
+2026-12-01T00:41:14.430874524Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
+2026-12-01T00:41:14.430881332Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T00:41:14.430894319Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   #1 You.Are.the.Apple.of.My.Eye.2024.1080p.BluRay.REMUX.AVC.True [NinjaCentral] → dead
+2026-12-01T00:41:14.430913712Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   #2 [MKV · 3.67 GB] You.Are.the.Apple.of.My.Eye.2024.1080p.WAVVE.WEB-DL.AAC2.0.H [NinjaCentral] → primary
+2026-12-01T00:41:14.430929161Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   #3 You Are the Apple of My Eye 2025 1080p NF WEB-DL DUAL DDP5 1 [NinjaCentral] → unfinished
+2026-12-01T00:41:14.430938235Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt33381920::]   #4 You Are the Apple of My Eye 2025 1080p NF WEB-DL DUAL DDP5 1 [NinjaCentral] → unfinished
 2026-12-01T00:41:14.432469778Z   [7z] Tail fetched: 25/2693 segs, 3584000B decoded. nextHeaderOffset=1924984324, nextHeaderSize=38. endData first16=46b69c35a2239761b0ea6341378e590a
 2026-12-01T00:41:14.530690533Z   [7z] No valid end header in tail (likely obfuscated or truncated, first byte 0x46, scan window 3584000B)
 2026-12-01T00:41:14.530710940Z   [lwOXa5K3Rh2QdBvPTGE5Y9aqF] [7z] End metadata: 0 files, encrypted=false
@@ -106,28 +106,28 @@
 2026-12-01T00:41:20.375641628Z [KF-STEP] {"step":"fallback_group","ms":1,"ok":true,"t":"2026-12-01T00:41:20.375Z","ref":"tt0306414:4:7","candidates":53,"groups":3,"dev":true}
 2026-12-01T00:41:20.375653354Z 🔄 Created fallback group 876dccc1-cd1 with 53 candidates
 2026-12-01T00:41:20.411175202Z [KF-STEP] {"step":"list_build","ms":36,"ok":true,"t":"2026-12-01T00:41:20.410Z","ref":"tt0306414:4:7","streams":54,"dev":true}
-2026-12-01T00:41:20.411789539Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] Head start: checking Best's Sources before a press (more to come from a slower indexer)
-2026-12-01T00:41:20.411798119Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] Starting — 53 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-12-01T00:41:20.411789539Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] Head start: checking Best's Sources before a press (more to come from a slower indexer)
+2026-12-01T00:41:20.411798119Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] Starting — 53 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
 2026-12-01T00:41:20.412400715Z [KF-STEP] {"step":"head_start","ms":1,"ok":true,"t":"2026-12-01T00:41:20.412Z","ref":"tt0306414:4:7","dev":true}
-2026-12-01T00:41:20.413553281Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #1]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:20.413701843Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #2]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:20.413759561Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #3]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:20.413553281Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #1]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:20.413701843Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #2]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:20.413759561Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #3]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T00:41:20.416330794Z [KF-STEP] {"step":"list","ms":5985,"ok":true,"t":"2026-12-01T00:41:20.416Z","ref":"tt0306414:4:7","cache":"miss","streams":54,"not_waited_for":["DrunkenSlug"],"cpu_ms":3347,"gc_ms":79,"gc_n":280,"loop_max_ms":70,"loop_p99_ms":7,"elu":0.49,"heap_mb":205,"dev":true}
 2026-12-01T00:41:20.417948189Z [KF-STEP] {"step":"indexer_page","source":"DrunkenSlug","ms":1782,"ok":true,"t":"2026-12-01T00:41:20.417Z","ref":"tt0306414:4:7","page":1,"dev":true}
 2026-12-01T00:41:20.433978191Z [KF-STEP] {"step":"indexer_page","source":"DrunkenSlug","ms":1798,"ok":true,"t":"2026-12-01T00:41:20.433Z","ref":"tt0306414:4:7","page":1,"dev":true}
 2026-12-01T00:41:20.906971452Z [KF-STEP] {"step":"indexer_page","source":"DrunkenSlug","ms":2269,"ok":true,"t":"2026-12-01T00:41:20.906Z","ref":"tt0306414:4:7","page":1,"dev":true}
 2026-12-01T00:41:21.182233071Z [KF-STEP] {"step":"indexer_page","source":"DrunkenSlug","ms":2543,"ok":true,"t":"2026-12-01T00:41:21.181Z","ref":"tt0306414:4:7","page":1,"dev":true}
 2026-12-01T00:41:21.548857518Z [KF-STEP] {"step":"indexer_page","source":"DrunkenSlug","ms":2912,"ok":true,"t":"2026-12-01T00:41:21.548Z","ref":"tt0306414:4:7","page":1,"dev":true}
-2026-12-01T00:41:21.607103927Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #3]   ✅ NZB downloaded (5670227 bytes)
+2026-12-01T00:41:21.607103927Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #3]   ✅ NZB downloaded (5670227 bytes)
 2026-12-01T00:41:21.928959567Z   [The.Wire.S04.2160p.Upscal] 436 files (0 video, 427 archive)
 2026-12-01T00:41:21.928980201Z   [The.Wire.S04.2160p.Upscal] Checking archive: The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.AV1-R&H.part001.rar
 2026-12-01T00:41:21.928982085Z   [The.Wire.S04.2160p.Upscal] 🔍 Inspecting archive header...
 2026-12-01T00:41:21.932302996Z [KF-STEP] {"step":"indexer_page","source":"DrunkenSlug","ms":1003,"ok":true,"t":"2026-12-01T00:41:21.932Z","ref":"tt0306414:4:7","page":2,"dev":true}
-2026-12-01T00:41:21.968543351Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #2]   ✅ NZB downloaded (5688427 bytes)
+2026-12-01T00:41:21.968543351Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #2]   ✅ NZB downloaded (5688427 bytes)
 2026-12-01T00:41:22.263638023Z   [The.Wire.S04.2160p.Upscal] 437 files (0 video, 428 archive)
 2026-12-01T00:41:22.263667722Z   [The.Wire.S04.2160p.Upscal] Checking archive: The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-RH.part001.rar
 2026-12-01T00:41:22.263671528Z   [The.Wire.S04.2160p.Upscal] 🔍 Inspecting archive header...
-2026-12-01T00:41:22.269656495Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #1]   ✅ NZB downloaded (5689749 bytes)
+2026-12-01T00:41:22.269656495Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #1]   ✅ NZB downloaded (5689749 bytes)
 2026-12-01T00:41:22.600675638Z   [The.Wire.S04.2160p.Upscal] 437 files (0 video, 428 archive)
 2026-12-01T00:41:22.600712939Z   [The.Wire.S04.2160p.Upscal] Checking archive: The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R&H.part001.rar
 2026-12-01T00:41:22.600715504Z   [The.Wire.S04.2160p.Upscal] 🔍 Inspecting archive header...
@@ -135,12 +135,12 @@
 2026-12-01T00:41:22.940137551Z [KF-STEP] {"step":"indexer_page","source":"DrunkenSlug","ms":995,"ok":true,"t":"2026-12-01T00:41:22.939Z","ref":"tt0306414:4:7","page":3,"dev":true}
 2026-12-01T00:41:23.386855374Z   [The.Wire.S04.2160p.Upscal] → Blocked: Archive header unreadable
 2026-12-01T00:41:23.387019670Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":1777,"ok":false,"t":"2026-12-01T00:41:23.386Z","ref":"tt0306414:4:7","title":"The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.AV1-R&H","status":"blocked","dev":true}
-2026-12-01T00:41:23.387066027Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #3 not healthy (Archive header unreadable) — The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.AV1-R&H
-2026-12-01T00:41:23.388714650Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #4]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:23.387066027Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #3 not healthy (Archive header unreadable) — The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.AV1-R&H
+2026-12-01T00:41:23.388714650Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #4]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T00:41:23.420680646Z   [The.Wire.S04.2160p.Upscal] → Blocked: Archive header unreadable
 2026-12-01T00:41:23.420724209Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":1148,"ok":false,"t":"2026-12-01T00:41:23.420Z","ref":"tt0306414:4:7","title":"The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R&H","status":"blocked","dev":true}
-2026-12-01T00:41:23.420756518Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #1 not healthy (Archive header unreadable) — The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R&H
-2026-12-01T00:41:23.422418036Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #5]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:23.420756518Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #1 not healthy (Archive header unreadable) — The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R&H
+2026-12-01T00:41:23.422418036Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #5]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T00:41:23.933974098Z [KF-STEP] {"step":"indexer_page","source":"DrunkenSlug","ms":1317,"ok":true,"t":"2026-12-01T00:41:23.933Z","ref":"tt0306414:4:7","page":3,"dev":true}
 2026-12-01T00:41:23.999671811Z 
 2026-12-01T00:41:23.999686157Z ═══ NinjaCentral ════════════════════════════════════════════════
@@ -855,22 +855,22 @@
 2026-12-01T00:41:24.019663830Z    ✂️  "The.Wire.S04E07.1080p.BluRay.x265 RARBG.mp4 WtF[nZb]" (nzb)
 2026-12-01T00:41:24.019677154Z    ✂️  "The.Wire.S04E07.Unto.Others.1080p.BluRay.x264-OFT-444" (vol)
 2026-12-01T00:41:24.019857355Z 🎯 Filtered 1 by max file size (80 remaining)
-2026-12-01T00:41:24.126915339Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ➕ 29 late Source(s) from a slower indexer joined the Walk
+2026-12-01T00:41:24.126915339Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ➕ 29 late Source(s) from a slower indexer joined the Walk
 2026-12-01T00:41:24.278831804Z   [The.Wire.S04.2160p.Upscal] → Blocked: Archive header unreadable
 2026-12-01T00:41:24.279263931Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":2307,"ok":false,"t":"2026-12-01T00:41:24.278Z","ref":"tt0306414:4:7","title":"The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-RH","status":"blocked","dev":true}
-2026-12-01T00:41:24.279284802Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #2 not healthy (Archive header unreadable) — The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-RH
-2026-12-01T00:41:24.281979004Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #6]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:24.559951072Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #4]   ✅ NZB downloaded (5879594 bytes)
+2026-12-01T00:41:24.279284802Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #2 not healthy (Archive header unreadable) — The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-RH
+2026-12-01T00:41:24.281979004Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #6]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:24.559951072Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #4]   ✅ NZB downloaded (5879594 bytes)
 2026-12-01T00:41:24.867200716Z   [0beszpM0iveTBukaZ5jTrQv7G] 21 files (13 video, 0 archive) [MKV]
 2026-12-01T00:41:24.867417839Z   [0beszpM0iveTBukaZ5jTrQv7G] Checking video: The.Wire.S04.E07.Unto.Others.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R&H.mkv
 2026-12-01T00:41:24.867443346Z   [0beszpM0iveTBukaZ5jTrQv7G] Checking 3 segments across 1 provider(s)
-2026-12-01T00:41:24.884105818Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #5]   ✅ NZB downloaded (5861358 bytes)
+2026-12-01T00:41:24.884105818Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #5]   ✅ NZB downloaded (5861358 bytes)
 2026-12-01T00:41:25.201887351Z   [Igt5GnEfsbDUEuW4B8EMSPD2X] 21 files (13 video, 0 archive) [MKV]
 2026-12-01T00:41:25.201924253Z   [Igt5GnEfsbDUEuW4B8EMSPD2X] Checking video: The.Wire.S04.E07.Unto.Others.2160p.Upscale.BluRay.DTS-HD.MA.5.1.AV1-R&H.mkv
 2026-12-01T00:41:25.201925952Z   [Igt5GnEfsbDUEuW4B8EMSPD2X] Checking 3 segments across 1 provider(s)
-2026-12-01T00:41:25.418550653Z 🎟️ /stream hit: kind=UF filename=ultimate-fallback q=[t] ua=Python-urllib/3.14
-2026-12-01T00:41:25.419068680Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] Best pressed: a play now, no newer list request stops it
-2026-12-01T00:41:26.254239772Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #6]   ✅ NZB downloaded (18112867 bytes)
+2026-12-01T00:41:25.418550653Z 🎟️ /stream hit: kind=UF filename=play-entry q=[t] ua=Python-urllib/3.14
+2026-12-01T00:41:25.419068680Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] Best pressed: a play now, no newer list request stops it
+2026-12-01T00:41:26.254239772Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #6]   ✅ NZB downloaded (18112867 bytes)
 2026-12-01T00:41:27.210474201Z   [health-check] NZB contains password metadata
 2026-12-01T00:41:27.237012687Z   [6xZVZCdSvPRKYTpnnTDXkN] 114 files (0 video, 99 archive)
 2026-12-01T00:41:27.237057056Z   [6xZVZCdSvPRKYTpnnTDXkN] Checking archive: 6xZVZCdSvPRKYTpnnTDXkN.part001.rar
@@ -878,74 +878,74 @@
 2026-12-01T00:41:27.239076600Z   [0beszpM0iveTBukaZ5jTrQv7G] Result: 0/3 found ()
 2026-12-01T00:41:27.239093866Z   [0beszpM0iveTBukaZ5jTrQv7G] → Blocked: 3/3 missing
 2026-12-01T00:41:27.239205281Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":2678,"ok":false,"t":"2026-12-01T00:41:27.239Z","ref":"tt0306414:4:7","title":"The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R and H","status":"blocked","video":"The.Wire.S04.E07.Unto.Others.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R&H.mkv","dev":true}
-2026-12-01T00:41:27.239240728Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #4 not healthy (Missing 3 of 3 segments) — The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R and H
-2026-12-01T00:41:27.239982551Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #7]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:27.239240728Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #4 not healthy (Missing 3 of 3 segments) — The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R and H
+2026-12-01T00:41:27.239982551Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #7]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T00:41:27.240988845Z   [Igt5GnEfsbDUEuW4B8EMSPD2X] Result: 0/3 found ()
 2026-12-01T00:41:27.240999965Z   [Igt5GnEfsbDUEuW4B8EMSPD2X] → Blocked: 3/3 missing
 2026-12-01T00:41:27.241002164Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":2355,"ok":false,"t":"2026-12-01T00:41:27.240Z","ref":"tt0306414:4:7","title":"The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.AV1-R and H","status":"blocked","video":"The.Wire.S04.E07.Unto.Others.2160p.Upscale.BluRay.DTS-HD.MA.5.1.AV1-R&H.mkv","dev":true}
-2026-12-01T00:41:27.241400053Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #5 not healthy (Missing 3 of 3 segments) — The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.AV1-R and H
-2026-12-01T00:41:27.241408243Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #8]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:27.241400053Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #5 not healthy (Missing 3 of 3 segments) — The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.AV1-R and H
+2026-12-01T00:41:27.241408243Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #8]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T00:41:27.800533548Z   [6xZVZCdSvPRKYTpnnTDXkN] Archive: rar5, encrypted=true, compression=compressed, 0 files
 2026-12-01T00:41:27.800555691Z   [6xZVZCdSvPRKYTpnnTDXkN] → Blocked: Encrypted archive (password in NZB)
 2026-12-01T00:41:27.800557574Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":1542,"ok":false,"t":"2026-12-01T00:41:27.800Z","ref":"tt0306414:4:7","title":"The.Wire.S04.BluRay.1080p.DTS-HD.MA.5.1.AVC.REMUX-FraMeSToR","status":"blocked","dev":true}
-2026-12-01T00:41:27.800559691Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #6 not healthy (Encrypted archive (password in NZB)) — The.Wire.S04.BluRay.1080p.DTS-HD.MA.5.1.AVC.REMUX-FraMeSToR
-2026-12-01T00:41:27.801172221Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #9]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:28.119782688Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #8]   ✅ NZB downloaded (1345040 bytes)
+2026-12-01T00:41:27.800559691Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #6 not healthy (Encrypted archive (password in NZB)) — The.Wire.S04.BluRay.1080p.DTS-HD.MA.5.1.AVC.REMUX-FraMeSToR
+2026-12-01T00:41:27.801172221Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #9]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:28.119782688Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #8]   ✅ NZB downloaded (1345040 bytes)
 2026-12-01T00:41:28.196544712Z   [gerudo-the.wire.s04e07.10] 108 files (0 video, 96 archive)
 2026-12-01T00:41:28.196632117Z   [gerudo-the.wire.s04e07.10] Checking archive: gerudo-the.wire.s04e07.1080p.bluray.h264.rar
 2026-12-01T00:41:28.196640097Z   [gerudo-the.wire.s04e07.10] 🔍 Inspecting archive header...
-2026-12-01T00:41:28.200644506Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #7]   ✅ NZB downloaded (1223097 bytes)
+2026-12-01T00:41:28.200644506Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #7]   ✅ NZB downloaded (1223097 bytes)
 2026-12-01T00:41:28.266178189Z   [8cf26f77a26147dc260b01e49] 53 files (0 video, 44 archive)
 2026-12-01T00:41:28.266202735Z   [8cf26f77a26147dc260b01e49] Checking archive: 8cf26f77a26147dc260b01e49c76fa0e.part01.rar
 2026-12-01T00:41:28.266204371Z   [8cf26f77a26147dc260b01e49] 🔍 Inspecting archive header...
-2026-12-01T00:41:28.694545625Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #9]   ✅ NZB downloaded (1264040 bytes)
+2026-12-01T00:41:28.694545625Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #9]   ✅ NZB downloaded (1264040 bytes)
 2026-12-01T00:41:28.765454841Z   [The.Wire.S04E07.1080p.Blu] 107 files (0 video, 96 archive)
 2026-12-01T00:41:28.765572617Z   [The.Wire.S04E07.1080p.Blu] Checking archive: gerudo-the.wire.s04e07.1080p.bluray.h264.rar
 2026-12-01T00:41:28.765585898Z   [The.Wire.S04E07.1080p.Blu] 🔍 Inspecting archive header...
 2026-12-01T00:41:28.766245895Z   [gerudo-the.wire.s04e07.10] → Blocked: Archive header unreadable
 2026-12-01T00:41:28.766310099Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":646,"ok":false,"t":"2026-12-01T00:41:28.766Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.1080p.BluRay.H264-GERUDO-FTP","status":"blocked","dev":true}
-2026-12-01T00:41:28.766334697Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #8 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.BluRay.H264-GERUDO-FTP
-2026-12-01T00:41:28.766822900Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #10]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:28.766334697Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #8 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.BluRay.H264-GERUDO-FTP
+2026-12-01T00:41:28.766822900Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #10]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T00:41:28.839244815Z   [8cf26f77a26147dc260b01e49] → Blocked: Archive header unreadable
 2026-12-01T00:41:28.839422028Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":638,"ok":false,"t":"2026-12-01T00:41:28.839Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-NOGRP","status":"blocked","dev":true}
-2026-12-01T00:41:28.839686621Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #7 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-NOGRP
-2026-12-01T00:41:28.842564458Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #11]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:28.839686621Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #7 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-NOGRP
+2026-12-01T00:41:28.842564458Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #11]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T00:41:29.314678746Z   [The.Wire.S04E07.1080p.Blu] → Blocked: Archive header unreadable
 2026-12-01T00:41:29.314718648Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":618,"ok":false,"t":"2026-12-01T00:41:29.314Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.1080p.BluRay.H264-GERUDO","status":"blocked","dev":true}
-2026-12-01T00:41:29.314740470Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #9 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.BluRay.H264-GERUDO
-2026-12-01T00:41:29.319472027Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #12]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:29.633041376Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #10]   ✅ NZB downloaded (906131 bytes)
+2026-12-01T00:41:29.314740470Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #9 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.BluRay.H264-GERUDO
+2026-12-01T00:41:29.319472027Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #12]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:29.633041376Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #10]   ✅ NZB downloaded (906131 bytes)
 2026-12-01T00:41:29.690591522Z   [health-check] NZB contains password metadata
 2026-12-01T00:41:29.692227338Z   [VeXvBFO3C9ximXsFcTQgiV] 35 files (0 video, 26 archive)
 2026-12-01T00:41:29.692237080Z   [VeXvBFO3C9ximXsFcTQgiV] Checking archive: VeXvBFO3C9ximXsFcTQgiV.7z.001
 2026-12-01T00:41:29.692238695Z   [VeXvBFO3C9ximXsFcTQgiV] 🔍 Inspecting archive header...
-2026-12-01T00:41:29.696116616Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #11]   ✅ NZB downloaded (903042 bytes)
+2026-12-01T00:41:29.696116616Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #11]   ✅ NZB downloaded (903042 bytes)
 2026-12-01T00:41:29.744038113Z   [dc72c17613c0385ae6bcb0193] 69 files (0 video, 61 archive)
 2026-12-01T00:41:29.744068769Z   [dc72c17613c0385ae6bcb0193] Checking archive: dc72c17613c0385ae6bcb0193c3a5ceb.part01.rar
 2026-12-01T00:41:29.744070243Z   [dc72c17613c0385ae6bcb0193] 🔍 Inspecting archive header...
 2026-12-01T00:41:30.235553432Z   [VeXvBFO3C9ximXsFcTQgiV] [7z] Fetching end metadata (9196 segments across all parts)...
 2026-12-01T00:41:30.485548051Z   [dc72c17613c0385ae6bcb0193] → Blocked: Archive header unreadable
 2026-12-01T00:41:30.485723720Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":789,"ok":false,"t":"2026-12-01T00:41:30.485Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.Unto.Others.BluRay.1080p.10Bit.Dts-HDMa5.1.HEVC-d3g","status":"blocked","dev":true}
-2026-12-01T00:41:30.485744794Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #11 not healthy (Archive header unreadable) — The.Wire.S04E07.Unto.Others.BluRay.1080p.10Bit.Dts-HDMa5.1.HEVC-d3g
-2026-12-01T00:41:30.488542218Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #13]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:30.703935744Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #12]   ✅ NZB downloaded (11615912 bytes)
+2026-12-01T00:41:30.485744794Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #11 not healthy (Archive header unreadable) — The.Wire.S04E07.Unto.Others.BluRay.1080p.10Bit.Dts-HDMa5.1.HEVC-d3g
+2026-12-01T00:41:30.488542218Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #13]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:30.703935744Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #12]   ✅ NZB downloaded (11615912 bytes)
 2026-12-01T00:41:31.295386383Z   [health-check] NZB contains password metadata
 2026-12-01T00:41:31.308869376Z   [QqM0eNT9WAKfKmgQzR] 300 files (0 video, 258 archive)
 2026-12-01T00:41:31.308903410Z   [QqM0eNT9WAKfKmgQzR] Checking archive: QqM0eNT9WAKfKmgQzR.part001.rar
 2026-12-01T00:41:31.308905717Z   [QqM0eNT9WAKfKmgQzR] 🔍 Inspecting archive header...
-2026-12-01T00:41:31.901096419Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #13]   ✅ NZB downloaded (11130412 bytes)
+2026-12-01T00:41:31.901096419Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #13]   ✅ NZB downloaded (11130412 bytes)
 2026-12-01T00:41:32.457655180Z   [RpDzgIspoEnoVN4N1M7S13bOz] 21 files (13 video, 0 archive) [MKV]
 2026-12-01T00:41:32.457932730Z   [RpDzgIspoEnoVN4N1M7S13bOz] Checking video: The.Wire.S0401.1080p.BluRay.DD5.1.x264-CtrlHD.mkv
 2026-12-01T00:41:32.457940283Z   [RpDzgIspoEnoVN4N1M7S13bOz] Checking 3 segments across 1 provider(s)
 2026-12-01T00:41:32.472484567Z   [QqM0eNT9WAKfKmgQzR] Archive: rar5, encrypted=true, compression=compressed, 0 files
 2026-12-01T00:41:32.472506273Z   [QqM0eNT9WAKfKmgQzR] → Blocked: Encrypted archive (password in NZB)
 2026-12-01T00:41:32.472508543Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":1766,"ok":false,"t":"2026-12-01T00:41:32.472Z","ref":"tt0306414:4:7","title":"The Wire S04 1080p BluRay DD5.1 x2644-CtrlHD multi sub","status":"blocked","dev":true}
-2026-12-01T00:41:32.472510906Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #12 not healthy (Encrypted archive (password in NZB)) — The Wire S04 1080p BluRay DD5.1 x2644-CtrlHD multi sub
-2026-12-01T00:41:32.473192547Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #14]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:32.472510906Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #12 not healthy (Encrypted archive (password in NZB)) — The Wire S04 1080p BluRay DD5.1 x2644-CtrlHD multi sub
+2026-12-01T00:41:32.473192547Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #14]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T00:41:32.767681902Z   [RpDzgIspoEnoVN4N1M7S13bOz] Result: 3/3 found (Newshosting (3/3))
 2026-12-01T00:41:32.767731948Z   [RpDzgIspoEnoVN4N1M7S13bOz] → Verified
 2026-12-01T00:41:32.768038656Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":863,"ok":true,"t":"2026-12-01T00:41:32.767Z","ref":"tt0306414:4:7","title":"The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD","status":"verified","video":"The.Wire.S0401.1080p.BluRay.DD5.1.x264-CtrlHD.mkv","dev":true}
-2026-12-01T00:41:33.269592631Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #14]   ✅ NZB downloaded (676388 bytes)
+2026-12-01T00:41:33.269592631Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #14]   ✅ NZB downloaded (676388 bytes)
 2026-12-01T00:41:33.309143365Z   [41beUyIRtRgCK0HbdPLxV3iUd] 108 files (0 video, 95 archive)
 2026-12-01T00:41:33.309164356Z   [41beUyIRtRgCK0HbdPLxV3iUd] Checking archive: the.wire.s04e07.1080p.bluray.x264-rovers.subs.rar
 2026-12-01T00:41:33.309165765Z   [41beUyIRtRgCK0HbdPLxV3iUd] 🔍 Inspecting archive header...
@@ -953,9 +953,9 @@
 2026-12-01T00:41:33.671360422Z   [41beUyIRtRgCK0HbdPLxV3iUd]   files: the.wire.s04e07.1080p.bluray.x264-rovers.rar
 2026-12-01T00:41:33.671362362Z   [41beUyIRtRgCK0HbdPLxV3iUd] → Blocked: Nested archive
 2026-12-01T00:41:33.671421203Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":401,"ok":false,"t":"2026-12-01T00:41:33.671Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.1080p.BluRay.x264-ROVERS","status":"blocked","dev":true}
-2026-12-01T00:41:33.671437820Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #14 not healthy (Nested archive) — The.Wire.S04E07.1080p.BluRay.x264-ROVERS
-2026-12-01T00:41:33.672173430Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #15]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:34.368550994Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #15]   ✅ NZB downloaded (426301 bytes)
+2026-12-01T00:41:33.671437820Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #14 not healthy (Nested archive) — The.Wire.S04E07.1080p.BluRay.x264-ROVERS
+2026-12-01T00:41:33.672173430Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #15]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:34.368550994Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #15]   ✅ NZB downloaded (426301 bytes)
 2026-12-01T00:41:34.400912290Z   [health-check] NZB contains password metadata
 2026-12-01T00:41:34.404070545Z   [DFkl6y3Q1gIt45JMYVGhxA] 51 files (0 video, 43 archive)
 2026-12-01T00:41:34.404092509Z   [DFkl6y3Q1gIt45JMYVGhxA] Checking archive: DFkl6y3Q1gIt45JMYVGhxA.part01.rar
@@ -963,9 +963,9 @@
 2026-12-01T00:41:34.796152187Z   [DFkl6y3Q1gIt45JMYVGhxA] Archive: rar5, encrypted=true, compression=compressed, 0 files
 2026-12-01T00:41:34.796178675Z   [DFkl6y3Q1gIt45JMYVGhxA] → Blocked: Encrypted archive (password in NZB)
 2026-12-01T00:41:34.796181804Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":428,"ok":false,"t":"2026-12-01T00:41:34.796Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON","status":"blocked","dev":true}
-2026-12-01T00:41:34.796184498Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #15 not healthy (Encrypted archive (password in NZB)) — The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON
-2026-12-01T00:41:34.796781309Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #16]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:35.586794601Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #16]   ✅ NZB downloaded (578539 bytes)
+2026-12-01T00:41:34.796184498Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #15 not healthy (Encrypted archive (password in NZB)) — The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON
+2026-12-01T00:41:34.796781309Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #16]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:35.586794601Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #16]   ✅ NZB downloaded (578539 bytes)
 2026-12-01T00:41:35.625045604Z   [health-check] NZB contains password metadata
 2026-12-01T00:41:35.625969742Z   [YryccOK2pp5VUatcuGlbuEuc7] 29 files (0 video, 29 archive)
 2026-12-01T00:41:35.625979665Z   [YryccOK2pp5VUatcuGlbuEuc7] Checking archive: YryccOK2pp5VUatcuGlbuEuc7Rm4EWZT.7z.001
@@ -976,15 +976,15 @@
 2026-12-01T00:41:36.018115537Z   [VeXvBFO3C9ximXsFcTQgiV] Archive: 7z, encrypted=true, compression=compressed, 0 files
 2026-12-01T00:41:36.018124280Z   [VeXvBFO3C9ximXsFcTQgiV] → Blocked: Encrypted archive (password in NZB)
 2026-12-01T00:41:36.018136548Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":6381,"ok":false,"t":"2026-12-01T00:41:36.016Z","ref":"tt0306414:4:7","title":"The Wire (2002) (79126) - S04E07 - Unto Others - [Bluray-1080p] [CtrlHD]","status":"blocked","dev":true}
-2026-12-01T00:41:36.018138800Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #10 not healthy (Encrypted archive (password in NZB)) — The Wire (2002) (79126) - S04E07 - Unto Others - [Bluray-1080p] [CtrlHD]
-2026-12-01T00:41:36.019422977Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #17]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:36.019483709Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] 🚀 Submitting #13 The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD [NinjaCentral] to the Backend
-2026-12-01T00:41:36.019514262Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #13] 🆕 Starting new stream preparation: The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD
-2026-12-01T00:41:36.019614292Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #13]   💾 Using cached NZB from health check (11130412 bytes)
+2026-12-01T00:41:36.018138800Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #10 not healthy (Encrypted archive (password in NZB)) — The Wire (2002) (79126) - S04E07 - Unto Others - [Bluray-1080p] [CtrlHD]
+2026-12-01T00:41:36.019422977Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #17]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:36.019483709Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] 🚀 Submitting #13 The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD [NinjaCentral] to the Backend
+2026-12-01T00:41:36.019514262Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #13] 🆕 Starting new stream preparation: The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD
+2026-12-01T00:41:36.019614292Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #13]   💾 Using cached NZB from health check (11130412 bytes)
 2026-12-01T00:41:36.024403261Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":5,"ok":true,"t":"2026-12-01T00:41:36.024Z","ref":"tt0306414:4:7","title":"The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD","dev":true}
 2026-12-01T00:41:36.026557606Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":2,"ok":true,"t":"2026-12-01T00:41:36.026Z","ref":"tt0306414:4:7","title":"The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD","wait_ms":0,"result":"not-scrambled","parts":0,"dev":true}
-2026-12-01T00:41:36.035702955Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #13]   📤 Sending Source to AltMount (waits up to 30s)
-2026-12-01T00:41:37.233618027Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #17]   ✅ NZB downloaded (5871595 bytes)
+2026-12-01T00:41:36.035702955Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #13]   📤 Sending Source to AltMount (waits up to 30s)
+2026-12-01T00:41:37.233618027Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #17]   ✅ NZB downloaded (5871595 bytes)
 2026-12-01T00:41:37.549120299Z   [The.Wire.S04E01.mp4] 23 files (13 video, 0 archive) [MP4]
 2026-12-01T00:41:37.549152548Z   [The.Wire.S04E01.mp4] Checking video: The.Wire.S04E07.mp4
 2026-12-01T00:41:37.549196930Z   [The.Wire.S04E01.mp4] Checking 3 segments across 1 provider(s)
@@ -997,25 +997,25 @@
 2026-12-01T00:41:39.670908884Z   [YryccOK2pp5VUatcuGlbuEuc7] Archive: 7z, encrypted=true, compression=compressed, 0 files
 2026-12-01T00:41:39.670910199Z   [YryccOK2pp5VUatcuGlbuEuc7] → Blocked: Encrypted archive (password in NZB)
 2026-12-01T00:41:39.670916937Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":4083,"ok":false,"t":"2026-12-01T00:41:39.670Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON","status":"blocked","dev":true}
-2026-12-01T00:41:39.670933971Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #16 not healthy (Encrypted archive (password in NZB)) — The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON
-2026-12-01T00:41:39.671638131Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #18]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:40.352523280Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #18]   ✅ NZB downloaded (311928 bytes)
+2026-12-01T00:41:39.670933971Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #16 not healthy (Encrypted archive (password in NZB)) — The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON
+2026-12-01T00:41:39.671638131Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #18]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:40.352523280Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #18]   ✅ NZB downloaded (311928 bytes)
 2026-12-01T00:41:40.377136752Z   [79c9df04c39a4cdac708578f3] 28 files (0 video, 21 archive)
 2026-12-01T00:41:40.377158279Z   [79c9df04c39a4cdac708578f3] Checking archive: 79c9df04c39a4cdac708578f3c9a5999.part01.rar
 2026-12-01T00:41:40.377159859Z   [79c9df04c39a4cdac708578f3] 🔍 Inspecting archive header...
 2026-12-01T00:41:40.961144816Z   [79c9df04c39a4cdac708578f3] → Blocked: Archive header unreadable
 2026-12-01T00:41:40.961155463Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":609,"ok":false,"t":"2026-12-01T00:41:40.961Z","ref":"tt0306414:4:7","title":"The.Wire.2002.S04E07.Unto.Others.1080p.BluRay.x265.Silence","status":"blocked","dev":true}
-2026-12-01T00:41:40.961225659Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #18 not healthy (Archive header unreadable) — The.Wire.2002.S04E07.Unto.Others.1080p.BluRay.x265.Silence
-2026-12-01T00:41:40.965476053Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #19]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:41.685653861Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #19]   ✅ NZB downloaded (274443 bytes)
+2026-12-01T00:41:40.961225659Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #18 not healthy (Archive header unreadable) — The.Wire.2002.S04E07.Unto.Others.1080p.BluRay.x265.Silence
+2026-12-01T00:41:40.965476053Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #19]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:41.685653861Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #19]   ✅ NZB downloaded (274443 bytes)
 2026-12-01T00:41:41.712213252Z   [945a97eb0fef157c117e997d1] 28 files (0 video, 19 archive)
 2026-12-01T00:41:41.712238468Z   [945a97eb0fef157c117e997d1] Checking archive: 945a97eb0fef157c117e997d1a36bfe3.part01.rar
 2026-12-01T00:41:41.712241637Z   [945a97eb0fef157c117e997d1] 🔍 Inspecting archive header...
 2026-12-01T00:41:42.273081212Z   [945a97eb0fef157c117e997d1] → Blocked: Archive header unreadable
 2026-12-01T00:41:42.273153757Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":586,"ok":false,"t":"2026-12-01T00:41:42.272Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.1080p.Bluray.x265-HiQVE","status":"blocked","dev":true}
-2026-12-01T00:41:42.273210775Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #19 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.Bluray.x265-HiQVE
-2026-12-01T00:41:42.276690578Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #20]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:42.942021725Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #20]   ✅ NZB downloaded (270070 bytes)
+2026-12-01T00:41:42.273210775Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #19 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.Bluray.x265-HiQVE
+2026-12-01T00:41:42.276690578Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #20]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:42.942021725Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #20]   ✅ NZB downloaded (270070 bytes)
 2026-12-01T00:41:42.968436895Z   [health-check] NZB contains password metadata
 2026-12-01T00:41:42.969037672Z   [yOTx8XpXwuM4kQE03Zw6ag] 54 files (0 video, 44 archive)
 2026-12-01T00:41:42.969055777Z   [yOTx8XpXwuM4kQE03Zw6ag] Checking archive: yOTx8XpXwuM4kQE03Zw6ag.part01.rar
@@ -1023,17 +1023,17 @@
 2026-12-01T00:41:43.239572691Z   [yOTx8XpXwuM4kQE03Zw6ag] Archive: rar5, encrypted=true, compression=compressed, 0 files
 2026-12-01T00:41:43.239595500Z   [yOTx8XpXwuM4kQE03Zw6ag] → Blocked: Encrypted archive (password in NZB)
 2026-12-01T00:41:43.239598361Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":296,"ok":false,"t":"2026-12-01T00:41:43.239Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.1080p.Bluray.x265-HiQVE","status":"blocked","dev":true}
-2026-12-01T00:41:43.239601045Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #20 not healthy (Encrypted archive (password in NZB)) — The.Wire.S04E07.1080p.Bluray.x265-HiQVE
-2026-12-01T00:41:43.240329610Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #21]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:43.836424924Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #21]   ✅ NZB downloaded (143573 bytes)
+2026-12-01T00:41:43.239601045Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #20 not healthy (Encrypted archive (password in NZB)) — The.Wire.S04E07.1080p.Bluray.x265-HiQVE
+2026-12-01T00:41:43.240329610Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #21]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:43.836424924Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #21]   ✅ NZB downloaded (143573 bytes)
 2026-12-01T00:41:43.844437199Z   [2d5b7b29c4f626e5bd5c8647d] 25 files (0 video, 19 archive)
 2026-12-01T00:41:43.844461782Z   [2d5b7b29c4f626e5bd5c8647d] Checking archive: 2d5b7b29c4f626e5bd5c8647ddc8ac36.part01.rar
 2026-12-01T00:41:43.844464553Z   [2d5b7b29c4f626e5bd5c8647d] 🔍 Inspecting archive header...
 2026-12-01T00:41:44.404663814Z   [2d5b7b29c4f626e5bd5c8647d] → Blocked: Archive header unreadable
 2026-12-01T00:41:44.404764181Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":568,"ok":false,"t":"2026-12-01T00:41:44.404Z","ref":"tt0306414:4:7","title":"The.Wire.S04E07.1080p.BluRay.x265-RARBG","status":"blocked","dev":true}
-2026-12-01T00:41:44.404839134Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #21 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.BluRay.x265-RARBG
-2026-12-01T00:41:44.409434709Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #22]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:45.196933037Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #22]   ✅ NZB downloaded (642348 bytes)
+2026-12-01T00:41:44.404839134Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #21 not healthy (Archive header unreadable) — The.Wire.S04E07.1080p.BluRay.x265-RARBG
+2026-12-01T00:41:44.409434709Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #22]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:45.196933037Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #22]   ✅ NZB downloaded (642348 bytes)
 2026-12-01T00:41:45.281128922Z   [health-check] NZB contains password metadata
 2026-12-01T00:41:45.282431860Z   [3vukbC82H7dvWyDx2crpgNwXB] 27 files (0 video, 22 archive)
 2026-12-01T00:41:45.282442968Z   [3vukbC82H7dvWyDx2crpgNwXB] Checking archive: 3vukbC82H7dvWyDx2crpgNwXBtUQHZVl.7z.001
@@ -1050,26 +1050,26 @@
 2026-12-01T00:41:49.425126880Z   [3vukbC82H7dvWyDx2crpgNwXB] → Verified: stored archive
 2026-12-01T00:41:49.425148270Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":4228,"ok":true,"t":"2026-12-01T00:41:49.425Z","ref":"tt0306414:4:7","title":"The Wire S04E07 Unto Others 1080p AMZN WEB-DL DDP5 1 H 264-Kitsune","status":"verified_stored","dev":true}
 2026-12-01T00:41:51.586882231Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":15551,"ok":false,"t":"2026-12-01T00:41:51.586Z","ref":"tt0306414:4:7","title":"The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD","includes_upload":true,"dev":true}
-2026-12-01T00:41:51.586904269Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #13] ❌ Failed: AltMount returned no ready file for this Source
-2026-12-01T00:41:51.586928032Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ Prepare failed for #13 The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD
+2026-12-01T00:41:51.586904269Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #13] ❌ Failed: AltMount returned no ready file for this Source
+2026-12-01T00:41:51.586928032Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ Prepare failed for #13 The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD
 2026-12-01T00:41:51.587194996Z [KF-STEP] {"step":"play_failed","source":"NinjaCentral","ms":0,"ok":false,"t":"2026-12-01T00:41:51.587Z","ref":"tt0306414:4:7","title":"The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD","reason":"AltMount returned no ready file for this Source","dev":true}
-2026-12-01T00:41:51.587865343Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #23]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:51.587896027Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] 🚀 Submitting #17 The.Wire.S04.1080p.BluRay.AV1-XILEF [NinjaCentral] to the Backend
-2026-12-01T00:41:51.587913206Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17] 🆕 Starting new stream preparation: The.Wire.S04.1080p.BluRay.AV1-XILEF
-2026-12-01T00:41:51.587955528Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17]   💾 Using cached NZB from health check (5871595 bytes)
+2026-12-01T00:41:51.587865343Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #23]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:51.587896027Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] 🚀 Submitting #17 The.Wire.S04.1080p.BluRay.AV1-XILEF [NinjaCentral] to the Backend
+2026-12-01T00:41:51.587913206Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17] 🆕 Starting new stream preparation: The.Wire.S04.1080p.BluRay.AV1-XILEF
+2026-12-01T00:41:51.587955528Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17]   💾 Using cached NZB from health check (5871595 bytes)
 2026-12-01T00:41:51.590135397Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":2,"ok":true,"t":"2026-12-01T00:41:51.589Z","ref":"tt0306414:4:7","title":"The.Wire.S04.1080p.BluRay.AV1-XILEF","dev":true}
 2026-12-01T00:41:51.591468247Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":1,"ok":true,"t":"2026-12-01T00:41:51.591Z","ref":"tt0306414:4:7","title":"The.Wire.S04.1080p.BluRay.AV1-XILEF","wait_ms":0,"result":"not-scrambled","parts":0,"dev":true}
-2026-12-01T00:41:51.596420263Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17]   📤 Sending Source to AltMount (waits up to 30s)
-2026-12-01T00:41:52.403724618Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #23]   ✅ NZB downloaded (570078 bytes)
+2026-12-01T00:41:51.596420263Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17]   📤 Sending Source to AltMount (waits up to 30s)
+2026-12-01T00:41:52.403724618Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [grab #23]   ✅ NZB downloaded (570078 bytes)
 2026-12-01T00:41:52.450804890Z   [ZOAKuQ9pO9Q5DA0v2] 47 files (0 video, 40 archive)
 2026-12-01T00:41:52.450837312Z   [ZOAKuQ9pO9Q5DA0v2] Checking archive: ZOAKuQ9pO9Q5DA0v2.part01.rar
 2026-12-01T00:41:52.450839463Z   [ZOAKuQ9pO9Q5DA0v2] 🔍 Inspecting archive header...
 2026-12-01T00:41:52.821186436Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":1225,"ok":true,"t":"2026-12-01T00:41:52.821Z","ref":"tt0306414:4:7","title":"The.Wire.S04.1080p.BluRay.AV1-XILEF","includes_upload":true,"job":"4","dev":true}
-2026-12-01T00:41:52.821216736Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17]   ✅ AltMount prepared the Source (streamable)
+2026-12-01T00:41:52.821216736Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17]   ✅ AltMount prepared the Source (streamable)
 2026-12-01T00:41:52.894417913Z [KF-STEP] {"step":"first_byte","source":"NinjaCentral","ms":73,"ok":true,"t":"2026-12-01T00:41:52.894Z","ref":"tt0306414:4:7","title":"The.Wire.S04.1080p.BluRay.AV1-XILEF","job":"4","dev":true}
-2026-12-01T00:41:52.897501887Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17] ✅ Stream ready: The.Wire.S04.1080p.BluRay.AV1-XILEF
-2026-12-01T00:41:52.897531887Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ✅ Resolved in 32.5s — The.Wire.S04.1080p.BluRay.AV1-XILEF [NinjaCentral]
-2026-12-01T00:41:52.904414749Z 👑 Lobby: serving Ultimate-Fallback result for c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7
+2026-12-01T00:41:52.897501887Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] [prepare #17] ✅ Stream ready: The.Wire.S04.1080p.BluRay.AV1-XILEF
+2026-12-01T00:41:52.897531887Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ✅ Resolved in 32.5s — The.Wire.S04.1080p.BluRay.AV1-XILEF [NinjaCentral]
+2026-12-01T00:41:52.904414749Z ▶️ Lobby: serving Play entry result for c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7
 2026-12-01T00:41:52.905458020Z [KF-STEP] {"step":"played","source":"NinjaCentral","ms":0,"ok":true,"t":"2026-12-01T00:41:52.904Z","title":"The.Wire.S04.1080p.BluRay.AV1-XILEF","flow":"sure","video":"The.Wire.S04E07.mp4","dev":true}
 2026-12-01T00:41:52.905478661Z   📡 Dual-Stage Proxy 302 streaming: /complete/kaijuflow/The.Wire.S04.1080p.BluRay.AV1-XILEF/The.Wire.S04E07.mp4 (3.04 GB)
 2026-12-01T00:41:23.386856477Z   [The.Wire.S04.2160p.Upscal] ⚠️ Archive inspection failed (Newshosting): Article not found: 430 No Such Article

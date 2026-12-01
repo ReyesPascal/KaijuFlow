@@ -2,7 +2,7 @@
  * Backend slot (spec #16, ADR 0001).
  *
  * A Backend turns one chosen Source into a Stream KaijuFlow can serve. Every
- * caller (stream handling, Ultimate Fallback, dashboard status)
+ * caller (stream handling, the Play entry, dashboard status)
  * talks to the Backend through this interface and never calls a Backend's own
  * code directly. AltMount is KaijuFlow's only Backend (#188).
  */
@@ -73,7 +73,7 @@ export interface BackendStatus {
 export interface Backend {
   readonly id: BackendId;
   readonly label: string;
-  /** What this Backend supports beyond prepare/probe/stream (Ultimate Fallback). */
+  /** What this Backend supports beyond prepare/probe/stream (the Play entry). */
   readonly capabilities: BackendCapabilities;
 
   /** Already prepared: existing prepared media for this Source, or null. Never prepares. */

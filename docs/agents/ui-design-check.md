@@ -30,6 +30,6 @@ Read every shot against each line; write what fails in the ticket's report.
 | No sideways movement | No shot scrolls sideways at any width; long names wrap; tables have fixed columns and a flexible name column; overlays open over the page. |
 | Actions | One primary button per area; quiet text links for the rest. |
 | Saving | A switch says "Saved"; a connection form says its test result in words beside it and keeps what was typed on failure; Results is a draft with an "Unsaved changes" bar; removing offers Undo. No `alert()` or `confirm()`. |
-| Words | Every state, error and empty page says what is going on and what to do, in the GLOSSARY's words; no "Usenet Ultimate", crown, Discord, Ko-fi or upstream GitHub. |
+| Words | Every state, error and empty page says what is going on and what to do, in the GLOSSARY's words; no upstream name, crown, support links or upstream GitHub. |
 | Motion | 100–300ms on one decelerate curve, none with reduced motion. |
 | AI tells | No gradients, glows, emoji headings, identical glowing cards or filler copy. |

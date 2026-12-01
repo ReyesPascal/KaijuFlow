@@ -3,10 +3,9 @@
  *
  * The health check runs when a Source is about to be played, never before the
  * stream list is sent (the list-time Smart and Fixed checks were deleted in
- * #191): the list goes out at once, unchecked, with the Best entry on top when
- * Ultimate Fallback is on. Ultimate Fallback's engine is the Best entry's
- * engine; a list entry is checked when it is clicked (`prepareStream`),
- * whatever the fallback setting. KaijuFlow never hands the Backend an
+ * #191): the list goes out at once, unchecked, with the Play entry on top.
+ * It is the Play entry's engine; a list entry is checked when it is clicked
+ * (`prepareStream`). KaijuFlow never hands the Backend an
  * Unchecked Source: a Source this check did not find healthy is not handed over.
  */
 
@@ -45,7 +44,7 @@ export function isHealthy(result: HealthCheckResult): boolean {
  * (ADR 0009, archive inspection always on). No setting turns it off; with no
  * enabled health-check provider nothing can be checked, so the answer is an
  * error and the Source is not played.
- * `pool`: share NNTP connections across the checks of one Best press. A check whose pool was stopped (its Walk
+ * `pool`: share NNTP connections across the checks of one Play entry press. A check whose pool was stopped (its Walk
  * ended, GLOSSARY: Walk, or its checks were stopped for an Unscramble retry, ADR 0005) answered nothing: it writes no
  * play_check line.
  */

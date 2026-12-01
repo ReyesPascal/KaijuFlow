@@ -67,7 +67,8 @@ class Bed:
         write(d + "/config/healthy-nzbs.json", '{"a": 1}')
         write(d + "/config/dead-nzbs.json", '{"b": 2}')
         write(d + "/config/stats.json", "{}")
-        write(d + "/config/uf-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')
+        write(d + "/config/play-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')
+        write(d + "/config/uf-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')  # its name before #340
         write(d + "/config/config.json", '{"keep": true}')
         # a stopped test copy of the runs before #185: nothing here touches it (#187)
         write(d + "/uu/config/healthy-nzbs.json", '{"a": 1}')
@@ -170,7 +171,8 @@ class Reset(unittest.TestCase):
         self.assertEqual(read(d + "/config/healthy-nzbs.json"), "{}")
         self.assertEqual(read(d + "/config/dead-nzbs.json"), "{}")
         self.assertFalse(os.path.exists(d + "/config/stats.json"))
-        self.assertFalse(os.path.exists(d + "/config/uf-sessions.json"), "Best's remembered plays go too (#190)")
+        self.assertFalse(os.path.exists(d + "/config/play-sessions.json"), "the Play entry's remembered plays go too (#190)")
+        self.assertFalse(os.path.exists(d + "/config/uf-sessions.json"), "under their name before #340 too")
         self.assertEqual(read(d + "/uu/config/healthy-nzbs.json"), '{"a": 1}')
         self.assertEqual(sorted(c[-1] for c in runner.calls if c[-2] == "stop"), ["altmount-kf", "kaijuflow"])
 
@@ -232,10 +234,10 @@ class CheckEmpty(unittest.TestCase):
         problems = testbed.check_empty(self.bed.dir, http=http_empty)
         self.assertTrue(any("kaijuflow" in p and "healthy-nzbs" in p for p in problems))
 
-    def test_kaijuflows_remembered_best_plays_must_be_gone_too(self):
-        write(self.bed.dir + "/config/uf-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')
+    def test_kaijuflows_remembered_play_entry_plays_must_be_gone_too(self):
+        write(self.bed.dir + "/config/play-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')
         problems = testbed.check_empty(self.bed.dir, http=http_empty)
-        self.assertTrue(any("kaijuflow" in p and "uf-sessions" in p for p in problems))
+        self.assertTrue(any("kaijuflow" in p and "play-sessions" in p for p in problems))
 
 
 class KaijuFlowDefaultCap(unittest.TestCase):

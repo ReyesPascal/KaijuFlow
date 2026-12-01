@@ -52,7 +52,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
 
   // Throttle the /stream entry log to the first hit per entry (its address and `t` payload) per 15 s:
   // Range probes and seek bursts otherwise spam the log during active playback. The payload is part of
-  // the key because every Best press goes to /stream/ultimate-fallback, and each list's Best entry has its
+  // the key because every press of the Play entry goes to /stream/play-entry, and each list's Play entry has its
   // own payload, so each press has its own line (#190).
   const loggedStreamHits = new Set<string>();
   const STREAM_HIT_LOG_TTL_MS = 15_000;
@@ -62,7 +62,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
   router.get('/stream/:filename?', async (req, res) => {
     // One-liner for external-player regression diagnosis. Throttled so Range
     // probes from an active player don't flood the log.
-    const kind = req.params.filename === 'ultimate-fallback' ? 'UF'
+    const kind = req.params.filename === 'play-entry' ? 'play_entry'
       : req.query.t ? 'user_pick'
       : 'other';
     const hitKey = `${kind}::${req.params.filename ?? '-'}::${typeof req.query.t === 'string' ? req.query.t : ''}`;

@@ -11,7 +11,7 @@ One-command installers that automate the Docker Compose setups from
 | `auto-install-LAN-Windows.ps1` | Windows | [Scenario 2: LAN-Accessible](../INSTALLATION.md#scenario-2-lan-accessible) |
 
 Every script can be run with **no arguments**. The localhost scripts default
-the project directory to `./usenet-ultimate`. 
+the project directory to `./kaijuflow`. 
 
 The LAN scripts prompt for your
 DuckDNS subdomain and token if you don't pass them.
@@ -24,7 +24,7 @@ DuckDNS subdomain and token if you don't pass them.
   installer can reach the Docker socket without `sudo`.
 - The project directory is created **relative to your current directory**, not
   where the script lives. Run the script from the location where you want the
-  `usenet-ultimate/` folder created, or pass an explicit project-dir argument.
+  `kaijuflow/` folder created, or pass an explicit project-dir argument.
 
 - **LAN scripts only:** a free [DuckDNS](https://www.duckdns.org) account.
   Create a subdomain and copy your token from the top of the dashboard.
@@ -39,11 +39,11 @@ The commands below assume you are in the repository root.
 
 ## Localhost (single machine)
 
-Binds Usenet Ultimate + NzbDAV to localhost on one machine.
+Binds KaijuFlow + NzbDAV to localhost on one machine.
 
 **macOS / Linux**
 ```bash
-# no args: installs into ./usenet-ultimate
+# no args: installs into ./kaijuflow
 bash auto-installers/auto-install-localhost-Mac-Linux.sh             
 
 # custom directory
@@ -52,7 +52,7 @@ bash auto-installers/auto-install-localhost-Mac-Linux.sh /path/dir
 
 **Windows (PowerShell)**
 ```powershell
-# no args: installs into ./usenet-ultimate
+# no args: installs into ./kaijuflow
 ./auto-installers/auto-install-localhost-Windows.ps1
 
 # custom directory
@@ -104,7 +104,7 @@ bash auto-installers/auto-install-LAN-Mac-Linux.sh <duckdns-sub> <duckdns-token>
 Arguments:
 - `<duckdns-sub>`: the part before `.duckdns.org` (e.g. `myhomeuu`)
 - `<duckdns-token>`: your DuckDNS token (stored in a private `.env`)
-- project dir (optional): default `./usenet-ultimate`
+- project dir (optional): default `./kaijuflow`
 - lan ip (optional): default auto-detected
 
 ## After it finishes

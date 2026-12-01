@@ -478,7 +478,7 @@ async function waitForVerify(flight: VerifyFlight, stop?: AbortSignal): Promise<
 function fanOutRotationClears(): void {
   void import('./addon/index.js').then(m => m.clearSearchCache?.()).catch(err => console.warn('🔒 ⚠️ clearSearchCache failed:', err?.message));
   void import('./play/fallbackManager.js').then(m => m.clearFallbackGroups?.()).catch(err => console.warn('🔒 ⚠️ clearFallbackGroups failed:', err?.message));
-  void import('./play/ultimateFallback.js').then(m => m.cancelAllUltimateFallbacks?.()).catch(err => console.warn('🔒 ⚠️ cancelAllUltimateFallbacks failed:', err?.message));
+  void import('./play/playEntry.js').then(m => m.cancelAllPlayEntryWalks?.()).catch(err => console.warn('🔒 ⚠️ cancelAllPlayEntryWalks failed:', err?.message));
 }
 
 /**
@@ -488,7 +488,7 @@ function fanOutRotationClears(): void {
  *
  * `expectedIp` is the IP that was live when the search producing this grab ran.
  * It must be supplied by the caller (read from `result.searchExitIp` for a
- * grab, or from the CandidateState for an Ultimate Fallback submit). Per-result
+ * grab, or from the CandidateState for a Play entry submit). Per-result
  * binding is what protects against a newer search overwriting a global baseline
  * between rotation and grab.
  *
@@ -545,7 +545,7 @@ export async function verifyProxyCircuit(targetUrl: string, label: string, index
 
   // Concurrent verifies with the same expectedIp share one probe (saves a redundant
   // ipify round-trip), but the success log lives OUTSIDE this dedup so every caller
-  // emits one log line with its own label. Without that lift, a multi-candidate UF
+  // emits one log line with its own label. Without that lift, a multi-candidate Play entry
   // run only logs the first caller's verify and the rest pass through silently.
   let flight = verifyInflight.get(expectedIp);
   if (!flight) {

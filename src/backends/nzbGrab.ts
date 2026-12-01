@@ -1,7 +1,7 @@
 /**
  * NZB grab shared by every Backend (ADR 0003): the cached copy or an indexer
  * download through the proxy, then validation and grab tracking. The Backend's
- * prepare gets the NZB through grabSourceNzb (sourceNzb.ts); Best's Walk
+ * prepare gets the NZB through grabSourceNzb (sourceNzb.ts); the Play entry's Walk
  * grabs through walkGrab, which sorts failures the same way.
  */
 

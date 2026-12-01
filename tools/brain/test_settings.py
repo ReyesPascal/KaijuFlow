@@ -72,7 +72,7 @@ def make_copies(case, base=None, enabled=('ninjacentral', 'drunkenslug'), disabl
                 altmount_url='http://%s:8087' % HOST_IP, altkf_url=None):
     """A fake kaijuflow-test folder: KaijuFlow and its AltMount, the one setup (#187), plus the key file. KaijuFlow holds
     the sort and filter rules of rules() unless others are given (kf_rules: what goes into the config; {} for none), and its
-    Head start is on (ultimateFallback.whenToResolve, #206) unless kf_head_start is False (Best on a press). caps: KaijuFlow's and its AltMount's
+    Head start is on (play.whenToResolve, #206) unless kf_head_start is False (Best on a press). caps: KaijuFlow's and its AltMount's
     connection caps (KaijuFlow's None: its config names none); altkf_off: indexers its AltMount has switched off. host_ip:
     HOST_IP in the folder's .env, beside a secret; altmount_url: KaijuFlow's altmountUrl (None leaves either out)."""
     base = base or tempdir(case)
@@ -87,7 +87,7 @@ def make_copies(case, base=None, enabled=('ninjacentral', 'drunkenslug'), disabl
                              'providers': [{'name': 'p', 'host': 'h', 'username': SECRET, 'password': SECRET}]},
             'searchConfig': {'seasonPackAdditionalPages': 2, 'seriesPackAdditionalPages': 2},
             'cacheTTL': 9000, 'altmountApiKey': SECRET, 'easynewsEnabled': False, 'devDiagnostics': True,  # the dev switch (#280)
-            'ultimateFallback': HEAD_START_ON if kf_head_start else {'whenToResolve': 'on-tile-selection'},
+            'play': HEAD_START_ON if kf_head_start else {'whenToResolve': 'on-tile-selection'},
             **({} if altmount_url is None else {'altmountUrl': altmount_url})}))
     _put(os.path.join(td, '.env'), f'JWT_SECRET={SECRET}\nTEST_DIR={td}\n' + ('' if host_ip is None else f'HOST_IP={host_ip}\n'))
     for side, cap in (('altmount-kf', altkf_cap),):

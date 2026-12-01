@@ -1,10 +1,10 @@
 /**
- * Ultimate-Fallback: Best's sessions and the adapter that runs Best's Walk (walk.ts, GLOSSARY: Walk).
+ * The Play entry: its sessions and the adapter that runs its Walk (walk.ts, GLOSSARY: Walk).
  *
  * The Walk decides; this file runs its decisions: the library pre-check (the Backend's findPrepared, no NZB download),
  * the NZB grab, the Play-time check (playTimeCheck.ts) and the hand-off to the Backend (prepare, probe), and tells the
- * Walk what each answered. It also keeps Best's sessions (the promise a press of Best waits on), the Head start and
- * the claim a press makes on it. Runs only when the Backend has the ultimateFallback capability (AltMount: since #190).
+ * Walk what each answered. It also keeps the Play entry's sessions (the promise a press of the Play entry waits on), the Head start and
+ * the claim a press makes on it. Runs only when the Backend has the playEntry capability (AltMount: since #190).
  */
 
 import * as fs from 'fs';
@@ -23,7 +23,8 @@ import { getActiveBackend, PrepareCancelledError } from '../backends/index.js';
 import { sourceFailure, isSourceFailure } from '../backends/types.js';
 import { selectTimeoutMs, formatTimeoutSeconds, type TimeoutSet } from './timeoutDefaults.js';
 import type { FallbackCandidate, ReleaseSource, StreamData } from './types.js';
-import type { UltimateFallbackConfig } from '../types.js';
+import type { PlayConfig } from '../types.js';
+import { renameOldSessionsFile } from '../config/upstreamNames.js';
 import { formatBytes } from '../parsers/metadataParsers.js';
 import { checkSource, isHealthy, enabledHealthCheckProviders } from './playTimeCheck.js';
 import { Walk, WALK_MAX_GRABS, type WalkDecision, type WalkEvent } from './walk.js';
@@ -34,8 +35,8 @@ import { sureFirst, videoProof } from '../parsers/searchFlow.js';
 
 const activeSessions = new Map<string, AbortController>();
 
-// UF-vetted backup metadata for in-session serving (no TTL coupling with fallback groups).
-export interface UfBackupStream {
+// Play-entry-vetted backup metadata for in-session serving (no TTL coupling with fallback groups).
+export interface PlayBackupStream {
   nzbUrl: string;
   videoPath: string;
   title: string;
@@ -49,7 +50,7 @@ interface DeferredStream {
   resolve: (data: StreamData) => void;
   reject: (err: Error) => void;
   backupUrls?: Set<string>;   // NZB URLs of verified backups (for fallback loop prioritization)
-  backupStreams?: UfBackupStream[]; // Parallel array with videoPaths — UF tile serves these directly when primary breaks
+  backupStreams?: PlayBackupStream[]; // Parallel array with videoPaths — Play entry serves these directly when primary breaks
   lastVettedUrl?: string;      // Last NZB URL pulled into pool (for sequential resume point)
   resolvedData?: StreamData;   // Set on resolve so disk persistence can read settled state
   expiresAt?: number;          // Set on resolve; matches the in-memory cleanup timer
@@ -58,19 +59,19 @@ const sessionPromises = new Map<string, DeferredStream>();
 const cleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 // Resolved sessions outlive the addon process via disk persistence so that
-// a player reconnecting to /stream/ultimate-fallback?t=<envelope-with-sk>
+// a player reconnecting to /stream/play-entry?t=<envelope-with-sk>
 // after an addon restart still finds its session and gets a 302 to
 // /v?path=…. Mirrors the Source memory's (sourceMemory.ts: loaded at start,
 // saved on every change).
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000 + 30_000;
-const UF_SESSIONS_FILE = path.join(__dirname, '..', '..', 'config', 'uf-sessions.json');
-const UF_SESSIONS_SCHEMA_VERSION = 1;
+const PLAY_SESSIONS_FILE = path.join(__dirname, '..', '..', 'config', 'play-sessions.json');
+const PLAY_SESSIONS_SCHEMA_VERSION = 1;
 
 interface SerializedSession {
   version: number;
   sessionKey: string;
   streamData: StreamData;
-  backupStreams: UfBackupStream[];
+  backupStreams: PlayBackupStream[];
   backupUrls: string[];
   lastVettedUrl?: string;
   expiresAt: number;
@@ -79,10 +80,10 @@ interface SerializedSession {
 function loadSessionsFromDisk(): void {
   const now = Date.now();
   try {
-    const raw = JSON.parse(fs.readFileSync(UF_SESSIONS_FILE, 'utf-8')) as SerializedSession[];
+    const raw = JSON.parse(fs.readFileSync(PLAY_SESSIONS_FILE, 'utf-8')) as SerializedSession[];
     for (const entry of raw) {
-      if (entry.version !== UF_SESSIONS_SCHEMA_VERSION) {
-        console.warn(`⚠️  Discarding UF session (schema v${entry.version} != v${UF_SESSIONS_SCHEMA_VERSION})`);
+      if (entry.version !== PLAY_SESSIONS_SCHEMA_VERSION) {
+        console.warn(`⚠️  Discarding Play entry session (schema v${entry.version} != v${PLAY_SESSIONS_SCHEMA_VERSION})`);
         continue;
       }
       if (entry.expiresAt > now) {
@@ -107,7 +108,7 @@ function loadSessionsFromDisk(): void {
         }, ms));
       }
     }
-    if (sessionPromises.size) console.log(`💾 Loaded ${sessionPromises.size} UF session(s) from disk`);
+    if (sessionPromises.size) console.log(`💾 Loaded ${sessionPromises.size} Play entry session(s) from disk`);
   } catch {}
 }
 
@@ -117,7 +118,7 @@ function saveSessionsToDisk(): void {
   for (const [key, d] of sessionPromises) {
     if (d.resolvedData && d.expiresAt && d.expiresAt > now) {
       data.push({
-        version: UF_SESSIONS_SCHEMA_VERSION,
+        version: PLAY_SESSIONS_SCHEMA_VERSION,
         sessionKey: key,
         streamData: d.resolvedData,
         backupStreams: d.backupStreams ?? [],
@@ -127,9 +128,10 @@ function saveSessionsToDisk(): void {
       });
     }
   }
-  try { fs.writeFileSync(UF_SESSIONS_FILE, JSON.stringify(data, null, 2)); } catch {}
+  try { fs.writeFileSync(PLAY_SESSIONS_FILE, JSON.stringify(data, null, 2)); } catch {}
 }
 
+renameOldSessionsFile(path.dirname(PLAY_SESSIONS_FILE), path.basename(PLAY_SESSIONS_FILE));
 loadSessionsFromDisk();
 
 /** Get the session promise for a session key (used by stream handler lobby). */
@@ -138,8 +140,8 @@ export function getSessionPromise(sessionKey: string): Promise<StreamData> | nul
 }
 
 /** Get backup URLs, vetted streams, and last vetted URL for a session key. Used by the
- *  fallback loop (backupUrls prioritization) and the UF tile gate (backupStreams direct serve). */
-export function getSessionBackups(sessionKey: string): { backupUrls: Set<string>; backupStreams: UfBackupStream[]; lastVettedUrl?: string } | null {
+ *  fallback loop (backupUrls prioritization) and the Play entry gate (backupStreams direct serve). */
+export function getSessionBackups(sessionKey: string): { backupUrls: Set<string>; backupStreams: PlayBackupStream[]; lastVettedUrl?: string } | null {
   const deferred = sessionPromises.get(sessionKey);
   if (!deferred?.backupUrls?.size && !deferred?.backupStreams?.length) return null;
   return {
@@ -149,7 +151,7 @@ export function getSessionBackups(sessionKey: string): { backupUrls: Set<string>
   };
 }
 
-/** Check if any Ultimate-Fallback sessions are active. */
+/** Check if any Play entry sessions are active. */
 export function hasAnySessions(): boolean {
   return activeSessions.size > 0;
 }
@@ -171,16 +173,16 @@ export function clearResolvedSessions(): void {
     cleared++;
   }
   if (cleared > 0) {
-    console.log(`🧹 Cleared ${cleared} resolved UF session(s)`);
+    console.log(`🧹 Cleared ${cleared} resolved Play entry session(s)`);
     saveSessionsToDisk();
   }
 }
 
-/** Cancel all running Ultimate-Fallback sessions (called on settings change). */
-export function cancelAllUltimateFallbacks(): void {
+/** Cancel all running Play entry sessions (called on settings change). */
+export function cancelAllPlayEntryWalks(): void {
   const activeCount = activeSessions.size;
   if (activeCount > 0) {
-    console.warn(`👑 Cancelling ${activeCount} active Ultimate-Fallback session(s)`);
+    console.warn(`▶️ Cancelling ${activeCount} active Play entry session(s)`);
   }
   for (const [, controller] of activeSessions) {
     controller.abort();
@@ -193,16 +195,16 @@ export function cancelAllUltimateFallbacks(): void {
   // Reject pending deferreds so awaiting lobbies wake. DO NOT delete from
   // sessionPromises — resolved entries are cached primary streams; deleting
   // them severs in-flight playback for clients still polling the lobby URL.
-  // The per-session cleanup setTimeout in ultimateFallbackFromCandidates is
+  // The per-session cleanup setTimeout in playEntryFromCandidates is
   // the sole deletion path. Rejecting an already-resolved promise is a no-op.
   for (const [, deferred] of sessionPromises) {
-    deferred.reject(new Error('Ultimate-Fallback cancelled'));
+    deferred.reject(new Error('Play entry cancelled'));
   }
 }
 
 // ── Head start (#206) ───────────────────────────────────────────────
 
-/** Sessions a press of Best is waiting on, or played: claimed. Emptied as each session ends. */
+/** Sessions a press of the Play entry is waiting on, or played: claimed. Emptied as each session ends. */
 const claimedSessions = new Set<string>();
 
 /**
@@ -216,32 +218,32 @@ export function listAsked(sessionKey: string): void {
     if (key === sessionKey) continue;
     const played = sessionPromises.get(key)?.resolvedData !== undefined;
     if (!claimedSessions.has(key)) {
-      console.log(`👑 Ultimate-Fallback [${key}] Head start stopped: a newer list request [${sessionKey}] has it`);
+      console.log(`▶️ Play entry [${key}] Head start stopped: a newer list request [${sessionKey}] has it`);
     } else if (played) {
-      console.log(`👑 Ultimate-Fallback [${key}] Walk stopped: its video arrived and a newer list request [${sessionKey}] came`);
+      console.log(`▶️ Play entry [${key}] Walk stopped: its video arrived and a newer list request [${sessionKey}] came`);
     } else continue;
     controller.abort();
   }
 }
 
 /**
- * Head start (GLOSSARY): a title's stream list was asked for, so Best's check and prepare begin now in the
- * background (listAsked has stopped the one before). A title whose Best already runs or is done keeps that
+ * Head start (GLOSSARY): a title's stream list was asked for, so the Play entry's check and prepare begin now in the
+ * background (listAsked has stopped the one before). A title whose Play entry already runs or is done keeps that
  * session (a press joins it). `more`: the whole list's candidates, when a slower indexer is still to answer (#301);
  * its new ones join the Walk when they come.
  */
-export function headStart(play: PlayContext, candidates: FallbackCandidate[], settings: UltimateFallbackConfig, more?: Promise<FallbackCandidate[]>): void {
+export function headStart(play: PlayContext, candidates: FallbackCandidate[], settings: PlayConfig, more?: Promise<FallbackCandidate[]>): void {
   if ((candidates.length === 0 && !more) || sessionPromises.has(play.sessionKey)) return;
-  console.log(`👑 Ultimate-Fallback [${play.sessionKey}] Head start: checking Best's Sources before a press${more ? ' (more to come from a slower indexer)' : ''}`);
-  ultimateFallbackFromCandidates(play, candidates, settings, more)
-    .catch(err => console.error('❌ Ultimate-Fallback error (Head start):', err));
+  console.log(`▶️ Play entry [${play.sessionKey}] Head start: checking its Sources before a press${more ? ' (more to come from a slower indexer)' : ''}`);
+  playEntryFromCandidates(play, candidates, settings, more)
+    .catch(err => console.error('❌ Play entry error (Head start):', err));
 }
 
-/** A press of Best waits on this title's session: from now on it is a play, which no newer list request stops
+/** A press of the Play entry waits on this title's session: from now on it is a play, which no newer list request stops
  *  until its video has arrived (listAsked). */
 export function claimSession(sessionKey: string): void {
   if (!activeSessions.has(sessionKey) || claimedSessions.has(sessionKey)) return;
-  console.log(`👑 Ultimate-Fallback [${sessionKey}] Best pressed: a play now, no newer list request stops it`);
+  console.log(`▶️ Play entry [${sessionKey}] pressed: a play now, no newer list request stops it`);
   claimedSessions.add(sessionKey);
 }
 
@@ -262,13 +264,13 @@ async function runWithConcurrency<T>(tasks: (() => Promise<T>)[], limit: number)
   return results;
 }
 
-/** A Walk that ended with no Source to play (the list ran out or the Walk hit its grabs): a press of Best shows the failure video. */
+/** A Walk that ended with no Source to play (the list ran out or the Walk hit its grabs): a press of the Play entry shows the failure video. */
 export function walkFoundNothing(err: unknown): boolean {
   return (err as { walkEnded?: boolean } | null)?.walkEnded === true;
 }
 const nothingToPlay = (message: string) => Object.assign(new Error(message), { walkEnded: true });
 
-// ── The adapter: runs Best's Walk (walk.ts) against the NZB grab, the Play-time check and the Backend ──
+// ── The adapter: runs the Play entry's Walk (walk.ts) against the NZB grab, the Play-time check and the Backend ──
 
 /** What the adapter holds for one Source of the Walk: the Backend's job, what the check and the prepare found. */
 interface SourceRun {
@@ -286,16 +288,16 @@ interface SourceRun {
 
 
 /**
- * Best's Walk for a play (its play context, #246): the Head start's, or a press's that walks on its own. `more`: the
+ * The Play entry's Walk for a play (its play context, #246): the Head start's, or a press's that walks on its own. `more`: the
  * whole list's candidates, when the list went out before a slower indexer answered (#301). Until it comes the Walk is
  * open; then the candidates it does not hold join it, the sure ones after what it reached and before the maybes it
  * has not, the maybes last; a candidate it holds takes the late one's fields but its mark (a Release with its late
  * Sources). The late ones get no library pre-check.
  */
-export async function ultimateFallbackFromCandidates(
+export async function playEntryFromCandidates(
   play: PlayContext,
   candidates: FallbackCandidate[],
-  settings: UltimateFallbackConfig,
+  settings: PlayConfig,
   more?: Promise<FallbackCandidate[]>,
 ): Promise<void> {
   const { sessionKey, type: contentType, episodesInSeason } = play;
@@ -325,7 +327,7 @@ export async function ultimateFallbackFromCandidates(
   deferred.resolve = data => sessionResolve(data, data.sourceTitle ?? '');
   sessionPromises.set(sessionKey, deferred);
 
-  const tag = `👑 Ultimate-Fallback [${sessionKey}]`;
+  const tag = `▶️ Play entry [${sessionKey}]`;
   // The Play-time check: every Source is checked before the Backend gets it, whatever the
   // health-check switches say (GLOSSARY: Unchecked Source). With no enabled provider every
   // check answers an error, so nothing is handed over and the play shows the failure video.
@@ -624,12 +626,12 @@ export async function ultimateFallbackFromCandidates(
     // A run that ends with nothing to play settles its session whatever the way out (an early end such as every
     // Source remembered dead, or a stop), so a press waiting on it goes on at once. Settling twice does nothing.
     if (deferred.resolvedData === undefined) {
-      sessionReject(controller.signal.aborted ? new Error('Ultimate-Fallback stopped') : nothingToPlay('Ultimate-Fallback found no Source to play'));
+      sessionReject(controller.signal.aborted ? new Error('Play entry stopped') : nothingToPlay('The Play entry found no Source to play'));
     }
     // Persist end-of-pipeline state — captures final backup arrays + lastVettedUrl
-    // so a UF tile click after addon restart can serve from the vetted backups.
+    // so a Play entry click after addon restart can serve from the vetted backups.
     saveSessionsToDisk();
-    // A session that found nothing to play is dropped at once, so the next press of Best checks again
+    // A session that found nothing to play is dropped at once, so the next press of the Play entry checks again
     // (dead Sources stay remembered and are skipped).
     if (deferred.resolvedData === undefined && sessionPromises.get(sessionKey) === deferred) {
       sessionPromises.delete(sessionKey);

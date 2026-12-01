@@ -15,7 +15,6 @@ import axios from 'axios';
 import type { Config, IndexerCaps, SyncedIndexer } from '../types.js';
 import { capsOfReply } from '../parsers/newznabClient.js';
 import { CAPS_VERSION } from '../config/capsMigration.js';
-import { matchIndexerLogo } from '../utils/indexerHelpers.js';
 import { userAgent } from '../userAgent.js';
 
 interface IntegrationDeps {
@@ -58,10 +57,6 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
       const existing = new Map((config.syncedIndexers || []).map((i: SyncedIndexer) => [i.id, i]));
       const synced: SyncedIndexer[] = usenetIndexers.map((i: any) => {
         const prev = existing.get(i.id.toString());
-        const baseUrl = i.fields?.find((f: any) => f.name === 'baseUrl')?.value;
-        // Always re-match logo from presets on each sync
-        const logo = matchIndexerLogo(i.name, baseUrl);
-
         // Extract capabilities from Prowlarr's response
         const caps = i.capabilities;
         const paramMap: Record<string, string> = {
@@ -81,7 +76,6 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
           name: i.name,
           enabledForSearch: prev?.enabledForSearch ?? true,
           capabilities, // the IDs Kaiju Search asks it by (#285)
-          logo,
         };
       });
 
@@ -211,7 +205,6 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
             name: i.name,
             enabledForSearch: prev?.enabledForSearch ?? true,
             capabilities, // the IDs Kaiju Search asks it by (#285)
-            logo: matchIndexerLogo(i.name),
           };
         });
 

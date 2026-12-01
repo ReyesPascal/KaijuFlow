@@ -35,12 +35,12 @@ export function buildDateEpisodePattern(episodeAired: string | undefined): strin
 }
 
 /**
- * Ultimate Fallback (the Play entry, the Head start, walking on) is just how KaijuFlow plays (#332): it has no switch,
- * and runs whenever the Backend has the ultimateFallback capability (on for AltMount since #190). When on, it is the
+ * The Play entry, the Head start and walking on are just how KaijuFlow plays (#332): it has no switch,
+ * and runs whenever the Backend has the playEntry capability (on for AltMount since #190). When on, it is the
  * Play-time check (playTimeCheck.ts).
  */
-export function isUltimateFallbackActive(): boolean {
-  return backendCapabilities().ultimateFallback;
+export function isPlayEntryActive(): boolean {
+  return backendCapabilities().playEntry;
 }
 
 /**

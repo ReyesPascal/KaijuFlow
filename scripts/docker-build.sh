@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================================
-# Usenet Ultimate Docker Multi-Arch Build Script
+# KaijuFlow Docker Multi-Arch Build Script
 # ============================================================================
 #
 # NOTE: For full release workflow (version bump + build + git tag + GitHub
@@ -24,7 +24,7 @@
 
 set -e
 
-IMAGE_NAME="dsmart33/usenet-ultimate"
+IMAGE_NAME="reyespascal/kaijuflow"
 TAG="latest"
 PLATFORMS="linux/amd64,linux/arm64"
 ACTION=""
@@ -62,7 +62,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo "============================================"
-echo "Usenet Ultimate Docker Build"
+echo "KaijuFlow Docker Build"
 echo "============================================"
 echo "Image:     ${IMAGE_NAME}:${TAG}"
 echo "Platforms: ${PLATFORMS}"
@@ -70,11 +70,11 @@ echo "Action:    ${ACTION:-'build only (no push/load)'}"
 echo "============================================"
 
 # Ensure buildx builder exists for multi-arch
-if ! docker buildx inspect usenet-ultimate-builder >/dev/null 2>&1; then
+if ! docker buildx inspect kaijuflow-builder >/dev/null 2>&1; then
   echo "Creating buildx builder for multi-arch support..."
-  docker buildx create --name usenet-ultimate-builder --use --bootstrap
+  docker buildx create --name kaijuflow-builder --use --bootstrap
 else
-  docker buildx use usenet-ultimate-builder
+  docker buildx use kaijuflow-builder
 fi
 
 # Build

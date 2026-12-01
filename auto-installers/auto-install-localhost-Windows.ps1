@@ -1,20 +1,20 @@
 # ============================================================================
-# Usenet Ultimate - Localhost One-Click Install (Windows / PowerShell)
+# KaijuFlow - Localhost One-Click Install (Windows / PowerShell)
 # ============================================================================
 #
-# Sets up Usenet Ultimate + NzbDAV on a single machine, bound to localhost
+# Sets up KaijuFlow + NzbDAV on a single machine, bound to localhost
 # only. This is the "Scenario 1" setup from INSTALLATION.md, automated.
 #
 # For LAN or VPS deployments you need HTTPS (Stremio rejects plain-HTTP addon
 # URLs for any non-localhost host) - follow INSTALLATION.md instead.
 #
 # Usage (in PowerShell):
-#   ./auto-installers/auto-install-localhost-Windows.ps1                 # installs into ./usenet-ultimate
+#   ./auto-installers/auto-install-localhost-Windows.ps1                 # installs into ./kaijuflow
 #   ./auto-installers/auto-install-localhost-Windows.ps1 -ProjectDir D:\apps\uu
 #
 # The project directory is created relative to the directory you RUN the
 # script from (your current working directory), not where this script lives.
-# Running it from the repo root drops ./usenet-ultimate inside the repo - cd
+# Running it from the repo root drops ./kaijuflow inside the repo - cd
 # elsewhere first, or pass an absolute path, if you don't want that.
 #
 # If you get an execution-policy error, run once:
@@ -22,12 +22,12 @@
 # ============================================================================
 
 param(
-    [string]$ProjectDir = "usenet-ultimate"
+    [string]$ProjectDir = "kaijuflow"
 )
 
 $ErrorActionPreference = "Stop"
 
-$UuImage         = "ghcr.io/dsmart33/usenet-ultimate:latest"
+$UuImage         = "ghcr.io/reyespascal/kaijuflow:latest"
 $NzbdavImage     = "ghcr.io/nzbdav-dev/nzbdav:latest"
 $WatchtowerImage = "nickfedor/watchtower:latest"
 
@@ -266,9 +266,9 @@ if (Test-Path $ComposeFile) {
 
 @"
 services:
-  usenet-ultimate:
+  kaijuflow:
     image: $UuImage
-    container_name: usenet-ultimate
+    container_name: kaijuflow
     ports:
       - "127.0.0.1:${UiPort}:1337"
     volumes:
@@ -311,11 +311,11 @@ Invoke-DC up -d
 
 # --- 5. Done -----------------------------------------------------------------
 Write-Host ""
-Ok "Usenet Ultimate is starting."
+Ok "KaijuFlow is starting."
 Write-Host ""
 Write-Host "  Open:        http://localhost:$UiPort"
 Write-Host "  NzbDAV UI:   http://localhost:$NzbdavPort  (for its API key + WebDAV creds)"
-Write-Host "  Logs:        cd $ProjectDir; docker compose logs -f usenet-ultimate"
+Write-Host "  Logs:        cd $ProjectDir; docker compose logs -f kaijuflow"
 Write-Host "  Stop:        cd $ProjectDir; docker compose down"
 Write-Host ""
 Write-Host "Next: create your admin account in the browser, then follow the"

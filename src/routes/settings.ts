@@ -27,7 +27,6 @@ function buildConfigResponse(config: Config) {
       enabled: i.enabled,
       apiKey: i.apiKey,
       website: i.website,
-      logo: i.logo,
       caps: i.caps,
       pagination: i.pagination,
       maxPages: i.maxPages,
@@ -65,10 +64,10 @@ function buildConfigResponse(config: Config) {
     filters: config.filters,
     healthChecks: config.healthChecks,
     // Only the saved settings (#332): the wait times and the Sources checked at once are env only.
-    ultimateFallback: { whenToResolve: config.ultimateFallback?.whenToResolve, healthCheckIndexers: config.ultimateFallback?.healthCheckIndexers },
+    play: { whenToResolve: config.play?.whenToResolve, healthCheckIndexers: config.play?.healthCheckIndexers },
     // What the Head start costs, for the Playback page's switch (#333): the NZBs it grabs a title, the Sources checked
-    // at once (env only). Read only, and outside ultimateFallback so a save that sends the group back can't store it.
-    headStartDownloads: config.ultimateFallback?.candidateCount,
+    // at once (env only). Read only, and outside play so a save that sends the group back can't store it.
+    headStartDownloads: config.play?.candidateCount,
     autoPlay: config.autoPlay,
     entryStyle: config.entryStyle,
     syncedIndexers: config.syncedIndexers,

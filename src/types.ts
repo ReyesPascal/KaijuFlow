@@ -43,7 +43,6 @@ export interface UsenetIndexer {
   apiKey: string;    // Your API key
   enabled: boolean;  // Can turn indexers on/off
   website?: string;  // Website URL for getting API key
-  logo?: string;     // Logo/favicon URL
   caps?: IndexerCaps;  // Discovered capabilities from ?t=caps: the IDs Kaiju Search asks it by (#285)
   pagination?: boolean; // Enable paginated search (default false)
   maxPages?: number;    // Max extra pages to fetch when pagination enabled (1-10, default 3)
@@ -112,7 +111,7 @@ export interface Config {
   cardOrder?: string[];        // Dashboard card order
   filters?: FilterConfig;       // Sorting and filtering options (default/fallback)
   healthChecks?: HealthCheckConfig; // Health check settings for NZB verification
-  ultimateFallback?: UltimateFallbackConfig; // Ultimate-Fallback: combined fallback + health checking
+  play?: PlayConfig; // How KaijuFlow plays: the Play entry, the Head start, walking on
   autoPlay?: AutoPlayConfig;   // Auto-play / binge group settings
   entryStyle?: EntryStyle;     // How each stream list entry reads (#337; absent: Detailed)
   syncedIndexers?: SyncedIndexer[]; // Indexers synced from Prowlarr or NZBHydra
@@ -187,11 +186,10 @@ export interface HealthCheckConfig {
   verifyTlsCertificates: boolean; // Reject NNTP servers with invalid TLS certificates (finding 7; default on)
 }
 
-// Ultimate-Fallback: combines retry-on-failure with Health Checking for fastest resolution
 /** How the Play entry, the Head start and walking on play (always on since #332). Only `whenToResolve` and
  *  `healthCheckIndexers` are saved settings; the rest is env only, for the owner's tuning. */
-export interface UltimateFallbackConfig {
-  whenToResolve: 'on-results' | 'on-tile-selection';   // When to fire UF — on the list request (the Head start, default since #206) or on a press of Best
+export interface PlayConfig {
+  whenToResolve: 'on-results' | 'on-tile-selection';   // When the Play entry's Walk begins — on the list request (the Head start, default since #206) or on a press of the Play entry
   candidateCount: number;              // Sources the Play-time check checks at once, top down (1-10, default 3; env only)
   waitTimes: { movies: number; tv: number; seasonPack: number };  // Backend prepare wait times (0-90s, 0 = wait forever; env only)
   healthCheckIndexers?: Record<string, boolean>;
@@ -229,7 +227,6 @@ export interface SyncedIndexer {
   name: string;                     // Display name from remote service
   enabledForSearch: boolean;        // Include in searches
   capabilities?: IndexerCaps;       // The IDs Kaiju Search asks it by (#285)
-  logo?: string;
   pagination?: boolean;             // Enable paginated search (default false)
   additionalPages?: number;         // Additional pages to fetch when pagination enabled (1-10, default 3)
 }

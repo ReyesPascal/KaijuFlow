@@ -18,7 +18,7 @@ import re
 
 KAIJUFLOW = 'kaijuflow'
 # The setups in the page's words (CONTENT.md, GLOSSARY.md); the IDs are the run folders' side names.
-SETUP_NAMES = {'kaijuflow': 'KaijuFlow', 'uu': 'Usenet Ultimate', 'altmount-addon': 'AltMount direct',
+SETUP_NAMES = {'kaijuflow': 'KaijuFlow', 'uu': 'upstream', 'altmount-addon': 'AltMount direct',
                'kaijuflow-1page': 'KaijuFlow, one page'}
 MAX_STEPS, MIN_STEPS = 8, 4  # a ruler has at most 8 equal steps, and at least 4 where its end allows
 STEPS = (1, 2, 2.5, 5)  # times a power of ten: the step sizes a ruler may use
@@ -725,7 +725,7 @@ def setups_heading(m):
     kf, uu = by.get(KAIJUFLOW, {}).get('cold_start'), by.get('uu', {}).get('cold_start')
     if kf is None or uu is None:
         return 'How the setups compare'
-    return f'KaijuFlow starts {"faster than" if kf < uu else "slower than" if kf > uu else "as fast as"} Usenet Ultimate'
+    return f'KaijuFlow starts {"faster than" if kf < uu else "slower than" if kf > uu else "as fast as"} upstream'
 
 
 def setups_section(m):

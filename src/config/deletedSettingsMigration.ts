@@ -13,8 +13,8 @@ const DELETED: Record<string, string[]> = {
     'autoQueueMode'],
   // Backups (#192): only the Source being played is prepared, the next only when it fails. The list entry's attempts
   // cap (#228): a failed list entry walks on through the whole list, as the cap's default did.
-  ultimateFallback: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts',
-    // The old Ultimate Fallback group (#332): the main switch (the Play entry is always on), "when a clicked entry
+  play: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts',
+    // The old fallback group (#332): the main switch (the Play entry is always on), "when a clicked entry
     // fails" (walking on is the only way), the preference mode and both sets of wait times (env only), the Sources
     // checked at once (env only), the articles to sample (fixed at 3) and the archive switch.
     'enabled', 'userPickFallback', 'preferenceMode', 'candidateCount', 'sampleCount', 'archiveInspection',
@@ -33,10 +33,11 @@ const DELETED: Record<string, string[]> = {
 
 /** Settings deleted from every indexer entry (direct `indexers` and synced `syncedIndexers`), and why. */
 const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
-  // The per-indexer search methods (Kaiju Search, #285). Zyclops, deleted (#335).
-  indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'zyclops'],
-  // The per-indexer list-time check choice (#191), and the search methods (#285).
-  syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod'],
+  // The per-indexer search methods (Kaiju Search, #285). Zyclops, deleted (#335). The logo, which pointed at the old
+  // app's favicon proxy (#341, #340).
+  indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'zyclops', 'logo'],
+  // The per-indexer list-time check choice (#191), the search methods (#285) and the logo (#340).
+  syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'logo'],
 };
 
 /** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), the priority
@@ -57,7 +58,7 @@ export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_B
   // The search switches' and Zyclops's (#335).
   'URL_DEDUP', 'JUNK_FILTER', 'CACHE_EMPTY_RESULTS', 'ABSOLUTE_EPISODE_FALLBACK', 'PARALLEL_ALTERNATE_TITLE_SEARCH',
   'TVDB_PREFER_ENGLISH_TITLE', 'ALIAS_TITLE_FALLBACK', 'ZYCLOPS_ENDPOINT',
-  // The old Ultimate Fallback group (#332); its wait times and Sources checked at once stay as env.
+  // The old fallback group (#332), under its env names of then; its wait times and Sources checked at once stay as env.
   'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
   'ULTIMATE_FALLBACK_SAMPLE_COUNT', 'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT',
   'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT',

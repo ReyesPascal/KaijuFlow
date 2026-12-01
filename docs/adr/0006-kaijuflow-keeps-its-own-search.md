@@ -10,9 +10,9 @@ The addon lists faster because it checks nothing, and that is the whole differen
 |---|---|---|
 | AltMount's addon | 1.2 → 0.7 s | 8 → 8 of 10 |
 | KaijuFlow with AltMount | 9.2 → 4.7 s | 9 → 10 of 10 |
-| Usenet Ultimate with NzbDAV (today) | 8.9 → 4.4 s | 8 → 10 of 10 |
+| Upstream with NzbDAV (today) | 8.9 → 4.4 s | 8 → 10 of 10 |
 
-- The addon failed the same two top picks in both runs (HTTP 503 after its own article check): it keeps no dead marks, so a bad Source stays at the top. KaijuFlow marked its one cold miss dead and played 10 of 10 the second time, like Usenet Ultimate.
+- The addon failed the same two top picks in both runs (HTTP 503 after its own article check): it keeps no dead marks, so a bad Source stays at the top. KaijuFlow marked its one cold miss dead and played 10 of 10 the second time, like upstream.
 - The addon asks each indexer for one page of 100 results and removes duplicates; KaijuFlow pages through everything (281 Sources against 156 at the median).
 - The addon's relevance filter dropped 191 of 193 results for Blade Runner 2049 (`Dropped irrelevant Stremio releases`, the year-like "2049" in the title). Not reported upstream: it does not affect KaijuFlow.
 - A health-checked list costs 4 to 9 s. On a TV a list that takes a few seconds beats a play button that fails.

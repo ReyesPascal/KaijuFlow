@@ -150,9 +150,9 @@ class ApplyCommittedFileTest(unittest.TestCase):
         td = make_copies(self, kf_head_start=False, kf_rules=brainrun.load_expected_settings()[0]['settings'])
         code, text = apply(td, 'kaijuflow')
         self.assertEqual(code, 0, text)
-        self.assertEqual(text.splitlines()[1:], ['KaijuFlow: ultimateFallback.whenToResolve: "on-tile-selection" -> "on-results"',
+        self.assertEqual(text.splitlines()[1:], ['KaijuFlow: play.whenToResolve: "on-tile-selection" -> "on-results"',
                                                  'KaijuFlow: 1 setting changed in config/config.json.'])
-        self.assertEqual(json.loads(read(os.path.join(td, 'config/config.json')))['ultimateFallback']['whenToResolve'], 'on-results')
+        self.assertEqual(json.loads(read(os.path.join(td, 'config/config.json')))['play']['whenToResolve'], 'on-results')
 
     def test_after_applying_to_every_copy_the_preflight_finds_no_difference(self):
         cfg = make_cfg(self.td, expected_settings=None)

@@ -1,8 +1,8 @@
 # ============================================================================
-# Usenet Ultimate - LAN One-Click Install (Windows / PowerShell)
+# KaijuFlow - LAN One-Click Install (Windows / PowerShell)
 # ============================================================================
 #
-# Sets up Usenet Ultimate + NzbDAV + Caddy so the addon is reachable over
+# Sets up KaijuFlow + NzbDAV + Caddy so the addon is reachable over
 # HTTPS from other devices on your home network (phone, TV, laptop). This is
 # the "Scenario 2" setup from INSTALLATION.md, automated.
 #
@@ -23,7 +23,7 @@
 #
 # The project directory is created relative to the directory you RUN the
 # script from (your current working directory), not where this script lives.
-# Running it from the repo root drops ./usenet-ultimate inside the repo - cd
+# Running it from the repo root drops ./kaijuflow inside the repo - cd
 # elsewhere first, or pass an absolute path, if you don't want that.
 #
 # If you get an execution-policy error, run once:
@@ -34,14 +34,14 @@
 param(
     [Parameter(Mandatory=$true)][string]$DuckdnsSubdomain,
     [Parameter(Mandatory=$true)][string]$DuckdnsToken,
-    [string]$ProjectDir = "usenet-ultimate",
+    [string]$ProjectDir = "kaijuflow",
     [string]$LanIp = ""
 )
 
 # Exit on any error.
 $ErrorActionPreference = "Stop"
 
-$UuImage         = "ghcr.io/dsmart33/usenet-ultimate:latest"
+$UuImage         = "ghcr.io/reyespascal/kaijuflow:latest"
 $NzbdavImage     = "ghcr.io/nzbdav-dev/nzbdav:latest"
 $WatchtowerImage = "nickfedor/watchtower:latest"
 
@@ -324,7 +324,7 @@ Backup-File "Caddyfile"
 
 	@uu host uu.{`$DUCKDNS_SUBDOMAIN}.duckdns.org
 	handle @uu {
-		reverse_proxy usenet-ultimate:1337
+		reverse_proxy kaijuflow:1337
 	}
 
 	@nzbdav host nzbdav.{`$DUCKDNS_SUBDOMAIN}.duckdns.org
@@ -351,7 +351,7 @@ services:
     build:
       context: .
       dockerfile: caddy.Dockerfile
-    image: usenet-ultimate-caddy-duckdns:latest
+    image: kaijuflow-caddy-duckdns:latest
     container_name: caddy
     ports:
       - "${HttpsPort}:443"
@@ -362,11 +362,11 @@ services:
       - ./caddy-config:/config
     restart: unless-stopped
     depends_on:
-      - usenet-ultimate
+      - kaijuflow
 
-  usenet-ultimate:
+  kaijuflow:
     image: $UuImage
-    container_name: usenet-ultimate
+    container_name: kaijuflow
     expose:
       - "1337"
     environment:
@@ -412,7 +412,7 @@ Invoke-DC up -d --build
 $AddonHost  = "uu.$DuckdnsSubdomain.duckdns.org"
 $NzbdavHost = "nzbdav.$DuckdnsSubdomain.duckdns.org"
 Write-Host ""
-Ok "Usenet Ultimate is starting on your LAN."
+Ok "KaijuFlow is starting on your LAN."
 Write-Host ""
 Write-Host "  Open (Stremio + UI):  https://$AddonHost"
 Write-Host "  NzbDAV UI:            https://$NzbdavHost"

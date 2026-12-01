@@ -77,7 +77,7 @@ There are 138 of each since #249. Example: `{"step":"list_filter","ms":..,"ok":t
 - `→ Blocked: no video or archive file named (largest: …)` (1)
 - `→ Blocked: disc image (…)` (code only)
 
-The second copy is the Walk's line with the full release (`src/play/ultimateFallback.ts:384`), for example `👑 Ultimate-Fallback [<session>:series:tt0052520:2:6] ❌ #3 not healthy (Archive header unreadable) — The Twilight Zone (1959) Season 2 Complete …`. Its counts are Archive header unreadable 160, Encrypted archive (password in NZB) 91, `Missing N of N segments` 19, No video files in archive 16, RAR4 archive 16, and `Check failed: All providers failed to connect` 1.
+The second copy is the Walk's line with the full release (`src/play/playEntry.ts:384`), for example `▶️ Play entry [<session>:series:tt0052520:2:6] ❌ #3 not healthy (Archive header unreadable) — The Twilight Zone (1959) Season 2 Complete …`. Its counts are Archive header unreadable 160, Encrypted archive (password in NZB) 91, `Missing N of N segments` 19, No video files in archive 16, RAR4 archive 16, and `Check failed: All providers failed to connect` 1.
 
 The NNTP answer shows only on the archive-inspection warning: `⚠️ Archive inspection failed (Newshosting): Article not found: 430 No Such Article` (204 lines) or `⚠️ Archive inspection failed (Newshosting): getaddrinfo EAI_AGAIN news.newshosting.com` (1). Sampling prints `Checking 3 segments across 1 provider(s)` and then `Result: 0/3 found ()`. A provider outage prints `Pool check failed: Error: getaddrinfo EAI_AGAIN news.newshosting.com` (`src/health/articleChecker.ts:198`) and `❌ Health check error for <url> All providers failed to connect` (`healthCheckPipeline.ts:388`).
 
@@ -91,7 +91,7 @@ A trap: **"Archive header unreadable" means two different things.** `whyAltMount
 
 **Step line.** `nzb_fetch` (`src/backends/sourceNzb.ts:46`). Its fields are `source, title, ms, ok, t, ref`. There are 636 lines, all `ok:true`: a grab that throws writes `ok:false`, but none in these logs did. The line carries no byte count and no HTTP status. Walk grabs (`walkGrab`, `src/backends/nzbGrab.ts:132`) write no step line at all. The prepare's later `nzb_fetch` then finds the NZB in the cache, which is why it takes 2 ms in chain A (§3), so in a Walk the real grab's time and outcome are in free text only.
 
-**Free text.** `📥 Downloading NZB from indexer: <url>...` is followed by `✅ NZB downloaded (4483659 bytes)` or `💾 Using cached NZB from health check (N bytes)`. A failure prints `👑 Ultimate-Fallback [...] ❌ Grab failed for #N <release>: <message>` (`ultimateFallback.ts:450`), where the message is one of these (`src/backends/nzbGrab.ts:48–112`):
+**Free text.** `📥 Downloading NZB from indexer: <url>...` is followed by `✅ NZB downloaded (4483659 bytes)` or `💾 Using cached NZB from health check (N bytes)`. A failure prints `▶️ Play entry [...] ❌ Grab failed for #N <release>: <message>` (`playEntry.ts:450`), where the message is one of these (`src/backends/nzbGrab.ts:48–112`):
 
 - `Failed to download NZB from <indexer>: <status> (indexer unavailable, Source kept)` for a 429 or 5xx. Real example: `Failed to download NZB from NinjaCentral: 503 Service Unavailable (indexer unavailable, Source kept)`, grouped-250.
 - `… (indexer refused us, check its API key; Source kept)` for a 401 or 403.
@@ -129,7 +129,7 @@ After the first refusal comes `⏭️ NinjaCentral refused a grab: skipped for t
 
 **Step line.** `import_wait` (`altmount.ts:273`) with `includes_upload: true`, because one request uploads and waits. The `upload` step is declared in `STEP_NAMES` but never written. Its fields are `source, title, ms, ok, t, ref, includes_upload` and `job` on success only. There are 538 lines, 16 `ok:false`. Example: `{"step":"import_wait","source":"NinjaCentral","ms":9458,"ok":false,"t":"2026-11-21T00:30:47.154Z","title":"The.Twilight.Zone.(1959).S02.(1080p.BDRip.x265.10bit.FLAC.2.0.-.Frys).[TAoE]","includes_upload":true}`. The line has no HTTP status, no reason and no job.
 
-**Free text.** `📤 Sending Source to AltMount (waits up to 300s)`, then either `✅ AltMount prepared the Source (<status>)` or the thrown message, which `prepare` prints in the Walk as `[prepare #N] ❌ Failed: <message>` and `❌ Prepare failed for #N <release>` (`ultimateFallback.ts:433–434`), and the clicked-entry path as `❌ Stream failed [i/n] <release>: <message>` and `❌ All N candidate(s) exhausted, serving failure video` (`streamHandler.ts:861,908,941`). The messages (`altmount.ts:284–309`) are:
+**Free text.** `📤 Sending Source to AltMount (waits up to 300s)`, then either `✅ AltMount prepared the Source (<status>)` or the thrown message, which `prepare` prints in the Walk as `[prepare #N] ❌ Failed: <message>` and `❌ Prepare failed for #N <release>` (`playEntry.ts:433–434`), and the clicked-entry path as `❌ Stream failed [i/n] <release>: <message>` and `❌ All N candidate(s) exhausted, serving failure video` (`streamHandler.ts:861,908,941`). The messages (`altmount.ts:284–309`) are:
 
 - `AltMount is not reachable (…)`: not the Source's fault.
 - `AltMount did not finish preparing within Ns` (408; 1 seen).
@@ -158,7 +158,7 @@ A real one: `❌ Stream failed [1/1] The.Twilight.Zone.(1959).S02.(1080p.BDRip.x
 
 ### 1.8 Played on, or failed
 
-**Step lines.** `played` (`streamHandler.ts:182`, through `logPlayedOnce`, once per press per 15 s) and `play_failed` (`streamHandler.ts:862,909`; `ultimateFallback.ts:435`). Their fields are `step, source, title, ms:0, ok, t` and, for `play_failed`, `reason`. There are 98 `played` lines. **They carry no `ref`**, because they are written in the HTTP route outside `withStepRef`, so they belong to a visit by time only. Example: `{"step":"played","source":"NinjaCentral","ms":0,"ok":true,"t":"…","title":"…"}`.
+**Step lines.** `played` (`streamHandler.ts:182`, through `logPlayedOnce`, once per press per 15 s) and `play_failed` (`streamHandler.ts:862,909`; `playEntry.ts:435`). Their fields are `step, source, title, ms:0, ok, t` and, for `play_failed`, `reason`. There are 98 `played` lines. **They carry no `ref`**, because they are written in the HTTP route outside `withStepRef`, so they belong to a visit by time only. Example: `{"step":"played","source":"NinjaCentral","ms":0,"ok":true,"t":"…","title":"…"}`.
 
 There is **no `play_failed` line in any run log**. The only run since #242 with a prepare in it, grouped-250, had no failed import. The `cause` values in older `raw.json` files were read from free text before #242. The shape, from the code: `{"step":"play_failed","source":"NinjaCentral","title":"<release>","ms":0,"ok":false,"reason":"<stepReason(err)>"}`.
 
@@ -303,7 +303,7 @@ A sign should be a stable string or field that names the kind of failure, with n
 24. `first-byte-gone`: `First byte failed:` with a 404 or 410, or `Video file not servable (404|410)`.
 25. `first-byte-kept`: `First byte failed (…); the Source is kept`.
 26. `wrong-title`: `quickcheck.judge`'s `the wrong title played: … (` followed by its `why` text with the release removed.
-27. `walk-ran-out` and `walk-ceiling`: `❌ Exhausted all N candidates`, `Walk stopped: N grabs, the most one Walk makes`, or the error `Ultimate-Fallback found no Source to play`.
+27. `walk-ran-out` and `walk-ceiling`: `❌ Exhausted all N candidates`, `Walk stopped: N grabs, the most one Walk makes`, or the error `Play entry found no Source to play`.
 
 **Never a sign:** `First segment has no data`, `No files with allowed extensions found` on its own, `subscriber channel full`, the Go heap warning, and any `ok:true` `unscramble` line on its own.
 

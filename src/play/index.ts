@@ -1,6 +1,6 @@
 /**
- * Play module: stream handling, caches and Ultimate Fallback.
- * Re-exports the public symbols of the stream handler, caches and Ultimate Fallback.
+ * Play module: stream handling, caches and the Play entry.
+ * Re-exports the public symbols of the stream handler, caches and the Play entry.
  */
 
 // Types
@@ -18,11 +18,11 @@ export { getOrCreateStream, isStreamCached, evictReadyByVideoPath, clearTimeoutE
 // Cache utilities
 export { getCacheStats, clearStreamCache, clearReadyCache, forgetDeadSources, deleteCacheEntry, getCacheEntries, saveCacheToDisk } from './cacheUtils.js';
 
-// Ultimate-Fallback (combined retry-on-failure + health checking pipeline)
-export { headStart, listAsked, ultimateFallbackFromCandidates, cancelAllUltimateFallbacks, getSessionPromise, hasAnySessions, clearResolvedSessions } from './ultimateFallback.js';
+// The Play entry: its sessions and the adapter that runs its Walk
+export { headStart, listAsked, playEntryFromCandidates, cancelAllPlayEntryWalks, getSessionPromise, hasAnySessions, clearResolvedSessions } from './playEntry.js';
 
 // Shared utilities
-export { isUltimateFallbackActive } from './utils.js';
+export { isPlayEntryActive } from './utils.js';
 
 // Stream handler (Express endpoint)
 export { handleStream } from './streamHandler.js';

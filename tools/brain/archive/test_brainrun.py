@@ -1037,7 +1037,7 @@ class BrowsePauseVisitTest(unittest.TestCase):
 
     def test_the_best_entry_on_top_is_played_but_is_no_source(self):
         # #190: KaijuFlow's list is the Best entry (the play address its list gives it, streamBuilder.ts) and the Sources
-        best = 'http://kf/stremio/k/play/stream/ultimate-fallback?t=abc'
+        best = 'http://kf/stremio/k/play/stream/play-entry?t=abc'
         out, events = self.visit({'streams': [{'url': best}, {'url': 'http://kf/stremio/k/play/stream/a.mkv?t=x'},
                                               {'url': 'http://kf/stremio/k/play/stream/b.mkv?t=y'}]})
         self.assertEqual(out['sources'], 2)

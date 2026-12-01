@@ -16,7 +16,7 @@ from test_settings import tempdir
 
 
 def runs_fixture(failing=False):
-    """KaijuFlow, Usenet Ultimate and AltMount direct on one title, every round: the setups the targets are held against."""
+    """KaijuFlow, upstream and AltMount direct on one title, every round: the setups the targets are held against."""
     visits = []
     for rnd in (1, 2):
         for phase in ('cold', 'warm'):
@@ -123,15 +123,15 @@ class TargetsTest(unittest.TestCase):
         measured, verdict = rows['Warm start within 0.05 s of AltMount direct']
         self.assertEqual((measured, verdict['result'], verdict['slower_s']),
                          ('KaijuFlow 2.00 s, AltMount direct 1.00 s', pt.NOT_MET, 1.0))
-        measured, verdict = rows['Cold start no slower than Usenet Ultimate']
+        measured, verdict = rows['Cold start no slower than upstream']
         self.assertEqual((measured, verdict['result'], verdict['slower_s']),
-                         ('KaijuFlow 3.00 s, Usenet Ultimate 2.50 s', pt.NOT_MET, 0.5))
+                         ('KaijuFlow 3.00 s, upstream 2.50 s', pt.NOT_MET, 0.5))
         self.assertEqual(verdict['noise'], {'phase': 'cold', 'rounds': (4.0, 2.0), 'by': 0.5})  # the rounds differ by more
         self.assertEqual(sum(1 for _, v in rows.values() if v['result'] == pt.MET), 2)  # the warm list, and the plays
 
     def test_a_met_target_can_be_inside_the_noise_too(self):
         _, verdict = self.verdicts(**{'kaijuflow cold 1 start_s': 4.0, 'kaijuflow cold 2 start_s': 2.0,
-                                      'uu cold 1 start_s': 3.5, 'uu cold 2 start_s': 3.5})['Cold start no slower than Usenet Ultimate']
+                                      'uu cold 1 start_s': 3.5, 'uu cold 2 start_s': 3.5})['Cold start no slower than upstream']
         self.assertEqual((verdict['result'], verdict['noise']), (pt.MET, {'phase': 'cold', 'rounds': (4.0, 2.0), 'by': 0.5}))
 
     def test_with_a_margin_the_noise_is_held_against_the_distance_to_the_margin(self):
@@ -194,7 +194,7 @@ class TargetsTest(unittest.TestCase):
             pt.load_targets(os.path.join(tempdir(self), 'targets.json'))
 
     def test_an_entry_the_tools_cannot_judge_is_named(self):
-        entry = {'target': 'Cold start no slower than Usenet Ultimate', 'measure': 'cold start', 'against': 'uu', 'margin': 0}
+        entry = {'target': 'Cold start no slower than upstream', 'measure': 'cold start', 'against': 'uu', 'margin': 0}
         bad = [({'measure': 'cold sprint'}, 'entry 2: the measure "cold sprint" is not known'),
                ({'margin': 'small'}, 'entry 2: the margin is not a number from 0 up'),
                ({'margin': -1}, 'entry 2: the margin is not a number from 0 up'),
