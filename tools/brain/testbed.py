@@ -55,6 +55,9 @@ CACHE_FILES = ("healthy-nzbs.json", "dead-nzbs.json")
 # them, or a cold round would replay a Source the reset AltMount no longer holds (#190).
 SESSIONS_FILE = "play-sessions.json"
 OLD_SESSIONS_FILE = "uf-sessions.json"  # its name before #340; KaijuFlow moves it to SESSIONS_FILE at start
+# Search memory (#387): how each show's played Source was found. A reset removes it as it restores Source memory, or a
+# round would ask a show the way an earlier round's play found it.
+SEARCH_MEMORY_FILE = "search-memory.json"
 
 
 def compose_cmd(test_dir, verb, *services):
@@ -120,6 +123,7 @@ def _restore(test_dir, side):
         _rm(os.path.join(conf, "stats.json"))
         _rm(os.path.join(conf, SESSIONS_FILE))
         _rm(os.path.join(conf, OLD_SESSIONS_FILE))
+        _rm(os.path.join(conf, SEARCH_MEMORY_FILE))
 
 
 def reset(test_dir, sides=None, runner=_run, wait=wait_ready, log=None):
@@ -227,6 +231,8 @@ def _check_cache(test_dir, side, _http):
         held = []
     if held:
         out.append("%s: %s holds %d entries" % (side, SESSIONS_FILE, len(held)))
+    if os.path.exists(os.path.join(test_dir, SIDES[side]["conf"], SEARCH_MEMORY_FILE)):
+        out.append("%s: %s is left from an earlier round" % (side, SEARCH_MEMORY_FILE))
     return out
 
 

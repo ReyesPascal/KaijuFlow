@@ -39,7 +39,8 @@ export interface ResolvedTitleInfo {
   /** Additional title variants for text search (e.g. Cinemeta title when different from resolved) */
   additionalTitles?: string[];
   /** Where each other name searched by (`additionalTitles`, `searchAliases`) came from: what found a Source names it
-   *  (#380, Kaiju Search's FoundBy). */
+   *  (#380, Kaiju Search's FoundBy). The names not searched by (`knownNames`) too: Search memory keeps one a played
+   *  release is named by with its origin (#387). */
   nameOrigins?: Record<string, NameFrom>;
   /** An anime's later season or cour as AniList names it (#385): its entry's romaji and the episode in it, asked in that
    *  numbering ("Sousou no Frieren 2nd Season 05"). */
@@ -477,6 +478,9 @@ export async function resolveTitle(
   from(cinemetaTitle, cinemetaFrom);
   from(tvdbNativeTitle, 'native');
   for (const alias of searchAliases ?? []) from(alias, 'tvdb');
+  // The names not asked by too (Search Flow's proof): Search memory keeps a played release's name with its origin (#387).
+  for (const alias of tvdbAliases ?? []) from(alias, 'tvdb');
+  if (type === 'movie') for (const alt of tmdb?.alternativeTitles ?? []) from(alt, 'tmdb');
 
   // An anime is asked by its top 3 other names, the rest only Search Flow's proof (#383): every place's names, TVDB's
   // and TMDB's too. They take the place of the other names above (and of TVDB's native name and aliases, which an
@@ -496,7 +500,10 @@ export async function resolveTitle(
     searchAliases = undefined;
     for (const name of Object.keys(nameOrigins)) delete nameOrigins[name];
     for (const n of asked) nameOrigins[n.name] = n.from;
-    const proof = [...known.map(n => n.name), ...(anilist?.synonyms ?? []).filter(isReleaseName)];
+    for (const n of known) if (!(n.name in nameOrigins)) nameOrigins[n.name] = n.from;
+    const synonyms = (anilist?.synonyms ?? []).filter(isReleaseName);
+    for (const name of synonyms) if (!(name in nameOrigins)) nameOrigins[name] = 'anilist';
+    const proof = [...known.map(n => n.name), ...synonyms];
     knownNames.splice(0, knownNames.length, ...new Set(proof.filter(n => n !== title && !asked.some(a => a.name === n))));
     console.log(`🎌 Anime other names: ${asked.map(n => `"${n.name}" (${n.from})`).join(', ') || 'none'}${known.length ? `; ${known.length} more for Search Flow's proof` : ''}`);
   }
@@ -514,6 +521,7 @@ export async function resolveTitle(
       searchAliases = undefined;
       for (const name of Object.keys(nameOrigins)) delete nameOrigins[name];
       for (const n of asked) nameOrigins[n.name] = n.from;
+      for (const n of known) if (!(n.name in nameOrigins)) nameOrigins[n.name] = n.from;
       const proof = [...knownNames, ...before, ...known.map(n => n.name)].filter(n => n !== title && !additionalTitles!.includes(n));
       knownNames.splice(0, knownNames.length, ...new Set(proof));
       console.log(`🌐 Foreign other names: ${asked.map(n => `"${n.name}" (${n.from})`).join(', ')}${known.length ? `; ${known.length} more for Search Flow's proof` : ''}`);

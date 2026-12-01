@@ -36,9 +36,19 @@ export type Numbering = 'season' | 'absolute' | 'date' | 'own';
  * query whose way is not known (a result nothing tagged). The search step lines name each, so a check report counts,
  * per way, the played Sources only it found (tools/brain/quickcheck.py, way_rows).
  */
-export type FoundBy = `id:${Exclude<SearchWay, 'text'>}` | NameWay | `${NameWay} "${string}"` | 'name';
+export type FoundBy = `id:${Exclude<SearchWay, 'text'>}` | NameWay | `${NameWay} "${string}"` | MemoryWay | 'name';
 /** A name way without the name: where the name came from, and an episode's numbering. */
 type NameWay = `name:${NameFrom}` | `name:${NameFrom}:${Numbering}`;
+/** The way Search memory remembered for the show (#387): its name's origin, its numbering and the name itself (the main
+ *  name's without it), in place of the name way of that one query, so a check report counts what Search memory found. */
+export type MemoryWay = `memory:${NameFrom}:${Numbering}` | `memory:${NameFrom}:${Numbering} "${string}"`;
+
+/** The way a show's played Source was found, as Search memory keeps it (GLOSSARY: Search memory, #387): the name (the
+ *  main one or another), where it came from and the episode's numbering. */
+export interface RememberedWay { name: string; from: NameFrom; numbering: Numbering }
+
+/** Whether Search memory's way found a Source. */
+export const isMemoryWay = (way: string): boolean => way.startsWith('memory:');
 
 /** Whether a way is by an ID (Search Flow's ID proof, #286). */
 export const isIdWay = (way: string): boolean => way.startsWith('id');
@@ -46,23 +56,42 @@ export const isIdWay = (way: string): boolean => way.startsWith('id');
 /** The way of asking by an ID. */
 export const idWay = (way: Exclude<SearchWay, 'text'>): FoundBy => `id:${way}`;
 
-/** The names a title's search asks by: its main name, and where each other name came from (the title lookup's). */
-interface Naming { main: string; origins: Record<string, NameFrom> }
+/** The names a title's search asks by: its main name, where each other name came from (the title lookup's), and the
+ *  way Search memory holds for the show (`remembered`; `asked` once a query asked it). */
+interface Naming { main: string; origins: Record<string, NameFrom>; remembered?: RememberedWay; asked: boolean }
 const naming = new AsyncLocalStorage<Naming>();
 
-/** Run a title's search with its names' origins known to `nameWay` inside it. */
-export function withNames<T>(ctx: { title: string; nameOrigins?: Record<string, NameFrom> }, fn: () => T): T {
-  return naming.run({ main: ctx.title, origins: ctx.nameOrigins ?? {} }, fn);
+/** Run a title's search with its names' origins, and the way Search memory holds for it, known to `nameWay` inside it.
+ *  `fn` is told whether a query asked the remembered way. */
+export function withNames<T>(ctx: { title: string; nameOrigins?: Record<string, NameFrom>; remembered?: RememberedWay }, fn: (memoryAsked: () => boolean) => T): T {
+  const store: Naming = { main: ctx.title, origins: ctx.nameOrigins ?? {}, remembered: ctx.remembered, asked: false };
+  return naming.run(store, () => fn(() => store.asked));
 }
 
 /** The way of asking by `name` (and, for an episode, its numbering) in the current title's search: the main name is
  *  `main`, another name is named by where it came from and by itself (#383); a name of unknown origin counts as the
- *  main name's. */
+ *  main name's. The way Search memory holds for the show is named `memory:` instead (#387). */
 export function nameWay(name: string, numbering?: Numbering): FoundBy {
   const n = naming.getStore();
   const from: NameFrom | undefined = !n || name === n.main ? undefined : n.origins[name];
+  const m = n?.remembered;
+  if (n && m && numbering && m.numbering === numbering && (m.name === name || numbering === 'own')) {
+    n.asked = true;
+    return m.from === 'main' ? `memory:main:${numbering}` : `memory:${m.from}:${numbering} "${name}"`;
+  }
   const way: NameWay = numbering ? `name:${from ?? 'main'}:${numbering}` : `name:${from ?? 'main'}`;
   return from ? `${way} "${name}"` : way;
+}
+
+/** The way of asking by an anime's own cour's name in that cour's numbering (#384, its Manami name; a later season's
+ *  AniList name, #385), or Search memory's when it remembered that numbering for the show (#387). */
+export function ownCourWay(name: string, from: 'manami' | 'anilist' = 'manami'): FoundBy {
+  const n = naming.getStore();
+  if (n?.remembered?.numbering === 'own') {
+    n.asked = true;
+    return `memory:${n.remembered.from}:own "${name}"`;
+  }
+  return `name:${from}:own "${name}"`;
 }
 
 /** Ways in their order on a Source: ID ways first, then name ways, each kept in the order found. */

@@ -69,6 +69,7 @@ class Bed:
         write(d + "/config/stats.json", "{}")
         write(d + "/config/play-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')
         write(d + "/config/uf-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')  # its name before #340
+        write(d + "/config/search-memory.json", '{"tt1": {"name": "Frieren"}}')  # #387
         write(d + "/config/config.json", '{"keep": true}')
         # a stopped test copy of the runs before #185: nothing here touches it (#187)
         write(d + "/uu/config/healthy-nzbs.json", '{"a": 1}')
@@ -173,6 +174,7 @@ class Reset(unittest.TestCase):
         self.assertFalse(os.path.exists(d + "/config/stats.json"))
         self.assertFalse(os.path.exists(d + "/config/play-sessions.json"), "the Play entry's remembered plays go too (#190)")
         self.assertFalse(os.path.exists(d + "/config/uf-sessions.json"), "under their name before #340 too")
+        self.assertFalse(os.path.exists(d + "/config/search-memory.json"), "Search memory goes as Source memory does (#387)")
         self.assertEqual(read(d + "/uu/config/healthy-nzbs.json"), '{"a": 1}')
         self.assertEqual(sorted(c[-1] for c in runner.calls if c[-2] == "stop"), ["altmount-kf", "kaijuflow"])
 
@@ -233,6 +235,11 @@ class CheckEmpty(unittest.TestCase):
         write(self.bed.dir + "/config/healthy-nzbs.json", '{"a": 1}')
         problems = testbed.check_empty(self.bed.dir, http=http_empty)
         self.assertTrue(any("kaijuflow" in p and "healthy-nzbs" in p for p in problems))
+
+    def test_kaijuflows_search_memory_must_be_gone_too(self):
+        write(self.bed.dir + "/config/search-memory.json", '{"tt1": {"name": "Frieren"}}')
+        problems = testbed.check_empty(self.bed.dir, http=http_empty)
+        self.assertTrue(any("kaijuflow" in p and "search-memory" in p for p in problems))
 
     def test_kaijuflows_remembered_play_entry_plays_must_be_gone_too(self):
         write(self.bed.dir + "/config/play-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')

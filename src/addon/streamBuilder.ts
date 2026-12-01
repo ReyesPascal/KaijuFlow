@@ -91,7 +91,7 @@ export function candidatesOf(allResults: any[]): FallbackCandidate[] {
       }
       // A Release's Sources on every indexer (#299), for the Walk's NZB choice and its dead marks (#300).
       const sources = r.easynewsMeta ? undefined : releaseSourcesOf(r);
-      return { nzbUrl, title: r.title, indexerName: r.indexerName, size: r.size, isSeasonPack: r.isSeasonPack || false, searchExitIp: r.searchExitIp, flow: r.flow, flowWhy: r.flowWhy, proof: r.proof, ...(sources ? { sources } : {}) };
+      return { nzbUrl, title: r.title, indexerName: r.indexerName, size: r.size, isSeasonPack: r.isSeasonPack || false, searchExitIp: r.searchExitIp, flow: r.flow, flowWhy: r.flowWhy, proof: r.proof, ...(sources ? { sources } : {}), ...(r.foundBy?.length ? { foundBy: [...r.foundBy] } : {}) };
     });
 }
 
