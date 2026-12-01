@@ -738,6 +738,9 @@ def render_report(check, outcomes):
     if check.get('tvdb') == 'off':  # #399: a check may play without TVDB on purpose (testbed.py tvdb off)
         lines += ['TVDB was off for this check (testbed.py tvdb off): its plays looked titles up without TVDB; '
                   f'`{testbed.TVDB_ON}` puts the key back.', '']
+    if check.get('named_by') == 'cinemeta' and check.get('titles'):  # #401: a Drill-down of an episode TMDB does not know
+        lines += [f"Cinemeta named this title ({check['titles'][0][2]}): TMDB does not know the episode as a Stremio viewer "
+                  'numbers it.', '']
     if verdict(check, outcomes) is None and not outcomes:
         if check.get('kind') == drill.KIND:
             lines += drill.report_lines(check.get('drill'), check.get('drill_error'))

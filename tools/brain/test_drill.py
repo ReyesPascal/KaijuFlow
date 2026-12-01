@@ -458,7 +458,7 @@ class NoEarlierEvidenceTest(unittest.TestCase):
 
     def test_a_drill_with_nothing_proved_before_plays_and_says_it_has_no_entry_to_mark(self):
         world = CheckWorld(drawn=[['movie', 'tt0133093', 'The Matrix', 'drill-down', '1999-03-30']])
-        world.drill_title = lambda imdb, episode: ['movie', imdb, 'The Matrix', 'drill-down', '1999-03-30']
+        world.drill_title = lambda imdb, episode: (['movie', imdb, 'The Matrix', 'drill-down', '1999-03-30'], 'tmdb')
         book = casebook_copy(self)
         root = tempdir(self)
         code, out = run_drill(drill_cfg(self, root, book, drill_title='tt0133093', drill_episode=None), world)
@@ -479,6 +479,76 @@ class NoEarlierEvidenceTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn('No verdict: the check failed: TMDB knows no film tt0000009', out)
         self.assertNotIn('visit', [c[0] for c in world.calls])
+
+
+ONE_PIECE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-01-cinemeta',
+                                        'one-piece-tt0388629.json')))  # Cinemeta's reply, trimmed (its README)
+TMDB_ONE_PIECE = {'/find/tt0388629': (200, {'movie_results': [], 'tv_results': [{'id': 37854, 'name': 'One Piece'}]}),
+                  '/tv/37854/season/1/episode/1': (200, {'air_date': '1999-10-20', 'name': "I'm Luffy!"})}
+
+
+def cinemeta(answers):
+    """Cinemeta as drill.cinemeta_getter gives it: get(imdb) -> (status, JSON); an id it was not given is a 404."""
+    return lambda imdb: answers.get(imdb, (404, None))
+
+
+class CinemetaTest(unittest.TestCase):
+    """#401: an episode TMDB does not know is named from Cinemeta, as a Stremio viewer numbers it."""
+    def test_an_episode_tmdb_answers_404_for_is_named_from_cinemeta(self):
+        title, by = drill.name_title(tmdb(TMDB_ONE_PIECE), cinemeta({'tt0388629': (200, ONE_PIECE)}), 'tt0388629', 'S23E24')
+        self.assertEqual(title, ['series', 'tt0388629:23:24', 'One Piece S23E24', 'drill-down', '2026-09-20'])
+        self.assertEqual(by, 'cinemeta')
+
+    def test_a_show_tmdb_does_not_know_at_all_is_named_from_cinemeta(self):
+        title, by = drill.name_title(tmdb({}), cinemeta({'tt0388629': (200, ONE_PIECE)}), 'tt0388629', 'S23E23')
+        self.assertEqual((title, by), (['series', 'tt0388629:23:23', 'One Piece S23E23', 'drill-down', '2026-09-13'], 'cinemeta'))
+
+    def test_an_episode_tmdb_knows_is_still_named_by_tmdb(self):
+        asked = []
+        title, by = drill.name_title(tmdb(TMDB_ONE_PIECE), lambda imdb: asked.append(imdb), 'tt0388629', 'S01E01')
+        self.assertEqual((title, by), (['series', 'tt0388629:1:1', 'One Piece S01E01', 'drill-down', '1999-10-20'], 'tmdb'))
+        self.assertEqual(asked, [])  # Cinemeta is not asked
+
+    def test_a_film_is_named_by_tmdb_alone(self):
+        get = tmdb({'/find/tt0133093': (200, {'movie_results': [{'id': 603, 'title': 'The Matrix', 'release_date': '1999-03-30'}]})})
+        self.assertEqual(drill.name_title(get, lambda imdb: self.fail('Cinemeta asked'), 'tt0133093', None),
+                         (['movie', 'tt0133093', 'The Matrix', 'drill-down', '1999-03-30'], 'tmdb'))
+
+    def test_an_episode_neither_knows_is_refused_naming_both(self):
+        for answers in ({'tt0388629': (200, ONE_PIECE)}, {}):
+            with self.assertRaises(pool.TmdbError) as e:
+                drill.name_title(tmdb(TMDB_ONE_PIECE), cinemeta(answers), 'tt0388629', 'S23E99')
+            self.assertIn('TMDB answered HTTP 404 to /tv/37854/season/23/episode/99', str(e.exception))
+            self.assertIn('Cinemeta', str(e.exception))
+            self.assertIn('S23E99', str(e.exception))
+
+    def test_tmdb_failing_otherwise_refuses_as_now_without_asking_cinemeta(self):
+        get = tmdb({'/find/tt0388629': (503, None)})
+        with self.assertRaisesRegex(pool.TmdbError, 'TMDB answered HTTP 503'):
+            drill.name_title(get, lambda imdb: self.fail('Cinemeta asked'), 'tt0388629', 'S23E24')
+
+    def test_the_drill_plays_the_request_as_given_and_its_meta_and_report_say_cinemeta_named_it(self):
+        named = ['series', 'tt0388629:23:24', 'One Piece S23E24', 'drill-down', '2026-09-20']
+        world = CheckWorld(drawn=[named])
+        world.drill_title = lambda imdb, episode: drill.name_title(
+            tmdb(TMDB_ONE_PIECE), cinemeta({'tt0388629': (200, ONE_PIECE)}), imdb, episode)
+        root = tempdir(self)
+        code, out = run_drill(drill_cfg(self, root, casebook_copy(self), drill_title='tt0388629', drill_episode='S23E24'), world)
+        folder = os.path.join(root, '2026-11-25T100000Z-drill-down')
+        self.assertEqual([c[1] for c in world.calls if c[0] == 'visit'], ['tt0388629:23:24'], out)
+        meta = json.loads(read(folder, 'meta.json'))
+        self.assertEqual((meta['titles'], meta['named_by']), ([named], 'cinemeta'))
+        self.assertIn('Cinemeta named this title (One Piece S23E24): TMDB does not know the episode as a Stremio viewer '
+                      'numbers it.', read(folder, 'report.md'))
+
+    def test_a_drill_tmdb_named_says_so_in_its_meta_and_nothing_in_its_report(self):
+        world = CheckWorld(drawn=[['movie', 'tt0133093', 'The Matrix', 'drill-down', '1999-03-30']])
+        world.drill_title = lambda imdb, episode: (['movie', imdb, 'The Matrix', 'drill-down', '1999-03-30'], 'tmdb')
+        root = tempdir(self)
+        run_drill(drill_cfg(self, root, casebook_copy(self), drill_title='tt0133093', drill_episode=None), world)
+        folder = os.path.join(root, '2026-11-25T100000Z-drill-down')
+        self.assertEqual(json.loads(read(folder, 'meta.json'))['named_by'], 'tmdb')
+        self.assertNotIn('Cinemeta', read(folder, 'report.md'))
 
 
 if __name__ == '__main__':
