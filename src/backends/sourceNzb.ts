@@ -10,13 +10,10 @@
 
 import { config } from '../config/index.js';
 import { grabNzb } from './nzbGrab.js';
-import { unscrambleNzb, type UnscrambleResult } from '../archive/unscramble.js';
+import { unscrambleNzb, UNSCRAMBLE_TIME_LIMIT_MS, type UnscrambleResult } from '../archive/unscramble.js';
 import { DEFAULT_HEALTH_CHECK_CONNECTION_CAP } from '../health/nntpConnection.js';
 import { devSwitchOn, logStep, timeStep } from '../utils/stepTiming.js';
 import { sourceFailure, type BackendSource } from './types.js';
-
-/** Most time one Unscramble may read, from the start of its turn (#119); the prepare budget still caps it. */
-export const UNSCRAMBLE_TIME_LIMIT_MS = 15000;
 
 export interface SourceNzb {
   /** The NZB text to upload to the Backend. */

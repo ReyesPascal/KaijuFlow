@@ -18,7 +18,8 @@ import type { HealthCheckResult, HealthCheckOptions } from './types.js';
 import { downloadAndParseNzb, CircuitChangedError } from './nzbParser.js';
 import { extractFilename, isVideoFile, isCompressedArchive, getVideoContainerType, getContainerFromArchiveFiles } from './fileClassifier.js';
 import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments } from './archiveGrouper.js';
-import { NntpConnectionPool } from './nntpConnection.js';
+import { NntpConnectionPool, healthCheckConnectionCap } from './nntpConnection.js';
+import { checkFirstArticles, noteFirstArticle } from '../archive/unscramble.js';
 import { checkArticlesMultiProvider } from './articleChecker.js';
 import { whyAltMountCannotStream, whyAltMountCannotFindEpisode, altMountEpisodeNames, whyPackLacksEpisode, archiveVideoNames } from './altmountPassRule.js';
 import { seasonEpisodeOf } from '../backends/altmount.js';
@@ -180,6 +181,8 @@ async function checkNzb(
     // Try each enabled provider until one succeeds (pool providers first, then backups)
     // Always on for an archive, whatever options.archiveInspection says: the pass rule needs it (ADR 0009)
     let archiveInfo = null;
+    // The bytes the header was read from: the checked part's first article and the next ones (#403 reuses them).
+    let inspectedHeader: Buffer | undefined;
     if (fileType === 'archive' && fileToCheck.segments.length > 0) {
       const inspectionProviders = [
         ...providers.filter(p => p.enabled && p.type === 'pool'),
@@ -219,6 +222,7 @@ async function checkNzb(
           }
 
           archiveInfo = inspectArchive(headerData);
+          inspectedHeader = headerData;
 
           // For 7z archives, fetch end-of-archive metadata for full file listing
           // Must use ALL segments from ALL parts (in order) since the 7z end header
@@ -300,6 +304,22 @@ async function checkNzb(
       if (lacks) {
         log(`→ Blocked: ${lacks}`);
         return { status: 'blocked', message: lacks, playable: false, password, containerType, episodeOnly: true };
+      }
+      // A Scrambled RAR set (#403, ADR 0005 amended 2026-12-01): the first article of every part, read as Unscramble
+      // reads them and kept for it. AltMount reads each volume's first article when it imports, and a STAT cannot see
+      // one whose body is gone: one missing or holding no data blocks the Source. A read that fails otherwise leaves the
+      // check as it was (the prepare's Unscramble reads what is left).
+      if (archiveInfo?.format === 'rar5') {
+        if (inspectedHeader) noteFirstArticle(fileToCheck.segments[0].messageId, inspectedHeader);
+        const firsts = await checkFirstArticles(
+          archiveFiles.filter(f => f.segments.length > 0).map(f => ({ name: extractFilename(f.subject).trim(), firstArticleId: f.segments[0].messageId })),
+          providers, { pool, connections: healthCheckConnectionCap() },
+        );
+        if (firsts.parts > 0) log(`Scrambled RAR set: the first articles of ${firsts.parts} parts read (${firsts.ms} ms)`);
+        if (firsts.missing) {
+          log(`→ Blocked: first article missing (${firsts.missing})`);
+          return { status: 'blocked', message: `First article missing: ${firsts.missing}`, playable: false, password, containerType };
+        }
       }
     }
 

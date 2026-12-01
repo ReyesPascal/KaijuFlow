@@ -17,6 +17,12 @@
  * At most one Unscramble reads first articles at a time, process-wide, first
  * come first served (#119): several Sources can be prepared at once, and
  * sharing the connection cap made each one slower than its time limit.
+ *
+ * The Play-time check reads the same first articles before the Source is handed
+ * over (`checkFirstArticles`, #403): AltMount reads each volume's first article
+ * when it imports, and a STAT cannot see one whose body is gone. Every volume
+ * read is kept for as long as the check's NZB is (10 minutes), so the prepare's
+ * Unscramble reads none of them again.
  */
 
 import type * as net from 'net';
@@ -31,7 +37,7 @@ import { readRar5VolumeNumber } from './rar5Parser.js';
 export type UnscrambleReason =
   | 'not-scrambled'     // no Scrambled RAR set in the NZB, from names alone (no reads made; a 7z set too, #193)
   | 'no-provider'       // no enabled health-check provider
-  | 'missing-article'   // a part's first article is on no provider: each answered 430, asked twice (#403)
+  | 'missing-article'   // a part's first article is on no provider: each answered 430 or sent no data, asked twice (#403)
   | 'read-error'        // a first article couldn't be read (a connection error, or an answer other than 430)
   | 'not-rar5'          // a part isn't RAR5 (RAR4, a 7z set under a hash name, encrypted headers)
   | 'duplicate-volume'  // two parts claim the same volume number
@@ -69,20 +75,28 @@ export interface UnscrambleOptions {
   stop?: AbortSignal;
 }
 
-interface Part {
+/** A number-named file's name and the message id of its first article (its lowest-numbered segment). */
+interface NamedFirst {
+  name: string;
+  firstArticleId: string;
+}
+
+interface Part extends NamedFirst {
   /** Index range of the subject attribute value in the NZB text. */
   subjectStart: number;
   subjectEnd: number;
   /** Raw (XML-escaped) subject attribute value. */
   rawSubject: string;
-  name: string;
-  firstArticleId: string;
 }
 
-interface ScrambledSet {
+interface ScrambledSet<P extends NamedFirst = Part> {
   base: string;
-  parts: Part[];
+  parts: P[];
 }
+
+/** Most time one Unscramble may read, from the start of its turn (#119), and the Play-time check's read of the same
+ *  first articles (#403); the prepare budget still caps Unscramble's. */
+export const UNSCRAMBLE_TIME_LIMIT_MS = 15000;
 
 type ReadFailure = 'missing-article' | 'read-error' | 'not-rar5';
 
@@ -221,24 +235,114 @@ async function unscrambleSet(set: ScrambledSet, reader: FirstArticleReader): Pro
   return new Map(set.parts.map((p, i) => [p, `${set.base}.part${String(volumes[i] + 1).padStart(width, '0')}.rar`]));
 }
 
-/** Number-named files grouped by base name (a 7z set's parts left out); groups of at least two parts. */
+/** Number-named files of the NZB text grouped by base name (a 7z set's parts left out); groups of at least two parts. */
 function findScrambledSets(nzb: string): ScrambledSet[] {
-  const groups = new Map<string, Part[]>();
+  const files: Part[] = [];
   const fileRe = /<file\b[^>]*?\bsubject\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/file>/dg;
   for (const m of nzb.matchAll(fileRe)) {
     const rawSubject = m[1];
-    const name = extractFilename(xmlUnescape(rawSubject)).trim();
-    const numbered = NUMBER_NAMED.exec(name);
-    if (!numbered || SEVEN_ZIP_BASE.test(numbered[1])) continue;
     const first = firstSegment(m[2]);
     if (!first) continue;
     const [subjectStart, subjectEnd] = m.indices![1];
-    const part: Part = { subjectStart, subjectEnd, rawSubject, name, firstArticleId: first };
-    const list = groups.get(numbered[1]) ?? [];
-    list.push(part);
-    groups.set(numbered[1], list);
+    files.push({ subjectStart, subjectEnd, rawSubject, name: extractFilename(xmlUnescape(rawSubject)).trim(), firstArticleId: first });
   }
-  return [...groups].filter(([, list]) => list.length >= 2).map(([base, list]) => ({ base, parts: list }));
+  return numberNamedSets(files);
+}
+
+/** Files named only by a number (`<name>.NN`, `<name>.NNN`) grouped by base name, a 7z set's parts left out; groups
+ *  of at least two parts, each in the order given. The one rule for Unscramble and the Play-time check (#403). */
+function numberNamedSets<P extends NamedFirst>(files: P[]): ScrambledSet<P>[] {
+  const groups = new Map<string, P[]>();
+  for (const file of files) {
+    const numbered = NUMBER_NAMED.exec(file.name);
+    if (!numbered || SEVEN_ZIP_BASE.test(numbered[1])) continue;
+    groups.set(numbered[1], [...(groups.get(numbered[1]) ?? []), file]);
+  }
+  return [...groups].filter(([, list]) => list.length >= 2).map(([base, parts]) => ({ base, parts }));
+}
+
+/** A message id as an NZB lists it, the way it is asked for and remembered: no spaces, no angle brackets. */
+function articleKey(id: string): string {
+  return id.trim().replace(/^<|>$/g, '');
+}
+
+/** What the Play-time check's read of a Scrambled RAR set found (#403). */
+export interface FirstArticleCheck {
+  /** Parts in number-named sets: 0 when the NZB has none (nothing was read). */
+  parts: number;
+  /** A part whose first article is missing (430 from every provider) or holds no data, each asked twice: the part and
+   *  the answer, e.g. `<hash>.19: 430 no such article`. AltMount cannot import the set. */
+  missing?: string;
+  ms: number;
+}
+
+/**
+ * The Play-time check's read of the NZB's Scrambled RAR set(s) (#403, ADR 0005 amended 2026-12-01): the first article
+ * of every number-named part, read as Unscramble reads them, on the check's connections under the one cap (`pool`: the
+ * Walk's, so a stop cuts the reads off; its own otherwise). AltMount reads each volume's first article when it imports,
+ * and a STAT cannot see one whose body is gone: `missing` names a part whose first article is missing or holds no data.
+ * A read that fails otherwise, a part that isn't RAR5 and the time limit answer nothing: the check goes on as before,
+ * and Unscramble reads what is left. Every volume read is kept (10 minutes), so the prepare's Unscramble reads none again.
+ */
+export async function checkFirstArticles(
+  files: NamedFirst[],
+  providers: UsenetProvider[],
+  opts: { pool?: NntpConnectionPool; connections?: number; timeLimitMs?: number } = {},
+): Promise<FirstArticleCheck> {
+  const started = Date.now();
+  const sets = numberNamedSets(files.map(f => ({ name: f.name, firstArticleId: articleKey(f.firstArticleId) })));
+  const parts = sets.reduce((n, s) => n + s.parts.length, 0);
+  const ordered = [
+    ...providers.filter(p => p.enabled && p.type === 'pool'),
+    ...providers.filter(p => p.enabled && p.type !== 'pool'),
+  ];
+  if (parts === 0 || ordered.length === 0) return { parts, ms: 0 };
+  const reader = new FirstArticleReader(ordered, opts.connections ?? DEFAULT_HEALTH_CHECK_CONNECTION_CAP, opts.pool);
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), opts.timeLimitMs ?? UNSCRAMBLE_TIME_LIMIT_MS); });
+  try {
+    // Each set on its own, as Unscramble decides them: a non-RAR split beside a Scrambled RAR set stops only its own read.
+    for (const set of sets) {
+      const read = await Promise.race([reader.readAll(set.parts), timedOut]);
+      if (read === 'timeout') break;
+      if (!(read instanceof Map) && read.failure === 'missing-article') return { parts, missing: read.why, ms: Date.now() - started };
+    }
+    return { parts, ms: Date.now() - started };
+  } finally {
+    clearTimeout(timer);
+    reader.stop();
+  }
+}
+
+/**
+ * The volume of a first article read (by the Play-time check or an Unscramble), kept as long as the check's NZB is
+ * (nzbContentCache, 10 minutes): the prepare after a check reads none of them again (#403). An article never changes;
+ * the time limit is for one taken down since.
+ */
+const VOLUME_MEMORY_MS = 10 * 60 * 1000;
+const VOLUME_MEMORY_MOST = 20000;
+const volumesRead = new Map<string, { volume: number; at: number }>();
+
+function recallVolume(messageId: string): number | undefined {
+  const kept = volumesRead.get(messageId);
+  if (kept && Date.now() - kept.at <= VOLUME_MEMORY_MS) return kept.volume;
+  if (kept) volumesRead.delete(messageId);
+  return undefined;
+}
+
+function rememberVolume(messageId: string, volume: number): void {
+  volumesRead.delete(messageId);
+  volumesRead.set(messageId, { volume, at: Date.now() });
+  if (volumesRead.size > VOLUME_MEMORY_MOST) volumesRead.delete(volumesRead.keys().next().value!);
+}
+
+/**
+ * The Play-time check read this first article already, for the archive header (#403): when it is a RAR5 volume, its
+ * volume serves the reads after it, so no part's first article is read twice.
+ */
+export function noteFirstArticle(messageId: string, data: Buffer): void {
+  const volume = readRar5VolumeNumber(data);
+  if (volume !== null) rememberVolume(articleKey(messageId), volume);
 }
 
 /** Message id of the lowest-numbered segment in a <file> body. */
@@ -269,15 +373,18 @@ function applyRenames(nzb: string, renames: Map<Part, string>): string {
 }
 
 /**
- * BODY of one article on `socket`, asked again once when the server says it is missing (430): a news server's backends
- * can disagree for a moment (#403; AltMount asks a 430 twice too). Its bytes, or the answer that says it is missing.
- * Any other failure throws (an ArticleAnswerError when the server answered).
+ * BODY of one article on `socket`, asked again once when the server says it is missing (430) or sends it with no data
+ * (AltMount's "First segment has no data": no volume header to read): a news server's backends can disagree for a
+ * moment (#403; AltMount asks a 430 twice too). Its bytes, or why it is missing. Any other failure throws (an
+ * ArticleAnswerError when the server answered).
  */
 async function askTwice(socket: net.Socket | tls.TLSSocket, messageId: string): Promise<{ data: Buffer } | { missing: string }> {
   let why = '';
   for (let ask = 0; ask < 2; ask++) {
     try {
-      return { data: await downloadSegment(socket, messageId) };
+      const data = await downloadSegment(socket, messageId);
+      if (data.length > 0) return { data };
+      why = 'no data';
     } catch (err) {
       if (!(err instanceof ArticleAnswerError) || !err.missing) throw err;
       why = err.answer;
@@ -305,22 +412,28 @@ export function xmlEscape(s: string): string {
 /**
  * Reads first articles in parallel (at most `connections` at once), trying
  * providers in order for each part. Every connection goes through the
- * health-check connection cap. `stop()` ends all reads and closes sockets.
+ * health-check connection cap: its own pool's, or the one it is lent (the
+ * Play-time check's, #403). A volume read in the last 10 minutes is not read
+ * again. `stop()` ends all reads and closes the sockets it holds.
  */
 class FirstArticleReader {
-  private pool = new NntpConnectionPool();
+  private readonly pool: NntpConnectionPool;
+  private readonly ownsPool: boolean;
   private inFlight = new Set<net.Socket | tls.TLSSocket>();
   private stopped = false;
 
-  constructor(private providers: UsenetProvider[], private connections: number) {}
+  constructor(private providers: UsenetProvider[], private connections: number, lent?: NntpConnectionPool) {
+    this.pool = lent ?? new NntpConnectionPool();
+    this.ownsPool = lent === undefined;
+  }
 
   /**
    * Volume per part, or why a part couldn't be read (its `why` names the part). After a failure no new part is read,
    * but the reads under way finish, and a fact about the post among them (a missing article, a part that isn't RAR5)
    * is the answer rather than a read-error, which says nothing about it (#403).
    */
-  async readAll(parts: Part[]): Promise<Map<Part, number> | ReadFailed> {
-    const result = new Map<Part, number>();
+  async readAll<P extends NamedFirst>(parts: P[]): Promise<Map<P, number> | ReadFailed> {
+    const result = new Map<P, number>();
     let fact: ReadFailed | null = null;
     let readError: ReadFailed | null = null;
     let next = 0;
@@ -340,11 +453,14 @@ class FirstArticleReader {
   }
 
   /**
-   * One first article's RAR5 volume number, each provider asked in turn. Missing only when every provider said so
-   * with a 430, asked twice (#403). A provider whose read failed (a connection error, or an answer other than 430)
-   * makes it a read-error, since that provider may still hold it.
+   * One first article's RAR5 volume number (a volume read in the last 10 minutes is not read again), each provider
+   * asked in turn. Missing only when every provider said so, a 430 or no data, asked twice (#403). A provider whose
+   * read failed (a connection error, or an answer other than 430) makes it a read-error, since that provider may still
+   * hold it.
    */
   private async readVolume(messageId: string): Promise<number | ReadFailed> {
+    const known = recallVolume(messageId);
+    if (known !== undefined) return known;
     let missing: string | null = null;
     let failed: string | null = null;
     for (const provider of this.providers) {
@@ -359,7 +475,9 @@ class FirstArticleReader {
         this.pool.release(provider, socket);
         if ('missing' in got) { missing = got.missing; continue; }
         const volume = readRar5VolumeNumber(got.data);
-        return volume === null ? { failure: 'not-rar5', why: 'not a RAR5 volume' } : volume;
+        if (volume === null) return { failure: 'not-rar5', why: 'not a RAR5 volume' };
+        rememberVolume(messageId, volume);
+        return volume;
       } catch (err) {
         if (socket) {
           this.inFlight.delete(socket);
@@ -378,6 +496,7 @@ class FirstArticleReader {
     this.stopped = true;
     for (const s of this.inFlight) s.destroy();
     this.inFlight.clear();
-    this.pool.destroyAll();
+    // A lent pool (the Walk's) goes on serving its checks: only the reader's own pool is closed.
+    if (this.ownsPool) this.pool.destroyAll();
   }
 }

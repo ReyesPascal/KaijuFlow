@@ -1846,13 +1846,15 @@ export const playTimeScenarios = [
   {
     // #245 (ADR 0005, amended 2026-11-23): the news server drops one of Unscramble's connections, a read-error. It is
     // retried once and the retry Unscrambles the set, so the Scrambled RAR set plays; AltMount gets only the renamed
-    // NZB. The Walk's checks and Unscramble stay under the one connection cap (the default, 8) all along.
+    // NZB. The Walk's checks and Unscramble stay under the one connection cap (the default, 8) all along. The
+    // Play-time check reads the part's first article first (#403): its read is dropped too, which leaves the part to
+    // Unscramble.
     id: 'an-unscramble-read-error-is-retried-and-the-source-plays',
     async run(w) {
       const top = offerScrambled(w, 'retryok');
       const { id } = top;
       w.indexer.offer(id, [top.item, healthyBelow(w, 'retryok-next', 10)]);
-      w.news.drop(top.dropAt, 1);
+      w.news.drop(top.dropAt, 2);
       w.news.state.peak = w.news.state.open;
       try {
         const { result: r, lines } = await withLogs(async () => play((await w.list('movie', id))[0].url));
@@ -1862,7 +1864,7 @@ export const playTimeScenarios = [
         const uploaded = w.backend.uploadedNzbs(top.tag);
         assert.equal(uploaded.length, 1, 'one upload');
         assert.equal(w.backend.rarVolumeCheck(uploaded[0]), null, 'AltMount gets the parts renamed in real order');
-        assert.equal(w.news.state.drops.filter(d => d.id.startsWith(top.dropAt)).length, 1, 'one of Unscramble\'s connections was dropped');
+        assert.equal(w.news.state.drops.filter(d => d.id.startsWith(top.dropAt)).length, 2, 'the check\'s connection and one of Unscramble\'s were dropped');
         assert.ok(w.news.state.peak <= 8, `the checks and Unscramble together held ${w.news.state.peak} connections, cap 8`);
       } finally {
         w.news.drop(top.dropAt, 0);
@@ -1872,13 +1874,15 @@ export const playTimeScenarios = [
   {
     // A Walk ends when another title's list is asked for (GLOSSARY: Walk, #244), its Unscramble under way too: a Head
     // start's Scrambled RAR set is checked and handed over, and its Unscramble is reading (one part's first article,
-    // which the check doesn't read, held 5 s) when another title's list is asked for. The read is cut off before that
-    // title's search, so the search has the connections to itself, and the set never reaches AltMount.
+    // held 5 s) when another title's list is asked for. The read is cut off before that title's search, so the search
+    // has the connections to itself, and the set never reaches AltMount. The check reads that first article first
+    // (#403): its read is dropped, which leaves the part to Unscramble.
     id: 'a-newer-list-request-cuts-off-a-head-start-s-unscramble',
     async run(w) {
       const top = offerScrambled(w, 'stopuns');
       w.indexer.offer(top.id, [top.item]);
       const b = offerMovie(w, [{ tag: 'stopuns-b' }]);
+      w.news.drop(top.dropAt, 1);
       w.news.slow(top.dropAt, 5000);
       try {
         await withLogs(async lines => {
@@ -1891,6 +1895,7 @@ export const playTimeScenarios = [
         await new Promise(r => setTimeout(r, 500)); // a prepare that went on would upload now
         assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'the stopped Head start uploads nothing');
       } finally {
+        w.news.drop(top.dropAt, 0);
         w.news.slow(top.dropAt, 0);
       }
     },
@@ -1900,6 +1905,7 @@ export const playTimeScenarios = [
     // the original) and the Walk moves on: the next Healthy Source plays. The set is not dead (ADR 0004), so its
     // title's next list still offers it. The retry runs with the Walk's other checks stopped: the next Source's check,
     // slowed so it is under way, asks nothing while the retry reads and is run again after it, not grabbed again.
+    // The check's own read of the part is dropped first (#403): a read-error leaves the set's check as it was.
     id: 'an-unscramble-that-fails-its-retry-is-not-uploaded-and-the-next-source-plays',
     async run(w) {
       const top = offerScrambled(w, 'retrybad');
@@ -1915,9 +1921,9 @@ export const playTimeScenarios = [
         assert.deepEqual(unscrambleResults(lines, top.item.title), ['read-error', 'read-error'], 'a read-error, retried once');
         assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
         const drops = w.news.state.drops.filter(d => d.id.startsWith(top.dropAt));
-        assert.equal(drops.length, 2, 'the first read and the retry each lost a connection');
-        // The retry reads from the first drop to the second.
-        const [from, to] = drops.map(d => d.at);
+        assert.equal(drops.length, 3, 'the check\'s read, the first Unscramble and its retry each lost a connection');
+        // The retry reads from Unscramble's first drop to the retry's.
+        const [from, to] = drops.slice(1).map(d => d.at);
         const nextAsks = w.news.state.asks.filter(a => a.id.startsWith('retrybad-next-'));
         assert.ok(nextAsks.some(a => a.asked < from && (a.answered ?? Infinity) > from), 'the next Source\'s check was under way when the retry began');
         assert.deepEqual(nextAsks.filter(a => a.asked >= from && a.asked <= to).map(a => a.id), [], 'its check asks nothing while the retry reads');
@@ -2324,6 +2330,124 @@ export const scrambledSetScenarios = [
       }
     },
   },
+  {
+    // Lead D, the drill-down's own case: part .19's first article answers a STAT (223) but not a BODY (430), as on
+    // Newshosting, where AltMount said "first article is missing" and the live STAT of every article found all. The
+    // Play-time check reads the first article of every part of a Scrambled RAR set, the thing AltMount needs, so it
+    // blocks the set: no Unscramble, no upload, no check miss, and the set is dead. The next Healthy Source plays.
+    id: 'the-check-blocks-a-scrambled-set-whose-first-article-answers-stat-but-not-body',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-d');
+      const next = healthyBelow(w, 'pans-d-next', 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      const failing = top.firstIdOf('.19');
+      w.news.body(failing, '430 no such article');
+      try {
+        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, next.media, 'the next Healthy Source plays');
+        const mine = stepsOf(lines).filter(s => s.title === top.item.title);
+        assert.deepEqual(mine.map(s => [s.step, s.ok, s.status]), [['play_check', false, 'blocked']], 'the check blocks it, and nothing more is done with it');
+        assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
+        const again = (await w.list('movie', top.id)).filter(s => !isPlayEntry(s)).map(entryTitle);
+        assert.ok(!again.includes(top.item.title), 'the set is dead: its title\'s next list no longer offers it');
+      } finally {
+        w.news.body(failing, undefined);
+      }
+    },
+  },
+  {
+    // The ticket's other case: part .19's first article comes back with no data (222 and an empty body; AltMount's
+    // "First segment has no data"). It cannot give its volume's header, so the check blocks the set as for a missing one.
+    id: 'the-check-blocks-a-scrambled-set-whose-first-article-has-no-data',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-e');
+      const next = healthyBelow(w, 'pans-e-next', 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      const empty = top.firstIdOf('.19');
+      w.news.body(empty, 'no data');
+      try {
+        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, next.media, 'the next Healthy Source plays');
+        const mine = stepsOf(lines).filter(s => s.title === top.item.title);
+        assert.deepEqual(mine.map(s => [s.step, s.ok, s.status]), [['play_check', false, 'blocked']], 'the check blocks it');
+        assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
+      } finally {
+        w.news.body(empty, undefined);
+      }
+    },
+  },
+  {
+    // A healthy Scrambled RAR set still passes and plays (no new refusal), its parts renamed in real order. The check
+    // reads every part's first article before it answers, and Unscramble reuses those reads: each first article is
+    // read once in all, not twice (lead D: "reuse that instead of reading twice").
+    id: 'a-healthy-scrambled-set-is-read-once-by-the-check-and-plays',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-ok');
+      w.indexer.offer(top.id, [top.item]);
+      const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+      assert.equal(r.status, 200, 'The Play entry plays');
+      assertBytes(r.body, top.item.media, 'the Scrambled RAR set plays');
+      const uploaded = w.backend.uploadedNzbs(top.tag);
+      assert.equal(uploaded.length, 1, 'one upload');
+      assert.equal(w.backend.rarVolumeCheck(uploaded[0]), null, 'AltMount gets the parts renamed in real order');
+      const firstIds = new Set(top.set.parts.map(p => p.firstId));
+      const asks = w.news.state.asks.filter(a => firstIds.has(a.id));
+      const times = new Map();
+      for (const a of asks) times.set(a.id, (times.get(a.id) ?? 0) + 1);
+      assert.equal(times.size, top.set.parts.length, `every part's first article is read (${times.size} of ${top.set.parts.length})`);
+      assert.deepEqual([...new Set(times.values())], [1], 'each first article is read once in all');
+      const check = stepsOf(lines).find(s => s.step === 'play_check' && s.title === top.item.title);
+      assert.equal(check?.status, 'verified_stored', 'the check passes it');
+      const checkedAt = Date.parse(check.t);
+      assert.ok(asks.every(a => a.answered !== null && a.answered <= checkedAt), 'the check read them before it answered');
+      assert.deepEqual(stepsOf(lines).filter(s => s.step === 'unscramble' && s.title === top.item.title).map(s => s.result), ['unscrambled']);
+    },
+  },
+  {
+    // Lead A after the check: the check's read of part .19's first article loses its connection (a read-error says
+    // nothing about the Source, so the check passes the set as before), and the article is gone when Unscramble reads
+    // it. Unscramble says missing-article: nothing is uploaded, the set is dead, the next Healthy Source plays.
+    id: 'a-first-article-the-check-could-not-read-and-unscramble-finds-missing-is-not-uploaded',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-f');
+      const next = healthyBelow(w, 'pans-f-next', 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      const gone = top.firstIdOf('.19');
+      w.news.articles.delete(gone);
+      w.news.drop(gone, 1);
+      try {
+        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, next.media, 'the next Healthy Source plays');
+        assert.equal(w.news.state.drops.filter(d => d.id === gone).length, 1, 'the check\'s read lost its connection');
+        const mine = stepsOf(lines).filter(s => s.title === top.item.title);
+        assert.deepEqual(mine.filter(s => s.step === 'play_check').map(s => s.status), ['verified_stored'], 'the check passes it as before');
+        assert.deepEqual(mine.filter(s => s.step === 'unscramble').map(s => s.result), ['missing-article'], 'Unscramble finds the article missing, no retry');
+        assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
+        const again = (await w.list('movie', top.id)).filter(s => !isPlayEntry(s)).map(entryTitle);
+        assert.ok(!again.includes(top.item.title), 'the set is dead: its title\'s next list no longer offers it');
+      } finally {
+        w.news.drop(gone, 0);
+      }
+    },
+  },
+  {
+    // Lead C: the check's samples spread over the whole set, its two-digit parts (.10 to .99, 90 of 139) too; before,
+    // only the three-digit names (.100 to .148) made a group, so the samples never touched the two-digit volumes.
+    id: 'the-check-samples-a-scrambled-set-across-its-two-digit-parts-too',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-c');
+      w.indexer.offer(top.id, [top.item]);
+      const nameOf = new Map(top.set.parts.map(p => [p.firstId, p.name]));
+      // The list request's Head start checks the set (and prepares it): its run ends before the next scenario.
+      await withLogs(async lines => { await w.list('movie', top.id); await playEntryDone(lines, top.id); });
+      const sampled = w.news.state.stats.filter(id => nameOf.has(id)).map(id => nameOf.get(id));
+      assert.equal(sampled.length, 3, `three samples, each a part's first article (${sampled.join(', ')})`);
+      assert.ok(sampled.some(name => /\.\d{2}$/.test(name)), `a two-digit part is sampled (${sampled.join(', ')})`);
+    },
+  },
 ];
 
 /** The tile envelope a play URL carries (its `t`). */
@@ -2421,7 +2545,8 @@ async function withIndexer(w, entry, fn) {
 
 /**
  * A Scrambled RAR set of 12 parts for a new movie title, its first articles on the news server; to offer on top of
- * the list. `dropAt` names one part's first article (one the Play-time check doesn't read) for `news.drop`.
+ * the list. `dropAt` names one part's first article for `news.drop` (one the check's samples don't STAT: the check
+ * reads it first, then Unscramble when the check's read failed, #403).
  */
 function offerScrambled(w, tag) {
   const id = `tt${nextImdb++}`;

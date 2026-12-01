@@ -121,6 +121,17 @@ test('only a 430 is a missing article: another answer is a read-error, retried o
   ]);
 });
 
+test('a first article with no data is missing-article: nothing goes up, a Source failure (#403)', async () => {
+  // 222 and an empty body (AltMount's "First segment has no data"): it cannot give its volume's header.
+  const set = scrambledRarSet({ base: 'stepnodata', parts: 5 });
+  const news = await startFakeNntp({ articles: set.articles });
+  servers.push(news);
+  news.body(set.parts[3].firstId, 'no data');
+  const { thrown, unscrambles } = await grabOf(set, news);
+  assert.equal(isSourceFailure(thrown), true, 'a Source failure: the set is dead');
+  assert.deepEqual(unscrambles.map(r => [r.result, r.why]), [['missing-article', `${set.parts[3].name}: no data`]]);
+});
+
 test('a missing first article is named so when another part\'s read failed first, and is not retried (#403)', async () => {
   // The first part's connection is dropped (a read-error) before the missing article is read: the read goes on and
   // the result is the fact, missing-article, with no retry.
