@@ -38,6 +38,10 @@ _Avoid_: tile, source (when you mean the link)
 A separate service that takes one Source, prepares it, and serves its video file to the player. AltMount is KaijuFlow's only Backend.
 _Avoid_: streamer, engine, provider (providers are Usenet servers)
 
+**Connection split**:
+How the Usenet connections KaijuFlow may use are divided between the Backend and KaijuFlow's health checks. It is worked out when the provider is saved, never borrowed back and forth while playing; a stranger never sets it, the owner can.
+_Avoid_: bar, slider, connection share
+
 **Play route**:
 KaijuFlow's address a Stream's play link points at (`/play/stream/...`, and `/play/v` for the video bytes): it hands the Source to the Backend and delivers the video. Named after the play since #200; before that it carried NzbDAV's name.
 _Avoid_: nzbdav route, stream proxy (unqualified)
