@@ -148,7 +148,7 @@ class FailedPlayEvidenceTest(unittest.TestCase):
         raw = json.loads(read(self.folder, 'raw.json'))
         self.assertEqual([o.get('evidence') for o in raw['outcomes']], ['evidence/01-the-witcher-s01e01', None, None, None, None])
         self.assertNotIn('evidence', raw['visits'][1])  # a play that went fine keeps only what a check keeps today
-        self.assertEqual(sorted(os.listdir(self.folder)), ['diagnosis.json', 'evidence', 'logs', 'meta.json', 'raw.json', 'report.md', 'settings.json',
+        self.assertEqual(sorted(os.listdir(self.folder)), ['diagnosis.json', 'evidence', 'logs', 'meta.json', 'peaks.json', 'raw.json', 'report.md', 'settings.json',
                                                            'titles.json'])
 
     def test_it_keeps_the_altmount_version_the_play_ran_on_as_the_check_does(self):

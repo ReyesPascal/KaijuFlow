@@ -12,7 +12,7 @@
 import { config as globalConfig } from '../config/index.js';
 import { userAgent } from '../userAgent.js';
 import { performHealthCheck } from '../health/healthCheckPipeline.js';
-import type { NntpConnectionPool } from '../health/nntpConnection.js';
+import { connectionPeak, type NntpConnectionPool } from '../health/nntpConnection.js';
 import type { HealthCheckResult } from '../health/types.js';
 import type { UsenetProvider } from '../types.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
@@ -50,17 +50,28 @@ export function isHealthy(result: HealthCheckResult): boolean {
  */
 export async function checkSource(source: SourceToCheck, pool?: NntpConnectionPool): Promise<HealthCheckResult> {
   const t0 = Date.now();
+  const peak = connectionPeak();
   const providers = enabledHealthCheckProviders();
-  const result: HealthCheckResult = providers.length === 0
-    ? { status: 'error', message: 'No health-check provider: a Source is checked before it is played', playable: false }
-    : await performHealthCheck(
-      source.nzbUrl, providers, userAgent(),
-      { archiveInspection: true, sampleCount: 3, episodePattern: source.episodePattern },
-      pool, source.indexerName, source.searchExitIp,
-    );
+  let result: HealthCheckResult;
+  try {
+    result = providers.length === 0
+      ? { status: 'error', message: 'No health-check provider: a Source is checked before it is played', playable: false }
+      : await performHealthCheck(
+        source.nzbUrl, providers, userAgent(),
+        { archiveInspection: true, sampleCount: 3, episodePattern: source.episodePattern },
+        pool, source.indexerName, source.searchExitIp,
+      );
+  } catch (err) {
+    peak.close();
+    throw err;
+  }
   // With the dev switch on (#280), the line names the video file inside the NZB (`video`, Search Flow's extra proof, #286).
   const video = devSwitchOn() && result.videoName ? { video: result.videoName } : {};
-  if (!pool?.stopped) logStep({ step: 'play_check', source: source.indexerName, title: source.title, ok: isHealthy(result), status: result.status, ...video, ms: Date.now() - t0 });
+  // With it on, the most health-check connections held at once while this check ran, every check's counted, and the cap
+  // (`conns`, `conns_cap`, #379): the brain tools keep the largest per play.
+  const { peak: conns, cap: conns_cap } = peak.close();
+  const peaks = devSwitchOn() ? { conns, conns_cap } : {};
+  if (!pool?.stopped) logStep({ step: 'play_check', source: source.indexerName, title: source.title, ok: isHealthy(result), status: result.status, ...video, ...peaks, ms: Date.now() - t0 });
   return result;
 }
 
