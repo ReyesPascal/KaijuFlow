@@ -47,7 +47,7 @@ try {
     altmountUrl: fake, altmountApiKey: GOOD, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, ultimateFallback,
     // Its search methods (before #285), on a synced and a direct indexer and in the search settings.
     indexers: [{ name: 'Direct', url: 'http://direct.example/api', apiKey: 'k', enabled: true, ...OLD_METHODS }],
-    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, includeSeasonPacks: true }, useTextSearch: true,
+    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'synthetic-tmdb' }, useTextSearch: true,
     syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, enabledForHealthCheck: false, ...OLD_METHODS }] };
   fs.mkdirSync(root + '/config', { recursive: true });
   fs.writeFileSync(configFile, JSON.stringify(old));
@@ -125,7 +125,7 @@ try {
     }
     for (const k of ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime']) assert.equal(k in d.searchConfig, false, `searchConfig.${k}`);
     assert.equal('useTextSearch' in d, false);
-    assert.equal(d.indexers[0].name, 'Direct'); assert.equal(d.searchConfig.includeSeasonPacks, true);
+    assert.equal(d.indexers[0].name, 'Direct'); assert.equal(d.searchConfig.tmdbApiKey, 'synthetic-tmdb');
     const { json } = await call('GET', '/api/config');
     assert.equal('movieSearchMethod' in json.indexers[0], false, 'in the config the UI reads');
     assert.equal('useTextSearch' in json, false);

@@ -180,8 +180,6 @@ interface FiltersOverlayProps {
   setMovieFilters: React.Dispatch<React.SetStateAction<FiltersState | null>>;
   tvFilters: FiltersState | null;
   setTvFilters: React.Dispatch<React.SetStateAction<FiltersState | null>>;
-  junkFilter: boolean;
-  setJunkFilter: React.Dispatch<React.SetStateAction<boolean>>;
   apiFetch: (url: string, options?: RequestInit) => Promise<Response>;
 }
 
@@ -193,8 +191,6 @@ export default function FiltersOverlay({
   setMovieFilters,
   tvFilters,
   setTvFilters,
-  junkFilter,
-  setJunkFilter,
   apiFetch,
 }: FiltersOverlayProps) {
   // Local drag states for sort order
@@ -233,37 +229,6 @@ export default function FiltersOverlay({
               </div>
               <button onClick={() => onClose()} className="text-slate-400 hover:text-slate-200 transition-colors">
                 <X className="w-6 h-6" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Baseline Filters — global section above the per-type tab bar.
-            Card-in-card layout matches the Prefer Season Packs pattern.
-            Keep labels in sync with src/addon/junkFilter.ts JUNK_LABELS. */}
-        <div className="px-4 md:px-6 pt-4">
-          <div className="bg-slate-900/50 rounded-lg border border-slate-700/30 p-4">
-            <div className="text-xs font-medium text-slate-400 mb-3">Baseline Filters</div>
-            <div className="flex items-center justify-between p-3 rounded-lg border border-slate-700/50 bg-slate-800/30">
-              <div>
-                <div className="text-sm font-medium text-slate-300">Junk Filter</div>
-                <div className="text-xs text-slate-500 mt-0.5">
-                  Strips <span className="text-slate-400">par2 · nzb · rar · r01–r99 · 001–999</span> from results before ranking. Typically stray entries from older indexer databases that never represent valid releases.
-                </div>
-              </div>
-              <button
-                aria-label="Junk Filter"
-                aria-pressed={junkFilter}
-                onClick={() => setJunkFilter(!junkFilter)}
-                className={clsx(
-                  "relative w-10 h-6 rounded-full transition-colors flex-shrink-0",
-                  junkFilter ? "bg-purple-500" : "bg-slate-600"
-                )}
-              >
-                <div className={clsx(
-                  "absolute top-1 w-4 h-4 rounded-full bg-white transition-transform",
-                  junkFilter ? "left-5" : "left-1"
-                )} />
               </button>
             </div>
           </div>

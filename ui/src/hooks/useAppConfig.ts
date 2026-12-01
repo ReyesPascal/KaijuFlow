@@ -127,20 +127,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   // ─── Search config ──────────────────────────────────────────────────
   const [tmdbApiKey, setTmdbApiKey] = useState('');
   const [tvdbApiKey, setTvdbApiKey] = useState('');
-  const [includeSeasonPacks, setIncludeSeasonPacks] = useState(true);
-  const [includeMultiSeasonPacks, setIncludeMultiSeasonPacks] = useState(true);
-  const [seasonPackPagination, setSeasonPackPagination] = useState(true);
-  const [seasonPackAdditionalPages, setSeasonPackAdditionalPages] = useState(1);
-  const [seriesPackKeywords, setSeriesPackKeywords] = useState<string[]>([]);
-  const [seriesPackPagination, setSeriesPackPagination] = useState(true);
-  const [seriesPackAdditionalPages, setSeriesPackAdditionalPages] = useState(1);
-  const [urlDedup, setUrlDedup] = useState(true);
-  const [junkFilter, setJunkFilter] = useState(true);
-  const [cacheEmptyResults, setCacheEmptyResults] = useState(true);
-  const [absoluteEpisodeFallback, setAbsoluteEpisodeFallback] = useState(true);
-  const [parallelAlternateTitleSearch, setParallelAlternateTitleSearch] = useState(false);
-  const [aliasTitleFallback, setAliasTitleFallback] = useState(true);
-  const [tvdbPreferEnglishTitle, setTvdbPreferEnglishTitle] = useState(true);
   const [tmdbKeyStatus, setTmdbKeyStatus] = useState<'idle' | 'testing' | 'valid' | 'invalid'>('idle');
   const [tvdbKeyStatus, setTvdbKeyStatus] = useState<'idle' | 'testing' | 'valid' | 'invalid'>('idle');
   const [showTmdbKey, setShowTmdbKey] = useState(false);
@@ -180,14 +166,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   const [showEasynewsPassword, setShowEasynewsPassword] = useState(false);
   const [easynewsTestStatus, setEasynewsTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [easynewsTestMessage, setEasynewsTestMessage] = useState('');
-
-  // ─── Zyclops ────────────────────────────────────────────────────────
-  const [zyclopsEndpoint, setZyclopsEndpoint] = useState('https://zyclops.elfhosted.com');
-  const [zyclopsTestStatus, setZyclopsTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
-  const [zyclopsTestMessage, setZyclopsTestMessage] = useState('');
-  const [zyclopsConfirmDialog, setZyclopsConfirmDialog] = useState<{ show: boolean; indexerName: string }>({ show: false, indexerName: '' });
-  const [singleIpConfirmDialog, setSingleIpConfirmDialog] = useState<{ show: boolean; indexerName: string }>({ show: false, indexerName: '' });
-  const [zyclopsInflightToggle, setZyclopsInflightToggle] = useState<Set<string>>(new Set());
 
   // ─── User-Agent ─────────────────────────────────────────────────────
   const defaultChromeUA = DEFAULT_CHROME_UA;
@@ -357,41 +335,17 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     return () => clearTimeout(timer);
   }, [easynewsEnabled, easynewsUsername, easynewsPassword, easynewsPagination, easynewsMaxPages, easynewsTimeoutEnabled, easynewsTimeout, easynewsMode, easynewsHealthCheck, saveSettings]);
 
-  // Auto-save: zyclops endpoint
-  useEffect(() => {
-    if (!initialLoadDone.current) return;
-    const timer = setTimeout(() => saveSettings({ zyclopsEndpoint }), 500);
-    return () => clearTimeout(timer);
-  }, [zyclopsEndpoint, saveSettings]);
-
-  // Auto-save: search config (API keys, season packs - methods are now per-indexer)
+  // Auto-save: search config (the title lookups' keys; the search switches are fixed, #335)
   useEffect(() => {
     if (!initialLoadDone.current) return;
     const timer = setTimeout(() => saveSettings({
       searchConfig: {
         tmdbApiKey: tmdbApiKey || undefined,
         tvdbApiKey: tvdbApiKey || undefined,
-        includeSeasonPacks,
-        includeMultiSeasonPacks,
-        seasonPackPagination: includeSeasonPacks ? seasonPackPagination : undefined,
-        seasonPackAdditionalPages: includeSeasonPacks && seasonPackPagination ? seasonPackAdditionalPages : undefined,
-        // Persist the array as-is when master is on, even if empty, so the user's
-        // intent to disable keyword queries (deselect every chip) survives reload.
-        // Drop the field entirely only when the master toggle is off.
-        seriesPackKeywords: includeMultiSeasonPacks ? seriesPackKeywords : undefined,
-        seriesPackPagination: includeMultiSeasonPacks ? seriesPackPagination : undefined,
-        seriesPackAdditionalPages: includeMultiSeasonPacks && seriesPackPagination ? seriesPackAdditionalPages : undefined,
-        urlDedup,
-        junkFilter,
-        absoluteEpisodeFallback,
-        parallelAlternateTitleSearch,
-        aliasTitleFallback,
-        tvdbPreferEnglishTitle,
-        cacheEmptyResults,
       },
     }), 300);
     return () => clearTimeout(timer);
-  }, [tmdbApiKey, tvdbApiKey, includeSeasonPacks, includeMultiSeasonPacks, seasonPackPagination, seasonPackAdditionalPages, seriesPackKeywords, seriesPackPagination, seriesPackAdditionalPages, urlDedup, junkFilter, absoluteEpisodeFallback, parallelAlternateTitleSearch, aliasTitleFallback, tvdbPreferEnglishTitle, cacheEmptyResults, saveSettings]);
+  }, [tmdbApiKey, tvdbApiKey, saveSettings]);
 
   // Auto-save: proxy settings.
   // proxyMode/proxyUrl/proxyIndexers changes invalidate the previously-displayed
@@ -518,20 +472,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
       const sc = data.searchConfig;
       setTmdbApiKey(sc?.tmdbApiKey || '');
       setTvdbApiKey(sc?.tvdbApiKey || '');
-      setIncludeSeasonPacks(sc?.includeSeasonPacks ?? data.includeSeasonPacks ?? true);
-      setIncludeMultiSeasonPacks(sc?.includeMultiSeasonPacks ?? true);
-      setSeriesPackKeywords(Array.isArray(sc?.seriesPackKeywords) ? sc.seriesPackKeywords : []);
-      setSeriesPackPagination(sc?.seriesPackPagination ?? true);
-      setSeriesPackAdditionalPages(sc?.seriesPackAdditionalPages ?? 1);
-      setSeasonPackPagination(sc?.seasonPackPagination ?? true);
-      setSeasonPackAdditionalPages(sc?.seasonPackAdditionalPages || 1);
-      setUrlDedup(sc?.urlDedup !== false);
-      setJunkFilter(sc?.junkFilter !== false);
-      setAbsoluteEpisodeFallback(sc?.absoluteEpisodeFallback !== false);
-      setParallelAlternateTitleSearch(sc?.parallelAlternateTitleSearch === true);
-      setAliasTitleFallback(sc?.aliasTitleFallback !== false);
-      setTvdbPreferEnglishTitle(sc?.tvdbPreferEnglishTitle !== false);
-      setCacheEmptyResults(sc?.cacheEmptyResults !== false);
       setEasynewsEnabled(data.easynewsEnabled || false);
       setEasynewsUsername(data.easynewsUsername || '');
       setEasynewsPassword(data.easynewsPassword || '');
@@ -541,12 +481,12 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
       setEasynewsTimeout(data.easynewsTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS);
       setEasynewsMode(data.easynewsMode || 'nzb');
       setEasynewsHealthCheck(data.easynewsHealthCheck ?? true);
-      setZyclopsEndpoint(data.zyclopsEndpoint || 'https://zyclops.elfhosted.com');
 
       // Ensure all cards are in cardOrder (backward compat)
       let order = data.cardOrder || [...DEFAULT_CARD_ORDER];
       // Strip removed cards from saved orders so the dashboard doesn't render phantom slots
       order = order.filter((c: string) => c !== 'fallback');
+      order = order.filter((c: string) => DEFAULT_CARD_ORDER.includes(c)); // a deleted card leaves saved orders (#335)
       if (!order.includes('userAgent')) {
         const cacheIndex = order.indexOf('cache');
         if (cacheIndex !== -1) {
@@ -598,20 +538,12 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
           order = [...order, 'streamDisplay'];
         }
       }
-      if (!order.includes('zyclops')) {
-        const proxyIndex = order.indexOf('proxy');
-        if (proxyIndex !== -1) {
-          order = [...order.slice(0, proxyIndex + 1), 'zyclops', ...order.slice(proxyIndex + 1)];
-        } else {
-          order = [...order, 'zyclops'];
-        }
-      }
       // The NZB database card was removed in #188.
       order = order.filter((c: string) => c !== 'nzbDatabase');
       if (!order.includes('ultimateFallback')) {
-        const zyclopsIdx = order.indexOf('zyclops');
-        order = zyclopsIdx !== -1
-          ? [...order.slice(0, zyclopsIdx + 1), 'ultimateFallback', ...order.slice(zyclopsIdx + 1)]
+        const proxyIdx = order.indexOf('proxy');
+        order = proxyIdx !== -1
+          ? [...order.slice(0, proxyIdx + 1), 'ultimateFallback', ...order.slice(proxyIdx + 1)]
           : [...order, 'ultimateFallback'];
       }
       setCardOrder(order);
@@ -1121,8 +1053,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   const setExpandedIndexerWithSentinel = useSentinelSetter(expandedIndexer, setExpandedIndexer, v => v !== null);
   const setSelectedSyncedIndexerWithSentinel = useSentinelSetter(selectedSyncedIndexer, setSelectedSyncedIndexer, v => v !== null);
   const setDeleteConfirmationWithSentinel = useSentinelSetter(deleteConfirmation, setDeleteConfirmation, v => v.show);
-  const setZyclopsConfirmDialogWithSentinel = useSentinelSetter(zyclopsConfirmDialog, setZyclopsConfirmDialog, v => v.show);
-  const setSingleIpConfirmDialogWithSentinel = useSentinelSetter(singleIpConfirmDialog, setSingleIpConfirmDialog, v => v.show);
   const setDirectModeWarningWithSentinel = useSentinelSetter(directModeWarning, setDirectModeWarning, v => v.show);
   const setActiveTabWithSentinel = useSentinelSetter(activeTab, setActiveTab, v => v !== 'dashboard');
 
@@ -1172,20 +1102,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     // Search config
     tmdbApiKey, setTmdbApiKey,
     tvdbApiKey, setTvdbApiKey,
-    includeSeasonPacks, setIncludeSeasonPacks,
-    includeMultiSeasonPacks, setIncludeMultiSeasonPacks,
-    seriesPackKeywords, setSeriesPackKeywords,
-    seriesPackPagination, setSeriesPackPagination,
-    seriesPackAdditionalPages, setSeriesPackAdditionalPages,
-    seasonPackPagination, setSeasonPackPagination,
-    seasonPackAdditionalPages, setSeasonPackAdditionalPages,
-    urlDedup, setUrlDedup,
-    junkFilter, setJunkFilter,
-    absoluteEpisodeFallback, setAbsoluteEpisodeFallback,
-    parallelAlternateTitleSearch, setParallelAlternateTitleSearch,
-    aliasTitleFallback, setAliasTitleFallback,
-    tvdbPreferEnglishTitle, setTvdbPreferEnglishTitle,
-    cacheEmptyResults, setCacheEmptyResults,
     tmdbKeyStatus, setTmdbKeyStatus,
     tvdbKeyStatus, setTvdbKeyStatus,
     showTmdbKey, setShowTmdbKey,
@@ -1230,14 +1146,6 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     showEasynewsPassword, setShowEasynewsPassword,
     easynewsTestStatus, setEasynewsTestStatus,
     easynewsTestMessage, setEasynewsTestMessage,
-
-    // Zyclops
-    zyclopsEndpoint, setZyclopsEndpoint,
-    zyclopsTestStatus, setZyclopsTestStatus,
-    zyclopsTestMessage, setZyclopsTestMessage,
-    zyclopsConfirmDialog, setZyclopsConfirmDialog: setZyclopsConfirmDialogWithSentinel,
-    singleIpConfirmDialog, setSingleIpConfirmDialog: setSingleIpConfirmDialogWithSentinel,
-    zyclopsInflightToggle, setZyclopsInflightToggle,
 
     // User agents
     defaultChromeUA,

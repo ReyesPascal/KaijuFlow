@@ -163,8 +163,7 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
     if (healthStatus) {
       const s = healthStatus.status;
       if (s === 'verified' || s === 'verified_stored' || s === 'verified_archive') {
-        // Use distinct icons for special verification sources
-        statusBadge = healthStatus.message === 'Zyclops' ? '🤖' : '✅';
+        statusBadge = '✅';
       } else if (s === 'blocked') {
         statusBadge = '🚫';
       } else {
