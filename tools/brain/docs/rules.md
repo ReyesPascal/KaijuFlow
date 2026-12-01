@@ -212,6 +212,27 @@ A test goes through the code that uses the change, not just the new helper.
 - **Why:** #131's test passed while the coordinator never used the value (2026-11-15; review-standards.md).
 - **Enforced by:** by hand (review).
 
+### KaijuFlow is tested in a check's order
+
+A change that KaijuFlow runs at startup or in the background is reviewed and tested in a check's order: the reset restarts KaijuFlow with its config kept, and only then does the stand-in start, so at startup no indexer answers.
+
+- **Why:** "do them all" (owner, 2026-11-30, the retro of build-1130): #297's caps fetch failed at every check's startup and then waited an hour, which four agents missed on the belief that the reset wipes the config; only a cold review that read `testbed.py` and `server.ts` side by side found it (review-standards.md).
+- **Enforced by:** `tests/integration/caps-at-startup.mjs` (the caps fetch, in that order); for other changes by hand (review).
+
+### Only the owner sets the owner's numbers
+
+A building agent writes a number or rule only the owner can set (a limit, an allowance, how long a check runs) in its report under "For the owner", never into rules.md.
+
+- **Why:** "do them all" (owner, 2026-11-30, the retro of build-1130): #271's builder wrote its own watch numbers and an allowance change into rules.md, and the allowance made the full check refuse itself until the owner picked.
+- **Enforced by:** no tool; by hand (the Spec review).
+
+### One list of check kinds
+
+Every tool that writes or reads a check folder takes the check kinds from `checkkinds.py`.
+
+- **Why:** "do them all" (owner, 2026-11-30, the retro of build-1130): #271's full check was refused by the Speed Check page, missed by the fix ticket's drill command and never counted as a last good check, because each tool kept its own list of kinds.
+- **Enforced by:** `test_checkkinds.py`.
+
 ### Words and ADRs
 
 Output uses the GLOSSARY's terms, and a contradiction of an ADR is said out loud, never made silently.

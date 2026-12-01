@@ -15,6 +15,7 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import allowance  # noqa: E402
 import brainreport as br  # noqa: E402
+import checkkinds  # noqa: E402
 import diagnosis  # noqa: E402
 import drill  # noqa: E402
 import fixing  # noqa: E402
@@ -567,7 +568,7 @@ def checked_text(o):
 
 def check_name(check):
     """`Quick check`, `Full check` (#271) or `Drill-down` (#272), as the report and its tickets name the check."""
-    return {'drill-down': 'Drill-down', fullcheck.FULL_CHECK: 'Full check'}.get(check.get('kind'), 'Quick check')
+    return checkkinds.NAMES.get(check.get('kind'), checkkinds.NAMES[checkkinds.QUICK])
 
 
 def ticket_texts(check, outcomes):

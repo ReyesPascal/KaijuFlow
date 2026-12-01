@@ -18,11 +18,12 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
+import checkkinds  # noqa: E402
 import fullcheck  # noqa: E402
 import quickcheck  # noqa: E402
 
 DEFAULT_OUT = os.path.expanduser('~/kaijuflow-notes/brain-1338/page/')
-KINDS = {'quick check': 'Quick check', fullcheck.FULL_CHECK: 'Full check', 'drill-down': 'Drill-down'}  # meta.json's kind -> the page's name
+KINDS = checkkinds.NAMES  # meta.json's kind -> the page's name
 
 
 class NotACheck(Exception):

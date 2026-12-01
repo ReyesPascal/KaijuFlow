@@ -15,6 +15,7 @@ import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
+import checkkinds  # noqa: E402
 import common  # noqa: E402
 import quickcheck  # noqa: E402
 
@@ -112,7 +113,7 @@ NEXT_EPISODES = 3  # TV plays followed by a play of their next episode
 BROWSED, SEARCHED, STOPPED = 2, 1, 2  # extra titles whose list is opened and left, found by name, or played and stopped
 EXTRA_KINDS = {'popular-film': 3, 'popular-episode': 2}  # the extra titles' kinds: BROWSED + SEARCHED + STOPPED
 WATCHED, STOPPED_EARLY = 'watched', 'stopped early'  # how a play is watched: in full with a skip, or stopped early
-FULL_CHECK = 'full check'  # the check's kind (meta.json, the report's name)
+FULL_CHECK = checkkinds.FULL  # the check's kind (meta.json, the report's name)
 NEXT_EPISODE = 'next episode'  # a next-episode play's role (GLOSSARY "Next-episode play"), apart from fresh plays
 # The titles a full check may ask the indexers for at most, for the allowance (quickcheck.need): the 20, the extras,
 # the next episodes and every replacement it may draw.

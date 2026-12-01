@@ -24,7 +24,7 @@ Every standing rule is in `tools/brain/docs/rules.md`. A new standing decision o
 
 ### Review standards
 
-One written rule for reviewing a change, that a test reaches the code that uses it: `docs/agents/review-standards.md`.
+Two written rules for reviewing a change: a test reaches the code that uses it, and KaijuFlow is tested in a check's order. Both are in `docs/agents/review-standards.md`.
 
 ### Domain docs
 

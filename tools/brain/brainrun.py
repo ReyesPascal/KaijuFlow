@@ -49,6 +49,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import allowance  # noqa: E402
 import brainreport as br  # noqa: E402
+import checkkinds  # noqa: E402
 import common  # noqa: E402
 import draw  # noqa: E402
 import drill  # noqa: E402
@@ -1408,7 +1409,7 @@ def plays(titles, watch=None):
 
 def quick_check_all(cfg, io):
     """The quick check (#270): play_check on 5 new titles drawn (and written to the ledger first)."""
-    return play_check(cfg, io, 'quick check', lambda check: plays(io.draw_titles(f"quick check {check['folder']}",
+    return play_check(cfg, io, checkkinds.QUICK, lambda check: plays(io.draw_titles(f"quick check {check['folder']}",
                                                                                  quickcheck.QUICK_KINDS)))
 
 
@@ -1816,7 +1817,7 @@ def main(argv):
     if a.cmd == 'preflight':
         return preflight_command(cfg, RealIO(cfg))
     if a.cmd == 'drill':  # one title, not drawn: the preflight's allowance is one title's (#272)
-        cfg.update(name=a.name or 'drill-down', drill_title=a.drill_title, drill_episode=a.episode, drill_entries=a.entry,
+        cfg.update(name=a.name or checkkinds.DRILL, drill_title=a.drill_title, drill_episode=a.episode, drill_entries=a.entry,
                    check_titles=1, drill_full=a.full)
         return drill_command(cfg, RealIO(cfg))
     if a.full:  # the owner's go each time, or a standing go that names it (rules.md, "When to check, and who says go")

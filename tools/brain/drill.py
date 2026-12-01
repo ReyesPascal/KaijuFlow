@@ -28,12 +28,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
 import casebook  # noqa: E402
+import checkkinds  # noqa: E402
 import clues  # noqa: E402
 import diagnosis  # noqa: E402
 import evidence  # noqa: E402
 import pool  # noqa: E402
 
-KIND = 'drill-down'  # the check's kind, in its meta.json, its evidence folder and its report
+KIND = checkkinds.DRILL  # the check's kind, in its meta.json, its evidence folder and its report
 EPISODE = re.compile(r'^S(\d{1,3})E(\d{1,4})$', re.I)
 IMDB = re.compile(r'^tt\d+$')
 PROOF = ('proved fixed', 'reopened')
