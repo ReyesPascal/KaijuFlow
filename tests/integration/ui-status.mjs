@@ -147,7 +147,7 @@ try {
     for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [1280, 'light'], [390, 'light'], [390, 'dark']]) {
       const { ctx, page } = await open(width, scheme);
       await page.goto(base + '/status');
-      await page.getByRole('region', { name: 'Recent plays' }).getByText('Did not play').waitFor({ timeout: 30_000 });
+      await page.getByRole('region', { name: 'Recent plays' }).getByText('Did not play', { exact: true }).waitFor({ timeout: 30_000 });
       const r = await new AxeBuilder({ page }).analyze();
       for (const v of r.violations) found.push(`${width} ${scheme}: ${v.id} ${v.nodes[0]?.target}`);
       const m = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
