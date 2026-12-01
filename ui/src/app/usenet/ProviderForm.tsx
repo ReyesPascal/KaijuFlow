@@ -5,7 +5,6 @@
 // The Usenet page (#331) also shows Advanced: "Verify TLS certificates", with its warning when off, tested and saved
 // by the same Save and test.
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ChevronRight } from 'lucide-react';
 import { Controller, useForm } from 'react-hook-form';
@@ -44,13 +43,12 @@ const BLANK: Values = {
 /** The search box's targets on this form (usenet.search.ts). */
 export const SEARCH_TARGET = { provider: 'usenet-provider', verifyTls: 'usenet-verify-tls' } as const;
 
-/** Advanced: the TLS certificate check, closed until opened, or until the search box lands on it. */
-function Advanced({ verify, onVerify }: { verify: boolean; onVerify: (on: boolean) => void }) {
-  const location = useLocation();
-  const [open, setOpen] = useState(false);
+/** Advanced: the TLS certificate check, closed until opened, or until `openRequests` grows (the search box lands). */
+function Advanced({ verify, onVerify, openRequests }: { verify: boolean; onVerify: (on: boolean) => void; openRequests: number }) {
+  const [open, setOpen] = useState(openRequests > 0);
   useEffect(() => {
-    if ((location.state as { searchTarget?: string } | null)?.searchTarget === SEARCH_TARGET.verifyTls) setOpen(true);
-  }, [location.key, location.state]);
+    if (openRequests > 0) setOpen(true);
+  }, [openRequests]);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="-mx-4 border-t border-border">
       <Collapsible.Trigger className="group flex min-h-10 w-full cursor-pointer items-center justify-between gap-4 px-4 py-2 text-left hover:bg-raised focus-visible:-outline-offset-2">
@@ -84,9 +82,18 @@ function Advanced({ verify, onVerify }: { verify: boolean; onVerify: (on: boolea
 
 /**
  * `onResult` hears each Save and test's outcome (true: saved). `advanced` shows "Verify TLS certificates" under
- * Advanced (the Usenet page); without it the saved setting is used and kept.
+ * Advanced (the Usenet page); without it the saved setting is used and kept. Advanced opens whenever
+ * `openAdvanced` grows.
  */
-export function ProviderForm({ onResult, advanced = false }: { onResult?: (passed: boolean) => void; advanced?: boolean }) {
+export function ProviderForm({
+  onResult,
+  advanced = false,
+  openAdvanced = 0,
+}: {
+  onResult?: (passed: boolean) => void;
+  advanced?: boolean;
+  openAdvanced?: number;
+}) {
   const [saved, setSaved] = useState<ProviderView | null>(null);
   const [loading, setLoading] = useState<string | null>('Loading what you saved…');
   const [result, setResult] = useState<SaveResult>({ phase: 'idle' });
@@ -197,7 +204,7 @@ export function ProviderForm({ onResult, advanced = false }: { onResult?: (passe
         <Controller
           control={control}
           name="verifyTlsCertificates"
-          render={({ field }) => <Advanced verify={field.value} onVerify={field.onChange} />}
+          render={({ field }) => <Advanced verify={field.value} onVerify={field.onChange} openRequests={openAdvanced} />}
         />
       )}
       <FormFooter result={result} busyText="Logging in to your provider…">

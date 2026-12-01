@@ -2,7 +2,7 @@
 // KaijuFlow and the built-in AltMount together, with "Verify TLS certificates" under Advanced. The rail says AltMount's
 // state in one line ("Connected, built in"): KaijuFlow runs it and sets it up, so there is nothing to manage there.
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Block, MainAndRail, PageHead, box } from '@/components/layout';
 import { Button, StateLine } from '@/components/form';
 import { useAuth } from '@/auth/auth';
@@ -43,13 +43,32 @@ function AltmountLine() {
   );
 }
 
+/** Counts the search box's landings on "Verify TLS certificates". The search box forgets a landing at once, before the
+ * form has loaded, so the page (shown from the first render) notices it and the form opens Advanced when it shows. */
+function useTlsLandings(): number {
+  const location = useLocation();
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if ((location.state as { searchTarget?: string } | null)?.searchTarget === SEARCH_TARGET.verifyTls) setN((x) => x + 1);
+  }, [location.key, location.state]);
+  return n;
+}
+
 export function UsenetPage() {
   const { status } = useAuth();
-  if (status === 'setup_required') return <Navigate to="/setup/login" replace />;
+  const tlsLandings = useTlsLandings();
   return (
     <div className="flex flex-col gap-6">
       <PageHead title="Usenet" sub="Your Usenet provider and the built-in AltMount." />
-      {status === 'login_required' ? (
+      {status === 'setup_required' ? (
+        <p className="m-0">
+          This KaijuFlow has no login yet.{' '}
+          <Link to="/setup/login" className="font-medium text-accent-text underline decoration-1 underline-offset-[3px] hover:decoration-2">
+            Start setup
+          </Link>{' '}
+          to create it; you enter your Usenet provider in its second step.
+        </p>
+      ) : status === 'login_required' ? (
         <MainAndRail
           main={
             <section aria-label="Sign in" className={cn(box, 'overflow-hidden')}>
@@ -65,7 +84,7 @@ export function UsenetPage() {
           main={
             <Block title="Usenet provider" note="Tested when you save; AltMount gets it too">
               <div className="flex flex-col p-4" data-search-target={SEARCH_TARGET.provider}>
-                <ProviderForm advanced />
+                <ProviderForm advanced openAdvanced={tlsLandings} />
               </div>
             </Block>
           }
