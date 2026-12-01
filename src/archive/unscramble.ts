@@ -377,14 +377,18 @@ class FirstArticleReader {
   constructor(private providers: UsenetProvider[], private connections: number) {}
 
   /**
-   * Volume per part, or why a part couldn't be read (its `why` names the part). After a failure no new part is read,
-   * but the reads under way finish, and a fact about the post among them (a missing article, a part that isn't RAR5)
-   * is the answer rather than a read-error, which says nothing about it (#403).
+   * Volume per part, or why a part couldn't be read (its `why` names the part). A fact about the post (a missing
+   * article, a part that isn't RAR5) is the answer at once: the reads under way are not waited for (#411; `stop()` cuts
+   * them off), since waiting cost their time and, past the time limit, the fact itself. After a read-error no new part
+   * is read, but the reads under way finish, and a fact among them is the answer rather than the read-error, which says
+   * nothing about the post (#403).
    */
   async readAll<P extends NamedFirst>(parts: P[]): Promise<Map<P, number> | ReadFailed> {
     const result = new Map<P, number>();
     let fact: ReadFailed | null = null;
     let readError: ReadFailed | null = null;
+    let factFound: (failed: ReadFailed) => void = () => {};
+    const factAnswer = new Promise<ReadFailed>(resolve => { factFound = resolve; });
     let next = 0;
     const worker = async () => {
       while (!this.stopped && fact === null && readError === null && next < parts.length) {
@@ -393,12 +397,12 @@ class FirstArticleReader {
         if (typeof outcome === 'number') { result.set(part, outcome); continue; }
         const failed = { failure: outcome.failure, why: `${part.name}: ${outcome.why}` };
         if (failed.failure === 'read-error') readError ??= failed;
-        else fact ??= failed;
+        else if (fact === null) { fact = failed; factFound(failed); }
       }
     };
     const workers = Math.max(1, Math.min(parts.length, Math.floor(this.connections) || 1));
-    await Promise.all(Array.from({ length: workers }, worker));
-    return fact ?? readError ?? result;
+    const allRead = Promise.all(Array.from({ length: workers }, worker)).then(() => fact ?? readError ?? result);
+    return Promise.race([allRead, factAnswer]);
   }
 
   /**

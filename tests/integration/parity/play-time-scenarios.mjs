@@ -2441,6 +2441,42 @@ export const scrambledSetScenarios = [
     },
   },
   {
+    // A missing first article ends Unscramble's read at once (#411): the reads still under way beside it are cut off,
+    // not waited for. Waiting cost the time those reads took, and when they ran past Unscramble's time limit (15 s, or
+    // the prepare's budget) the limit answered as if nothing had been found, as the check's read had answered in Pan's
+    // Labyrinth's drill-down. Here part .19's first article is missing (430, after 300 ms) and the reads of the 12 parts
+    // after it, taken while .19's is asked, hang for 4 s.
+    id: 'a-missing-first-article-ends-unscramble-s-read-at-once',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-g');
+      const next = healthyBelow(w, 'pans-g-next', 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      const at = top.set.parts.findIndex(p => p.name.endsWith('.19'));
+      const failing = top.set.parts[at].firstId;
+      const hanging = new Set(top.set.parts.slice(at + 1, at + 13).map(p => p.firstId));
+      w.news.body(failing, '430 no such article');
+      w.news.slow(failing, 300);
+      for (const id of hanging) w.news.slow(id, 4000);
+      try {
+        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, next.media, 'the next Healthy Source plays');
+        const unscrambles = stepsOf(lines).filter(s => s.step === 'unscramble' && s.title === top.item.title);
+        assert.deepEqual(unscrambles.map(s => s.result), ['missing-article'], 'Unscramble finds the first article missing');
+        assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
+        const under = w.news.state.asks.filter(a => a.kind === 'BODY' && hanging.has(a.id));
+        assert.ok(under.length > 0, 'reads of the parts after .19 were under way');
+        const answeredAt = Date.parse(unscrambles[0].t);
+        const waited = under.filter(a => a.asked + 4000 <= answeredAt).length;
+        assert.equal(waited, 0, `Unscramble answered without waiting for the ${under.length} reads under way (${waited} waited for)`);
+      } finally {
+        w.news.body(failing, undefined);
+        w.news.slow(failing, 0);
+        for (const id of hanging) w.news.slow(id, 0);
+      }
+    },
+  },
+  {
     // Lead C: the check's samples spread over the whole set, its two-digit parts (.10 to .99, 90 of 139) too; before,
     // only the three-digit names (.100 to .148) made a group, so the samples never touched the two-digit volumes.
     id: 'the-check-samples-a-scrambled-set-across-its-two-digit-parts-too',
