@@ -117,11 +117,12 @@ export async function createPlayTimeWorld({ root, listen }) {
     // has no switch (#332).
     healthChecks: { ...configData.healthChecks, enabled: true },
   });
-  // TVDB answers on loopback (the network is lo only); a scenario turns it on with the TVDB key (withTvdb).
-  const tvdb = await createFakeTvdb(listen);
+  const fixture = name => JSON.parse(fs.readFileSync(`${root}/fixtures/${name}`, 'utf8'));
+  // TVDB answers on loopback (the network is lo only); a scenario turns it on with the TVDB key (withTvdb). It knows the
+  // shows a scenario adds and the 15 proof titles of spec #369 (their captured replies, #398).
+  const tvdb = await createFakeTvdb(listen, fixture('tvdb/proof-titles.json'));
   // Cinemeta on loopback too: it names the titles a scenario adds (cinemeta.add) and the 15 proof titles of spec #369
   // (their captured replies); the rest stay unnamed.
-  const fixture = name => JSON.parse(fs.readFileSync(`${root}/fixtures/${name}`, 'utf8'));
   const cinemeta = await createFakeCinemeta(listen, fixture('cinemeta/movie-tt7286456.json'), fixture('cinemeta/proof-titles.json'));
   // TMDB, AniList and the offline anime lists (spec #369): fakes from replies captured for the 15 proof titles
   // (tests/fixtures/tmdb, anilist, anime-lists). TMDB answers only with its key, which a scenario sets (withTmdb).

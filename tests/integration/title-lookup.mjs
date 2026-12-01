@@ -22,6 +22,13 @@ async function withTmdb(w, fn) {
   try { return await fn(); } finally { w.configData.searchConfig = saved; }
 }
 
+/** Run `fn` with the TVDB key set, as the owner's setup has it. */
+async function withTvdb(w, fn) {
+  const saved = w.configData.searchConfig;
+  w.configData.searchConfig = { ...saved, tvdbApiKey: w.tvdb.key };
+  try { return await fn(); } finally { w.configData.searchConfig = saved; }
+}
+
 const LIST_DOWNLOADS = [
   'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json',
   'https://api.github.com/repos/manami-project/anime-offline-database/releases/latest',
@@ -62,15 +69,20 @@ const scenarios = [
   },
   {
     // #398: Fribb's list keeps an entry's IMDb ids in a list and its TVDB id as tvdb_id now. An anime asked by its IMDb
-    // id is found there (its Kitsu title names it), and a kitsu: request, which takes the IMDb id from Fribb, no longer
-    // crashes.
-    name: 'an anime asked by its IMDb id or its Kitsu id is found in Fribb\'s list',
+    // or TVDB id is found there (its Kitsu title names it), and a kitsu: request, which takes the IMDb id from Fribb, no
+    // longer crashes.
+    name: 'an anime asked by its IMDb id, its Kitsu id or its TVDB id is found in Fribb\'s list',
     run: async w => {
       const byImdb = await asked(w, 'series', 'tt22248376:1:3');
       assert.equal(byImdb.names[0], 'Sousou no Frieren S01E03', 'asked first by the Kitsu title Fribb\'s entry leads to');
       const byKitsu = await asked(w, 'series', 'kitsu:46474:5');
       assert.ok(byKitsu.names.some(n => n.startsWith('Sousou no Frieren')), JSON.stringify(byKitsu.names));
-      return { byImdb, byKitsu };
+      // By its TVDB id: TVDB names it (its English title), Fribb's entry leads to the Kitsu title.
+      const tvdbAsked = w.tvdb.asked.length;
+      const byTvdb = await withTvdb(w, () => asked(w, 'series', 'tvdb:424536:1:4'));
+      assert.ok(w.tvdb.asked.slice(tvdbAsked).includes('GET /v4/series/424536/extended'), JSON.stringify(w.tvdb.asked.slice(tvdbAsked)));
+      assert.equal(byTvdb.names[0], 'Sousou no Frieren S01E04', JSON.stringify(byTvdb.names));
+      return { byImdb, byKitsu, byTvdb };
     },
   },
 ];
