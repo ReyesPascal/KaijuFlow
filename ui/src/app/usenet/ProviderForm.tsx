@@ -2,7 +2,11 @@
 // username, password and connections, then one Save and test. KaijuFlow logs in to the provider and says what happened
 // in words beside the button; only a login that works is saved (for the Play-time check, and in the built-in AltMount).
 // What was typed stays in the form when the test fails, so only the wrong part needs fixing.
+// The Usenet page (#331) also shows Advanced: "Verify TLS certificates", with its warning when off, tested and saved
+// by the same Save and test.
 import { useEffect, useState } from 'react';
+import { Collapsible } from '@base-ui/react/collapsible';
+import { ChevronRight } from 'lucide-react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -22,6 +26,7 @@ const schema = z.object({
   username: z.string().trim(),
   password: z.string(),
   connections: whole(1, 1000, 'A whole number from 1 to 1000: how many your plan allows.'),
+  verifyTlsCertificates: z.boolean(),
 });
 type Values = z.infer<typeof schema>;
 
@@ -32,10 +37,45 @@ const BLANK: Values = {
   username: '',
   password: '',
   connections: '20',
+  verifyTlsCertificates: true,
 };
 
-/** `onResult` hears each Save and test's outcome (true: saved). */
-export function ProviderForm({ onResult }: { onResult?: (passed: boolean) => void }) {
+/** Advanced: the TLS certificate check, closed until opened. */
+function Advanced({ verify, onVerify }: { verify: boolean; onVerify: (on: boolean) => void }) {
+  return (
+    <Collapsible.Root className="-mx-4 border-t border-border">
+      <Collapsible.Trigger className="group flex min-h-10 w-full cursor-pointer items-center justify-between gap-4 px-4 py-2 text-left hover:bg-raised focus-visible:-outline-offset-2">
+        <span className="flex min-w-0 flex-col">
+          <span className="text-[13px] font-semibold">Advanced</span>
+          <span className="text-[13px] text-text-muted">Verify TLS certificates: {verify ? 'On' : 'Off'}</span>
+        </span>
+        <ChevronRight aria-hidden size={18} className="shrink-0 transition-transform duration-200 ease-out group-data-[panel-open]:rotate-90" />
+      </Collapsible.Trigger>
+      <Collapsible.Panel className="flex flex-col gap-3 px-4 pt-1 pb-4">
+        <Toggle
+          label="Verify TLS certificates"
+          note={verify ? 'Checks that the server really is your provider' : "Off: the server's certificate isn't checked"}
+          checked={verify}
+          onChange={onVerify}
+        />
+        {!verify && (
+          <p className="m-0 text-[13px]">
+            <StateLine tone="warn">
+              Anyone between KaijuFlow and your provider could pose as it and read your login. Turn this off only for a
+              server you trust whose certificate fails the check, and only until it is fixed.
+            </StateLine>
+          </p>
+        )}
+      </Collapsible.Panel>
+    </Collapsible.Root>
+  );
+}
+
+/**
+ * `onResult` hears each Save and test's outcome (true: saved). `advanced` shows "Verify TLS certificates" under
+ * Advanced (the Usenet page); without it the saved setting is used and kept.
+ */
+export function ProviderForm({ onResult, advanced = false }: { onResult?: (passed: boolean) => void; advanced?: boolean }) {
   const [saved, setSaved] = useState<ProviderView | null>(null);
   const [loading, setLoading] = useState<string | null>('Loading what you saved…');
   const [result, setResult] = useState<SaveResult>({ phase: 'idle' });
@@ -66,6 +106,7 @@ export function ProviderForm({ onResult }: { onResult?: (passed: boolean) => voi
           username: p.username,
           password: '',
           connections: String(p.connections ?? 20),
+          verifyTlsCertificates: p.verifyTlsCertificates,
         });
       }
     });
@@ -87,6 +128,7 @@ export function ProviderForm({ onResult }: { onResult?: (passed: boolean) => voi
       username: v.username,
       password: v.password,
       connections: Number(v.connections),
+      ...(advanced ? { verifyTlsCertificates: v.verifyTlsCertificates } : {}),
     });
     setResult({ phase: 'done', ok: r.ok, text: r.message, warning: r.warning });
     if (r.ok && r.provider) setSaved(r.provider);
@@ -140,6 +182,13 @@ export function ProviderForm({ onResult }: { onResult?: (passed: boolean) => voi
         error={errors.connections?.message}
         {...register('connections')}
       />
+      {advanced && (
+        <Controller
+          control={control}
+          name="verifyTlsCertificates"
+          render={({ field }) => <Advanced verify={field.value} onVerify={field.onChange} />}
+        />
+      )}
       <FormFooter result={result} busyText="Logging in to your provider…">
         <Button kind="primary" type="submit" disabled={result.phase === 'busy'}>
           Save and test

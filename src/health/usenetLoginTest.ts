@@ -8,7 +8,11 @@ import * as net from 'net';
 import * as tls from 'tls';
 import { tlsConnectOptions } from './nntpConnection.js';
 
-export interface UsenetLogin { host: string; port: number; useTLS: boolean; username: string; password: string }
+export interface UsenetLogin {
+  host: string; port: number; useTLS: boolean; username: string; password: string;
+  /** "Verify TLS certificates" as the form has it; the saved setting when left out. */
+  verifyTlsCertificates?: boolean;
+}
 export interface LoginResult { ok: boolean; message: string }
 
 const TIMEOUT_MS = 10_000;
@@ -39,7 +43,7 @@ export function testUsenetLogin(s: UsenetLogin): Promise<LoginResult> {
     let done = false;
     let stage: 'greeting' | 'user' | 'pass' = 'greeting';
     let buffer = '';
-    const socket: net.Socket = s.useTLS ? tls.connect(tlsConnectOptions(s.host, s.port)) : net.connect({ host: s.host, port: s.port });
+    const socket: net.Socket = s.useTLS ? tls.connect({ ...tlsConnectOptions(s.host, s.port), ...(s.verifyTlsCertificates === undefined ? {} : { rejectUnauthorized: s.verifyTlsCertificates }) }) : net.connect({ host: s.host, port: s.port });
     const finish = (r: LoginResult) => {
       if (done) return;
       done = true;

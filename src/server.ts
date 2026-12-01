@@ -41,7 +41,9 @@ import { createSettingsRoutes } from './routes/settings.js';
 import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
 import { createEasynewsProxyRoutes } from './routes/easynewsProxy.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
-import { ensureBuiltInAltmount, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
+import { builtInAltmountError, ensureBuiltInAltmount, isAltmountBuiltIn, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
+import { getActiveBackend } from './backends/index.js';
+import { configData, saveConfigFile } from './config/index.js';
 import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
 import { createExternalApiRoutes } from './routes/externalApis.js';
 import { createStatsRoutes } from './routes/stats.js';
@@ -171,6 +173,15 @@ app.use('/api/usenet', createUsenetProviderRoutes({
   updateProvider,
   testLogin: testUsenetLogin,
   onProviderSaved: ensureBuiltInAltmount,
+  getVerifyTlsCertificates: () => config.healthChecks?.verifyTlsCertificates !== false,
+  setVerifyTlsCertificates: on => {
+    configData.healthChecks = { providers: [], ...configData.healthChecks, verifyTlsCertificates: on };
+    saveConfigFile(configData);
+  },
+  altmount: async () => {
+    const s = await getActiveBackend().status();
+    return { builtIn: isAltmountBuiltIn(), setupError: builtInAltmountError(), ok: s.ok, message: s.message };
+  },
 }));
 
 app.use('/api/setup', createSetupRoutes({ getSetupState: () => getSetupState(hasAnyUsers()) }));

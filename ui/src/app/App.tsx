@@ -2,11 +2,18 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from '@/shell/Shell';
 import { pages, setupSteps } from '@/pages';
+import type { PageId } from '@/pages';
 import { NotFoundPage, SetupStepStub, StubPage } from '@/pages/Stub';
 import { AuthProvider } from '@/auth/auth';
 import { Home } from '@/setup/Home';
 import { CreateLoginStep } from '@/setup/CreateLogin';
 import { ConnectStep } from '@/setup/Connect';
+import { UsenetPage } from '@/usenet/UsenetPage';
+
+// The pages built so far; the rest show their stub. Each page's ticket adds its line.
+const built: Partial<Record<PageId, () => React.JSX.Element>> = {
+  usenet: UsenetPage,
+};
 
 /** The setup steps built so far; the rest are stubs until their tickets. */
 const builtSteps: Record<string, () => React.JSX.Element> = {
@@ -21,9 +28,10 @@ export function App() {
         <Shell>
           <Routes>
             <Route path="/" element={<Home />} />
-            {pages.map((p) => (
-              <Route key={p.path} path={p.path} element={<StubPage page={p} />} />
-            ))}
+            {pages.map((p) => {
+              const Built = built[p.id];
+              return <Route key={p.path} path={p.path} element={Built ? <Built /> : <StubPage page={p} />} />;
+            })}
             <Route path="/setup" element={<Navigate to={setupSteps[0].path} replace />} />
             {setupSteps.map((s) => {
               const Step = builtSteps[s.path];
