@@ -6,7 +6,9 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CircleAlert, CircleCheck, CircleX, LoaderCircle, RotateCw } from 'lucide-react';
 import { Block, PageHead, row } from '@/components/layout';
-import { StateLine, type StateTone } from '@/components/StateLine';
+import { StateLine, type Tone as StateTone } from '@/components/form';
+import { useAuth } from '@/auth/auth';
+import { SignInForm } from '@/auth/SignIn';
 import { cn } from '@/lib/utils';
 import { CallError, clearCache, getStatus, type PlayRecord, type StatusData, type Verdict } from './api';
 
@@ -20,6 +22,9 @@ const mainRow = cn(row, 'grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-[128px_mi
 /** Rail rows: words on the left, the value or action at the right end. */
 const railRow = cn(row, 'flex items-start justify-between gap-4');
 const list = 'm-0 list-none p-0';
+
+/** No login made yet: a fresh install. */
+const SETUP_REQUIRED = 'setup-required';
 
 type Load = { phase: 'loading' } | { phase: 'ready'; data: StatusData } | { phase: 'failed'; error: CallError };
 
@@ -59,11 +64,15 @@ function Strip({ verdict, checking, onCheck }: { verdict: Verdict | 'loading' | 
     text = 'Checking…';
     reason = 'Asking AltMount, your Usenet provider, each indexer and TMDB.';
   } else if ('error' in verdict) {
-    if (verdict.error.signedOut) {
+    if (verdict.error.message === SETUP_REQUIRED) {
+      tone = 'warn';
+      text = 'KaijuFlow is not set up yet.';
+      reason = 'Three short steps: create a login, connect, then install.';
+      action = <Link to="/setup/login" className={primary}>Start setup</Link>;
+    } else if (verdict.error.signedOut) {
       tone = 'warn';
       text = 'Sign in to see Status.';
-      reason = `${verdict.error.message}. Sign in from the old settings for now; this page then shows it.`;
-      action = <a href="/old/" className={primary}>Sign in</a>;
+      reason = 'Status shows this KaijuFlow\'s connections and plays to its login only.';
     } else {
       tone = 'danger';
       text = 'Status could not be loaded.';
@@ -132,7 +141,7 @@ function Connections({ data, now, checking, onCheck }: { data: StatusData | null
         c && (
           <span className="inline-flex flex-wrap items-baseline gap-x-3">
             <span>{checking ? 'Checking…' : `Checked ${ago(c.checkedAt, now)}`}</span>
-            <button type="button" className={cn(quiet, 'text-[13px]')} onClick={onCheck} disabled={checking}>
+            <button type="button" data-search-target="check-connections" className={cn(quiet, 'text-[13px]')} onClick={onCheck} disabled={checking}>
               Check again
             </button>
           </span>
@@ -264,7 +273,7 @@ function ThisKaijuFlow({ version }: { version: string | null }) {
               )}
             </span>
           </span>
-          <button type="button" className={quiet} onClick={run} disabled={clear.phase === 'busy'}>
+          <button type="button" data-search-target="clear-cache" className={quiet} onClick={run} disabled={clear.phase === 'busy'}>
             Clear cache
           </button>
         </li>
@@ -274,6 +283,7 @@ function ThisKaijuFlow({ version }: { version: string | null }) {
 }
 
 export function StatusPage() {
+  const { status } = useAuth();
   const [load, setLoad] = useState<Load>({ phase: 'loading' });
   const [checking, setChecking] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -289,10 +299,15 @@ export function StatusPage() {
   }, []);
 
   useEffect(() => {
+    if (status === 'login_required' || status === 'setup_required') {
+      setLoad({ phase: 'failed', error: new CallError(status === 'setup_required' ? SETUP_REQUIRED : 'Not signed in', true) });
+      return;
+    }
+    if (status !== 'authenticated') return;
     void fetchStatus(false);
     const tick = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(tick);
-  }, [fetchStatus]);
+  }, [fetchStatus, status]);
 
   const recheck = async () => {
     setChecking(true);
@@ -306,6 +321,11 @@ export function StatusPage() {
     <div className="flex flex-col gap-6">
       <PageHead title="Status" sub="Whether everything plays, at a glance." />
       <Strip verdict={verdict} checking={checking} onCheck={recheck} />
+      {load.phase === 'failed' && load.error.signedOut && status !== 'setup_required' && (
+        <Block title="Sign in" note="The login made when KaijuFlow was set up" className="max-w-[640px]">
+          <SignInForm />
+        </Block>
+      )}
       {load.phase !== 'failed' && (
         <div className="grid grid-cols-1 gap-y-8 xl:grid-cols-[minmax(0,1fr)_320px] xl:grid-rows-[auto_auto] xl:gap-x-10">
           <Connections data={data} now={now} checking={checking} onCheck={recheck} />

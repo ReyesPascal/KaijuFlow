@@ -10,6 +10,8 @@ import { spawn } from 'node:child_process';
 import { createFakeAltmount } from '../parity/fake-altmount.mjs';
 import { startFakeNntp } from '../parity/fake-nntp.mjs';
 import { createFakeTvdb, TVDB_KEY } from '../parity/fake-tvdb.mjs';
+import { createAltmountSetupFake } from '../parity/fake-altmount-setup.mjs';
+import net from 'node:net';
 
 export const UI_WORLD_BOUNDARIES = [
   'The real server process (dist/server.js) serving the built UI (ui/dist) on its own config.json and users.json',
@@ -55,11 +57,52 @@ async function createFakeTmdb(listen) {
   return { url, asked };
 }
 
+/** The viewer's Usenet provider account on the fake login server (#326). */
+export const USENET_LOGIN = { username: 'synthetic-viewer', password: 'synthetic-news-password' };
+
+/**
+ * A Usenet provider that checks the login (#326): it greets, then answers AUTHINFO with 281 only for USENET_LOGIN
+ * and 481 otherwise, as a real provider does. `logins` lists each attempt as { username, ok }.
+ */
+async function startFakeUsenetLogin() {
+  const logins = [];
+  const sockets = new Set();
+  const server = net.createServer((sock) => {
+    sockets.add(sock);
+    sock.on('close', () => sockets.delete(sock));
+    sock.on('error', () => {});
+    sock.write('200 fake provider ready\r\n');
+    let buf = '', user = '';
+    sock.on('data', (d) => {
+      buf += d.toString('latin1');
+      const lines = buf.split('\r\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        if (line.startsWith('AUTHINFO USER ')) { user = line.slice(14); sock.write('381 password required\r\n'); }
+        else if (line.startsWith('AUTHINFO PASS ')) {
+          const ok = user === USENET_LOGIN.username && line.slice(14) === USENET_LOGIN.password;
+          logins.push({ username: user, ok });
+          sock.write(ok ? '281 welcome\r\n' : '481 Authentication failed\r\n');
+        } else if (line.startsWith('QUIT')) sock.end('205 bye\r\n');
+        else sock.write('500 what\r\n');
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return {
+    host: '127.0.0.1', port: server.address().port, logins,
+    async close() { for (const s of sockets) s.destroy(); await new Promise((r) => server.close(() => r())); },
+  };
+}
+
 /**
  * Start the fakes, write KaijuFlow's config.json pointing at them (with `config` merged over it) and start the real
- * server. Returns { base, backend, news, indexer, tmdb, tvdb, setupUser(), stop(), log() }.
+ * server. Returns { base, backend, news, indexer, tmdb, tvdb, usenet, altmount, setupUser(), stop(), log() }.
+ * - `usenet`: a provider that checks the login (USENET_LOGIN); not in the config.
+ * - `altmountBuiltIn: true` (#326): KaijuFlow runs as with the compose file's ALTMOUNT_BUILT_IN, against `altmount`,
+ *   the stateful fake of AltMount's setup API (`altmount.state.providers` holds what KaijuFlow wrote).
  */
-export async function createUiWorld({ root, config = {} }) {
+export async function createUiWorld({ root, config = {}, altmountBuiltIn = false }) {
   const servers = [];
   const listen = async (handler) => {
     const s = http.createServer(handler);
@@ -74,6 +117,9 @@ export async function createUiWorld({ root, config = {} }) {
   const indexer = await createFakeIndexer(listen);
   const tmdb = await createFakeTmdb(listen);
   const tvdb = await createFakeTvdb(listen);
+  const usenet = await startFakeUsenetLogin();
+  const altmount = createAltmountSetupFake();
+  const altmountUrl = altmountBuiltIn ? await listen(altmount.handler) : null;
 
   const data = {};
   backend.configure(data);
@@ -90,7 +136,8 @@ export async function createUiWorld({ root, config = {} }) {
   let out = '';
   const app = spawn(process.execPath, ['--import', root + '/ui-world/redirect-lookups.mjs', root + '/dist/server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(port), UI_WORLD_TMDB: tmdb.url, UI_WORLD_TVDB: tvdb.url },
+    env: { ...process.env, PORT: String(port), UI_WORLD_TMDB: tmdb.url, UI_WORLD_TVDB: tvdb.url,
+      ...(altmountBuiltIn ? { ALTMOUNT_BUILT_IN: 'true', ALTMOUNT_URL: altmountUrl } : {}) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   app.stdout.on('data', (d) => { out += d; });
@@ -103,7 +150,7 @@ export async function createUiWorld({ root, config = {} }) {
   }
 
   return {
-    base, backend, news, indexer, tmdb, tvdb,
+    base, backend, news, indexer, tmdb, tvdb, usenet, altmount,
     /** Create KaijuFlow's first user through its API; returns { token, manifestKey }. */
     async setupUser(username = 'viewer', password = 'synthetic-password') {
       const r = await fetch(base + '/api/auth/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
@@ -119,6 +166,7 @@ export async function createUiWorld({ root, config = {} }) {
         await gone;
       }
       await news.close();
+      await usenet.close();
       for (const s of servers) s.closeAllConnections?.(), s.close();
     },
   };

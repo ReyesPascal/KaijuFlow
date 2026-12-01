@@ -1,5 +1,5 @@
-// The Status page's server calls (src/routes/status.ts). The new app has no sign-in screen yet (#326, #338): the token is
-// the one the old app's sign-in keeps in this browser, so a viewer signed in there is signed in here.
+// The Status page's server calls (src/routes/status.ts), through the app's one API call (lib/api, the login #326 keeps).
+import { api } from '@/lib/api';
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'off';
 
@@ -48,29 +48,14 @@ export class CallError extends Error {
   }
 }
 
-function token(): string | null {
-  try {
-    return localStorage.getItem('auth_token');
-  } catch {
-    return null;
-  }
-}
-
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const t = token();
-  if (!t) throw new CallError('Not signed in', true);
-  let r: Response;
-  try {
-    r = await fetch(path, { ...init, headers: { Authorization: `Bearer ${t}`, ...init?.headers } });
-  } catch {
-    throw new CallError('KaijuFlow did not answer. Check it is running, then try again.');
-  }
+async function call<T>(path: string, method = 'GET'): Promise<T> {
+  const r = await api<T & { error?: string; message?: string }>(path, { method });
   if (r.status === 401) throw new CallError('Your sign-in has ended', true);
-  const body = await r.json().catch(() => null);
-  if (!r.ok) throw new CallError(body?.error ? `KaijuFlow said: ${body.error}` : `KaijuFlow answered ${r.status}`);
-  return body as T;
+  if (r.status === 0) throw new CallError(r.body.message ?? "KaijuFlow didn't answer. Check it is running, then try again.");
+  if (r.status < 200 || r.status >= 300) throw new CallError(r.body.error ? `KaijuFlow said: ${r.body.error}` : `KaijuFlow answered ${r.status}`);
+  return r.body;
 }
 
 export const getStatus = (fresh = false) => call<StatusData>(`/api/status${fresh ? '?fresh=1' : ''}`);
 
-export const clearCache = () => call<{ message: string }>('/api/status/clear-cache', { method: 'POST' });
+export const clearCache = () => call<{ message: string }>('/api/status/clear-cache', 'POST');

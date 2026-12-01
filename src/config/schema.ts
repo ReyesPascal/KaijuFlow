@@ -42,6 +42,11 @@ export interface ConfigData {
    * there and a digest of what it wrote (AltMount never returns a provider's password). Never sent to the UI.
    */
   altmountBuiltIn?: { username: string; password: string; providerId?: string; providerSig?: string };
+  /**
+   * First-time setup (#326): false from the moment a fresh install's login is made until setup ends (#328). An install
+   * from before #326 never has it, so it counts as set up.
+   */
+  setupFinished?: boolean;
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
   easynewsPassword?: string;

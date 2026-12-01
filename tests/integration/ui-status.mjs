@@ -162,6 +162,33 @@ try {
     assert.deepEqual(found, []);
   });
 
+  await check('the search box finds Clear cache under Actions and Enter puts focus on the Clear cache button', async () => {
+    const { ctx, page } = await open();
+    await page.goto(base + '/indexers');
+    await page.locator('main h1').filter({ hasText: 'Indexers' }).waitFor();
+    await page.keyboard.press('/');
+    await page.keyboard.type('clear cache');
+    await page.getByRole('option', { name: /Clear cache/ }).waitFor();
+    await page.keyboard.press('Enter');
+    await page.locator('main h1').filter({ hasText: 'Status' }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-search-target') === 'clear-cache');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Clear cache');
+    await ctx.close();
+  });
+
+  await check('signed out, Status says so and signs in in place; then it shows the verdict', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.goto(base + '/status');
+    await page.locator('main h1').filter({ hasText: 'Status' }).waitFor();
+    await verdict(page).getByText('Sign in to see Status.').waitFor();
+    await page.getByLabel('Username').fill(user.username);
+    await page.getByLabel('Password').fill(user.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await verdict(page).getByText('Everything plays. One indexer is failing.').waitFor({ timeout: 30_000 });
+    await ctx.close();
+  });
+
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
 } catch (e) {
   Object.assign(report, { status: 'fail', error: String(e?.stack || e), server_output: world?.log().slice(-4000) });
