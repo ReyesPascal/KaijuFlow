@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from '@/shell/Shell';
 import { pages, setupSteps } from '@/pages';
 import { NotFoundPage, SetupStepStub, StubPage } from '@/pages/Stub';
+import { StatusPage } from '@/pages/status/StatusPage';
 import { AuthProvider } from '@/auth/auth';
 import { Home } from '@/setup/Home';
 import { CreateLoginStep } from '@/setup/CreateLogin';
@@ -21,7 +22,8 @@ export function App() {
         <Shell>
           <Routes>
             <Route path="/" element={<Home />} />
-            {pages.map((p) => (
+            <Route path="/status" element={<StatusPage />} />
+            {pages.filter((p) => p.id !== 'status').map((p) => (
               <Route key={p.path} path={p.path} element={<StubPage page={p} />} />
             ))}
             <Route path="/setup" element={<Navigate to={setupSteps[0].path} replace />} />
