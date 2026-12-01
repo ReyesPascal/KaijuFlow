@@ -252,7 +252,7 @@ function brainRead(lines, visit) {
 /** Why a Source whose first byte AltMount answers 400 failed, in KaijuFlow's words without the file path. */
 const FIRST_BYTE_400 = 'First byte failed (status 400); the Source is kept';
 
-const isBest = s => s.name.includes('KaijuFlow ▶ Best');
+const isBest = s => s.name.includes('KaijuFlow ▶ Play');
 /** The release name a list entry plays (from its tile envelope). */
 const entryTitle = s => JSON.parse(Buffer.from(new URL(s.url).searchParams.get('t'), 'base64url').toString()).title;
 
@@ -754,6 +754,44 @@ export const playTimeScenarios = [
     },
   },
   {
+    // The Play entry (GLOSSARY, #333): the stream list's first entry reads "KaijuFlow ▶ Play", with the line saying
+    // what a press does.
+    id: 'the-play-entry-is-first-and-reads-kaijuflow-play',
+    async run(w) {
+      const { id } = offerMovie(w, [{ tag: 'pe-a' }, { tag: 'pe-b' }]);
+      const streams = await withLogs(async lines => { const out = await w.list('movie', id); await bestDone(lines, id); return out; }).then(r => r.result);
+      assert.equal(streams[0].name, 'KaijuFlow ▶ Play');
+      assert.equal(streams[0].title, 'Plays the first release that is checked and ready');
+      assert.equal(streams.filter(s => s.name.includes('▶ Play')).length, 1, 'one Play entry');
+    },
+  },
+  {
+    // The Head start switched off (Playback page, #333): a list request grabs no NZB and checks nothing before a
+    // press, and a press of the Play entry still plays (it walks on its own).
+    id: 'head-start-off-a-list-grabs-nothing-before-a-press-and-the-press-plays',
+    run: w => withSettings(w, { whenToResolve: 'on-tile-selection' }, async () => {
+      const { id, sources } = offerMovie(w, [{ tag: 'hsoff-dead', kind: 'dead' }, { tag: 'hsoff-ok' }, { tag: 'hsoff-other' }]);
+      const tags = sources.map(s => s.tag);
+      const grabsOf = () => w.backend.grabs.filter(g => tags.includes(g.tag)).length;
+      const before = w.backend.submitted.length;
+      const { result: streams, lines } = await withLogs(async lines => {
+        const out = await w.list('movie', id);
+        await until(() => stepsOf(lines).some(s => s.step === 'list' && s.ref === id), 'the list line');
+        await new Promise(r => setTimeout(r, 750)); // a Head start grabs within milliseconds of the list
+        return out;
+      });
+      assert.equal(grabsOf(), 0, 'no NZB grabbed before a press');
+      for (const s of sources) assert.equal(checked(w, s.tag), 0, `${s.tag} not checked before a press`);
+      assert.equal(w.backend.submitted.length, before, 'nothing handed to AltMount before a press');
+      assert.equal(stepsOf(lines).filter(s => s.step === 'head_start' && s.ref === id).length, 0, 'no Head start line');
+      assert.equal(streams[0].name, 'KaijuFlow ▶ Play');
+      const r = await play(streams[0].url);
+      assert.equal(r.status, 200, 'the Play entry plays');
+      assertBytes(r.body, sources[1].media, 'the press plays the first healthy Source');
+      assert.ok(grabsOf() > 0, 'the press grabbed');
+    }),
+  },
+  {
     // Head start (#206): a list request alone starts Best's check and one AltMount import, the first healthy
     // Source; a press of Best then plays it with no new import.
     id: 'head-start-checks-and-prepares-best-before-a-play',
@@ -766,6 +804,7 @@ export const playTimeScenarios = [
         return out;
       });
       for (const s of sources) assert.ok(checked(w, s.tag) > 0, `${s.tag} was checked before any play`);
+      assert.ok(w.backend.grabs.some(g => g.tag.startsWith('hs-')), 'its NZBs grabbed before any play: the Walk started');
       assert.deepEqual(w.backend.submitted.slice(before), ['hs-ok'], 'one AltMount import before any play, the first healthy Source');
       const r = await play(streams[0].url);
       assert.equal(r.status, 200, 'Best plays');
