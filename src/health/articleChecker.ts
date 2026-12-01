@@ -9,7 +9,7 @@
 import * as net from 'net';
 import * as tls from 'tls';
 import type { UsenetProvider } from '../types.js';
-import { connectToUsenet, closeGracefully, NntpConnectionPool } from './nntpConnection.js';
+import { connectToUsenet, closeGracefully, NntpConnectionPool, NEEDS_LOGIN } from './nntpConnection.js';
 
 /**
  * Check which articles exist on a Usenet connection
@@ -66,6 +66,16 @@ export async function checkArticlesDetailed(
         else if (line.startsWith('430')) {
           missing.push(currentId);
           checked++;
+        }
+        // 480: the server wants a login for every read (a provider kept with no login; spec #323's second review,
+        // item 3). Nothing was checked, so this is an error, not missing articles.
+        else if (line.startsWith('480')) {
+          if (!resolved) {
+            resolved = true;
+            cleanup();
+            reject(new Error(NEEDS_LOGIN));
+          }
+          return;
         }
         // Handle any other NNTP response code as missing
         else if (/^\d{3}\s/.test(line)) {

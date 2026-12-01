@@ -60,7 +60,7 @@ async function checkProvider(): Promise<Connections['provider']> {
   const p = kaijuFlowProvider(config.healthChecks?.providers ?? []);
   if (!p) return { tone: 'off', state: 'Not set up', detail: 'KaijuFlow needs your Usenet provider to read releases.' };
   try {
-    const socket = await connectToUsenet(p, AbortSignal.timeout(PROVIDER_TIMEOUT_MS));
+    const socket = await connectToUsenet(p, AbortSignal.timeout(PROVIDER_TIMEOUT_MS), { proveRead: true });
     closeGracefully(socket);
     return { tone: 'ok', state: 'Connected', detail: p.host };
   } catch (err) {
