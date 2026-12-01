@@ -270,6 +270,8 @@ function articleKey(id: string): string {
 export interface FirstArticleCheck {
   /** Parts in number-named sets: 0 when the NZB has none (nothing was read). */
   parts: number;
+  /** Parts whose volume is known after the read: all of them unless a read failed or the time ran out. */
+  read: number;
   /** A part whose first article is missing (430 from every provider) or holds no data, each asked twice: the part, the
    *  provider and its answer, e.g. `<hash>.19: Newshosting: 430 no such article`. AltMount cannot import the set. */
   missing?: string;
@@ -296,18 +298,24 @@ export async function checkFirstArticles(
     ...providers.filter(p => p.enabled && p.type === 'pool'),
     ...providers.filter(p => p.enabled && p.type !== 'pool'),
   ];
-  if (parts === 0 || ordered.length === 0) return { parts, ms: 0 };
+  if (parts === 0 || ordered.length === 0) return { parts, read: 0, ms: 0 };
   const reader = new FirstArticleReader(ordered, opts.connections ?? DEFAULT_HEALTH_CHECK_CONNECTION_CAP, opts.pool);
   let timer: NodeJS.Timeout | undefined;
   const timedOut = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), opts.timeLimitMs ?? UNSCRAMBLE_TIME_LIMIT_MS); });
+  const answer = (missing?: string): FirstArticleCheck => ({
+    parts,
+    read: sets.reduce((n, s) => n + s.parts.filter(p => recallVolume(p.firstArticleId) !== undefined).length, 0),
+    ...(missing ? { missing } : {}),
+    ms: Date.now() - started,
+  });
   try {
     // Each set on its own, as Unscramble decides them: a non-RAR split beside a Scrambled RAR set stops only its own read.
     for (const set of sets) {
       const read = await Promise.race([reader.readAll(set.parts), timedOut]);
       if (read === 'timeout') break;
-      if (!(read instanceof Map) && read.failure === 'missing-article') return { parts, missing: read.why, ms: Date.now() - started };
+      if (!(read instanceof Map) && read.failure === 'missing-article') return answer(read.why);
     }
-    return { parts, ms: Date.now() - started };
+    return answer();
   } finally {
     clearTimeout(timer);
     reader.stop();

@@ -29,8 +29,9 @@ export interface SourceNzb {
  * Throws Source failures from the grab, as before, and a plain error (not a
  * Source failure) when Unscramble's retry of a read-error gets one too: nothing
  * is uploaded then. A part's first article missing (`missing-article`) is a
- * Source failure, and nothing is uploaded either (#403). `stopChecks` stops the Walk's other checks for that retry
- * and returns the function that starts them again. `stop` (the Walk's, when it
+ * Source failure, and nothing is uploaded either (#403). `stopChecks` stops
+ * the Walk's other checks for that retry and returns the function that starts
+ * them again. `stop` (the Walk's, when it
  * ends) cuts the grab or the Unscramble under way off: their connections close
  * at once and the original NZB comes back unchanged (the caller stops then).
  */
@@ -88,7 +89,7 @@ async function unscramble(nzb: string, budgetMs: number, logPrefix: string, sour
     const connections = hc?.maxTotalConnections ?? DEFAULT_HEALTH_CHECK_CONNECTION_CAP;
     const providers = hc?.providers ?? [];
     const r = await unscrambleNzb(nzb, providers, UNSCRAMBLE_TIME_LIMIT_MS, { connections, budgetMs: budgetMs > 0 ? budgetMs : undefined, stop });
-    // With the dev switch on (#280), the line names the read that failed: the part and the news server's answer (#403).
+    // With the dev switch on (#280), the line names the read that failed: the part, the provider and its answer (#403).
     const why = devSwitchOn() && r.why ? { why: r.why } : {};
     logStep({ ...step, ms: r.ms, wait_ms: r.waitMs, result: r.changed ? 'unscrambled' : r.reason, parts: r.parts, ...why });
     if (r.changed) console.log(`${logPrefix}  \u{1F9E9} Unscrambled RAR set: ${r.parts} parts renamed in volume order (${r.ms} ms)`);

@@ -315,7 +315,7 @@ async function checkNzb(
           archiveFiles.filter(f => f.segments.length > 0).map(f => ({ name: extractFilename(f.subject).trim(), firstArticleId: f.segments[0].messageId })),
           providers, { pool, connections: healthCheckConnectionCap() },
         );
-        if (firsts.parts > 0) log(`Scrambled RAR set: the first articles of ${firsts.parts} parts read (${firsts.ms} ms)`);
+        if (firsts.parts > 0) log(`Scrambled RAR set: first articles of ${firsts.read}/${firsts.parts} parts read (${firsts.ms} ms)`);
         if (firsts.missing) {
           log(`→ Blocked: first article missing (${firsts.missing})`);
           return { status: 'blocked', message: `First article missing: ${firsts.missing}`, playable: false, password, containerType };
