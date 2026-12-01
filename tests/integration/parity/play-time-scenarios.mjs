@@ -272,7 +272,7 @@ function offerFastAndSlow(w, name, fastSpecs, slowSpecs) {
   let i = 0;
   const make = spec => {
     const group = spec.tag.endsWith('-CE') ? `${name}-CE` : name;
-    const title = `KaijuFlow.PlayTime.${group}.2026.2160p.WEB-DL.H265-${spec.tag.replace(/-/g, '')}`;
+    const title = `KaijuFlow.PlayTime.${group}.2026.${spec.resolution ?? '2160p'}.WEB-DL.H265-${spec.tag.replace(/-/g, '')}`;
     const media = mediaFor(spec.tag);
     const link = w.backend.addMovie(spec.tag, title, media, spec.kind === 'dead' ? { dead: true } : spec.file ? { file: spec.file } : {});
     return { tag: spec.tag, title, media, link, size: (20 - i++) * GB };
@@ -511,22 +511,21 @@ export const playTimeScenarios = [
     },
   },
   {
-    // The stream limits (per resolution, per quality, total) count Releases (#299): with a limit of 2 and the top two
-    // Releases on both indexers, the list holds those two Releases, not one Release twice.
+    // The entries-per-resolution limit counts Releases (#299): with a limit of 2 and the top two Releases on both
+    // indexers, the list holds those two Releases, not one Release twice. (The per-quality and total limits went with
+    // the other filter settings, #336.)
     id: 'the-stream-limits-count-releases',
     async run(w) {
-      const saved = w.configData.movieFilters;
+      const saved = w.configData.filters;
       try {
         await withIndexer(w, w.second.entry, async () => {
-          for (const limit of ['maxStreamsPerResolution', 'maxStreamsPerQuality', 'maxStreams']) {
-            w.configData.movieFilters = { ...w.config.filters, [limit]: 2 };
-            const { id, releases: [a, b] } = offerReleases(w, [{ tag: `lim-${limit}-a`, on: 'both' }, { tag: `lim-${limit}-b`, on: 'both' }, { tag: `lim-${limit}-c`, on: 'one' }]);
-            const streams = await w.list('movie', id);
-            assert.deepEqual(streams.filter(s => !isBest(s)).map(entryTitle), [a.title, b.title], `${limit} 2: the top two Releases`);
-          }
+          w.configData.filters = { ...w.config.filters, maxStreamsPerResolution: 2 };
+          const { id, releases: [a, b] } = offerReleases(w, [{ tag: 'lim-a', on: 'both' }, { tag: 'lim-b', on: 'both' }, { tag: 'lim-c', on: 'one' }]);
+          const streams = await w.list('movie', id);
+          assert.deepEqual(streams.filter(s => !isBest(s)).map(entryTitle), [a.title, b.title], 'two per resolution: the top two Releases');
         });
       } finally {
-        w.configData.movieFilters = saved;
+        w.configData.filters = saved;
       }
     },
   },
@@ -614,14 +613,14 @@ export const playTimeScenarios = [
   },
   {
     // The list deadline (#301) decides on the Sources the list holds (spec #298's review, P7): the fast indexer's only
-    // sure Source is bigger than the user's size cap, so the list holds none of its sure ones, waits for the slow
-    // indexer and lists its sure Source.
+    // sure Source is in a resolution the user hides (the size cap this used went with the other filters, #336), so the
+    // list holds none of its sure ones, waits for the slow indexer and lists its sure Source.
     id: 'the-list-waits-for-the-slow-indexer-when-the-users-filters-drop-the-fast-ones-sure-source',
     async run(w) {
-      const { id, fast: [big], slow: [sure] } = offerFastAndSlow(w, 'capped', [{ tag: 'capped-big' }], [{ tag: 'capped-sure' }]);
-      const saved = w.configData.movieFilters;
+      const { id, slow: [sure] } = offerFastAndSlow(w, 'capped', [{ tag: 'capped-big', resolution: '720p' }], [{ tag: 'capped-sure' }]);
+      const saved = w.configData.filters;
       try {
-        w.configData.movieFilters = { ...w.config.filters, maxFileSize: big.size - 1 };
+        w.configData.filters = { ...w.config.filters, enabledPriorities: { resolution: { '720p': false } } };
         await withIndexer(w, w.second.entry, async () => {
           const t0 = Date.now();
           const { result: streams, lines } = await withLogs(async () => {
@@ -632,10 +631,10 @@ export const playTimeScenarios = [
           const listedAt = Date.now();
           assert.deepEqual(stepsOf(lines).filter(x => x.step === 'list' && x.ref === id).map(x => 'not_waited_for' in x), [false], 'its list line names no indexer it did not wait for');
           assert.ok(listedAt - t0 >= SLOW_INDEXER_MS, `the list waited for the slow indexer (${listedAt - t0} ms)`);
-          assert.deepEqual(streams.filter(s => !isBest(s)).map(entryTitle), [sure.title], 'the slow indexer\'s sure Source; the big one is filtered out');
+          assert.deepEqual(streams.filter(s => !isBest(s)).map(entryTitle), [sure.title], 'the slow indexer\'s sure Source; the hidden one is filtered out');
         });
       } finally {
-        w.configData.movieFilters = saved;
+        w.configData.filters = saved;
         w.second.slow(0);
       }
     },
