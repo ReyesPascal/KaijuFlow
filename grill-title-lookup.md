@@ -16,3 +16,7 @@ Started from the owner's questions: do we want Stremio's catalogue (Cinemeta), a
 10. **Foreign proof:** 5 popular foreign titles in the same before/after: 3 films (e.g. Korean, Spanish, French) and 2 shows played with TVDB switched off. No gain, no ship for answer 5.
 11. **Cost and timing:** all 15 titles in one day, one after another (owner: "do it all at once"), before and again after the build; the before runs after #323 merges. If the day's allowance runs out, the preflight refuses and the rest play the next day.
 12. **Terms:** Title lookup and Other names (GLOSSARY).
+13. **Cap:** anime is searched by at most 3 other names (most common first: English, romaji, the next) plus the absolute number; the allowance's searches per title rise to match.
+14. **Late answers:** a source that answers after the limit is kept for the title's next request, never waited for.
+15. **No setting:** the limit, the cap and the source order are fixed values (rule "Owner-only tuning stays out of the release UI").
+16. **Remember what worked** (owner: "when you find one that works for an anime it should remember to do that first for the next episode"): open below.
