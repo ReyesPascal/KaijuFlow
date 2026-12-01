@@ -236,6 +236,12 @@ export class NzbhydraSearcher {
         params.season = season.toString();
         params.ep = episode.toString();
         idSearchedNames.push(...indexerNames);
+      } else if (method === 'tmdb' && resolvedIds?.get('tmdb')) {
+        params.t = 'tvsearch';
+        params.tmdbid = resolvedIds.get('tmdb')!.idValue;
+        params.season = season.toString();
+        params.ep = episode.toString();
+        idSearchedNames.push(...indexerNames);
       } else if (method === 'tvdb' && resolvedIds?.get('tvdb')) {
         params.t = 'tvsearch';
         params.tvdbid = resolvedIds.get('tvdb')!.idValue;

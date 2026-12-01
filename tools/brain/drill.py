@@ -13,7 +13,8 @@ confirming recipe of Clues runs on every failure of the drill's play (diagnosis.
 - **reopened**: a failure appeared, its cause proved again by the recipe, or a new one (a fix that moved the problem
   does not count);
 - **not marked**: the entry has no fix to prove (`fix: none yet`), or no confirming test that runs (`proved fixed` and
-  `reopened` claim proof, casebook/README.md); its History still gets the Drill-down's line.
+  `reopened` claim proof, casebook/README.md), or its failure was a freeze and the drill did not watch the play (only
+  `--full` watches, so only it can prove a freeze fixed); its History still gets the Drill-down's line.
 
 A drill with no verdict (the cap rule, a stop, a failure) marks nothing. The marks go into the drill folder's
 `diagnosis.json` (`drill`); `diagnosis.py record <drill folder>` writes them onto the entries (fixing.record_drill), as
@@ -27,12 +28,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
 import casebook  # noqa: E402
+import checkkinds  # noqa: E402
 import clues  # noqa: E402
 import diagnosis  # noqa: E402
 import evidence  # noqa: E402
 import pool  # noqa: E402
 
-KIND = 'drill-down'  # the check's kind, in its meta.json, its evidence folder and its report
+KIND = checkkinds.DRILL  # the check's kind, in its meta.json, its evidence folder and its report
 EPISODE = re.compile(r'^S(\d{1,3})E(\d{1,4})$', re.I)
 IMDB = re.compile(r'^tt\d+$')
 PROOF = ('proved fixed', 'reopened')
@@ -71,7 +73,8 @@ def earlier(runs_root, vid):
 
 def suspects(found, named=()):
     """The entries to mark: every one `--entry` named (`from` empty), then every entry a lead was proved for on the
-    title's earlier evidence folders, each once, with the folders it was proved in."""
+    title's earlier evidence folders, each once, with the folders it was proved in, and `froze` when a play it was
+    proved on froze while watched (evidence.froze)."""
     out = {i: {'entry': i, 'from': []} for i in named}
     for e in found:
         for f in e['diagnosis'].get('failures') or []:
@@ -80,6 +83,8 @@ def suspects(found, named=()):
                     row = out.setdefault(lead['id'], {'entry': lead['id'], 'from': []})
                     if e['evidence'] not in row['from']:
                         row['from'].append(e['evidence'])
+                    if evidence.froze(e['meta']):
+                        row['froze'] = True
     return list(out.values())
 
 
@@ -154,6 +159,10 @@ def mark(run_dir, suspected, book=None, library=None):
                                   'why': tried.get('why'), 'clues': tried['clues']})
         if not fails:
             would, why = 'proved fixed', f"{out['label']} played with no failure ({rel})"
+            if s.get('froze') and not (ev.meta.get('outcome') or {}).get('watch'):
+                out['marks'].append(dict(row, result='not marked', would=would, why=why + '; its failure was a freeze and '
+                                         'this Drill-down did not watch the play (run it with --full)'))
+                continue
         else:
             proved = next((r for r in row['recipe'] if r['result'] == 'proved'), None)
             if proved:

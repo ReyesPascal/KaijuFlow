@@ -161,7 +161,7 @@ class CheckPreflightSearchTest(unittest.TestCase):
         world = FakeWorld(self.cfg)
         code, text = run_command(self.cfg, world)
         self.assertEqual(code, 1, text)
-        self.assertIn('drunkenslug has 60 searches left today, and the check may need 61', text)
+        self.assertIn('drunkenslug has 60 searches left today, and the check may need 62', text)  # and the caps fetch's
         self.assertEqual(world.pinged, [])
 
 

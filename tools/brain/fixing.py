@@ -19,6 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
 import casebook  # noqa: E402
+import evidence  # noqa: E402
 
 MAP = 183  # the map every ticket is a sub-issue of (docs/agents/issue-tracker.md)
 LABEL = 'ready-for-agent'
@@ -35,7 +36,8 @@ def marker(entry_id):
 
 
 def drill_command(meta):
-    """The Drill-down (#272) on the play's title: `--title <imdb id>`, and `--episode SxxEyy` for an episode."""
+    """The Drill-down (#272) on the play's title: `--title <imdb id>`, `--episode SxxEyy` for an episode, and `--full`
+    when the play froze while watched (evidence.froze), since a Drill-down that does not watch cannot see a freeze."""
     title = meta.get('title') or []
     tid = title[1] if len(title) > 1 and title[1] else None
     if not tid:
@@ -44,7 +46,7 @@ def drill_command(meta):
     cmd = f'python3 -I tools/brain/brainrun.py drill --title {imdb}'
     if len(episode) == 2 and all(p.isdigit() for p in episode):
         cmd += f' --episode S{int(episode[0]):02d}E{int(episode[1]):02d}'
-    return cmd
+    return cmd + (' --full' if evidence.froze(meta) else '')
 
 
 def _action(fields):
@@ -76,6 +78,7 @@ def plan(plays, book):
                 rows[lead['id']]['proved_in'].append({
                     'evidence': p['evidence'], 'label': meta.get('label'), 'release': f['release'], 'kind': f['kind'],
                     'date': (meta.get('t_start') or '')[:10], 'commit': meta.get('commit'), 'drill': drill_command(meta),
+                    'froze': evidence.froze(meta),
                     'clues': [{'clue': c['clue'], 'answer': c['answer'], 'wanted': c['wanted'],
                                'fact': (c.get('facts') or [''])[0]} for c in lead['clues']]})
     return list(rows.values()), sections
@@ -101,7 +104,9 @@ def ticket_text(row, sections, check):
     labels = ', '.join(dict.fromkeys(str(p['label']) for p in row['proved_in']))
     lines += ['', f"The Casebook entry: `tools/brain/casebook/{row['file']}`.", '',
               '## Proving the fix', '', 'Once the fix is merged, a Drill-down on the failed title proves it (#272); the '
-              'entry moves to `proved fixed` only after the Drill-down plays with no new failure:', '']
+              'entry moves to `proved fixed` only after the Drill-down plays with no new failure'
+              + ('; the play froze while watched, so the Drill-down watches it as the full check does (--full)'
+                 if any(p.get('froze') for p in row['proved_in']) else '') + ':', '']
     lines += [f'    {d}' for d in drills] or ['(the evidence names no title id)']
     lines += ['', '## Acceptance criteria', '',
               '- [ ] The cause is fixed, with a test that reaches the code that uses the change.',

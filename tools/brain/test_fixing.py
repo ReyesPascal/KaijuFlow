@@ -65,6 +65,32 @@ def fixes(summary):
     return {f['entry']: f for f in summary['fixes']}
 
 
+FREEZE = {'phase': 'watch', 'at_s': 60, 'offset': 1, 'why': 'no bytes in 10 s'}
+
+
+def froze(run_dir):
+    """Each evidence folder of the check, as a full check's play that froze while watched keeps it (its outcome's watch)."""
+    for name in os.listdir(os.path.join(run_dir, 'evidence')):
+        path = os.path.join(run_dir, 'evidence', name, 'evidence.json')
+        with open(path) as f:
+            meta = json.load(f)
+        meta['outcome']['watch'] = {'watched_s': 60, 'after_skip_s': None, 'freeze': FREEZE}
+        with open(path, 'w') as f:
+            json.dump(meta, f)
+
+
+class FrozenPlayTicketTest(unittest.TestCase):
+    def test_a_cause_proved_on_a_play_that_froze_gets_a_ticket_whose_drill_down_watches_the_play(self):
+        book = casebook_copy(self)
+        set_field(book, 'unscramble-read-error', 'status', 'open')
+        root, run_dir = stored_check(self, plays=(READ_ERROR,))
+        froze(run_dir)
+        summary = diagnosis.after_check(run_dir, root, book=book, cases=os.path.join(tempdir(self), 'cases'))
+        text = read(run_dir, fixes(summary)['unscramble-read-error']['ticket']['file'])
+        self.assertIn('    python3 -I tools/brain/brainrun.py drill --title tt5180504 --episode S01E01 --full\n', text)
+        self.assertIn('the play froze while watched, so the Drill-down watches it as the full check does (--full)', text)
+
+
 class ProvedKaijuFlowCauseTest(unittest.TestCase):
     def setUp(self):
         self.book = casebook_copy(self)

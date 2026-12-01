@@ -250,6 +250,8 @@ export class ProwlarrSearcher {
 
           if (method === 'imdb' && imdbId.startsWith('tt')) {
             params.imdbid = imdbId.replace('tt', '');
+          } else if (method === 'tmdb' && resolvedIds?.get('tmdb')) {
+            params.tmdbid = parseInt(resolvedIds.get('tmdb')!.idValue, 10);
           } else if (method === 'tvdb' && resolvedIds?.get('tvdb')) {
             params.tvdbid = parseInt(resolvedIds.get('tvdb')!.idValue, 10);
           } else if (method === 'tvmaze' && resolvedIds?.get('tvmaze')) {

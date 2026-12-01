@@ -207,6 +207,7 @@ export function resolveAnimeId(parsed: ParsedAnimeId): ResolvedAnimeIds | null {
   const numId = parseInt(parsed.id, 10);
   let supplementImdb = imdbId;
   let supplementTmdb = tmdbId;
+  let tmdbTvId: string | undefined;
   let supplementTvdb = tvdbId;
 
   // Kitsu-IMDB: most direct anime IMDB source
@@ -230,7 +231,7 @@ export function resolveAnimeId(parsed: ParsedAnimeId): ResolvedAnimeIds | null {
     if (tvEntries.length > 0) {
       const tv = tvEntries[0];
       if (!supplementImdb && tv.externals.imdb) supplementImdb = tv.externals.imdb;
-      if (!supplementTmdb && tv.externals.tmdb) supplementTmdb = String(tv.externals.tmdb);
+      if (tv.externals.tmdb) tmdbTvId = String(tv.externals.tmdb);
       if (!supplementTvdb && tv.externals.tvdb) supplementTvdb = String(tv.externals.tvdb);
     }
   }
@@ -242,6 +243,7 @@ export function resolveAnimeId(parsed: ParsedAnimeId): ResolvedAnimeIds | null {
     if (animeList) {
       if (!supplementImdb && animeList.imdbId) supplementImdb = animeList.imdbId;
       if (!supplementTmdb && animeList.tmdbId) supplementTmdb = String(animeList.tmdbId);
+      if (!tmdbTvId && animeList.tmdbTv) tmdbTvId = String(animeList.tmdbTv);
       if (!supplementTvdb && animeList.tvdbId) supplementTvdb = String(animeList.tvdbId);
     }
   }
@@ -251,13 +253,14 @@ export function resolveAnimeId(parsed: ParsedAnimeId): ResolvedAnimeIds | null {
   const { season, episode } = resolveEpisodeOffset(fribb, parsed.prefix, parsed.id, parsed.episode);
 
   // If we have no IDs and no title, resolution failed
-  if (!supplementImdb && !supplementTmdb && !supplementTvdb && !title) {
+  if (!supplementImdb && !supplementTmdb && !tmdbTvId && !supplementTvdb && !title) {
     return null;
   }
 
   const result: ResolvedAnimeIds = {
     imdbId: supplementImdb,
     tmdbId: supplementTmdb,
+    tmdbTvId,
     tvdbId: supplementTvdb,
     title,
     year,

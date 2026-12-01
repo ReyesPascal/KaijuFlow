@@ -17,6 +17,7 @@ import { UsenetIndexer, type IndexerCaps } from '../types.js';
 import { waysOf, idWaysOf, foundBy, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay } from './kaijuSearch.js';
 import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
+import { keepIndexerCaps } from './indexerCaps.js';
 
 // When SEARCH_TIMEOUT env is set, force it onto every Newznab indexer for this search cycle.
 // Returns the original reference when no override is active — no allocation cost in the common path.
@@ -55,7 +56,8 @@ export interface SearchContext {
    *  (Search Flow's extra proof, #286). */
   runtime?: number;
   // Pre-resolved IDs from anime database (when request came from anime ID prefix)
-  animeResolvedIds?: { tmdbId?: string; tvdbId?: string };
+  /** IDs from the anime database: `tmdbId` a film's, `tmdbTvId` the show's (an episode is never asked by a film's). */
+  animeResolvedIds?: { tmdbId?: string; tmdbTvId?: string; tvdbId?: string };
   // Numeric TVDB id parsed from the Stremio request when it arrived via the
   // `tvdb:` prefix. Seeds resolvedIds.tvdb directly so indexer searches use
   // tvdbid= without needing an IMDB id to drive resolveExternalId.
@@ -136,6 +138,36 @@ const searchLog = (ctx: SearchContext) => (fields: Record<string, unknown>) => l
 /** The index manager a query to several indexers at once went to. */
 const managerName = () => (config.indexManager === 'prowlarr' ? 'Prowlarr' : config.indexManager === 'nzbhydra' ? 'NZBHydra' : 'Newznab');
 
+/** Which index manager a search goes through: Prowlarr or NZBHydra (with its address and key) when chosen and set up,
+ *  else KaijuFlow asks its Newznab indexers itself. */
+type AskedThrough = { manager: 'prowlarr' | 'nzbhydra'; url: string; apiKey: string } | { manager: 'newznab' };
+function askedThrough(): AskedThrough {
+  if (config.indexManager === 'prowlarr' && config.prowlarrUrl && config.prowlarrApiKey) {
+    return { manager: 'prowlarr', url: config.prowlarrUrl, apiKey: config.prowlarrApiKey };
+  }
+  if (config.indexManager === 'nzbhydra' && config.nzbhydraUrl && config.nzbhydraApiKey) {
+    return { manager: 'nzbhydra', url: config.nzbhydraUrl, apiKey: config.nzbhydraApiKey };
+  }
+  return { manager: 'newznab' };
+}
+
+/** At startup: fetches the caps of each enabled Newznab indexer that has none saved (#297), so the first search can
+ *  already ask by every ID they list (a search never waits on a fetch). */
+export function prefetchIndexerCaps(): Promise<void> {
+  return askedThrough().manager === 'newznab' ? keepIndexerCaps(config.indexers.filter(i => i.enabled)) : Promise.resolve();
+}
+
+/** The IDs a search starts with, before any is looked up from IMDb: the anime database's (a film's TMDB id for a film,
+ *  the show's TV TMDB id for an episode, never a film's) and a TVDB id the request came with. */
+function seededIds(kind: 'movie' | 'tv', anime: SearchContext['animeResolvedIds'], tvdbIdFromRequest?: number) {
+  const ids = new Map<string, { idParam: string; idValue: string } | null>();
+  const tmdb = kind === 'movie' ? anime?.tmdbId : anime?.tmdbTvId;
+  if (tmdb) ids.set('tmdb', { idParam: 'tmdbid', idValue: tmdb });
+  const tvdb = anime?.tvdbId || (tvdbIdFromRequest ? String(tvdbIdFromRequest) : undefined);
+  if (tvdb) ids.set('tvdb', { idParam: 'tvdbid', idValue: tvdb });
+  return ids;
+}
+
 /** The ID ways an indexer is asked this time: those its caps list that the title has (IMDb needs a tt id). */
 function idsAsked(kind: 'movie' | 'tv', caps: IndexerCaps | undefined, imdbId: string, resolvedIds: Map<string, unknown>): SearchWay[] {
   return idWaysOf(kind, caps).filter(w => (w === 'imdb' ? imdbId.startsWith('tt') : !!resolvedIds.get(w)));
@@ -147,7 +179,8 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
   const kind = ctx.type === 'movie' ? 'movie' as const : 'tv' as const;
   const { type, imdbId, title, year, country, season, episode, episodesInSeason, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount, additionalTitles, isAnime, titleYear, searchAliases, episodeAired, animeResolvedIds, tvdbIdFromRequest } = ctx;
 
-  if (config.indexManager === 'prowlarr' && config.prowlarrUrl && config.prowlarrApiKey) {
+  const through = askedThrough();
+  if (through.manager === 'prowlarr') {
     // === PROWLARR MODE ===
     const enabledSynced = (config.syncedIndexers || []).filter(i => i.enabledForSearch);
     if (enabledSynced.length === 0) {
@@ -164,12 +197,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     for (const indexer of enabledSynced) console.log(`   ${indexer.name}: ${waysOf(kind, indexer.capabilities).join(', ')}`);
 
     // Resolve external IDs needed by indexers — seed from anime database if available
-    const resolvedIds = new Map<string, { idParam: string; idValue: string } | null>();
-    if (animeResolvedIds?.tmdbId) resolvedIds.set('tmdb', { idParam: 'tmdbid', idValue: animeResolvedIds.tmdbId });
-    if (animeResolvedIds?.tvdbId) resolvedIds.set('tvdb', { idParam: 'tvdbid', idValue: animeResolvedIds.tvdbId });
-    if (tvdbIdFromRequest && !resolvedIds.has('tvdb')) {
-      resolvedIds.set('tvdb', { idParam: 'tvdbid', idValue: String(tvdbIdFromRequest) });
-    }
+    const resolvedIds = seededIds(kind, animeResolvedIds, tvdbIdFromRequest);
     await Promise.all([...neededMethods]
       .filter(m => m !== 'imdb' && m !== 'text' && !resolvedIds.has(m))
       .map(async (method) => {
@@ -183,7 +211,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const timeoutEnabled = config.searchTimeoutOverride !== undefined ? true : config.prowlarrTimeoutEnabled;
     const timeoutSeconds = config.searchTimeoutOverride ?? config.prowlarrTimeout;
     const searcher = new ProwlarrSearcher(
-      config.prowlarrUrl, config.prowlarrApiKey, enabledSynced,
+      through.url, through.apiKey, enabledSynced,
       timeoutEnabled, timeoutSeconds,
     );
 
@@ -215,7 +243,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       return [];
     }
 
-  } else if (config.indexManager === 'nzbhydra' && config.nzbhydraUrl && config.nzbhydraApiKey) {
+  } else if (through.manager === 'nzbhydra') {
     // === NZBHYDRA MODE ===
     const enabledSynced = (config.syncedIndexers || []).filter(i => i.enabledForSearch);
     if (enabledSynced.length === 0) {
@@ -232,12 +260,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     for (const indexer of enabledSynced) console.log(`   ${indexer.name}: ${waysOf(kind, indexer.capabilities).join(', ')}`);
 
     // Resolve external IDs needed by indexers — seed from anime database if available
-    const resolvedIds = new Map<string, { idParam: string; idValue: string } | null>();
-    if (animeResolvedIds?.tmdbId) resolvedIds.set('tmdb', { idParam: 'tmdbid', idValue: animeResolvedIds.tmdbId });
-    if (animeResolvedIds?.tvdbId) resolvedIds.set('tvdb', { idParam: 'tvdbid', idValue: animeResolvedIds.tvdbId });
-    if (tvdbIdFromRequest && !resolvedIds.has('tvdb')) {
-      resolvedIds.set('tvdb', { idParam: 'tvdbid', idValue: String(tvdbIdFromRequest) });
-    }
+    const resolvedIds = seededIds(kind, animeResolvedIds, tvdbIdFromRequest);
     await Promise.all([...neededMethods]
       .filter(m => m !== 'imdb' && m !== 'text' && !resolvedIds.has(m))
       .map(async (method) => {
@@ -251,7 +274,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     const nzbhydraTimeoutEnabled = config.searchTimeoutOverride !== undefined ? true : config.nzbhydraTimeoutEnabled;
     const nzbhydraTimeoutSeconds = config.searchTimeoutOverride ?? config.nzbhydraTimeout;
     const searcher = new NzbhydraSearcher(
-      config.nzbhydraUrl, config.nzbhydraApiKey, enabledSynced,
+      through.url, through.apiKey, enabledSynced,
       config.nzbhydraUsername, config.nzbhydraPassword,
       nzbhydraTimeoutEnabled, nzbhydraTimeoutSeconds,
     );
@@ -287,6 +310,9 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
   } else {
     // === NEWZNAB MODE ===
     const enabledIndexers = config.indexers.filter(i => i.enabled);
+    // An indexer with unknown caps has them fetched in the background (#297) and never waited on: this search asks it
+    // by IMDb, and the searches after the fetch by every ID its kept caps list.
+    void keepIndexerCaps(enabledIndexers);
     const waysFor = (i: typeof enabledIndexers[number]) => waysOf(kind, i.caps);
 
     // The ways needed across all enabled indexers: the IDs their caps list, and by name.
@@ -301,12 +327,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     }
 
     // Resolve external IDs needed by indexers — seed from anime database if available
-    const resolvedIds = new Map<string, { idParam: string; idValue: string } | null>();
-    if (animeResolvedIds?.tmdbId) resolvedIds.set('tmdb', { idParam: 'tmdbid', idValue: animeResolvedIds.tmdbId });
-    if (animeResolvedIds?.tvdbId) resolvedIds.set('tvdb', { idParam: 'tvdbid', idValue: animeResolvedIds.tvdbId });
-    if (tvdbIdFromRequest && !resolvedIds.has('tvdb')) {
-      resolvedIds.set('tvdb', { idParam: 'tvdbid', idValue: String(tvdbIdFromRequest) });
-    }
+    const resolvedIds = seededIds(kind, animeResolvedIds, tvdbIdFromRequest);
     await Promise.all([...neededMethods]
       .filter(m => m !== 'imdb' && m !== 'text' && !resolvedIds.has(m))
       .map(async (method) => {

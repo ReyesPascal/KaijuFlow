@@ -104,6 +104,54 @@ class ProvedFixedTest(unittest.TestCase):
 
 
 
+class WatchedDrillTest(unittest.TestCase):
+    def test_a_full_drill_down_watches_its_play_and_a_freeze_reopens_the_cause(self):
+        from test_fullcheck import FullWorld  # the full check's world: its watch, the freeze it is given
+        import fullcheck
+        book = casebook_copy(self)
+        root = earlier_check(self, book)
+        world = FullWorld(watches={WITCHER[1]: {'watched_s': 30, 'after_skip_s': None, 'freeze': {
+            'phase': 'watch', 'at_s': 30, 'offset': 1, 'why': 'no bytes in 10 s'}}})
+        world.plays[WITCHER[1]] = 'The.Witcher.S01E01.1080p.WEB'
+        code, out = run_drill(drill_cfg(self, root, book, drill_full=True), world)
+        self.assertEqual(code, brainrun.EXIT_FAILS, out)
+        self.assertIn(('watch', WITCHER[1], fullcheck.WATCHED), world.calls)
+        report = read(root, '2026-11-25T100000Z-drill-down', 'report.md')
+        self.assertIn('- The Witcher S01E01: the video froze 30 s into the watch: no bytes in 10 s.', report)
+        self.assertIn('unscramble-read-error: reopened', report)
+        self.assertIn('## Check misses (a Source the health check passed that AltMount refused or that froze)', report)
+
+
+class FrozenBeforeTest(unittest.TestCase):
+    """The cause was proved on a play that froze while watched: only a watched Drill-down (--full) can prove it fixed."""
+
+    def setUp(self):
+        from test_fixing import froze
+        self.book = casebook_copy(self)
+        self.root, run_dir = stored_check(self, EARLIER, (READ_ERROR,))
+        froze(run_dir)
+        diagnosis.diagnose_check(run_dir, diagnosis.load_index(self.book))
+
+    def mark(self, **kw):
+        from test_fullcheck import FullWorld
+        world = FullWorld()
+        world.plays[WITCHER[1]] = 'The.Witcher.S01E01.1080p.WEB'
+        code, out = run_drill(drill_cfg(self, self.root, self.book, **kw), world)
+        self.assertEqual(code, 0, out)
+        folder = os.path.join(self.root, '2026-11-25T100000Z-drill-down')
+        [mark] = json.loads(read(folder, diagnosis.STORED))['drill']['marks']
+        return mark, read(folder, 'report.md')
+
+    def test_a_drill_down_that_did_not_watch_the_play_does_not_prove_a_freeze_fixed(self):
+        mark, report = self.mark()
+        self.assertEqual((mark['result'], mark['would']), ('not marked', 'proved fixed'))
+        self.assertIn('its failure was a freeze and this Drill-down did not watch the play (run it with --full)', report)
+
+    def test_a_watched_drill_down_proves_it_fixed(self):
+        mark, _ = self.mark(drill_full=True)
+        self.assertEqual(mark['result'], 'proved fixed')
+
+
 class ReopenedTest(unittest.TestCase):
     def setUp(self):
         self.book = casebook_copy(self)
@@ -282,8 +330,9 @@ class CommandTest(unittest.TestCase):
         self.assertIn('--title must be an IMDb id', self.bad(['--title', '5180504']))
         self.assertIn('--episode must be written S01E02', self.bad(['--title', 'tt5180504', '--episode', '1x01']))
 
-    def test_full_waits_for_the_full_checks_watch(self):
-        self.assertIn("the full check's watch (#271)", self.bad(['--title', 'tt5180504', '--full']))
+    def test_full_watches_the_play_as_the_full_check_does(self):
+        self.assertTrue(self.parsed(['--title', 'tt5180504', '--full'])['drill_full'])
+        self.assertFalse(self.parsed(['--title', 'tt5180504'])['drill_full'])
 
 
 

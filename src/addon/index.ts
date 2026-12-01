@@ -188,7 +188,7 @@ async function resolveTitleAndBuildSearchCtx(args: {
     episodeAired: titleInfo.episodeAired,
     knownNames: titleInfo.knownNames,
     runtime: titleInfo.runtime,
-    animeResolvedIds: animeResolved ? { tmdbId: animeResolved.tmdbId, tvdbId: animeResolved.tvdbId } : undefined,
+    animeResolvedIds: animeResolved ?? undefined,
     tvdbIdFromRequest,
   };
 

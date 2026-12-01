@@ -30,6 +30,17 @@ About 10 minutes: the preflight for a check, then the new titles played on the l
 3. Back up with `tools/brain/backup.sh` ([below](#before-a-check), step 3).
 4. Name the check in the handoff note.
 
+## A full check
+
+Only with the owner's go for this check ([When to check, and who says go](docs/rules.md#when-to-check-and-who-says-go)); no builder works while it plays ([Suites take turns](docs/rules.md#suites-take-turns)).
+
+```
+timeout 2h python3 -I tools/brain/brainrun.py check --full --rebuild-image > check.log 2>&1; echo "EXIT $?" >> check.log
+grep -E 'no video|froze|broke|Error|limit|^Pass|^Fail|^No verdict|^EXIT ' check.log
+```
+
+About an hour and a half: the preflight for a full check (it waits for an idle machine; `--standing-go` when a standing go names the full check), then the 20 new titles, each watched with a skip, and the viewer's browsing between them ([How a title is watched](docs/rules.md#how-a-title-is-watched), [How a full check browses](docs/rules.md#how-a-full-check-browses)). Its report adds the watch and its freezes, the next-episode plays, the viewer's steps, the Head starts left running and the hard cases replaced. After it, the same four steps as a quick check.
+
 ## A drill-down
 
 ```
@@ -37,7 +48,7 @@ timeout 30m python3 -I tools/brain/brainrun.py drill --title tt5180504 --episode
 grep -E 'no video|Error|limit|^Pass|^Fail|^No verdict|^EXIT ' drill.log
 ```
 
-The command a fix ticket names (#272), once its fix is merged; [A fix is proved by a drill-down](docs/rules.md#a-fix-is-proved-by-a-drill-down). Add `--rebuild-image` when the fix is in the image. It plays that one title as a quick check plays a title ([How a title is played](docs/rules.md#how-a-title-is-played)) and the report's Drill-down section says what each suspected cause is marked. `--entry <id>` names an entry besides the ones proved on the title before. Then `python3 -I tools/brain/diagnosis.py record <folder>` in a worktree writes the marks on the entries, for review; a KaijuFlow cause it proved again gets its new fix ticket from `diagnosis.py fix <folder>`. `--full` (watched with a skip) comes with the full check's watch (#271).
+The command a fix ticket names (#272), once its fix is merged; [A fix is proved by a drill-down](docs/rules.md#a-fix-is-proved-by-a-drill-down). Add `--rebuild-image` when the fix is in the image. It plays that one title as a quick check plays a title ([How a title is played](docs/rules.md#how-a-title-is-played)) and the report's Drill-down section says what each suspected cause is marked. `--entry <id>` names an entry besides the ones proved on the title before. Then `python3 -I tools/brain/diagnosis.py record <folder>` in a worktree writes the marks on the entries, for review; a KaijuFlow cause it proved again gets its new fix ticket from `diagnosis.py fix <folder>`. `--full` watches the play as a full check does, with its skip ([How a title is watched](docs/rules.md#how-a-title-is-watched)): use it when the failure was a freeze.
 
 ## Before a check
 
@@ -54,7 +65,7 @@ What to work on next: `python3 -I tools/brain/frontier.py` prints the tickets th
 
 - `--rebuild-image` (check, drill, preflight): build `kaijuflow:test` from the current commit when the code in the image has changed since it was built (otherwise the image is left alone).
 - `--fix` (check, drill, preflight): run the preflight's safe fixes first, then the preflight again (#303).
-- `--full`, `--standing-go` (preflight): the full check's preflight, and the lead's standing go for it (#303).
+- `--full` (check, drill, preflight): the full check; a drill-down watched as the full check watches; the full check's preflight. `--standing-go` (check --full, preflight --full): the lead's standing go for it, so the preflight does not wait for an idle machine (#303).
 - `--tickets-dry-run` (check, drill): write the fix tickets of proved KaijuFlow causes into the check folder, file none.
 - `--runs-root DIR`: where check folders go (default `~/kaijuflow-notes/brain-runs`; use a temporary one for trials). `--ledger FILE`: the titles already played (default `<runs root>/titles-played.json`). `--provider-limit N`: connection cap, default 100.
 
@@ -67,7 +78,7 @@ What to work on next: `python3 -I tools/brain/frontier.py` prints the tickets th
 
 ## What spends indexer requests
 
-A quick check, a drill-down and the preflight, through the stand-in on the live indexers; how many each may spend is [The allowance](docs/rules.md#the-allowance). `usage` spends none.
+A quick check, a full check, a drill-down and the preflight, through the stand-in on the live indexers; how many each may spend is [The allowance](docs/rules.md#the-allowance). `usage` spends none.
 
 ## Publish the page
 

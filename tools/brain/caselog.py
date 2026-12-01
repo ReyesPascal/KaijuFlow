@@ -19,6 +19,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
+import checkkinds  # noqa: E402
 import clues  # noqa: E402
 import evidence  # noqa: E402
 
@@ -136,7 +137,7 @@ def _runs_root(folder):
 
 
 def last_good_check(folder):
-    """The name and meta.json of the last quick check under the runs root that passed before this play's check."""
+    """The name and meta.json of the last quick or full check under the runs root that passed before this play's check."""
     root, run_dir = _runs_root(folder)
     mine = br.read_json(os.path.join(run_dir, 'meta.json')) or {}
     since = mine.get('started') or (br.read_json(os.path.join(folder, 'evidence.json')) or {}).get('t_start') or ''
@@ -144,7 +145,7 @@ def last_good_check(folder):
         if name == os.path.basename(run_dir):
             continue
         meta = br.read_json(os.path.join(root, name, 'meta.json')) or {}
-        if meta.get('kind') == 'quick check' and meta.get('verdict') == 'pass' and (meta.get('started') or '') < since:
+        if meta.get('kind') in checkkinds.PASS_COUNTS and meta.get('verdict') == 'pass' and (meta.get('started') or '') < since:
             return name, meta
     return None, None
 

@@ -1,7 +1,7 @@
 // Kaiju Search (#285, spec #279; GLOSSARY: Kaiju Search): every indexer is asked by ID (the IDs its caps list) and by
 // name at once; the answers are merged and each Source is listed once, then sorted by Search Flow.
 // The fake indexers answer like a Newznab indexer: `t=movie` / `t=tvsearch` with an ID it supports, `t=search` with
-// `q`, and an error for an ID its caps do not list.
+// `q`, and an error for an ID its caps do not list and for `t=caps`.
 // Run: npm run test:unit
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,6 +35,8 @@ function fakeIndexer(name: string, supports: string[], byId: Record<string, stri
   const server = http.createServer((req, res) => {
     const p = new URL(req.url ?? '', 'http://x').searchParams;
     const t = p.get('t') ?? '';
+    // KaijuFlow asks an indexer with unknown caps for them in the background (#297): this one's cannot be read, so it stays asked by IMDb
+    if (t === 'caps') { res.writeHead(200, { 'Content-Type': 'application/xml' }); res.end(ERROR); return; }
     const ids = Object.fromEntries([...p].filter(([k]) => /^(imdb|tmdb|tvdb|tvmaze)id$/.test(k)));
     asked.push({ indexer: name, t, ids, q: p.get('q') ?? undefined });
     let body: string;
