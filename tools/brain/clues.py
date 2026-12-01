@@ -323,32 +323,41 @@ def altmount_refused_import(evidence, failure):
 
 
 NO_EPISODE = 'msg="No media file in Stremio release matched the requested episode"'
-WANTED = re.compile(r'\bseason=(\d+) episode=(\d+) available_files="\[(.*)\]"')
-FILE = re.compile(r'\S.*?\.[A-Za-z0-9]{2,4}(?= |$)|\S.*$')  # Go's %v of a []string joins names by spaces; a name may hold one
+# slog quotes a value only when it holds a space, = or " (then with Go's escapes): `available_files=[a.mkv]` for one file
+WANTED = re.compile(r'\bseason=(\d+) episode=(\d+) available_files=("(?:[^"\\]|\\.)*"|\[[^\]]*\])')
+MEDIA = r'(?:mkv|mp4|m4v|avi|ts|m2ts|mts|wmv|mov|webm|mpg|mpeg|vob|iso|flv|divx|xvid|3gp|ogm|rmvb)'
+FILE = re.compile(rf'\S.*?\.{MEDIA}(?= |$)|\S.*$', re.IGNORECASE)  # %v of a []string joins names by spaces; a name may hold one
 NO_E = re.compile(r'(?<![A-Za-z0-9])S(\d{2})(\d{2,3})(?!\d)', re.IGNORECASE)  # S0407: season 4 episode 7, no E
 
 
-def available_files(listed):
-    """The file names of AltMount's available_files (the text inside its brackets): split at a space that follows a file
-    extension, so a name holding a space stays whole."""
-    return FILE.findall(listed)
+def available_files(value):
+    """The file names of AltMount's available_files value as its log writes it (`[a b]`, or quoted when it holds a
+    space): split at a space that follows a media file's extension, so a name holding a space stays whole."""
+    if value.startswith('"'):
+        try:
+            value = json.loads(value)  # Go's strconv.Quote: the escapes a file name holds are JSON's too
+        except ValueError:
+            value = value[1:-1]
+    return FILE.findall(value[1:-1])
 
 
 def no_e_file(files, season, episode):
-    """The first of `files` that names season and episode as SSEE (S0407) and has no SxxEyy marker for them, or None."""
+    """The first of `files` whose own name (its folder left out) names season and episode as SSEE (S0407) and has no
+    SxxEyy marker for them, or None."""
     marked = re.compile(rf'(?<![A-Za-z0-9])S0*{season}[ ._-]*E0*{episode}(?!\d)', re.IGNORECASE)
-    for name in files:
+    for path in files:
+        name = path.rsplit('/', 1)[-1]
         if marked.search(name):
             continue
         if any(int(m.group(1)) == season and int(m.group(2)) == episode for m in NO_E.finditer(name)):
-            return name
+            return path
     return None
 
 
 @clue('altmount-episode-name-unread', 'Did AltMount find no file for the requested episode although one of its files '
       'names that season and episode with no E (SSEE, like S0407)?')
 def altmount_episode_name_unread(evidence, failure):
-    pattern = re.escape(NO_EPISODE) + r' nzb_name=' + re.escape(failure.get('release') or '') + r' '
+    pattern = re.escape(NO_EPISODE) + r' nzb_name="?' + re.escape(failure.get('release') or '') + r'"?(?: |$)'
     answer, said = _altmount_said(evidence, failure, pattern,
                                   'no media file in the Stremio release matched the requested episode')
     if answer != YES:
@@ -360,7 +369,7 @@ def altmount_episode_name_unread(evidence, failure):
         season, episode, files = int(m.group(1)), int(m.group(2)), available_files(m.group(3))
         name = no_e_file(files, season, episode)
         if name:
-            token = next(t.group(0) for t in NO_E.finditer(name)
+            token = next(t.group(0) for t in NO_E.finditer(name.rsplit('/', 1)[-1])
                          if int(t.group(1)) == season and int(t.group(2)) == episode)
             return YES, [line, f"{name} names S{season:02d}E{episode:02d} as {token}, with no E, which AltMount v0.4.0's "
                                'matcher does not read']
