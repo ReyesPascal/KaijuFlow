@@ -4,7 +4,7 @@ title: The check counts the checked Sources by release name, so two Sources of o
 kind: fail
 step: play_check
 whose: test-only
-status: open
+status: proved fixed
 match:
   - rules: 2
     sign: fail | play_check not ok | no video (failure video), and only <n> of <n> Sources were checked
@@ -62,3 +62,4 @@ Workaround: a fail whose why says `only <n> of <n> Sources were checked` while `
 
 - 2026-12-01: written up from Case log `fail-play-check-2a72e9d4` (proved) by the diagnosing agent (#287).
 - 2026-12-01: accepts nothing to play: #359's acceptance is that Soul Mate S01E71's visit is judged nothing to play, every Source blocked by its check (#360 counts the checked Sources per Source). (#362)
+- 2026-12-01: proved fixed by the Drill-down 2026-12-01T045653Z-drill-down: Soul Mate S01E71 had nothing to play (every Source KaijuFlow looked at failed its check (2 of 2)), accepted by check-counts-sources-by-name's acceptance (evidence/01-soul-mate-s01e71). (Drill-down, #272)
