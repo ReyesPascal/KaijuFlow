@@ -228,6 +228,33 @@ def log_cut_at_press(evidence, failure):
     return CANT, facts
 
 
+SHORT_COUNT = re.compile(r'only (\d+) of (\d+) Sources were checked')
+
+
+@clue('sources-counted-by-name', 'Did the check say fewer Sources were checked than KaijuFlow checked, because Sources of '
+      'one release name were counted as one?')
+def sources_counted_by_name(evidence, failure):
+    """A miscount of the check (#287): `quickcheck.judge` counts the checked Sources by distinct release name, so two
+    Sources of one name (two NZBs, two play_check lines) count as one, and a play whose every Source failed its check is
+    told as a fail, `only 1 of 2 Sources were checked`, not as nothing to play."""
+    outcome = evidence.meta.get('outcome') or {}
+    why = outcome.get('why')
+    if why is None:
+        return CANT, ['the evidence holds no outcome of the check']
+    m = SHORT_COUNT.search(why)
+    if not m:
+        return NO, [f'the check claims no short count: {why}']
+    looked, total = int(m.group(1)), int(m.group(2))
+    checked = outcome.get('checked') or []
+    lines = [s for s in evidence.steps if s.get('step') == 'play_check']
+    facts = [f'the check says: {why}', f"its outcome lists {len(checked)} checked Source(s) of "
+             f"{len({c.get('release') for c in checked})} release name(s); KaijuFlow wrote {len(lines)} play_check "
+             f'line(s)'] + [step_text(s) for s in lines]
+    if len(checked) >= total > looked and len(lines) >= total:
+        return YES, facts
+    return NO, facts
+
+
 @clue('altmount-extension-refused', "Did AltMount refuse the Source's file for its extension?")
 def altmount_extension_refused(evidence, failure):
     return _altmount_said(evidence, failure, r'does not match allowed extensions', 'the file does not match allowed extensions')
