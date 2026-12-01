@@ -362,12 +362,18 @@ export function xmlEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+/** One reader's connection, kept from part to part (#411): the provider it is to, and its socket. */
+interface Held {
+  provider?: UsenetProvider;
+  socket?: net.Socket | tls.TLSSocket;
+}
+
 /**
  * Reads first articles in parallel (at most `connections` at once), trying
  * providers in order for each part. Every connection goes through the
- * health-check connection cap, on the reader's own pool. A volume read in the
- * last 10 minutes is not read again. `stop()` ends all reads and closes the
- * sockets it holds.
+ * health-check connection cap, on the reader's own pool; each reader keeps its
+ * connection from part to part. A volume read in the last 10 minutes is not
+ * read again. `stop()` ends all reads and closes the sockets it holds.
  */
 class FirstArticleReader {
   private pool = new NntpConnectionPool();
@@ -391,13 +397,21 @@ class FirstArticleReader {
     const factAnswer = new Promise<ReadFailed>(resolve => { factFound = resolve; });
     let next = 0;
     const worker = async () => {
-      while (!this.stopped && fact === null && readError === null && next < parts.length) {
-        const part = parts[next++];
-        const outcome = await this.readVolume(part.firstArticleId);
-        if (typeof outcome === 'number') { result.set(part, outcome); continue; }
-        const failed = { failure: outcome.failure, why: `${part.name}: ${outcome.why}` };
-        if (failed.failure === 'read-error') readError ??= failed;
-        else if (fact === null) { fact = failed; factFound(failed); }
+      // The reader's connection, kept from part to part (#411): given back between parts, a connection is closed
+      // whenever anyone waits for one (the Walk's checks, or this Unscramble's other readers), and each part's read then
+      // opened a new one and logged in again.
+      const held: Held = {};
+      try {
+        while (!this.stopped && fact === null && readError === null && next < parts.length) {
+          const part = parts[next++];
+          const outcome = await this.readVolume(part.firstArticleId, held);
+          if (typeof outcome === 'number') { result.set(part, outcome); continue; }
+          const failed = { failure: outcome.failure, why: `${part.name}: ${outcome.why}` };
+          if (failed.failure === 'read-error') readError ??= failed;
+          else if (fact === null) { fact = failed; factFound(failed); }
+        }
+      } finally {
+        this.giveBack(held);
       }
     };
     const workers = Math.max(1, Math.min(parts.length, Math.floor(this.connections) || 1));
@@ -409,9 +423,9 @@ class FirstArticleReader {
    * One first article's RAR5 volume number (a volume read in the last 10 minutes is not read again), each provider
    * asked in turn. Missing only when every provider said so, a 430 or no data, asked twice (#403). A provider whose
    * read failed (a connection error, or an answer other than 430) makes it a read-error, since that provider may still
-   * hold it.
+   * hold it. Read on the reader's `held` connection to each provider.
    */
-  private async readVolume(messageId: string): Promise<number | ReadFailed> {
+  private async readVolume(messageId: string, held: Held): Promise<number | ReadFailed> {
     const known = recallVolume(messageId);
     if (known !== undefined) return known;
     let missing: string | null = null;
@@ -420,12 +434,11 @@ class FirstArticleReader {
       if (this.stopped) return { failure: 'read-error', why: 'stopped' };
       let socket: net.Socket | tls.TLSSocket | undefined;
       try {
-        socket = await this.pool.acquire(provider);
-        if (this.stopped) { socket.destroy(); return { failure: 'read-error', why: 'stopped' }; }
+        socket = await this.connectionTo(provider, held);
+        if (this.stopped) { this.giveBack(held); return { failure: 'read-error', why: 'stopped' }; }
         this.inFlight.add(socket);
         const got = await askTwice(socket, messageId);
         this.inFlight.delete(socket);
-        this.pool.release(provider, socket);
         if ('missing' in got) { missing = `${provider.name}: ${got.missing}`; continue; }
         const volume = readRar5VolumeNumber(got.data);
         if (volume === null) return { failure: 'not-rar5', why: 'not a RAR5 volume' };
@@ -434,15 +447,46 @@ class FirstArticleReader {
       } catch (err) {
         if (socket) {
           this.inFlight.delete(socket);
-          // A status line came back: the connection itself is fine.
-          if (err instanceof ArticleAnswerError) this.pool.release(provider, socket);
-          else socket.destroy();
+          // A status line came back: the connection itself is fine, and kept. After any other failure it may hold half
+          // an answer: closed.
+          if (!(err instanceof ArticleAnswerError)) this.close(held);
         }
         failed = `${provider.name}: ${err instanceof ArticleAnswerError ? err.answer : (err as Error).message}`;
       }
     }
     if (failed !== null || missing === null) return { failure: 'read-error', why: failed ?? 'no provider asked' };
     return { failure: 'missing-article', why: missing };
+  }
+
+  /**
+   * The reader's connection to `provider`: the one it holds, or a new one from the pool in its place. A reader holds at
+   * most one at a time, so it never waits for a slot while it holds one.
+   */
+  private async connectionTo(provider: UsenetProvider, held: Held): Promise<net.Socket | tls.TLSSocket> {
+    const { socket } = held;
+    if (socket && held.provider === provider && !socket.destroyed && socket.writable) return socket;
+    this.giveBack(held);
+    const fresh = await this.pool.acquire(provider);
+    held.provider = provider;
+    held.socket = fresh;
+    return fresh;
+  }
+
+  /** Give the held connection back to the pool, or close it when the reader was stopped. */
+  private giveBack(held: Held): void {
+    const { provider, socket } = held;
+    held.provider = undefined;
+    held.socket = undefined;
+    if (!provider || !socket) return;
+    if (this.stopped) socket.destroy();
+    else this.pool.release(provider, socket);
+  }
+
+  /** Close the held connection. */
+  private close(held: Held): void {
+    held.socket?.destroy();
+    held.provider = undefined;
+    held.socket = undefined;
   }
 
   stop(): void {

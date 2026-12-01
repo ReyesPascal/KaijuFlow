@@ -2477,6 +2477,41 @@ export const scrambledSetScenarios = [
     },
   },
   {
+    // Unscramble keeps each of its connections from part to part (#411). While the Walk's checks of the two Sources
+    // below hold connections (their STATs hang 3 s), Unscramble's readers outnumber the slots left under the cap, and a
+    // connection given back while anyone waits for one is closed (nntpConnection.ts): each part's read had opened a new
+    // connection and logged in again. In Pan's Labyrinth's drill-down that made a first article about 1.3 s a read,
+    // while the 7z check's tail, read on one connection kept from read to read, took about 0.08 s an article. Now each
+    // reader opens one connection for the whole set.
+    id: 'unscramble-keeps-its-connections-from-part-to-part-while-checks-hold-slots',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-h');
+      const below = [healthyBelow(w, 'pans-h-below1', 10), healthyBelow(w, 'pans-h-below2', 9)];
+      w.indexer.offer(top.id, [top.item, ...below]);
+      w.news.slow('pans-h-below', 3000);
+      try {
+        const { result: r, lines } = await withLogs(async lines => {
+          const played = await play((await w.list('movie', top.id))[0].url);
+          await playEntryDone(lines, top.id);
+          return played;
+        });
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, top.item.media, 'the Scrambled RAR set plays');
+        assert.deepEqual(unscrambleResults(lines, top.item.title), ['unscrambled']);
+        const ofUnscramble = new Set(top.set.parts.filter(p => !p.name.endsWith('.10')).map(p => p.firstId)); // .10's: the check's header read
+        const reads = w.news.state.asks.filter(a => a.kind === 'BODY' && ofUnscramble.has(a.id));
+        const checks = w.news.state.asks.filter(a => a.id.startsWith('pans-h-below'));
+        const whileHeld = reads.filter(a => checks.some(c => c.asked <= a.asked && (c.answered ?? Infinity) >= a.asked)).length;
+        assert.ok(whileHeld >= reads.length / 2, `most of Unscramble's reads were made while a check below held its connection (${whileHeld} of ${reads.length})`);
+        const cap = w.config.healthChecks.maxTotalConnections;
+        const connections = new Set(reads.map(a => a.conn)).size;
+        assert.ok(connections <= cap, `Unscramble read the set's ${reads.length} first articles on ${connections} connections, at most one per reader (${cap})`);
+      } finally {
+        w.news.slow('pans-h-below', 0);
+      }
+    },
+  },
+  {
     // Lead C: the check's samples spread over the whole set, its two-digit parts (.10 to .99, 90 of 139) too; before,
     // only the three-digit names (.100 to .148) made a group, so the samples never touched the two-digit volumes.
     id: 'the-check-samples-a-scrambled-set-across-its-two-digit-parts-too',
