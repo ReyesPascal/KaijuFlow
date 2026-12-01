@@ -172,6 +172,27 @@ try {
     await ctx.close();
   });
 
+  await check('the search box finds the password and the credits, and Enter lands on each (#339\'s entries)', async () => {
+    const { ctx, page } = await open({ token: user.token });
+    await page.goto(base + '/status');
+    await page.locator('main h1').filter({ hasText: 'Status' }).waitFor();
+    const box = page.getByRole('combobox', { name: /Search pages, indexers/ });
+    const results = page.getByRole('listbox', { name: 'Search results' });
+    for (const [typed, label, target] of [['password', 'Change password', 'password'], ['tmdb', 'Credits', 'credits']]) {
+      await page.keyboard.press('/');
+      await page.keyboard.type(typed);
+      await results.waitFor();
+      const shown = await results.locator('[role=option] [data-label]').allTextContents();
+      assert.ok(shown.includes(label), `"${typed}" finds ${label}: ${JSON.stringify(shown)}`);
+      await results.locator('[role=option]').filter({ has: page.locator('[data-label]', { hasText: label }) }).first().click();
+      await page.locator('main h1').filter({ hasText: 'Account' }).waitFor();
+      await page.waitForFunction((t) => document.activeElement?.closest(`[data-search-target="${t}"]`), target);
+      if (target === 'password') assert.equal(await page.evaluate(() => document.activeElement?.labels?.[0]?.textContent), 'Current password');
+      assert.equal(await box.inputValue(), '');
+    }
+    await ctx.close();
+  });
+
   await check('signed in, the Account page has zero axe violations and Tab reaches every control with a ring', async () => {
     const found = [];
     for (const [width, colorScheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) {
