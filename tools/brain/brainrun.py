@@ -348,8 +348,9 @@ class RealIO:
         return titles
 
     def drill_title(self, imdb, episode):
-        """A Drill-down's title from TMDB, when no earlier evidence folder names it (#272)."""
-        return drill.tmdb_title(pool.tmdb_getter(self.cfg['test_dir']), imdb, episode)
+        """(title, named_by) of a Drill-down no earlier evidence folder names (#272): from TMDB, or for an episode TMDB
+        does not know, from Cinemeta as a Stremio viewer numbers it (#401)."""
+        return drill.name_title(pool.tmdb_getter(self.cfg['test_dir']), drill.cinemeta_getter(), imdb, episode)
 
     def title_names(self, title):
         return quickcheck.tmdb_names(pool.tmdb_getter(self.cfg['test_dir']), title)
@@ -1479,7 +1480,7 @@ def drill_all(cfg, io):
     """The Drill-down (#272): play_check on one failed title (`drill_title`, `drill_episode`), not drawn and not added
     to the ledger again; its suspected causes (drill.prepare) are marked after Diagnosis (write_check_ending)."""
     def title(check):
-        t, check['drill_suspects'] = drill.prepare(cfg['runs_root'], cfg['drill_title'], cfg.get('drill_episode'),
+        t, check['drill_suspects'], check['named_by'] = drill.prepare(cfg['runs_root'], cfg['drill_title'], cfg.get('drill_episode'),
                                                    cfg.get('drill_entries') or (),
                                                    lambda imdb, episode: io.drill_title(imdb, episode))
         return plays([t], fullcheck.WATCHED if cfg.get('drill_full') else None)  # --full: watched as a full check watches
@@ -1737,6 +1738,8 @@ def write_check_ending(cfg, io, check, started, logbuf):
     meta = {k: check.get(k) for k in ('kind', 'name', 'status', 'verdict', 'headline', 'started', 'finished', 'seconds', 'commit',
                                       'head', 'dirty', 'altmount', 'titles', 'indexers', 'null', 'stopped', 'error', 'browse_pause_s',
                                       'start_load', 'machine', 'tvdb')}
+    if check['kind'] == drill.KIND:  # #401: which one named the title (null: an earlier evidence folder did)
+        meta['named_by'] = check.get('named_by')
     _write(os.path.join(run_dir, 'meta.json'), json.dumps(meta, indent=1, sort_keys=True))
     result = {'pass': 'pass', 'fail': 'FAIL'}.get(check['verdict']) or {'null': 'NULL'}.get(check['status'], check['status'])
     br.append_index_row(os.path.join(cfg['runs_root'], 'INDEX.md'), {
