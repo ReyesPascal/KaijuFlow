@@ -30,6 +30,30 @@
       "last_seen": "2026-11-23"
     },
     {
+      "id": "altmount-ssee-episode-names",
+      "file": "altmount-ssee-episode-names.md",
+      "title": "AltMount v0.4.0 cannot pick an episode out of a pack whose files are named S0407 (season and episode with no E)",
+      "kind": "check miss",
+      "step": "import_wait",
+      "whose": "AltMount",
+      "status": "proved fixed",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "* | import_wait not ok | AltMount returned no ready file for this Source"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "altmount-episode-name-unread",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
+    },
+    {
       "id": "bare-disc-image-passed",
       "file": "bare-disc-image-passed.md",
       "title": "A bare disc image passed the health check, and AltMount does not play disc images.",
@@ -90,6 +114,30 @@
       "last_seen": "2026-11-21"
     },
     {
+      "id": "check-counts-sources-by-name",
+      "file": "check-counts-sources-by-name.md",
+      "title": "The check counts the checked Sources by release name, so two Sources of one name that both failed their check read as one unchecked, a fail instead of nothing to play",
+      "kind": "fail",
+      "step": "play_check",
+      "whose": "test-only",
+      "status": "proved fixed",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "fail | play_check not ok | no video (failure video), and only <n> of <n> Sources were checked"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "sources-counted-by-name",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
+    },
+    {
       "id": "compressed-7z-passed",
       "file": "compressed-7z-passed.md",
       "title": "A compressed 7z passed the health check as playable, and AltMount streams only stored 7z.",
@@ -139,6 +187,30 @@
       "occurrences": 4,
       "first_seen": "2026-11-23",
       "last_seen": "2026-11-24"
+    },
+    {
+      "id": "film-posted-yearless-as-anime",
+      "file": "film-posted-yearless-as-anime.md",
+      "title": "KaijuFlow's movie search misses a film posted with no year, no IMDb id and in TV > Anime (5070)",
+      "kind": "nothing to play",
+      "step": "search",
+      "whose": "KaijuFlow",
+      "status": "proved fixed",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "nothing to play | * | the list held no Source: KaijuFlow's search kept <n> Source* and its filters kept none*"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "search-missed-yearless-release",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
     },
     {
       "id": "first-title-after-reset-swings",
@@ -737,6 +809,30 @@
       "occurrences": 3,
       "first_seen": "2026-11-13",
       "last_seen": "2026-11-13"
+    },
+    {
+      "id": "yearless-pack-of-another-show",
+      "file": "yearless-pack-of-another-show.md",
+      "title": "KaijuFlow's name search keeps a yearless season pack of a same-named other show, which does not hold the episode",
+      "kind": "fail",
+      "step": "search",
+      "whose": "KaijuFlow",
+      "status": "proved fixed",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "* | import_wait not ok | AltMount returned no ready file for this Source"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "pack-lacks-episode",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
     },
     {
       "id": "zero-size-season-pack-passed",

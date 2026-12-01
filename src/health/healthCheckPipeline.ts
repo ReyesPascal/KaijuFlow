@@ -14,24 +14,25 @@ import * as net from 'net';
 import * as tls from 'tls';
 import { downloadArchiveHeader, inspectArchive, download7zEndMetadata, isDiscImageName } from '../archive/index.js';
 import type { UsenetProvider } from '../types.js';
-import type { HealthCheckResult, HealthCheckOptions, NzbFile } from './types.js';
+import type { HealthCheckResult, HealthCheckOptions } from './types.js';
 import { downloadAndParseNzb, CircuitChangedError } from './nzbParser.js';
 import { extractFilename, isVideoFile, isCompressedArchive, getVideoContainerType, getContainerFromArchiveFiles } from './fileClassifier.js';
 import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments } from './archiveGrouper.js';
 import { NntpConnectionPool } from './nntpConnection.js';
 import { checkArticlesMultiProvider } from './articleChecker.js';
-import { whyAltMountCannotStream } from './altmountPassRule.js';
+import { whyAltMountCannotStream, whyAltMountCannotFindEpisode, altMountEpisodeNames, whyPackLacksEpisode, archiveVideoNames } from './altmountPassRule.js';
+import { seasonEpisodeOf } from '../backends/altmount.js';
 
 /**
- * The video file the episode selector picks (#203): in a season pack of loose
+ * The index of the video file the episode selector picks (#203): in a season pack of loose
  * videos, the episode AltMount will play rather than whichever comes first in
- * NZB order. Matched on the file name, case-insensitive (as KaijuFlow's own
- * file picker matched it before #188); undefined with no selector or no match.
+ * NZB order. Matched on the file name AltMount gets (`names`), case-insensitive (as KaijuFlow's own
+ * file picker matched it before #188); -1 with no selector or no match.
  */
-function wantedVideoFile(videoFiles: NzbFile[], episodePattern?: string): NzbFile | undefined {
-  if (!episodePattern) return undefined;
+function wantedVideoIndex(names: string[], episodePattern?: string): number {
+  if (!episodePattern) return -1;
   const pattern = new RegExp(episodePattern, 'i');
-  return videoFiles.find(f => pattern.test(extractFilename(f.subject)));
+  return names.findIndex(n => pattern.test(n));
 }
 
 /**
@@ -127,11 +128,23 @@ async function checkNzb(
     let episodeOnly = false;
 
     if (videoFiles.length > 0) {
-      const wanted = wantedVideoFile(videoFiles, options.episodePattern);
-      episodeOnly = wanted !== undefined && videoFiles.length > 1;
-      fileToCheck = wanted ?? videoFiles[0];
+      // The pack is judged by the names AltMount gets: a pack naming the asked episode only as S0407 (no E) goes up
+      // renamed S04E07 (#315 part 2, `renameEpisodeFiles`). One AltMount v0.4.0 still can't find the episode in is
+      // blocked for that episode before a segment is sampled (the backup, #315): AltMount would serve nothing.
+      const asked = seasonEpisodeOf(options.episodePattern);
+      const original = videoFiles.map(f => extractFilename(f.subject));
+      const names = asked ? altMountEpisodeNames(original, asked.season, asked.episode) : original;
+      // Nor a pack whose files name other episodes of the season and not the asked one (#346).
+      const notFound = asked && (whyAltMountCannotFindEpisode(names, asked.season, asked.episode) ?? whyPackLacksEpisode(names, asked.season, asked.episode));
+      if (notFound) {
+        log(`→ Blocked: ${notFound}`);
+        return { status: 'blocked', message: notFound, playable: false, password, containerType, episodeOnly: true };
+      }
+      const wanted = wantedVideoIndex(names, options.episodePattern);
+      episodeOnly = wanted >= 0 && videoFiles.length > 1;
+      fileToCheck = videoFiles[wanted >= 0 ? wanted : 0];
       fileType = 'video';
-      seen.videoName = extractFilename(fileToCheck.subject);
+      seen.videoName = names[wanted >= 0 ? wanted : 0];
     } else if (archiveFiles.length > 0) {
       fileToCheck = findFirstArchivePart(archiveFiles) || archiveFiles[0];
       fileType = 'archive';
@@ -279,6 +292,14 @@ async function checkNzb(
           password,
           containerType,
         };
+      }
+      // An archive whose files name other episodes of the season and not the asked one (#346): blocked for that
+      // episode only, before a segment is sampled.
+      const asked = seasonEpisodeOf(options.episodePattern);
+      const lacks = asked && whyPackLacksEpisode(archiveVideoNames(archiveInfo), asked.season, asked.episode);
+      if (lacks) {
+        log(`→ Blocked: ${lacks}`);
+        return { status: 'blocked', message: lacks, playable: false, password, containerType, episodeOnly: true };
       }
     }
 

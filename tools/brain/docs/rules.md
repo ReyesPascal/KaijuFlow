@@ -8,10 +8,10 @@ Rules name no indexer: which indexers are switched on, and their daily limits, a
 
 ### Suites take turns
 
-Test suites hold the suite lock (`flock ~/.local/share/kf-run/suite.lock`) so they wait for each other, and no builder works while a full check plays.
+Up to four test suites run at once, each in one of the suite lock's four slots and its own 6G scope (`kf-suite-lock "<command>"`, never a bare `flock` on `suite.lock`, which takes slot 1 only), on trial until `kf-suite-trial` says PASS (back to three on its FAIL), and no builder works while a full check plays.
 
-- **Why:** #279's and #286's build plans (parallel builders' suites and builds load the machine a check measures on).
-- **Enforced by:** `flock` on the lock (`~/.local/share/kf-run/implementer-brief.md` gives it); no builder by hand.
+- **Why:** "can we go ahad and do 4 slots and make sure they are being used" (owner, 2026-11-30; three slots ran with about 6.5 GB still free and runs peaking at about 0.3–0.5 GB; the trial fails on a run killed for memory, under 1 GB available while four run, or a run red only while four ran, and passes after 10 four-wide runs with none). Before: "CPU and memory are good should we try 3 slots", then "yes trial" (owner, 2026-11-30; the trial fails on a run killed for memory, under 1 GB available while three run, or a run red only while three ran, and passes after 10 three-wide runs with none). Before: "should we allow more to run instead of queue", then "yes" to two slots (owner, 2026-11-30; one at a time had about ten runs queued across two parallel builds, and the machine's 15 GB fits two 6G-capped runs, not three). Before: #279's and #286's build plans (parallel builders' suites and builds load the machine a check measures on).
+- **Enforced by:** `~/.local/bin/kf-suite-lock` (slot 1 is the old `suite.lock`, then `suite2.lock`, `suite3.lock`, `suite4.lock`; it logs every run to `~/.local/share/kf-run/suite-runs.log`, which `~/.local/bin/kf-suite-trial` judges; `~/.local/share/kf-run/implementer-brief.md` gives it); no builder by hand.
 
 ### The test image holds the commit's code
 
@@ -124,7 +124,7 @@ Between its plays a full check opens 2 other titles' lists and leaves them, find
 A title fails when no video came while some Source passed, was tried or was left unchecked, when no list or no Best entry came, when the video is the wrong title or episode or its release is not named, or in a full check when it froze or broke on the skip, and a new allowed word joins the match only once a release a check played shows it, through review, in both copies of the rule and the shared table.
 
 - **Why:** "a fail is a fail" (owner, 2026-11-24); a wrong title tests KaijuFlow's name search, Kaiju Search (ADR 0010, #285).
-- **Enforced by:** `quickcheck.judge`, `right_title`, `FILM_TAGS`, `SHOW_TAGS`, `odd_word`, `freeze_text` (`test_quickcheck.py`, `test_fullcheck.py`, the shared table `tests/fixtures/release-names/table.tsv`); allowed words by review.
+- **Enforced by:** `quickcheck.judge`, `right_title`, `FILM_TAGS`, `SHOW_TAGS`, `odd_word`, `freeze_text`, `clues.release_of` (a maybe film, #359) (`test_quickcheck.py`, `test_fullcheck.py`, the shared table `tests/fixtures/release-names/table.tsv`); allowed words by review.
 
 ### What is reported but is not a fail
 
@@ -149,7 +149,7 @@ After a check, its ticket texts are filed (one per fail and per check miss), `di
 
 ### A fix is proved by a drill-down
 
-A fix is proved by `brainrun.py drill` on that one title, live, once the fix is merged, which marks each suspected cause proved fixed (no failure at all), reopened (any failure) or not marked, and a cause proved on a play that froze is proved fixed only by a drill that watched (`--full`), the command its tickets give.
+A fix is proved by `brainrun.py drill` on that one title, live, once the fix is merged, which marks each suspected cause proved fixed (no failure at all, or only nothing to play, every Source failing its check, for an entry whose fix's acceptance counts that a pass: `accepts: nothing to play`, #362), reopened (any failure) or not marked, and a cause proved on a play that froze is proved fixed only by a drill that watched (`--full`), the command its tickets give.
 
 - **Why:** "Its fix is proven by drilling down on that title alone, played again live, not by a new full check" (ADR 0010); a fix that moves the problem does not count.
 - **Enforced by:** `brainrun.drill_all`, `drill.py`, `diagnosis.py` (`test_drill.py`); `fixing.drill_command`, `quickcheck.ticket_texts` (`test_fixing.py`, `test_fullcheck.py`).
@@ -279,7 +279,7 @@ Right after a push `prwatch.py <n>` runs in the background, and on GREEN a PR th
 
 ### Merging into an integration branch
 
-A build merges each ticket's branch into its integration branch (one draft PR to main closing all its tickets) in a merge worktree with `git merge --no-ff`, runs `npm run check:brain` under the suite lock, pushes after every merge and comments "merged into `<branch>` at <sha>" on the ticket.
+A build merges each ticket's branch into its integration branch (one draft PR to main closing all its tickets) in a merge worktree with `git merge --no-ff`, runs `npm run check:brain` under the suite lock (`kf-suite-lock`), pushes after every merge and comments "merged into `<branch>` at <sha>" on the ticket.
 
 - **Why:** saving as it goes lets a stopped session resume from the branch, the ticket comments and the note (#279).
 - **Enforced by:** no tool; by hand.

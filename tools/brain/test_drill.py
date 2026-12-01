@@ -210,6 +210,104 @@ class ReopenedTest(unittest.TestCase):
 
 
 
+def accept_nothing_to_play(book, entry_id):
+    """Gives a Casebook entry (copy) the field that says its fix's proof accepts nothing to play (#362), after `fix`."""
+    path = os.path.join(book, entry_id + '.md')
+    with open(path) as f:
+        lines = f.read().split('\n')
+    at = next(n for n, line in enumerate(lines) if line.startswith('fix: '))
+    lines.insert(at + 1, 'accepts: nothing to play')
+    with open(path, 'w') as f:
+        f.write('\n'.join(lines))
+    casebook.write_index(book)
+
+
+class AcceptsNothingToPlayTest(unittest.TestCase):
+    """A fix whose ticket's acceptance counts nothing to play as a pass (#362, seen on #346): the drill's only failure is
+    nothing to play, every Source blocked by its check, so an entry that accepts it is proved fixed; one that does not
+    is reopened as before, and nothing to play with any other failure still reopens it."""
+    OTHER = 'unchecked-dead-season-pack'  # a fix and a confirming test that runs, no `accepts`
+
+    def setUp(self):
+        self.book = casebook_copy(self)
+        self.root = earlier_check(self, self.book)
+        accept_nothing_to_play(self.book, 'unscramble-read-error')
+        self.cfg = drill_cfg(self, self.root, self.book, drill_entries=[self.OTHER])
+        self.folder = os.path.join(self.root, '2026-11-25T100000Z-drill-down')
+        world = CheckWorld(drawn=[WITCHER], plays={WITCHER[1]: None})  # every Source's check failed: nothing to play
+        run_drill(self.cfg, world)
+        self.suspected = json.loads(read(self.folder, diagnosis.STORED))['drill']['suspects']
+
+    def marks(self):
+        return {m['entry']: m for m in json.loads(read(self.folder, diagnosis.STORED))['drill']['marks']}
+
+    def test_nothing_to_play_alone_proves_fixed_an_entry_that_accepts_it_and_reopens_one_that_does_not(self):
+        marks = self.marks()
+        why = ('The Witcher S01E01 had nothing to play (every Source KaijuFlow looked at failed its check (2 of 2)), '
+               "accepted by unscramble-read-error's acceptance (evidence/01-the-witcher-s01e01)")
+        self.assertEqual((marks['unscramble-read-error']['result'], marks['unscramble-read-error']['why']),
+                         ('proved fixed', why))
+        self.assertEqual(marks[self.OTHER]['result'], 'reopened')  # today's behaviour, for an entry without the field
+        self.assertTrue(marks[self.OTHER]['why'].startswith('a new failure appeared: the play: new: no Casebook entry matches'))
+        self.assertIn(f'- unscramble-read-error: proved fixed: {why}.', read(self.folder, 'report.md'))
+
+        diagnosis.record(self.folder, self.book)
+
+        fields, sections = entry(self.book, 'unscramble-read-error')
+        self.assertEqual((fields['status'], fields['accepts']), ('proved fixed', 'nothing to play'))
+        self.assertIn(f'- 2026-11-25: proved fixed by the Drill-down 2026-11-25T100000Z-drill-down: {why}. (Drill-down, #272)',
+                      sections['History'])
+        self.assertEqual(entry(self.book, self.OTHER)[0]['status'], 'reopened')
+        self.assertEqual(casebook.problems(self.book), [])
+
+    def test_nothing_to_play_with_any_other_failure_still_reopens_it(self):
+        ev_path = os.path.join(self.folder, 'evidence', '01-the-witcher-s01e01', 'evidence.json')
+        with open(ev_path) as f:
+            clean = json.load(f)
+        import_failed = {'release': 'A', 'failed': 'import', 'status': 'verified', 'nzb': None}
+        others = {
+            'a failed AltMount import': lambda ev: ev['failed_sources'].append(import_failed),
+            'a fallback': lambda ev: ev['outcome'].update(fallbacks=1),
+            'a check miss': lambda ev: ev['outcome'].update(check_misses=[{'release': 'A', 'reason': 'refused'}]),
+            'a slow play': lambda ev: ev['outcome'].update(slow=True),
+            'indexers down, nothing searched': lambda ev: ev['outcome'].update(
+                checked=[], why='indexers down: no switched-on indexer answered its search (NinjaCentral)'),
+        }
+        for other, add in others.items():
+            with self.subTest(other):
+                ev = json.loads(json.dumps(clean))
+                ev['failed_sources'] = list(ev.get('failed_sources') or [])
+                add(ev)
+                with open(ev_path, 'w') as f:
+                    json.dump(ev, f)
+                drill.mark(self.folder, self.suspected, self.book)
+                self.assertEqual(self.marks()['unscramble-read-error']['result'], 'reopened')
+
+
+class MarkedBeforeTheFieldTest(unittest.TestCase):
+    """#346's Drill-down 2026-12-01T045653Z-drill-down was marked before its entry said it accepts nothing to play:
+    `diagnosis.py record` marks a drill folder again with the Casebook it writes into, so it writes proved fixed."""
+
+    def test_record_marks_the_drill_again_with_the_casebook_as_it_is_now(self):
+        book = casebook_copy(self)
+        root = earlier_check(self, book)
+        run_drill(drill_cfg(self, root, book), CheckWorld(drawn=[WITCHER], plays={WITCHER[1]: None}))
+        folder = os.path.join(root, '2026-11-25T100000Z-drill-down')
+        [mark] = json.loads(read(folder, diagnosis.STORED))['drill']['marks']
+        self.assertEqual(mark['result'], 'reopened')  # marked as the drill ran: the entry did not accept it yet
+
+        accept_nothing_to_play(book, 'unscramble-read-error')
+        diagnosis.record(folder, book)
+
+        fields, sections = entry(book, 'unscramble-read-error')
+        self.assertEqual(fields['status'], 'proved fixed')
+        self.assertIn("accepted by unscramble-read-error's acceptance (evidence/01-the-witcher-s01e01). (Drill-down, #272)",
+                      sections['History'])
+        self.assertNotIn('reopened by the Drill-down', sections['History'])
+        [mark] = json.loads(read(folder, diagnosis.STORED))['drill']['marks']  # the folder keeps the marks written
+        self.assertEqual(mark['result'], 'proved fixed')
+
+
 class NotMarkedTest(unittest.TestCase):
     def setUp(self):
         self.book = casebook_copy(self)

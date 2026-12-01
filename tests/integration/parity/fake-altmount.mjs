@@ -19,6 +19,26 @@ const ALTMOUNT_REFUSALS = {
   'disc-image': 'failed (no log text kept)',
 };
 
+/**
+ * AltMount v0.4.0's Stremio episode matcher (`stremioEpisodeSelector.matches`, internal/api/nzb_stremio_handlers.go),
+ * for a Source registered with `matchNames`: SxxEyy or NxNN, else a season token plus an episode token. It reads
+ * `S0407` as season 40 (#315, kipsilabs/altmount#1096).
+ */
+function altmountMatches(name, season, episode) {
+  let explicit = false;
+  for (const m of name.matchAll(/s0*(\d{1,2})((?:[ ._-]*e0*\d{1,3})+)/gi)) {
+    explicit = true;
+    if (Number(m[1]) === season && [...m[2].matchAll(/e0*(\d{1,3})/gi)].some(e => Number(e[1]) === episode)) return true;
+  }
+  for (const m of name.matchAll(/(?:^|[^0-9])0*(\d{1,2})x0*(\d{1,3})(?:[^0-9]|$)/gi)) {
+    explicit = true;
+    if (Number(m[1]) === season && Number(m[2]) === episode) return true;
+  }
+  if (explicit) return false;
+  return [...name.matchAll(/\b(?:season|series|s)[ ._-]*0*(\d{1,2})/gi)].some(m => Number(m[1]) === season) &&
+    [...name.matchAll(/\b(?:episode|ep|e)[ ._-]*0*(\d{1,3})/gi)].some(m => Number(m[1]) === episode);
+}
+
 const VIDEO_EXTS = ['.mkv', '.mp4', '.avi', '.m4v', '.ts', '.m2ts', '.wmv', '.webm', '.mov', '.mpg', '.mpeg'];
 
 export const API_KEY = 'synthetic-altmount-key';
@@ -125,7 +145,20 @@ export async function createFakeAltmount(listen) {
       const season = field('season'), episode = field('episode');
       submitFields.push({ season, episode, timeout: field('timeout') });
       let file = src.files[0];
-      if (src.files.length > 1) {
+      let noMatch = false;
+      if (src.files.length > 1 && src.matchNames && fileMatch) {
+        // Real AltMount picks the episode by the file names in the NZB it got (from the subjects, #315).
+        if (!season || !episode) return json(400, { error: 'Episode not specified' });
+        let matched;
+        for (const [, subject, body] of fileMatch[1].matchAll(/<file [^>]*subject="([^"]*)"[^>]*>([\s\S]*?)<\/file>/g)) {
+          const name = /&quot;(.*?)&quot;/.exec(subject)?.[1] ?? '';
+          const n = Number(/-e(\d+)-s1@fake/.exec(body)?.[1]);
+          const f = src.files.find(x => x.episode === n);
+          if (f && altmountMatches(name, Number(season), Number(episode))) { matched = f; f.path = `/tv/${src.title}/${name}`; break; }
+        }
+        noMatch = !matched;
+        file = matched ?? src.files[0];
+      } else if (src.files.length > 1) {
         if (!season || !episode) return json(400, { error: 'Episode not specified' });
         file = src.files.find(f => String(f.season) === season && String(f.episode) === episode);
         if (!file) return json(400, { error: 'Episode not found in NZB' });
@@ -171,6 +204,9 @@ export async function createFakeAltmount(listen) {
       }
       const cached = src.completed;
       src.completed = true;
+      // No file of the pack matched (matchNames): AltMount logs "No media file in Stremio release matched the
+      // requested episode" and answers the completed item with no stream.
+      if (noMatch) return json(200, { streams: [], _queue_item_id: src.queueId, _queue_status: 'completed', _cached: cached });
       // Pinned v0.4.0 StremioStreamsResponse: the queue fields sit next to `streams`.
       return json(200, {
         streams: [{
@@ -210,11 +246,12 @@ export async function createFakeAltmount(listen) {
      * Register a TV Source: one episode, or a season pack when several. episodes: [{season, episode, media, name?}]
      * (name: the file's name without .mkv, as a daily show's pack names its files by aired date; default <title>.SxxEyy).
      * With a news server, opts { dead: true } leaves an episode's articles missing, and a pack's NZB names each
-     * episode file, opts { deadEpisodes: [episode numbers] } leaving those episodes' articles missing.
+     * episode file, opts { deadEpisodes: [episode numbers] } leaving those episodes' articles missing. opts
+     * { matchNames: true }: a pack's episode is picked as real AltMount v0.4.0 picks it, by the names in the uploaded NZB.
      */
     addSeries(tag, title, episodes, opts = {}) {
       const files = episodes.map(e => ({ ...e, path: `/tv/${title}/${e.name ?? `${title}.S${String(e.season).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}`}.mkv` }));
-      sources.set(tag, { tag, title, files, queueId: nextQueueId++, submits: 0, completed: false });
+      sources.set(tag, { tag, title, files, queueId: nextQueueId++, submits: 0, completed: false, matchNames: opts.matchNames === true });
       if (news) sources.get(tag).nzb = files.length > 1 ? checkablePackNzb(tag, files, opts) : checkableNzb(tag, `${title}.mkv`, opts);
       return `${base}/${tag}.nzb`;
     },

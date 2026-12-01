@@ -733,6 +733,34 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       }
     }
 
+    // A film's last search (#345): when its movie search (ID, name, alt-title retry) kept nothing, each indexer that did
+    // not time out is asked once more, by the film's main name with no year in Movies and TV > Anime, where anime
+    // groups post a film with no year and no IMDb id. One request per indexer, only for such a film.
+    if (results.length === 0 && type === 'movie') {
+      const lastIndexers = enabledIndexers.filter(i => !timedOutIndexers.has(i.name));
+      if (lastIndexers.length > 0) slog(`🔄 Newznab yearless film search (the movie search found nothing): "${title}"`);
+      const lastResults = await Promise.all(lastIndexers.map(async (indexer) => {
+        const { result, lines } = await withBuffer(() => withSubBuffer('Yearless film search', async (): Promise<any[]> => {
+          const startTime = Date.now();
+          const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
+          try {
+            const r = await searcher.searchMovieYearless(title, year, country, additionalTitles, titleYear);
+            if (searcher.timedOut) timedOutIndexers.add(indexer.name);
+            trackQuery(indexer.name, true, Date.now() - startTime, r.length);
+            return foundBy(r, 'name').map(result => ({ ...result, indexerName: indexer.name }));
+          } catch (error) {
+            if (searcher.timedOut) timedOutIndexers.add(indexer.name);
+            trackQuery(indexer.name, false, Date.now() - startTime, 0, error instanceof Error ? error.message : 'Unknown error');
+            slog(`❌ Error in yearless film search for ${indexer.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+            return [];
+          }
+        }));
+        return { result, lines, indexerName: indexer.name };
+      }));
+      for (const r of lastResults) accumulate(r.indexerName, r.lines);
+      results = lastResults.flatMap(r => r.result);
+    }
+
     // Single end-of-search flush per indexer: every phase that fired for an
     // indexer (main pass + parallel-alt + alias + absolute + alt-title retry)
     // accumulated into one buffer and now renders as ONE `═══ <indexer> ═══`
