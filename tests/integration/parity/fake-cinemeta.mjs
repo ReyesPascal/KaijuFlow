@@ -8,7 +8,7 @@
 
 /** `capture`: the captured film reply ({ meta }); `showCapture`: the captured show reply; `proofTitles`: Cinemeta's
  *  replies by path (`/meta/series/tt….json`). Returns
- *  { url, add(imdbId, { name, year }), addShow(imdbId, { name, year, episodes: [{ season, episode }] }) }. */
+ *  { url, add(imdbId, { name, year }), addShow(imdbId, { name, year, episodes: [{ season, episode }], country?, genres? }) }. */
 export async function createFakeCinemeta(listen, capture, showCapture, proofTitles = {}) {
   const titles = new Map();
   const shows = new Map();
@@ -27,7 +27,8 @@ export async function createFakeCinemeta(listen, capture, showCapture, proofTitl
       return;
     }
     const reply = m[1] === 'movie' ? capture : showCapture;
-    const meta = { ...reply.meta, id: m[2], imdb_id: m[2], name: t.name, releaseInfo: t.year, year: t.year, behaviorHints: { ...reply.meta.behaviorHints, defaultVideoId: m[2] } };
+    const meta = { ...reply.meta, id: m[2], imdb_id: m[2], name: t.name, releaseInfo: t.year, year: t.year, behaviorHints: { ...reply.meta.behaviorHints, defaultVideoId: m[2] },
+      ...(t.country ? { country: t.country } : {}), ...(t.genres ? { genres: t.genres } : {}) };
     if (m[1] === 'series') {
       const like = reply.meta.videos.find(v => v.season > 0);
       meta.videos = t.episodes.map(e => ({ ...like, name: `Episode ${e.episode}`, season: e.season, number: e.episode, episode: e.episode, id: `${m[2]}:${e.season}:${e.episode}` }));
@@ -38,6 +39,6 @@ export async function createFakeCinemeta(listen, capture, showCapture, proofTitl
   return {
     url,
     add(imdbId, { name, year }) { titles.set(imdbId, { name, year }); },
-    addShow(imdbId, { name, year, episodes }) { shows.set(imdbId, { name, year, episodes }); },
+    addShow(imdbId, { name, year, episodes, country, genres }) { shows.set(imdbId, { name, year, episodes, country, genres }); },
   };
 }

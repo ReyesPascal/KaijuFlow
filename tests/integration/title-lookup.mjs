@@ -373,15 +373,16 @@ const scenarios = [
     // #383: an anime is asked by its main name (the lists' Kitsu title) and at most 3 other names, the most common first:
     // the English name (TVDB's here), the romaji (the main name already), then the names given most, among as many in
     // the places' order (r2-6): TVDB's aliases "Frieren of the Funeral" (TMDB's too) and "Frieren" (Manami's too), given
-    // as often as "Sósó no Frieren" (TMDB's for one country, Manami's), which ranks fourth. A release named by any other
-    // name of the title is sure, by the name asked by or, found by its IMDb id, by one not asked by ("Soso no
-    // Frieren"); one naming another episode is not. Found-by names the other name and its origin.
+    // as often as TMDB's and Manami's romanisations ("Sósó no Frieren", "Sōsō no Furīren"), which rank after them. A
+    // release named by any other name of the title is sure, by the name asked by or, found by its IMDb id, by one not
+    // asked by ("Soso no Furiren", a name no asked one is part of); one naming another episode is not. Found-by names
+    // the other name and its origin.
     name: 'an anime is asked by exactly its top 3 other names, and a release named by an other name is sure',
     run: async w => withTmdb(w, () => withTvdb(w, async () => {
       const id = 'tt22248376', episode = 7;
       const asked3 = episodeRelease(w, 'Frieren', episode, 'KFO1', 1400);
-      const unasked = episodeRelease(w, 'Soso no Frieren', episode, 'KFO2', 1500);
-      const otherEpisode = episodeRelease(w, 'Soso no Frieren', 8, 'KFO3', 1600);
+      const unasked = episodeRelease(w, 'Soso no Furiren', episode, 'KFO2', 1500);
+      const otherEpisode = episodeRelease(w, 'Soso no Furiren', 8, 'KFO3', 1600);
       w.indexer.offerByName('Frieren S01E07', [asked3]);
       w.indexer.offer(id, [unasked, otherEpisode]);
       const { result, search } = await withSearchLines(w, () => asked(w, 'series', `${id}:1:${episode}`));
@@ -670,6 +671,30 @@ const scenarios = [
       assert.ok(!onePiece.includes('OneP') && !onePiece.includes('OP TV'), `not the shortest of the names Manami alone gives: ${JSON.stringify(onePiece)}`);
       return { spy, dbs, onePiece };
     })),
+  },
+  {
+    // Story 5 (spec review a3): a new seasonal anime the offline lists do not know yet is recognised (Cinemeta: Japan,
+    // Animation) and searched by its current names: AniList is asked by TMDB's original title, its romaji is an other
+    // name, and the episode is asked by its number from the start. "KaijuFlow Seasonal Blade" (tt0410101): TMDB's and
+    // AniList's captured Chainsaw Man replies, copied under names of its own.
+    name: 'a new anime the offline lists do not know is recognised, and asked by AniList\'s name and its number',
+    run: async w => withTmdb(w, async () => {
+      const id = 'tt0410101', name = 'KaijuFlow Seasonal Blade', romaji = 'Kaijuu Flow no Yaiba', native = 'カイジュウフローの刃';
+      w.cinemeta.addShow(id, { name, year: '2026', country: 'Japan', genres: ['Animation', 'Action'], episodes: [1, 2, 3, 4].map(e => ({ season: 1, episode: e })) });
+      w.tmdb.addShow(id, { like: 'tt13616990', id: 990101, name, original: native, firstAired: '2026-10-05' });
+      w.anilist.copy(127230, 990101, { title: { romaji, english: name, native }, startDate: { year: 2026, month: 10, day: 5 }, seasonYear: 2026, synonyms: [], relations: { edges: [] } });
+      const undo = w.anilist.answerSearch(native, [990101]);
+      const fansub = `[SubsPlease] ${romaji} - 03 (1080p) [A9B8C7D6].mkv`;
+      offerNamed(w, `${romaji} 03`, [fansub]);
+      const at = w.anilist.asked.length;
+      let seen;
+      try { seen = await searched(w, 'series', `${id}:1:3`); } finally { undo(); }
+      assert.ok(w.anilist.asked.slice(at).some(a => a.variables?.search === native), `AniList asked by TMDB's original title: ${JSON.stringify(w.anilist.asked.slice(at))}`);
+      assert.ok(seen.names.includes(`${name} 03`), `asked by its number from the start, as an anime: ${JSON.stringify(seen.names)}`);
+      assert.ok(seen.names.includes(`${romaji} S01E03`) && seen.names.includes(`${romaji} 03`), `asked by AniList's romaji: ${JSON.stringify(seen.names)}`);
+      assert.deepEqual(seen.ways[`name:anilist:absolute "${romaji}"`]?.map(([r]) => r), [fansub], JSON.stringify(seen.ways));
+      return seen;
+    }),
   },
   {
     // #388: the allowance (tools/brain/docs/rules.md, quickcheck.SEARCHES_OF_A_TITLE) charges a title the name queries

@@ -28,11 +28,12 @@ async function withKeys(w, fn) {
   try { return await fn(); } finally { w.configData.searchConfig = saved; }
 }
 
-/** Frieren (tt22248376): asked by its main name and its top 3 other names (#383, r2-6); "Soso no Frieren" (TMDB's
- *  "Sósó no Frieren", Manami's too) ranks fourth, so it is never asked by unless Search memory holds it. */
+/** Frieren (tt22248376): asked by its main name and its top 3 other names (#383, r2-6); "Soso no Furiren" (TMDB's
+ *  "Sōsō no Furīren", Manami's too) ranks fifth, so it is never asked by unless Search memory holds it (no name asked
+ *  is part of it: a release named by it is found by ID only). */
 const FRIEREN = 'tt22248376';
 const MAIN = 'Sousou no Frieren', TOP3 = ['Frieren Beyond Journeys End', 'Frieren of the Funeral', 'Frieren'];
-const FOURTH = 'Soso no Frieren', FOURTH_FROM = 'tmdb';
+const FOURTH = 'Soso no Furiren', FOURTH_FROM = 'tmdb';
 
 const mediaFor = tag => Buffer.from(`KaijuFlow search memory bytes for ${tag}: 0123456789abcdefghijklmnopqrstuvwxyz`);
 const GB = 1024 ** 3;
