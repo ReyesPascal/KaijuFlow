@@ -34,15 +34,15 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** The step while it is locked: the reason, and the way back to Connect. */
-export function Locked({ reason, children }: { reason: string; children?: ReactNode }) {
+export function Locked({ reason, children, to = '/setup/connect', toLabel = 'Go to Connect' }: { reason: string; children?: ReactNode; to?: string; toLabel?: string }) {
   const navigate = useNavigate();
   return (
-    <Block title="Locked" note="Needs Connect">
+    <Block title="Locked" note={to === '/setup/connect' ? 'Needs Connect' : 'Needs a login'}>
       <div className="flex flex-col gap-3 px-4 py-3">
         <p className="m-0 font-semibold">{reason}</p>
         {children}
-        <Button kind="primary" className="self-start" onClick={() => navigate('/setup/connect')}>
-          Go to Connect
+        <Button kind="primary" className="self-start" onClick={() => navigate(to)}>
+          {toLabel}
         </Button>
       </div>
     </Block>

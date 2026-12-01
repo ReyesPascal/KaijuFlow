@@ -2,7 +2,6 @@
 // devices on the network reach this machine at, never localhost, with the address it used said in words. It is also
 // setup's last screen; while setup can't play yet it is locked with the reason, as Try it and install is.
 import { useEffect, useRef, useState } from 'react';
-import { Navigate } from 'react-router';
 import { Block, MainAndRail, PageHead, box } from '@/components/layout';
 import { Button, StateLine } from '@/components/form';
 import { useAuth } from '@/auth/auth';
@@ -90,14 +89,17 @@ export function InstallPage() {
     });
   }, [unlocked]);
 
-  if (status === 'setup_required') return <Navigate to="/setup/login" replace />;
   const reason = state && lockReason(state);
   return (
     <div className="flex flex-col gap-6">
       <PageHead title="Install" sub="Add KaijuFlow to your player." />
       <MainAndRail
         main={
-          status === 'login_required' ? (
+          status === 'setup_required' ? (
+            <Locked reason="Create your login first" to="/setup/login" toLabel="Go to Create login">
+              <p className="m-0 text-text-muted">This KaijuFlow has no login yet. Setup makes it first, then connects what KaijuFlow needs to play.</p>
+            </Locked>
+          ) : status === 'login_required' ? (
             <section aria-label="Sign in" className={cn(box, 'overflow-hidden')}>
               <p className="m-0 px-4 pt-4">Sign in with this KaijuFlow's login to see its manifest link.</p>
               <SignInForm />
