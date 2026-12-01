@@ -1,0 +1,244 @@
+// The Account page through a real browser (seam 1 of spec #323, #338): the real KaijuFlow server serves the built UI
+// with its fakes on loopback (ui-world/world.mjs), and headless Chromium, as the viewer, changes the password on
+// /account and then signs in through the API with the old and the new one. Also: a wrong current password or two new
+// passwords that differ say so by the form and keep what was typed; a session signed in before the change is signed
+// out; signed out, the page asks to sign in (the app's sign-in, #326) and then offers the change; the credits TMDB's and TVDB's terms require show once, on Account only; and the
+// signed-in page has zero axe violations and every control reached by Tab.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import { chromium } from 'playwright';
+import { AxeBuilder } from '@axe-core/playwright';
+import { createUiWorld, UI_WORLD_BOUNDARIES } from './ui-world/world.mjs';
+
+const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
+assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
+assert.match(root, /kaijuflow-a4-[^/]+\/positive\/work$/);
+assert.deepEqual(Object.keys(os.networkInterfaces()), ['lo']);
+const report = { id: 'INT-UI-ACCOUNT-001', boundaries: UI_WORLD_BOUNDARIES, results: [] };
+
+// TMDB's API terms of use §3 (2023-10-20), with KaijuFlow named; TheTVDB's API page asks for "attribution with a
+// direct link to TheTVDB.com".
+const TMDB_NOTICE = 'KaijuFlow uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.';
+const OTHER_PAGES = ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/setup/login', '/setup/connect', '/setup/try'];
+
+const check = async (id, fn) => {
+  const started = Date.now();
+  try {
+    await fn();
+    report.results.push({ id, status: 'pass', ms: Date.now() - started });
+  } catch (e) {
+    report.results.push({ id, status: 'fail', error: String(e?.stack || e).slice(0, 3000) });
+  }
+};
+
+let world, browser;
+try {
+  world = await createUiWorld({ root });
+  const { base } = world;
+  let user = await world.setupUser();
+  browser = await chromium.launch();
+  const login = (username, password) => fetch(base + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }),
+  });
+  /** A browser signed in the way the settings app keeps a sign-in (the old app's `auth_token`, same origin). */
+  const open = async ({ width = 1440, colorScheme = 'light', token } = {}) => {
+    const ctx = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, colorScheme, reducedMotion: 'reduce' });
+    if (token) await ctx.addInitScript((t) => { if (!sessionStorage.getItem('kf-test-seeded')) { localStorage.setItem('auth_token', t); sessionStorage.setItem('kf-test-seeded', '1'); } }, token);
+    const page = await ctx.newPage();
+    await page.goto(base + '/account');
+    await page.locator('main h1').filter({ hasText: 'Account' }).waitFor();
+    return { ctx, page };
+  };
+  const form = (page) => ({
+    current: page.getByLabel('Current password'),
+    next: page.getByLabel('New password', { exact: true }),
+    again: page.getByLabel('New password again'),
+    save: page.getByRole('button', { name: 'Change password' }),
+    status: page.getByRole('status').filter({ hasText: /\S/ }),
+  });
+
+  await check('changing the password works: the page says so, the old password stops working, the new one signs in', async () => {
+    const { ctx, page } = await open({ token: user.token });
+    await page.getByText(`Signed in as ${user.username}`).waitFor();
+    const f = form(page);
+    await f.current.fill(user.password);
+    await f.next.fill('synthetic-password-2');
+    await f.again.fill('synthetic-password-2');
+    await f.save.click();
+    await f.status.filter({ hasText: 'Password changed.' }).waitFor();
+    assert.equal(await f.current.inputValue(), '', 'the form empties after a change');
+    assert.equal((await login(user.username, user.password)).status, 401, 'the old password no longer signs in');
+    assert.equal((await login(user.username, 'synthetic-password-2')).status, 200, 'the new password signs in');
+    await page.reload();
+    await page.getByText(`Signed in as ${user.username}`).waitFor();
+    await ctx.close();
+    const j = await (await login(user.username, 'synthetic-password-2')).json();
+    user = { ...user, token: j.token, password: 'synthetic-password-2' };
+  });
+
+  await check('a session signed in before the change is signed out by it; the one that changed it stays in', async () => {
+    const other = await open({ token: user.token });
+    await other.page.getByText(`Signed in as ${user.username}`).waitFor();
+    // JWTs carry whole seconds: start the change in a later second than the other session's sign-in.
+    await new Promise((r) => setTimeout(r, 1100));
+    const mine = await open({ token: user.token });
+    const f = form(mine.page);
+    await f.current.fill(user.password);
+    await f.next.fill('synthetic-password-3');
+    await f.again.fill('synthetic-password-3');
+    await f.save.click();
+    await f.status.filter({ hasText: 'Password changed.' }).waitFor();
+    const status = await (await fetch(base + '/api/auth/status', { headers: { Authorization: `Bearer ${user.token}` } })).json();
+    assert.equal(status.status, 'login_required', 'the token from before the change no longer works');
+    await other.page.reload();
+    await other.page.getByRole('button', { name: 'Sign in' }).waitFor();
+    await mine.page.reload();
+    await mine.page.getByText(`Signed in as ${user.username}`).waitFor();
+    await other.ctx.close();
+    await mine.ctx.close();
+    const j = await (await login(user.username, 'synthetic-password-3')).json();
+    user = { ...user, token: j.token, password: 'synthetic-password-3' };
+  });
+
+  await check('a wrong current password says so by the form, keeps what was typed and changes nothing', async () => {
+    const { ctx, page } = await open({ token: user.token });
+    const f = form(page);
+    await f.current.fill('not-the-password');
+    await f.next.fill('synthetic-password-4');
+    await f.again.fill('synthetic-password-4');
+    await f.save.click();
+    await f.status.filter({ hasText: 'Not changed: the current password is wrong.' }).waitFor();
+    assert.equal(await f.current.inputValue(), 'not-the-password');
+    assert.equal(await f.next.inputValue(), 'synthetic-password-4');
+    assert.equal((await login(user.username, user.password)).status, 200, 'the password is unchanged');
+    await ctx.close();
+  });
+
+  await check('two new passwords that differ, or one too short, say so and send nothing', async () => {
+    const { ctx, page } = await open({ token: user.token });
+    const asked = [];
+    page.on('request', (r) => { if (r.url().endsWith('/api/account/password')) asked.push(r.method()); });
+    const f = form(page);
+    await f.current.fill(user.password);
+    await f.next.fill('synthetic-password-5');
+    await f.again.fill('synthetic-password-6');
+    await f.save.click();
+    await page.getByText('The two new passwords differ.').waitFor();
+    await f.next.fill('abc');
+    await f.again.fill('abc');
+    await f.save.click();
+    await page.getByText('Use at least 4 characters.').waitFor();
+    assert.deepEqual(asked, []);
+    assert.equal(await f.next.inputValue(), 'abc');
+    await ctx.close();
+  });
+
+  await check('signed out, the page asks to sign in there, then offers the change; the credits show either way', async () => {
+    const { ctx, page } = await open();
+    await page.getByRole('button', { name: 'Sign in' }).waitFor();
+    assert.equal(await page.getByLabel('Current password').count(), 0);
+    await page.getByText(TMDB_NOTICE).waitFor();
+    await page.getByLabel('Username').fill(user.username);
+    await page.getByLabel('Password', { exact: true }).fill(user.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByText(`Signed in as ${user.username}`).waitFor();
+    await page.getByLabel('Current password').waitFor();
+    assert.equal(new URL(page.url()).pathname, '/account', 'still on Account');
+    await ctx.close();
+  });
+
+  await check('the credits match the terms\' wording and show once, on Account only', async () => {
+    const { ctx, page } = await open({ token: user.token });
+    assert.equal(await page.getByText(TMDB_NOTICE, { exact: true }).count(), 1, 'TMDB\'s notice, once');
+    const logo = page.getByRole('img', { name: 'TMDB' });
+    assert.equal(await logo.count(), 1, 'TMDB\'s logo, once');
+    assert.ok(await logo.evaluate((img) => img.complete && img.naturalWidth > 0), 'the logo loads (bundled, not fetched from TMDB)');
+    assert.match(await logo.getAttribute('src'), /^(\/assets\/|data:image\/svg)/, 'bundled, not fetched from TMDB');
+    assert.equal(await page.locator('a[href="https://www.themoviedb.org"]').count(), 1, 'a link to TMDB');
+    const tvdb = page.locator('a[href="https://thetvdb.com"]');
+    assert.equal(await tvdb.count(), 1, 'a direct link to TheTVDB.com, once');
+    assert.equal((await tvdb.textContent()).trim(), 'TheTVDB.com');
+    assert.match(await tvdb.evaluate((a) => a.closest('p').textContent), /^Metadata provided by TheTVDB\.com\.?$/);
+    // The logo must be less prominent than KaijuFlow's own mark (terms §3).
+    const h = await logo.evaluate((img) => img.getBoundingClientRect().height);
+    const mark = await page.locator('aside a span[aria-hidden]').first().evaluate((w) => w.getBoundingClientRect().height);
+    assert.ok(h > 0 && h < mark, `TMDB's logo (${h}px) smaller than KaijuFlow's wordmark (${mark}px)`);
+    for (const p of OTHER_PAGES) {
+      await page.goto(base + p);
+      await page.locator('main h1').waitFor();
+      assert.equal(await page.getByText(/uses TMDB/).count(), 0, `no credits on ${p}`);
+    }
+    await ctx.close();
+  });
+
+  await check('the search box finds the password and the credits, and choosing each lands on it (#339\'s entries)', async () => {
+    const { ctx, page } = await open({ token: user.token });
+    await page.goto(base + '/status');
+    await page.locator('main h1').filter({ hasText: 'Status' }).waitFor();
+    const box = page.getByRole('combobox', { name: /Search pages, indexers/ });
+    const results = page.getByRole('listbox', { name: 'Search results' });
+    for (const [typed, label, target] of [['password', 'Change password', 'password'], ['tmdb', 'Credits', 'credits']]) {
+      await box.click(); // after the first landing focus is in a field, where / is typed, not a shortcut
+      await page.keyboard.type(typed);
+      await results.waitFor();
+      const shown = await results.locator('[role=option] [data-label]').allTextContents();
+      assert.ok(shown.includes(label), `"${typed}" finds ${label}: ${JSON.stringify(shown)}`);
+      await results.locator('[role=option]').filter({ has: page.locator('[data-label]', { hasText: label }) }).first().click();
+      await page.locator('main h1').filter({ hasText: 'Account' }).waitFor();
+      await page.waitForFunction((t) => document.activeElement?.closest(`[data-search-target="${t}"]`), target);
+      if (target === 'password') assert.equal(await page.evaluate(() => document.activeElement?.labels?.[0]?.textContent), 'Current password');
+      assert.equal(await box.inputValue(), '');
+    }
+    await ctx.close();
+  });
+
+  await check('signed in, the Account page has zero axe violations and Tab reaches every control with a ring', async () => {
+    const found = [];
+    for (const [width, colorScheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) {
+      const { ctx, page } = await open({ width, colorScheme, token: user.token });
+      await page.getByText(`Signed in as ${user.username}`).waitFor();
+      // A failed change shows the error state too.
+      await form(page).save.click();
+      await page.getByText('Enter your current password.').waitFor();
+      const r = await new AxeBuilder({ page }).analyze();
+      for (const v of r.violations) found.push(`${width} ${colorScheme}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`);
+      if (colorScheme === 'light') {
+        const controls = await page.evaluate(() => {
+          const sel = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+          return [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length > 0).map((e, i) => { e.dataset.kbControl = String(i); return String(i); });
+        });
+        await page.evaluate(() => { document.activeElement?.blur(); window.getSelection()?.removeAllRanges(); });
+        const reached = new Set(), rings = [];
+        for (let i = 0; i < 80; i++) {
+          await page.keyboard.press('Tab');
+          const f = await page.evaluate(() => {
+            const e = document.activeElement;
+            if (!e || e === document.body) return null;
+            const s = getComputedStyle(e);
+            return { id: e.dataset.kbControl ?? null, ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2, what: e.tagName + ' ' + (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 30) };
+          });
+          if (!f) continue; // past the last control, through the page, back to the first
+          if (f.id !== null && reached.has(f.id)) break;
+          if (f.id !== null) reached.add(f.id);
+          if (!f.ring) rings.push(f.what);
+        }
+        assert.deepEqual(controls.filter((c) => !reached.has(c)), [], `${width}: controls Tab never reached`);
+        assert.deepEqual(rings, [], `${width}: focused with no visible ring`);
+      }
+      await ctx.close();
+    }
+    assert.deepEqual(found, []);
+  });
+
+  report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
+} catch (e) {
+  Object.assign(report, { status: 'fail', error: String(e?.stack || e), server_output: world?.log().slice(-4000) });
+} finally {
+  await browser?.close();
+  await world?.stop();
+}
+if (report.status !== 'pass') report.server_output ??= world?.log().slice(-4000);
+fs.writeFileSync(output, JSON.stringify(report, null, 2));
+console.log('INTEGRATION RESULT', JSON.stringify(report));
+process.exit(report.status === 'pass' ? 0 : 1);

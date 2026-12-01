@@ -234,6 +234,8 @@ export interface User {
   manifestKey?: string;   // Legacy — kept for rollback compatibility
   manifests: Manifest[];
   createdAt: string;
+  /** When the password last changed, in whole seconds (a JWT's `iat`): tokens issued before it no longer work (#338). */
+  passwordChangedAt?: number;
 }
 
 // Persisted users data file structure

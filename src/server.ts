@@ -19,7 +19,7 @@ import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
 import { proxyFetch, testProxyConnection } from './proxy.js';
 import { fetchIndexerCaps } from './parsers/newznabClient.js';
 import { prefetchIndexerCaps } from './addon/searchOrchestrator.js';
-import { hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById, getManifests, createManifest, updateManifest, regenerateManifest, deleteManifest } from './auth/auth.js';
+import { hasAnyUsers, createUser, authenticateUser, changePassword, generateToken, verifyToken, getUserById, getManifests, createManifest, updateManifest, regenerateManifest, deleteManifest } from './auth/auth.js';
 import { createManifestRoutes } from './routes/manifests.js';
 import { requireAuth, validateManifestKey } from './auth/authMiddleware.js';
 import { requestContext } from './requestContext.js';
@@ -34,7 +34,7 @@ const _require = createRequire(import.meta.url);
 const { version: APP_VERSION } = _require('../package.json');
 
 // Route modules
-import { createAuthRoutes } from './routes/auth.js';
+import { createAuthRoutes, createPasswordRoute } from './routes/auth.js';
 import { createIndexerRoutes } from './routes/indexers.js';
 import { createIntegrationRoutes } from './routes/integrations.js';
 import { createSettingsRoutes } from './routes/settings.js';
@@ -114,6 +114,9 @@ app.use('/api', createAuthRoutes({
 
 // --- Auth middleware for all remaining /api/* routes ---
 app.use('/api', requireAuth);
+
+// --- Change the password (protected; the Account page) ---
+app.use('/api', createPasswordRoute({ changePassword, generateToken }));
 
 // --- Manifest management (protected) ---
 app.use('/api/manifests', createManifestRoutes({
