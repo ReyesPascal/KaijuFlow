@@ -61,14 +61,11 @@ const limitsIndexer = () => serve((req, res) => {
       + '<newznab:apilimits apiCurrent="16" apiMax="100" grabCurrent="3" grabMax="25"/><newznab:response total="0" offset="0"/></channel></rss>');
 });
 
-/** Refuses every key but FIXED_KEY with Newznab's error 100, as a real indexer does: with HTTP 200 for caps and the
- *  test search (q=test), with HTTP 401 for a real search, so that search fails and is recorded as failed. */
+/** Refuses every key but FIXED_KEY with Newznab's error 100 (HTTP 200), as a real indexer does. */
 const refusingIndexer = () => serve((req, res) => {
   const u = new URL(req.url, 'http://x');
-  const realSearch = u.searchParams.get('t') !== 'caps' && u.searchParams.get('q') !== 'test';
-  const refused = u.searchParams.get('apikey') !== FIXED_KEY;
-  res.writeHead(refused && realSearch ? 401 : 200, { 'Content-Type': 'application/xml' });
-  if (refused) return res.end('<?xml version="1.0" encoding="UTF-8"?><error code="100" description="Incorrect user credentials"/>');
+  res.writeHead(200, { 'Content-Type': 'application/xml' });
+  if (u.searchParams.get('apikey') !== FIXED_KEY) return res.end('<?xml version="1.0" encoding="UTF-8"?><error code="100" description="Incorrect user credentials"/>');
   res.end(u.searchParams.get('t') === 'caps' ? CAPS : '<rss><channel><newznab:response total="0" offset="0"/></channel></rss>');
 });
 
@@ -112,6 +109,8 @@ try {
     assert.equal(await row('Limits indexer').getByRole('button', { name: 'Update API key' }).count(), 0);
     await row('Limits indexer').getByText('Answering').waitFor();
     await row('Limits indexer').getByText('Asked by IMDb, TMDB, TVDB, and by name').waitFor();
+    // Status keeps its check for a minute; the fix below must not leave it saying the indexer fails.
+    assert.match((await api('/api/status')).json.connections.indexers.state, /1 failing/);
   });
 
   const nav = () => page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: /Indexers/ });
@@ -141,7 +140,6 @@ try {
 
   await check('used today: what the indexer reports in a search reply shows as searches and downloads of its limits', async () => {
     await row('Limits indexer').getByText('Not reported').waitFor();
-    // The same search fails at the refusing indexer: a failed search that the key fix below must stop counting.
     const r = await fetch(`${base}/${user.manifestKey}/stream/movie/tt0133093.json`, { signal: AbortSignal.timeout(60_000) });
     assert.equal(r.status, 200, 'the stream list answered');
     await page.reload();
@@ -171,6 +169,7 @@ try {
     await row('Refusing indexer').getByText('Answering').waitFor();
     assert.equal(await row('Refusing indexer').getByRole('button', { name: 'Update API key' }).count(), 0);
     await page.waitForFunction(() => [...document.querySelectorAll('nav a')].some((a) => /^Indexers$/.test(a.textContent.trim())));
+    assert.equal((await api('/api/status')).json.connections.indexers.state, '2 answering', 'Status checks again after the fix');
   });
 
   await check('switching an indexer off saves at once and says Saved; on again, the same', async () => {

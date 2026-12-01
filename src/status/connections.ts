@@ -69,13 +69,9 @@ async function checkProvider(): Promise<Connections['provider']> {
   }
 }
 
-/** When each indexer's address or key last changed (#330): a failed search from before it says nothing about it now. */
-const changedAt = new Map<string, number>();
-
-/** An indexer was changed (a new key, switched on again): its older failed searches no longer count, and the next
- *  read of the connections checks again. */
-export function noteIndexerChanged(name: string): void {
-  changedAt.set(name, Date.now());
+/** An indexer was changed (a new key, switched, removed) on the Indexers page (#330): the next read of the
+ *  connections checks again instead of showing the last minute's check. */
+export function noteIndexerChanged(): void {
   last = null;
 }
 
@@ -91,8 +87,7 @@ export async function checkIndexer(ix: { name: string; url: string; apiKey: stri
   }
   // A search after the check that failed says more than caps that answered.
   const last = getIndexerStats(ix.name)?.queryHistory?.at(-1);
-  const since = Math.max(Date.now() - CHECK_TTL_MS * 10, changedAt.get(ix.name) ?? 0);
-  if (state.tone === 'ok' && last && !last.success && Date.parse(last.timestamp) > since) {
+  if (state.tone === 'ok' && last && !last.success && Date.parse(last.timestamp) > Date.now() - CHECK_TTL_MS * 10) {
     state = { name: ix.name, tone: 'danger', message: indexerWords(last.errorMessage || 'its last search failed'), checkedAt: last.timestamp };
   }
   return state;

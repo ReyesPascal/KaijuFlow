@@ -87,7 +87,7 @@ function stateOf(ix: UsenetIndexer, fresh: boolean): Promise<IndexerState> {
 /** The indexer changed: check it again on the next read, here and on Status. */
 function changed(name: string): void {
   for (const k of checks.keys()) if (k.startsWith(name + '\u0000')) checks.delete(k);
-  noteIndexerChanged(name);
+  noteIndexerChanged();
 }
 
 let lookups: { at: number; key: string; value: Promise<IndexerTable['lookups']> } | null = null;
