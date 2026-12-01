@@ -249,8 +249,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             def real_url(ix):
                 """The decoded link, or None when it does not lead to the configured indexer's own host."""
                 raw = base64.urlsafe_b64decode(token + '=' * (-len(token) % 4)).decode()
-                a, b = urlparse(raw), urlparse(ix['url'])
-                if (a.scheme, a.netloc) != (b.scheme, b.netloc):
+                if not on_own_host(raw, ix):
                     return None
                 return raw.replace('{KEY}', ix['apikey'])
             shown = f'nzb {key[:12]}'  # the key, not the token: every token starts with the same base64 of 'https://'
@@ -328,11 +327,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.answer(status, ctype, body, base)
 
 
+def own_hosts(ix):
+    """The hosts that are the indexer's own: its key file url's host and, for an `api.` host, its bare sibling
+    (DrunkenSlug: searches on api.drunkenslug.com, NZB links on drunkenslug.com; Drill-down 2026-12-01T040000Z)."""
+    host = urlparse(ix['url']).netloc
+    return [host] + ([host[len('api.'):]] if host.startswith('api.') else [])
+
+
+def on_own_host(url, ix):
+    """Whether `url` leads to the indexer's own host, by its key file url's scheme: only there may its key go."""
+    a, b = urlparse(url), urlparse(ix['url'])
+    return a.scheme == b.scheme and a.netloc in own_hosts(ix)
+
+
 def rewrite_links(body, ix, slug):
-    """Point every link on the real indexer's host to the stand-in; the key becomes {KEY} inside the token."""
+    """Point every link on the real indexer's own hosts to the stand-in; the key becomes {KEY} inside the token."""
     o = urlparse(ix['url'])
+    hosts = b'|'.join(re.escape(h).encode() for h in own_hosts(ix))
     # '/' may be JSON-escaped as '\/' in o=json answers; the rewritten link is plain (still valid JSON)
-    pat = re.compile(re.escape(o.scheme).encode() + rb':(?:\\?/){2}' + re.escape(o.netloc).encode() + rb'[^\s"\'<>]*')
+    pat = re.compile(re.escape(o.scheme).encode() + rb':(?:\\?/){2}(?:' + hosts + rb')(?![\w.-])[^\s"\'<>]*')
 
     def sub(m):
         real = m.group(0).decode().replace('\\/', '/').replace('\\u0026', '&').replace('&amp;', '&').replace(ix['apikey'], '{KEY}').replace(quote(ix['apikey']), '{KEY}')
