@@ -157,42 +157,6 @@ function getProxyAgent(): HttpsProxyAgent<string> {
 }
 
 /**
- * Test connectivity through the HTTP proxy.
- * Returns the exit IP if successful.
- */
-export async function testProxyConnection(proxyUrl?: string): Promise<{ connected: boolean; ip?: string; error?: string }> {
-  const url = proxyUrl || config.proxyUrl || PROXY_DEFAULT_URL;
-  try {
-    const agent = new HttpsProxyAgent(url);
-    const res = await new Promise<{ ip: string }>((resolve, reject) => {
-      const req = https.request({
-        hostname: 'api.ipify.org',
-        path: '/?format=json',
-        method: 'GET',
-        agent,
-        timeout: 10000,
-      }, (res) => {
-        const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
-        res.on('end', () => {
-          try {
-            const data = JSON.parse(Buffer.concat(chunks).toString());
-            resolve({ ip: data.ip || PROBE_UNKNOWN });
-          } catch { reject(new Error('Invalid response')); }
-        });
-        res.on('error', reject);
-      });
-      req.on('timeout', () => { req.destroy(); reject(new Error('Proxy connectivity probe timed out after 10s')); });
-      req.on('error', reject);
-      req.end();
-    });
-    return { connected: true, ip: res.ip };
-  } catch (error) {
-    return { connected: false, error: (error as Error).message };
-  }
-}
-
-/**
  * Probe the live exit IP through the HTTP proxy (bypasses cache).
  */
 function probeLiveProxyIp(agent?: HttpsProxyAgent<string>, stop?: AbortSignal): Promise<string> {

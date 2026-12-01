@@ -70,8 +70,7 @@ try {
   const { default: express } = await import(root + '/node_modules/express/index.js');
   const app = express();
   app.use(express.json());
-  const noop = () => {};
-  app.use('/api', createSettingsRoutes({ config, updateSettings, testProxyConnection: async () => ({}), clearSearchCache: noop }));
+  app.use('/api', createSettingsRoutes({ config, updateSettings }));
   app.use('/api/play', createPlayApiRoutes({ config }));
   const kf = await listen(app);
   const call = async (method, path, body) => {

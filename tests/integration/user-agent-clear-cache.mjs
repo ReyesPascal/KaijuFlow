@@ -1,7 +1,7 @@
 // The fixed User-Agent and Clear cache (#334), through the real server process (dist/server.js) on its own config.
 // KaijuFlow sends one fixed User-Agent to an indexer, its own name, whatever an old config's User-Agent page held; the
 // env override KAIJUFLOW_USER_AGENT replaces it. The search cache is always on with a fixed time (no setting): a second
-// list of a title is served from the cache, and Clear cache (DELETE /api/search-cache) makes the next list search again.
+// list of a title is served from the cache, and Status's Clear cache (POST /api/status/clear-cache) makes the next list search again.
 // The indexer is fake, on loopback.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -82,9 +82,9 @@ try {
   assert.equal(await list('tt0133093'), 200);
   assert.equal(searches().length, before, 'the second list of the title is served from the cache');
   const token = jwt.sign({ userId: user.id, username: user.username }, SECRET, { expiresIn: '1h' });
-  const clear = await fetch(`http://127.0.0.1:${port}/api/search-cache`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+  const clear = await fetch(`http://127.0.0.1:${port}/api/status/clear-cache`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
   assert.equal(clear.status, 200);
-  assert.deepEqual(await clear.json(), { success: true });
+  assert.ok((await clear.json()).searches >= 1, 'Clear cache forgot the saved search');
   assert.equal(await list('tt0133093'), 200);
   assert.ok(searches().length > before, 'after Clear cache the list searches the indexer again');
   report.results.push({ id: 'the search cache is on, and Clear cache makes the next list search again', status: 'pass' });

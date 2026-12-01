@@ -6,21 +6,18 @@
  */
 
 
-import './logBuffer.js';
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import addonSDK from 'stremio-addon-sdk';
 import addon, { clearSearchCache, addonManifest, findSources } from './addon/index.js';
-import { config, getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, reorderSyncedIndexers, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
-import { getLogBuffer, subscribeToLogs } from './logBuffer.js';
-import { getAllStats, getIndexerStats, resetIndexerStats, resetAllStats, runStaleIndexerStatsCleanup } from './statsTracker.js';
+import { config, getIndexers, addIndexer, reorderSyncedIndexers, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
+import { runStaleIndexerStatsCleanup } from './statsTracker.js';
 import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
-import { proxyFetch, testProxyConnection } from './proxy.js';
+import { proxyFetch } from './proxy.js';
 import { fetchIndexerCaps } from './parsers/newznabClient.js';
 import { prefetchIndexerCaps } from './addon/searchOrchestrator.js';
-import { hasAnyUsers, createUser, authenticateUser, changePassword, generateToken, verifyToken, getUserById, getManifests, createManifest, updateManifest, regenerateManifest, deleteManifest } from './auth/auth.js';
-import { createManifestRoutes } from './routes/manifests.js';
+import { hasAnyUsers, createUser, authenticateUser, changePassword, generateToken, verifyToken, getUserById, getManifests } from './auth/auth.js';
 import { requireAuth, validateManifestKey } from './auth/authMiddleware.js';
 import { requestContext } from './requestContext.js';
 import { resolveBaseUrl } from './utils/urlHelpers.js';
@@ -46,9 +43,6 @@ import { builtInAltmountError, ensureBuiltInAltmount, isAltmountBuiltIn, startBu
 import { getActiveBackend } from './backends/index.js';
 import { configData, saveConfigFile } from './config/index.js';
 import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
-import { createExternalApiRoutes } from './routes/externalApis.js';
-import { createStatsRoutes } from './routes/stats.js';
-import { createLogRoutes } from './routes/logs.js';
 import { createStatusRoutes } from './routes/status.js';
 import { clearReadyCache, forgetDeadSources } from './play/index.js';
 import { createSetupRoutes } from './routes/setup.js';
@@ -106,9 +100,8 @@ app.get('/health', (req, res) => {
 });
 
 // --- Auth endpoints (public, no auth required) ---
-// Mounted at /api so routes are /api/auth/status, /api/auth/setup, /api/auth/login, /api/favicon
+// Mounted at /api so routes are /api/auth/status, /api/auth/setup, /api/auth/login
 app.use('/api', createAuthRoutes({
-  config,
   hasAnyUsers,
   createUser,
   authenticateUser,
@@ -124,15 +117,6 @@ app.use('/api', requireAuth);
 // --- Change the password (protected; the Account page) ---
 app.use('/api', createPasswordRoute({ changePassword, generateToken }));
 
-// --- Manifest management (protected) ---
-app.use('/api/manifests', createManifestRoutes({
-  getManifests,
-  createManifest,
-  updateManifest,
-  regenerateManifest,
-  deleteManifest,
-}));
-
 // --- Protected API routes ---
 
 // Shared stream deps (used by both API routes and key-protected stream proxy)
@@ -145,12 +129,8 @@ const playDeps = {
 // The Indexers page's calls (#330) first: their paths are not indexer names.
 app.use('/api/indexers', createIndexerTableRoutes({ proxyFetch }));
 app.use('/api/indexers', createIndexerRoutes({
-  config,
   getIndexers,
   addIndexer,
-  updateIndexer,
-  deleteIndexer,
-  reorderIndexers,
   fetchIndexerCaps,
   proxyFetch,
 }));
@@ -164,8 +144,6 @@ app.use('/api', createIntegrationRoutes({
 app.use('/api', createSettingsRoutes({
   config,
   updateSettings,
-  testProxyConnection,
-  clearSearchCache,
 }));
 
 app.use('/api/play', createPlayApiRoutes(playDeps));
@@ -204,8 +182,6 @@ app.use('/api/setup', createSetupRoutes({
 
 app.use('/api/install', createInstallRoutes({ manifestKeyOf: (userId) => getManifests(userId)[0]?.id }));
 
-app.use('/api/search-config', createExternalApiRoutes());
-
 app.use('/api/lookups', createTitleLookupRoutes({
   getSearchConfig: () => config.searchConfig ?? {},
   saveSearchConfig: (keys) => {
@@ -215,18 +191,6 @@ app.use('/api/lookups', createTitleLookupRoutes({
   },
   testTmdb: testTmdbKey,
   testTvdb: testTvdbKey,
-}));
-
-app.use('/api/stats', createStatsRoutes({
-  getAllStats,
-  getIndexerStats,
-  resetIndexerStats,
-  resetAllStats,
-}));
-
-app.use('/api/logs', createLogRoutes({
-  getLogBuffer,
-  subscribeToLogs,
 }));
 
 // The Status page (#329): Clear cache forgets saved searches and remembered Sources (ready and dead); settings stay.
@@ -241,7 +205,7 @@ const sendUiPage = (file: string) => (_req: express.Request, res: express.Respon
   res.sendFile(path.join(__dirname, '..', 'ui', 'dist', file));
 };
 app.get(UI_PAGE_PATH, sendUiPage('index.html'));
-app.get(OLD_UI_PATH, sendUiPage('old/index.html'));
+app.get(OLD_UI_PATH, sendUiPage('index.html'));
 
 // --- Key-protected proxy routes (no JWT auth, validated by manifest key) ---
 // Mounted at both /:manifestKey/ (legacy) and /stremio/:manifestKey/ (recommended for reverse proxy setups)

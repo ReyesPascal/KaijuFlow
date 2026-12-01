@@ -3,7 +3,7 @@
 // address directly, follows links and Back, and on every page checks: zero axe violations in light and dark, every
 // control reached by Tab with a visible focus ring, no horizontal overflow and one content x per width at 1280, 1366,
 // 1440, 1920 and 390 wide. Also: light and dark follow the system with K's token values, the manifest and play routes
-// answer as before, and the old app still works at /old/.
+// answer as before, and the old app's address /old/ answers the new app's "No page here" (#341).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -232,15 +232,18 @@ try {
     }
   });
 
-  await check('the old app still works at /old/: its sign-in loads and signs in', async () => {
+  await check('the old app is gone: its address /old/ answers the new app, which says there is no page there', async () => {
+    for (const path of ['/old', '/old/', '/old/index.html']) {
+      const r = await fetch(base + path);
+      assert.equal(r.status, 200, path);
+      const html = await r.text();
+      assert.match(html, /src="\/assets\/index-[^"]+\.js"/, `${path} is the new app`);
+    }
     const { ctx, page } = await open();
-    await page.goto(base + '/old');
-    assert.equal(new URL(page.url()).pathname, '/old/');
-    await page.getByPlaceholder('Username').fill(user.username);
-    await page.getByPlaceholder('Password').fill(user.password);
-    await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'Dashboard' }).waitFor();
-    await page.getByRole('button', { name: 'Install' }).waitFor();
+    await page.goto(base + '/old/');
+    await heading(page).filter({ hasText: 'No page here' }).waitFor();
+    await page.getByRole('link', { name: 'Go to Status' }).click();
+    await heading(page).filter({ hasText: 'Status' }).waitFor();
     await ctx.close();
   });
 

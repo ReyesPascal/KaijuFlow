@@ -5,19 +5,16 @@
  *   GET  /api/auth/status — Check auth state (setup_required, login_required, authenticated)
  *   POST /api/auth/setup  — Create first user account
  *   POST /api/auth/login  — Authenticate and receive JWT
- *   GET  /api/favicon      — Proxy external favicons (loaded by <img> tags, can't send JWT)
  *
  * Protected (mounted after requireAuth), createPasswordRoute:
  *   POST /api/account/password — Change the signed-in user's password (the Account page, #338)
  */
 
 import { Router } from 'express';
-import type { Config, User, Manifest } from '../types.js';
+import type { User } from '../types.js';
 import { MIN_PASSWORD_LENGTH } from '../auth/auth.js';
-import { userAgent } from '../userAgent.js';
 
 interface AuthDeps {
-  config: Config;
   hasAnyUsers: () => boolean;
   createUser: (username: string, password: string) => Promise<User>;
   authenticateUser: (username: string, password: string) => Promise<User | null>;
@@ -30,7 +27,7 @@ interface AuthDeps {
 
 export function createAuthRoutes(deps: AuthDeps): Router {
   const router = Router();
-  const { config, hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById } = deps;
+  const { hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById } = deps;
 
   router.get('/auth/status', (req, res) => {
     if (!hasAnyUsers()) {
@@ -95,50 +92,6 @@ export function createAuthRoutes(deps: AuthDeps): Router {
       res.json({ token, username: user.username, manifests: user.manifests });
     } catch (error) {
       res.status(500).json({ error: 'Login failed' });
-    }
-  });
-
-  // Favicon proxy endpoint — public (no auth), loaded by <img> tags which can't send JWT
-  router.get('/favicon', async (req, res) => {
-    try {
-      const url = req.query.url as string;
-      if (!url) {
-        return res.status(400).json({ error: 'URL parameter required' });
-      }
-
-      // SSRF protection: only allow https URLs and block private/internal hosts
-      let parsed: URL;
-      try {
-        parsed = new URL(url);
-      } catch {
-        return res.status(400).json({ error: 'Invalid URL' });
-      }
-      if (parsed.protocol !== 'https:') {
-        return res.status(400).json({ error: 'Only HTTPS URLs are allowed' });
-      }
-      const hostname = parsed.hostname.toLowerCase();
-      if (hostname === 'localhost' || hostname.startsWith('127.') || hostname.startsWith('10.')
-        || hostname.startsWith('192.168.') || hostname === '169.254.169.254'
-        || hostname.startsWith('0.') || hostname === '[::1]'
-        || /^172\.(1[6-9]|2\d|3[01])\./.test(hostname)) {
-        return res.status(400).json({ error: 'Private/internal URLs are not allowed' });
-      }
-
-      const ua = userAgent();
-      const headers = { 'User-Agent': ua };
-      const response = await fetch(url, { headers, redirect: 'follow' });
-      if (!response.ok) {
-        return res.status(response.status).json({ error: 'Failed to fetch favicon' });
-      }
-
-      const buffer = await response.arrayBuffer();
-      const contentType = response.headers.get('content-type') || 'image/x-icon';
-
-      res.setHeader('Content-Type', contentType);
-      res.setHeader('Cache-Control', 'public, max-age=86400'); // Cache for 24 hours
-      res.send(Buffer.from(buffer));
-    } catch (error) {
-      res.status(500).json({ error: 'Failed to proxy favicon' });
     }
   });
 
