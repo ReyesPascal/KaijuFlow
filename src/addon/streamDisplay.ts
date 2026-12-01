@@ -1,12 +1,11 @@
-/**
- * Stream Display Builder
- *
- * Constructs the visual name/title for each stream card shown in Stremio.
- * Supports both the legacy hardcoded format and a fully customizable
- * StreamDisplayConfig with element groups and prefixes.
- */
+// The words of each stream list entry (#337, spec #323): its `name` (the player's narrow left column) and `title` (the
+// lines beside it), in the entry style the Results page sets (src/config/entryStyle.ts):
+//  - Detailed: today's entries, a line for each kind of detail, each with its icon.
+//  - Compact: two short lines, the source, HDR and audio, then the size and release group.
+//  - Release name: the release's own name, then its size and indexer.
+// The health badge (checked and ready, or not) leads the name in every style.
 
-import type { StreamDisplayConfig } from '../types.js';
+import type { EntryStyle } from '../config/entryStyle.js';
 
 const EDITION_DISPLAY: Record<string, string> = {
   'Extended Edition': 'Extended',
@@ -32,89 +31,38 @@ export interface StreamDisplayData {
   isSeasonPack: boolean;
 }
 
-export function buildStreamDisplay(
-  data: StreamDisplayData,
-  displayConfig?: StreamDisplayConfig
-): { name: string; title: string } {
-  // If no custom config, use legacy hardcoded format (matches default StreamDisplayConfig)
-  if (!displayConfig) {
-    const streamName = `${data.statusBadge}\n${data.resolutionDisplay}\n${data.quality}`;
-    const titleLine = data.isSeasonPack ? `📦 ${data.cleanTitle}` : `🎬 ${data.cleanTitle}`;
-    const editionLangSpecs: string[] = [];
-    if (data.edition && data.edition !== 'Standard') editionLangSpecs.push(`🏷️ ${EDITION_DISPLAY[data.edition] || data.edition}`);
-    if (data.language && data.language !== 'Unknown') editionLangSpecs.push(`🗣️ ${data.language}`);
-    const editionLangLine = editionLangSpecs.length > 0 ? `  ${editionLangSpecs.join('  ')}` : null;
-    const sizeCodecSpecs: string[] = [];
-    if (data.encode !== 'Unknown') sizeCodecSpecs.push(`⚙️ ${data.encode}`);
-    sizeCodecSpecs.push(`💾 ${data.displaySize}`);
-    const sizeCodecLine = `  ${sizeCodecSpecs.join('  ')}`;
-    const tagSpecs: string[] = [];
-    if (data.visualTag !== 'Unknown') tagSpecs.push(`🎨 ${data.visualTag}`);
-    if (data.audioTag !== 'Unknown') tagSpecs.push(`🔊 ${data.audioTag}`);
-    const tagLine = tagSpecs.length > 0 ? `  ${tagSpecs.join('  ')}` : null;
-    const metaSpecs = [`🏴‍☠️ ${data.releaseGroup}`, `🗂️ ${data.indexer}`];
-    if (data.age) metaSpecs.push(`📅 ${data.age}`);
-    const metaLine = `  ${metaSpecs.join('  ')}`;
-    const bitrateLine = data.bitrate ? `  📊 ${data.bitrate}` : null;
-    const streamTitle = [titleLine, editionLangLine, sizeCodecLine, tagLine, metaLine, data.providersLine || null, bitrateLine]
-      .filter(Boolean).join('\n');
-    return { name: streamName, title: streamTitle };
+const known = (v: string | undefined) => !!v && v !== 'Unknown';
+
+export function buildStreamDisplay(data: StreamDisplayData, style: EntryStyle = 'detailed'): { name: string; title: string } {
+  if (style === 'compact') {
+    const lines = [[data.quality, data.visualTag, data.audioTag], [data.displaySize, data.releaseGroup]]
+      .map((parts) => parts.filter(known).join(' · '))
+      .filter(Boolean);
+    return { name: [data.statusBadge, data.resolutionDisplay].filter(Boolean).join(' '), title: lines.join('\n') };
   }
-
-  // Custom config: build from elements and lineGroups
-  const valueMap: Record<string, string> = {
-    resolution: data.resolutionDisplay,
-    quality: data.quality,
-    healthBadge: data.statusBadge,
-    cleanTitle: (displayConfig?.cleanTitles !== false) ? data.cleanTitle : data.rawTitle,
-    size: data.displaySize,
-    codec: data.encode,
-    visualTag: data.visualTag,
-    audioTag: data.audioTag,
-    releaseGroup: data.releaseGroup,
-    indexer: data.indexer,
-    healthProviders: data.providersLine?.replace(/^\s*📡\s*/, '') || '',
-    edition: EDITION_DISPLAY[data.edition] || data.edition,
-    language: data.language || '',
-    age: data.age || '',
-    bitrate: data.bitrate || '',
-  };
-
-  // Build name column
-  const nameLines = displayConfig.nameElements
-    .filter(id => displayConfig.elements[id]?.enabled)
-    .map(id => {
-      const el = displayConfig.elements[id];
-      const val = valueMap[id];
-      if (!val || (val === 'Unknown' && id !== 'cleanTitle') || (val === 'Standard' && id === 'edition')) return null;
-      return el.prefix ? `${el.prefix} ${val}` : val;
-    })
-    .filter(Boolean);
-  const name = nameLines.join('\n');
-
-  // Build title column from line groups
-  const titleLines: string[] = [];
-  for (const group of displayConfig.lineGroups) {
-    const parts: string[] = [];
-    for (const elId of group.elementIds) {
-      const el = displayConfig.elements[elId];
-      if (!el?.enabled) continue;
-      const val = valueMap[elId];
-      if (!val || (val === 'Unknown' && elId !== 'cleanTitle') || (val === 'Standard' && elId === 'edition')) continue;
-
-      if (elId === 'cleanTitle') {
-        const prefix = data.isSeasonPack ? displayConfig.seasonPackPrefix : displayConfig.regularPrefix;
-        parts.push(prefix ? `${prefix} ${val}` : val);
-      } else if (el.prefix) {
-        parts.push(`${el.prefix} ${val}`);
-      } else {
-        parts.push(val);
-      }
-    }
-    if (parts.length === 0) continue;
-    const indent = group.indent ? '  ' : '';
-    titleLines.push(indent + parts.join('  '));
+  if (style === 'releaseName') {
+    const facts = [data.displaySize, data.indexer].filter(known).join(' · ');
+    return { name: [data.statusBadge, data.resolutionDisplay].filter(Boolean).join(' '), title: [data.rawTitle, facts].filter(Boolean).join('\n') };
   }
-
-  return { name, title: titleLines.join('\n') };
+  const streamName = [data.statusBadge, data.resolutionDisplay, data.quality].filter(Boolean).join('\n');
+  const titleLine = data.isSeasonPack ? `📦 ${data.cleanTitle}` : `🎬 ${data.cleanTitle}`;
+  const editionLangSpecs: string[] = [];
+  if (data.edition && data.edition !== 'Standard') editionLangSpecs.push(`🏷️ ${EDITION_DISPLAY[data.edition] || data.edition}`);
+  if (data.language && data.language !== 'Unknown') editionLangSpecs.push(`🗣️ ${data.language}`);
+  const editionLangLine = editionLangSpecs.length > 0 ? `  ${editionLangSpecs.join('  ')}` : null;
+  const sizeCodecSpecs: string[] = [];
+  if (data.encode !== 'Unknown') sizeCodecSpecs.push(`⚙️ ${data.encode}`);
+  sizeCodecSpecs.push(`💾 ${data.displaySize}`);
+  const sizeCodecLine = `  ${sizeCodecSpecs.join('  ')}`;
+  const tagSpecs: string[] = [];
+  if (data.visualTag !== 'Unknown') tagSpecs.push(`🎨 ${data.visualTag}`);
+  if (data.audioTag !== 'Unknown') tagSpecs.push(`🔊 ${data.audioTag}`);
+  const tagLine = tagSpecs.length > 0 ? `  ${tagSpecs.join('  ')}` : null;
+  const metaSpecs = [`🏴‍☠️ ${data.releaseGroup}`, `🗂️ ${data.indexer}`];
+  if (data.age) metaSpecs.push(`📅 ${data.age}`);
+  const metaLine = `  ${metaSpecs.join('  ')}`;
+  const bitrateLine = data.bitrate ? `  📊 ${data.bitrate}` : null;
+  const streamTitle = [titleLine, editionLangLine, sizeCodecLine, tagLine, metaLine, data.providersLine || null, bitrateLine]
+    .filter(Boolean).join('\n');
+  return { name: streamName, title: streamTitle };
 }

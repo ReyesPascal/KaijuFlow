@@ -106,9 +106,9 @@ export async function createPlayTimeWorld({ root, listen }) {
   Object.assign(configData, {
     indexManager: 'manual',
     indexers: [indexerEntry('Parity', indexer.url)],
-    // The owner's setup: health checks on, fallback on (tools/brain/expected-settings.json); everything else default.
+    // The owner's setup: health checks on (tools/brain/expected-settings.json); everything else default. The Play entry
+    // has no switch (#332).
     healthChecks: { ...configData.healthChecks, enabled: true },
-    ultimateFallback: { enabled: true },
   });
   // TVDB answers on loopback (the network is lo only); a scenario turns it on with the TVDB key (withTvdb).
   const tvdb = await createFakeTvdb(listen);
@@ -124,7 +124,7 @@ export async function createPlayTimeWorld({ root, listen }) {
   const { createPlayStreamRoutes } = await load('routes/play');
   app = express();
   // The player's mount, as server.ts has it (KaijuFlow makes no self-request since #191 and #226).
-  app.use('/stremio/:manifestKey/play', createPlayStreamRoutes({ config, handleStream, getLatestVersions: () => ({ chrome: 'synthetic' }) }));
+  app.use('/stremio/:manifestKey/play', createPlayStreamRoutes({ config, handleStream }));
   const { default: addon } = await load('addon/index');
   const { requestContext } = await load('requestContext');
   /** The stream list a player gets for a title (Stremio id, e.g. tt0000001 or tt0000002:1:2). */

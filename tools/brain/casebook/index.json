@@ -789,7 +789,7 @@
     {
       "id": "warm-lists-slow-2026-11-13",
       "file": "warm-lists-slow-2026-11-13.md",
-      "title": "Warm lists were as slow as cold ones on 2026-11-13, on KaijuFlow and Usenet Ultimate.",
+      "title": "Warm lists were as slow as cold ones on 2026-11-13, on KaijuFlow and upstream.",
       "kind": "slow play",
       "step": "health_batch",
       "whose": "unknown",

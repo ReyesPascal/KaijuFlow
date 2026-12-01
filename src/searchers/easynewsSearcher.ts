@@ -15,7 +15,8 @@ import axios from 'axios';
 import type { NZBSearchResult } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { config } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
+import { userAgent } from '../userAgent.js';
 import { stripDiacritics, tagSeasonPack, runSeriesPackQueries, getSeriesPackAdditionalPages, getSeasonPackAdditionalPages, extractSeasonTokens, normalizeTitle, extractTitleFromRelease } from '../parsers/titleMatching.js';
 import { slog, withSubBuffer } from '../parsers/searchLogger.js';
 
@@ -80,7 +81,7 @@ export class EasynewsSearcher {
     // Parallel alt-title mode: when the toggle is on and we have alts, fire
     // primary + each alt query concurrently and union filtered results. Skips
     // the standard zero-result alt-title retry below since alts already ran.
-    const parallelAltEnabled = config.searchConfig?.parallelAlternateTitleSearch === true && !!additionalTitles?.length;
+    const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
     let filtered: (NZBSearchResult & { indexerName: string })[] = [];
     if (parallelAltEnabled) {
       slog(`🔀 EasyNews parallel alt-title search enabled — querying primary + ${additionalTitles!.length} alt(s) concurrently`);
@@ -144,7 +145,7 @@ export class EasynewsSearcher {
     }
 
     // Alias-title fallback: TVDB substring shortcuts on zero-result.
-    if (filtered.length === 0 && !this.timedOut && config.searchConfig?.aliasTitleFallback !== false && searchAliases?.length) {
+    if (filtered.length === 0 && !this.timedOut && SEARCH_SWITCHES.aliasTitleFallback && searchAliases?.length) {
       const aliasPromises = searchAliases.map((alias) => {
         const q = year ? `${alias} ${year}` : alias;
         return withSubBuffer(`Alias fallback: "${q}"`, async () => {
@@ -190,11 +191,11 @@ export class EasynewsSearcher {
     // multi-season fanout (primary title only) + series-pack keyword queries
     // (primary title only) all in one Promise.all. Post-batch dedup by hash
     // preserves "episodes beat packs" ordering.
-    const parallelAltEnabled = config.searchConfig?.parallelAlternateTitleSearch === true && !!additionalTitles?.length;
-    const includeSeasonPacks = config.searchConfig?.includeSeasonPacks ?? config.includeSeasonPacks;
-    const includeMultiSeasonPacks = config.searchConfig?.includeMultiSeasonPacks ?? true;
-    const spAdditionalPages = getSeasonPackAdditionalPages(config.searchConfig);
-    const seriesPackPages = getSeriesPackAdditionalPages(config.searchConfig);
+    const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
+    const includeSeasonPacks = SEARCH_SWITCHES.includeSeasonPacks;
+    const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
+    const spAdditionalPages = getSeasonPackAdditionalPages(SEARCH_SWITCHES);
+    const seriesPackPages = getSeriesPackAdditionalPages(SEARCH_SWITCHES);
 
     if (parallelAltEnabled) {
       slog(`🔀 [EasyNews] Parallel alt-title search enabled, querying primary + ${additionalTitles!.length} alt(s) concurrently`);
@@ -267,7 +268,7 @@ export class EasynewsSearcher {
           searchFn: (q) => this.search(q, seriesPackPages),
           title, season, episodesInSeason,
           isTitleMatch: (rt) => nameKeeps(title, rt, year, country, additionalTitles, titleYear),
-          searchConfig: config.searchConfig,
+          searchConfig: SEARCH_SWITCHES,
           logPrefix: 'EasyNews',
         });
         return { kind: 'seriesKw' as const, jobTitle: title, results: r };
@@ -350,7 +351,7 @@ export class EasynewsSearcher {
     // Absolute-episode fallback. Three-tier chain (TVDB canonical → TVDB
     // cumulative → Cinemeta cumulative → per-season). In parallel mode, retry
     // all titles concurrently; otherwise sequentially break-on-first-hit.
-    if (filtered.length === 0 && !this.timedOut && config.searchConfig?.absoluteEpisodeFallback !== false) {
+    if (filtered.length === 0 && !this.timedOut && SEARCH_SWITCHES.absoluteEpisodeFallback) {
       let absoluteEp: number;
       if (typeof absoluteEpisodeNumber === 'number') {
         absoluteEp = absoluteEpisodeNumber;
@@ -414,7 +415,7 @@ export class EasynewsSearcher {
 
     // Alias-title fallback: TVDB substring shortcuts on zero-result.
     // Date-numbered variant when episodeAired is set (daily/talk shows).
-    if (filtered.length === 0 && !this.timedOut && config.searchConfig?.aliasTitleFallback !== false && searchAliases?.length) {
+    if (filtered.length === 0 && !this.timedOut && SEARCH_SWITCHES.aliasTitleFallback && searchAliases?.length) {
       const useDateScheme = typeof episodeAired === 'string' && /^\d{4}-\d{2}-\d{2}/.test(episodeAired);
       let dateOk: ((s: string) => boolean) | null = null;
       let stripDate: (s: string) => string = (s) => s;
@@ -474,7 +475,7 @@ export class EasynewsSearcher {
     const allResults: (NZBSearchResult & { indexerName: string })[] = [];
     const seenHashes = new Set<string>();
     const effectiveMaxPages = maxPagesOverride ?? this.maxPages;
-    const userAgent = config.userAgents?.general || getLatestVersions().chrome;
+    const ua = userAgent();
 
     for (let page = 1; page <= effectiveMaxPages; page++) {
       const params = new URLSearchParams({
@@ -502,7 +503,7 @@ export class EasynewsSearcher {
           headers: {
             Authorization: this.authHeader,
             Accept: 'application/json, text/javascript, */*; q=0.9',
-            'User-Agent': userAgent,
+            'User-Agent': ua,
           },
           timeout: this.getTimeoutMs(),
         });

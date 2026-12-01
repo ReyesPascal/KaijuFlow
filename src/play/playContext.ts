@@ -1,16 +1,15 @@
 /**
  * The play context (GLOSSARY: Play context, #246): what a play of a list is for (type, season, episode, aired date,
- * episodes in season, Best's session). Made once when the list is built and stored on its fallback group; the Head
- * start, a press of Best and a list-entry play all read it, so each looks for the same episode. It holds identity
+ * episodes in season, the Play entry's session). Made once when the list is built and stored on its fallback group; the Head
+ * start, a press of the Play entry and a list-entry play all read it, so each looks for the same episode. It holds identity
  * only: how a Source is keyed for the play is the Source memory's (`sourceMemory.ts`, #247).
  */
 
-import { config as globalConfig, getTvAllowMultiEpisode } from '../config/index.js';
 import { buildEpisodePattern, buildDateEpisodePattern } from './utils.js';
 import type { FlowTitle } from '../parsers/searchFlow.js';
 
 export interface PlayContext {
-  /** Best's session for this title: one per installation (manifest key), title and episode. Empty without an id. */
+  /** The Play entry's session for this title: one per installation (manifest key), title and episode. Empty without an id. */
   sessionKey: string;
   type: string;
   season?: number;
@@ -24,8 +23,8 @@ export interface PlayContext {
 }
 
 /**
- * Best's session key. It includes the manifest key so two Stremio installations asking for the same title don't
- * share Best's session state.
+ * The Play entry's session key. It includes the manifest key so two Stremio installations asking for the same title don't
+ * share the Play entry's session state.
  */
 export function sessionKeyOf(manifestKey: string, type: string, imdbId: string | undefined, season?: number, episode?: number): string {
   return imdbId ? `${manifestKey}:${type}:${imdbId}:${season ?? ''}:${episode ?? ''}` : '';
@@ -82,7 +81,7 @@ export function playContextOfTile(tile: { sk?: string; ty?: string; season?: num
  */
 export function episodeOf(play: PlayContext | undefined): { episodePattern?: string; filePattern?: string } {
   if (play?.season === undefined || play.episode === undefined) return {};
-  const episodePattern = buildEpisodePattern(play.season, play.episode, getTvAllowMultiEpisode(globalConfig));
+  const episodePattern = buildEpisodePattern(play.season, play.episode);
   const datePattern = buildDateEpisodePattern(play.aired);
   return { episodePattern, filePattern: datePattern ? `(?:${episodePattern}|${datePattern})` : episodePattern };
 }

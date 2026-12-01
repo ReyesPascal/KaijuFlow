@@ -123,7 +123,9 @@ export async function createFakeAltmount(listen) {
     if (down) { req.destroy(); return; }
 
     if (req.method === 'POST' && path === '/api/nzb/streams') {
-      const chunks = []; for await (const c of req) chunks.push(c);
+      // KaijuFlow can go away mid-upload (a suite stops it with SIGKILL): an unanswered read must not end the suite.
+      const chunks = [];
+      try { for await (const c of req) chunks.push(c); } catch { return; }
       const body = Buffer.concat(chunks).toString('latin1');
       const field = name => new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)\\r\\n`).exec(body)?.[1];
       if (req.headers['x-api-key'] !== API_KEY) return json(401, { error: 'unauthorized' });
@@ -387,10 +389,10 @@ export async function createFakeAltmount(listen) {
     configure(configData) {
       Object.assign(configData, {
         indexManager: 'manual',
-        altmountUrl: base, altmountApiKey: API_KEY, altmountCategory: 'kaijuflow', altmountPrepareTimeout: 20,
-        playDeliveryMethod: 'proxy',
-        ultimateFallback: { ...configData.ultimateFallback, enabled: false },
+        altmountUrl: base, altmountApiKey: API_KEY, altmountCategory: 'kaijuflow',
       });
+      // The prepare cap is env only (#332).
+      process.env.ALTMOUNT_PREPARE_TIMEOUT = '20';
     },
   };
 }

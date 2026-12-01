@@ -78,7 +78,7 @@ const saved = { indexManager: configData.indexManager, indexers: configData.inde
 after(() => Object.assign(configData, saved));
 beforeEach(() => {
   configData.indexManager = 'newznab';
-  configData.searchConfig = { includeSeasonPacks: false, includeMultiSeasonPacks: false, aliasTitleFallback: false };
+  configData.searchConfig = {};
   configData.devDiagnostics = false;
 });
 
@@ -195,7 +195,7 @@ test('an NZBHydra sync whose caps reply holds no <searching> block keeps its ind
   const app = express();
   app.use(express.json());
   app.use(createIntegrationRoutes({ config: { ...configData, syncedIndexers: [] } as never,
-    updateSettings: s => saved.push(s), reorderSyncedIndexers: () => {}, getLatestVersions: () => ({ chrome: '1' }) }));
+    updateSettings: s => saved.push(s), reorderSyncedIndexers: () => {} }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(r => server.once('listening', r));
   servers.push(server);
@@ -203,8 +203,8 @@ test('an NZBHydra sync whose caps reply holds no <searching> block keeps its ind
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: hydra.replace(/\/api$/, ''), apiKey: 'k' }) }));
   assert.equal(res.status, 200);
-  assert.deepEqual(saved, [{ syncedIndexers: [{ id: 'DrunkenSlug', name: 'DrunkenSlug', enabledForSearch: true, capabilities: undefined,
-    logo: (saved[0] as { syncedIndexers: { logo: unknown }[] }).syncedIndexers[0].logo }] }]);
+  // No logo: the favicon proxy it pointed at went with the old app (#341, #340).
+  assert.deepEqual(saved, [{ syncedIndexers: [{ id: 'DrunkenSlug', name: 'DrunkenSlug', enabledForSearch: true, capabilities: undefined }] }]);
 });
 
 // Search Flow decides what a name search keeps (#282 decision 4, done here): the loose rule keeps, and a release the

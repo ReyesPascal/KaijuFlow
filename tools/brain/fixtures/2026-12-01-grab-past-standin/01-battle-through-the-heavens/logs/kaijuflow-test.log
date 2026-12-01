@@ -1,7 +1,7 @@
 2026-12-01T04:00:06.819893710Z    ✅ Manami: 41,537 entries
 2026-12-01T04:00:06.819918582Z 🎌 Anime databases loaded: 112,552 total entries
 2026-12-01T04:00:06.822017535Z 
-2026-12-01T04:00:06.822028112Z 🚀 Usenet Ultimate is running!
+2026-12-01T04:00:06.822028112Z 🚀 upstream is running!
 2026-12-01T04:00:06.822030337Z 
 2026-12-01T04:00:06.822031914Z 🎨 Configuration UI: http://localhost:1337
 2026-12-01T04:00:06.822033778Z 📋 Configured indexers: 3 Newznab, 0 synced
@@ -127,52 +127,52 @@
 2026-12-01T04:00:18.485552074Z [KF-STEP] {"step":"fallback_group","ms":1,"ok":true,"t":"2026-12-01T04:00:18.485Z","ref":"tt51165610","candidates":14,"groups":3,"dev":true}
 2026-12-01T04:00:18.485563385Z 🔄 Created fallback group 16cdf2a7-c78 with 14 candidates
 2026-12-01T04:00:18.515542428Z [KF-STEP] {"step":"list_build","ms":32,"ok":true,"t":"2026-12-01T04:00:18.515Z","ref":"tt51165610","streams":15,"dev":true}
-2026-12-01T04:00:18.516378922Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Head start: checking Best's Sources before a press
-2026-12-01T04:00:18.517409380Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Starting — 14 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-12-01T04:00:18.516378922Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Head start: checking Best's Sources before a press
+2026-12-01T04:00:18.517409380Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Starting — 14 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
 2026-12-01T04:00:18.517719326Z [KF-STEP] {"step":"head_start","ms":1,"ok":true,"t":"2026-12-01T04:00:18.517Z","ref":"tt51165610","dev":true}
-2026-12-01T04:00:18.519991800Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #1]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/a511cf216056f1d98b1ca0f3d76d8e1d383318cf.nzb&i=20...
-2026-12-01T04:00:18.520278661Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #2]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/11ca312429b1b8a56d646dfee0a8c368a26e93a9.nzb&i=20...
-2026-12-01T04:00:18.520323566Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #3]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/3b7795c484539513ffecb12fbd252ca11ca680e7.nzb&i=20...
+2026-12-01T04:00:18.519991800Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #1]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/a511cf216056f1d98b1ca0f3d76d8e1d383318cf.nzb&i=20...
+2026-12-01T04:00:18.520278661Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #2]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/11ca312429b1b8a56d646dfee0a8c368a26e93a9.nzb&i=20...
+2026-12-01T04:00:18.520323566Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #3]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/3b7795c484539513ffecb12fbd252ca11ca680e7.nzb&i=20...
 2026-12-01T04:00:18.528994833Z [KF-STEP] {"step":"list","ms":11084,"ok":true,"t":"2026-12-01T04:00:18.528Z","ref":"tt51165610","cache":"miss","streams":15,"cpu_ms":652,"gc_ms":8,"gc_n":7,"loop_max_ms":133,"loop_p99_ms":1,"elu":0.04,"heap_mb":144,"dev":true}
-2026-12-01T04:00:20.470483211Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #1]   ✅ NZB downloaded (100 bytes)
-2026-12-01T04:00:20.470766247Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #1 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [2160p HEVC + DDP2.0, AAC2.0, AAC2.0 HiFi]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
-2026-12-01T04:00:20.471164424Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ⏭️ DrunkenSlug refused a grab: skipped for the rest of the Walk, its Sources kept (ADR 0004)
-2026-12-01T04:00:20.471658510Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #2]   ✅ NZB downloaded (100 bytes)
-2026-12-01T04:00:20.471773657Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #2 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [2160p HEVC + DDP2.0, AAC2.0, AAC2.0 HiFi]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
-2026-12-01T04:00:20.539390106Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #3]   ✅ NZB downloaded (100 bytes)
-2026-12-01T04:00:20.539421384Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #3 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [1080p HEVC HBR + DDP2.0, AAC2.0]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
-2026-12-01T04:00:20.539569438Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Exhausted all 14 candidates
-2026-12-01T04:00:20.539602235Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Pipeline ended without resolution (2.0s)
-2026-12-01T04:00:20.539764905Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T04:00:20.539804664Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   3 checked · 0 healthy · 3 dead · 0 skipped · 3 grabbed · 2.0s
-2026-12-01T04:00:20.539810762Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
-2026-12-01T04:00:20.539829840Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T04:00:20.539875902Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #1 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
-2026-12-01T04:00:20.539879738Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #2 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
-2026-12-01T04:00:20.539891189Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #3 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
-2026-12-01T04:00:23.521190371Z 🎟️ /stream hit: kind=UF filename=ultimate-fallback q=[t] ua=Python-urllib/3.14
+2026-12-01T04:00:20.470483211Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #1]   ✅ NZB downloaded (100 bytes)
+2026-12-01T04:00:20.470766247Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #1 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [2160p HEVC + DDP2.0, AAC2.0, AAC2.0 HiFi]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
+2026-12-01T04:00:20.471164424Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ⏭️ DrunkenSlug refused a grab: skipped for the rest of the Walk, its Sources kept (ADR 0004)
+2026-12-01T04:00:20.471658510Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #2]   ✅ NZB downloaded (100 bytes)
+2026-12-01T04:00:20.471773657Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #2 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [2160p HEVC + DDP2.0, AAC2.0, AAC2.0 HiFi]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
+2026-12-01T04:00:20.539390106Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #3]   ✅ NZB downloaded (100 bytes)
+2026-12-01T04:00:20.539421384Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #3 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [1080p HEVC HBR + DDP2.0, AAC2.0]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
+2026-12-01T04:00:20.539569438Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Exhausted all 14 candidates
+2026-12-01T04:00:20.539602235Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Pipeline ended without resolution (2.0s)
+2026-12-01T04:00:20.539764905Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T04:00:20.539804664Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   3 checked · 0 healthy · 3 dead · 0 skipped · 3 grabbed · 2.0s
+2026-12-01T04:00:20.539810762Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
+2026-12-01T04:00:20.539829840Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T04:00:20.539875902Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #1 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
+2026-12-01T04:00:20.539879738Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #2 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
+2026-12-01T04:00:20.539891189Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #3 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
+2026-12-01T04:00:23.521190371Z 🎟️ /stream hit: kind=UF filename=play-entry q=[t] ua=Python-urllib/3.14
 2026-12-01T04:00:23.522453532Z 🔄 Fallback group loaded: 14 candidates
-2026-12-01T04:00:23.522769125Z 👑 UF fired on tile click [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]
-2026-12-01T04:00:23.522948147Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Starting — 14 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
-2026-12-01T04:00:23.523162931Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Best pressed: a play now, no newer list request stops it
-2026-12-01T04:00:23.524076736Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #1]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/a511cf216056f1d98b1ca0f3d76d8e1d383318cf.nzb&i=20...
-2026-12-01T04:00:23.524168222Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #2]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/11ca312429b1b8a56d646dfee0a8c368a26e93a9.nzb&i=20...
-2026-12-01T04:00:23.524229703Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #3]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/3b7795c484539513ffecb12fbd252ca11ca680e7.nzb&i=20...
-2026-12-01T04:00:24.827716148Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #1]   ✅ NZB downloaded (100 bytes)
-2026-12-01T04:00:24.827755843Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #1 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [2160p HEVC + DDP2.0, AAC2.0, AAC2.0 HiFi]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
-2026-12-01T04:00:24.827848490Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ⏭️ DrunkenSlug refused a grab: skipped for the rest of the Walk, its Sources kept (ADR 0004)
-2026-12-01T04:00:24.835086774Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #3]   ✅ NZB downloaded (100 bytes)
-2026-12-01T04:00:24.835125564Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #3 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [1080p HEVC HBR + DDP2.0, AAC2.0]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
-2026-12-01T04:00:24.896801147Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #2]   ✅ NZB downloaded (100 bytes)
-2026-12-01T04:00:24.896822047Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #2 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [2160p HEVC + DDP2.0, AAC2.0, AAC2.0 HiFi]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
-2026-12-01T04:00:24.896971588Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Exhausted all 14 candidates
-2026-12-01T04:00:24.896977061Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Pipeline ended without resolution (1.4s)
-2026-12-01T04:00:24.896978443Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T04:00:24.896980180Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   3 checked · 0 healthy · 3 dead · 0 skipped · 3 grabbed · 1.4s
-2026-12-01T04:00:24.896981581Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
-2026-12-01T04:00:24.896982921Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T04:00:24.896984583Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #1 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
-2026-12-01T04:00:24.897036946Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #2 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
-2026-12-01T04:00:24.897046609Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #3 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
-2026-12-01T04:00:24.898821036Z 👑 Lobby: session ended without resolution — falling through to single attempt
-2026-12-01T04:00:24.898885663Z 👑 UF tile: Best's Walk found no Source to play (sk=c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::) — serving failure video
+2026-12-01T04:00:23.522769125Z ▶️ UF fired on tile click [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]
+2026-12-01T04:00:23.522948147Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Starting — 14 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-12-01T04:00:23.523162931Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Best pressed: a play now, no newer list request stops it
+2026-12-01T04:00:23.524076736Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #1]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/a511cf216056f1d98b1ca0f3d76d8e1d383318cf.nzb&i=20...
+2026-12-01T04:00:23.524168222Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #2]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/11ca312429b1b8a56d646dfee0a8c368a26e93a9.nzb&i=20...
+2026-12-01T04:00:23.524229703Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #3]   📥 Downloading NZB from indexer: https://drunkenslug.com/getnzb/3b7795c484539513ffecb12fbd252ca11ca680e7.nzb&i=20...
+2026-12-01T04:00:24.827716148Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #1]   ✅ NZB downloaded (100 bytes)
+2026-12-01T04:00:24.827755843Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #1 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [2160p HEVC + DDP2.0, AAC2.0, AAC2.0 HiFi]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
+2026-12-01T04:00:24.827848490Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ⏭️ DrunkenSlug refused a grab: skipped for the rest of the Walk, its Sources kept (ADR 0004)
+2026-12-01T04:00:24.835086774Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #3]   ✅ NZB downloaded (100 bytes)
+2026-12-01T04:00:24.835125564Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #3 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [1080p HEVC HBR + DDP2.0, AAC2.0]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
+2026-12-01T04:00:24.896801147Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] [grab #2]   ✅ NZB downloaded (100 bytes)
+2026-12-01T04:00:24.896822047Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Grab failed for #2 [Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [2160p HEVC + DDP2.0, AAC2.0, AAC2.0 HiFi]: Indexer DrunkenSlug refused the grab: Incorrect user credentials (code 100; indexer unavailable, Source kept)
+2026-12-01T04:00:24.896971588Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ❌ Exhausted all 14 candidates
+2026-12-01T04:00:24.896977061Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] Pipeline ended without resolution (1.4s)
+2026-12-01T04:00:24.896978443Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T04:00:24.896980180Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   3 checked · 0 healthy · 3 dead · 0 skipped · 3 grabbed · 1.4s
+2026-12-01T04:00:24.896981581Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
+2026-12-01T04:00:24.896982921Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T04:00:24.896984583Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #1 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
+2026-12-01T04:00:24.897036946Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #2 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
+2026-12-01T04:00:24.897046609Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::]   #3 [Shridhuu] Battle Through the Heavens Movie - Battle of the  [DrunkenSlug] → grab-failed
+2026-12-01T04:00:24.898821036Z ▶️ Lobby: session ended without resolution — falling through to single attempt
+2026-12-01T04:00:24.898885663Z ▶️ UF tile: Best's Walk found no Source to play (sk=c309076c-9dcd-4ba3-bd6d-cae75b6148bc:movie:tt51165610::) — serving failure video

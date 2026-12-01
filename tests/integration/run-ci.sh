@@ -10,6 +10,11 @@ ROOT="$PWD"
 git diff --quiet HEAD -- src ui/src || { echo "SOURCE-DIFF: uncommitted app changes; commit first"; exit 10; }
 # dist/ is what the scenarios copy and run: refuse one older than src/ (use the npm scripts, they build first).
 [[ -f dist/server.js && -z "$(find src -type f -newer dist/server.js -print -quit)" ]] || { echo "STALE-DIST: dist/ is missing or older than src/; run npm run build (npm run test:integration / test:a4 do it)"; exit 16; }
+# The browser suites (ui-*.mjs) load ui/dist: refuse one older than the UI's source (npm run test:integration builds it).
+if [[ -d ui/src ]]; then
+  [[ -f ui/dist/index.html && -z "$(find ui/src ui/index.html -type f -newer ui/dist/index.html -print -quit 2>/dev/null)" ]] || {
+    echo "STALE-UI: ui/dist/ is missing or older than ui/src/; run npm run build:ui (npm run test:integration does it)"; exit 18; }
+fi
 before="$(mktemp)"
 after="$(mktemp)"
 git ls-files -- src ui/src | LC_ALL=C sort | while IFS= read -r f; do sha256sum "$f"; done > "$before"
@@ -36,7 +41,7 @@ fi
 echo "A4-ISO-000 negative-control PASS: no application import"
 status=0
 sudo -n env -i PATH="$PATH" A4_ROOT="$ROOT" A4_RUN_DIR="$sandbox/positive" \
-  A4_PARENT_NETNS="$parent_ns" A4_FORCE_FAIL=0 INTEGRATION_ONLY="$only" \
+  A4_PARENT_NETNS="$parent_ns" A4_FORCE_FAIL=0 INTEGRATION_ONLY="$only" PLAYWRIGHT_SRC="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" \
   unshare --net -- bash "$ROOT/tests/integration/in-namespace.sh" || status=$?
 for r in "$sandbox"/positive/results-*.json; do
   [[ -f "$r" ]] || continue

@@ -6,25 +6,25 @@
  */
 
 
-import './logBuffer.js';
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import addonSDK from 'stremio-addon-sdk';
-import addon, { clearSearchCache, addonManifest } from './addon/index.js';
-import { config, getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, reorderSyncedIndexers, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
-import { getLogBuffer, subscribeToLogs } from './logBuffer.js';
-import { getAllStats, getIndexerStats, resetIndexerStats, resetAllStats, runStaleIndexerStatsCleanup } from './statsTracker.js';
-import { fetchLatestVersions, getLatestVersions } from './versionFetcher.js';
+import addon, { clearSearchCache, addonManifest, findSources } from './addon/index.js';
+import { config, getIndexers, addIndexer, reorderSyncedIndexers, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
+import { runStaleIndexerStatsCleanup } from './statsTracker.js';
 import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
-import { proxyFetch, testProxyConnection } from './proxy.js';
+import { proxyFetch } from './proxy.js';
 import { fetchIndexerCaps } from './parsers/newznabClient.js';
 import { prefetchIndexerCaps } from './addon/searchOrchestrator.js';
-import { hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById, getManifests, createManifest, updateManifest, regenerateManifest, deleteManifest } from './auth/auth.js';
-import { createManifestRoutes } from './routes/manifests.js';
+import { hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById, getManifests } from './auth/auth.js';
+import * as login from './auth/auth.js';
+import { createRecovery } from './auth/recovery.js';
 import { requireAuth, validateManifestKey } from './auth/authMiddleware.js';
 import { requestContext } from './requestContext.js';
+import { answerRouteErrors } from './routeErrors.js';
 import { resolveBaseUrl } from './utils/urlHelpers.js';
+import { UI_PAGE_PATH, OLD_UI_PATH } from './uiPages.js';
 import { initAnimeDatabase, startDailyRefresh, stopDailyRefresh, getDatabaseStatus } from './anime/animeDatabase.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -34,18 +34,30 @@ const _require = createRequire(import.meta.url);
 const { version: APP_VERSION } = _require('../package.json');
 
 // Route modules
-import { createAuthRoutes } from './routes/auth.js';
+import { createAuthRoutes, createAccountRoutes } from './routes/auth.js';
 import { createIndexerRoutes } from './routes/indexers.js';
+import { createIndexerTableRoutes } from './routes/indexerTable.js';
 import { createIntegrationRoutes } from './routes/integrations.js';
 import { createSettingsRoutes } from './routes/settings.js';
 import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
 import { createEasynewsProxyRoutes } from './routes/easynewsProxy.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
+import { builtInAltmountError, ensureBuiltInAltmount, isAltmountBuiltIn, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
+import { getActiveBackend } from './backends/index.js';
+import { configData, saveConfigFile, changeConfig } from './config/index.js';
 import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
-import { createExternalApiRoutes } from './routes/externalApis.js';
-import { createStatsRoutes } from './routes/stats.js';
-import { createLogRoutes } from './routes/logs.js';
-import { createRulesRoutes } from './routes/rules.js';
+import { createStatusRoutes } from './routes/status.js';
+import { clearReadyCache, forgetDeadSources } from './play/index.js';
+import { createSetupRoutes } from './routes/setup.js';
+import { createUsenetProviderRoutes } from './routes/usenetProvider.js';
+import { createTitleLookupRoutes } from './routes/titleLookups.js';
+import { testTmdbKey, testTvdbKey } from './lookups/keyTests.js';
+import { clearTvdbToken } from './idResolver.js';
+import { getSetupState, markSetupStarted, markSetupFinished } from './setup/setupState.js';
+import { tryIt } from './setup/tryIt.js';
+import { checkSource, isHealthy } from './play/playTimeCheck.js';
+import { createInstallRoutes } from './routes/install.js';
+import { testUsenetLogin } from './health/usenetLoginTest.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -61,9 +73,8 @@ app.set('trust proxy', 1);
 
 // Middleware
 app.use(cors());
-// Rule-heavy filter saves (regex + SEL rules × Global/Movie/TV) can exceed
-// Express's default 100 KB. 5 MB is comfortable headroom while still a hard
-// cap against pathological payloads.
+// A save from an old settings page can still carry its regex and SEL rules (deleted, #336: dropped on save), which can
+// exceed Express's default 100 KB. 5 MB is headroom while still a hard cap against pathological payloads.
 app.use(express.json({ limit: '5mb' }));
 // Serve static files — hashed assets get long cache, non-hashed files (sw.js, index.html) get no-cache
 const staticMiddleware = express.static('ui/dist', {
@@ -92,29 +103,23 @@ app.get('/health', (req, res) => {
 });
 
 // --- Auth endpoints (public, no auth required) ---
-// Mounted at /api so routes are /api/auth/status, /api/auth/setup, /api/auth/login, /api/favicon
+// Mounted at /api so routes are /api/auth/status, /api/auth/setup, /api/auth/login
 app.use('/api', createAuthRoutes({
-  config,
   hasAnyUsers,
   createUser,
   authenticateUser,
   generateToken,
   verifyToken,
   getUserById,
-  getLatestVersions,
+  onFirstUserCreated: markSetupStarted,
+  login: { ...login, recovery: createRecovery({ providerPasswords: () => (config.healthChecks?.providers ?? []).map(p => p.password) }) },
 }));
 
 // --- Auth middleware for all remaining /api/* routes ---
 app.use('/api', requireAuth);
 
-// --- Manifest management (protected) ---
-app.use('/api/manifests', createManifestRoutes({
-  getManifests,
-  createManifest,
-  updateManifest,
-  regenerateManifest,
-  deleteManifest,
-}));
+// --- Change the login, or turn sign-in on or off (protected; the Account page) ---
+app.use('/api', createAccountRoutes(login));
 
 // --- Protected API routes ---
 
@@ -123,35 +128,26 @@ const playDeps = {
   config,
   handleStream,
   isStreamCached,
-  getLatestVersions,
 };
 
+// The Indexers page's calls (#330) first: their paths are not indexer names.
+app.use('/api/indexers', createIndexerTableRoutes({ proxyFetch }));
 app.use('/api/indexers', createIndexerRoutes({
-  config,
   getIndexers,
   addIndexer,
-  updateIndexer,
-  deleteIndexer,
-  reorderIndexers,
   fetchIndexerCaps,
   proxyFetch,
-  getLatestVersions,
 }));
 
 app.use('/api', createIntegrationRoutes({
   config,
   updateSettings,
   reorderSyncedIndexers,
-  getLatestVersions,
 }));
 
 app.use('/api', createSettingsRoutes({
   config,
   updateSettings,
-  fetchLatestVersions,
-  getLatestVersions,
-  testProxyConnection,
-  clearSearchCache,
 }));
 
 app.use('/api/play', createPlayApiRoutes(playDeps));
@@ -162,35 +158,74 @@ app.use('/api/health-check', createHealthCheckRoutes({
   updateProvider,
   deleteProvider,
   reorderProviders,
+  onProvidersChanged: ensureBuiltInAltmount,
 }));
 
-app.use('/api/search-config', createExternalApiRoutes());
-
-app.use('/api/stats', createStatsRoutes({
-  getAllStats,
-  getIndexerStats,
-  resetIndexerStats,
-  resetAllStats,
+app.use('/api/usenet', createUsenetProviderRoutes({
+  getProviders,
+  addProvider,
+  updateProvider,
+  testLogin: testUsenetLogin,
+  onProviderSaved: ensureBuiltInAltmount,
+  getVerifyTlsCertificates: () => config.healthChecks?.verifyTlsCertificates !== false,
+  setVerifyTlsCertificates: on => {
+    configData.healthChecks = { providers: [], ...configData.healthChecks, verifyTlsCertificates: on };
+    saveConfigFile(configData);
+  },
+  altmount: async () => {
+    const s = await getActiveBackend().status();
+    return { builtIn: isAltmountBuiltIn(), setupError: builtInAltmountError(), ok: s.ok, httpStatus: s.httpStatus, message: s.message };
+  },
 }));
 
-app.use('/api/logs', createLogRoutes({
-  getLogBuffer,
-  subscribeToLogs,
+app.use('/api/setup', createSetupRoutes({
+  getSetupState: () => getSetupState(hasAnyUsers()),
+  tryIt: () => tryIt({ find: findSources, check: checkSource, isHealthy }),
+  finish: markSetupFinished,
 }));
 
-app.use('/api/rules', createRulesRoutes());
+app.use('/api/install', createInstallRoutes({
+  manifestKeyOf: (userId) => getManifests(userId)[0]?.id,
+  savedAddress: () => configData.baseUrl,
+  saveAddress: (base) => changeConfig(() => { configData.baseUrl = base; saveConfigFile(configData); }),
+}));
+
+app.use('/api/lookups', createTitleLookupRoutes({
+  getSearchConfig: () => config.searchConfig ?? {},
+  saveSearchConfig: (keys) => {
+    updateSettings({ searchConfig: { ...config.searchConfig, ...keys } });
+    // A new PIN with the same key needs a new login too.
+    if ('tvdbPin' in keys) clearTvdbToken();
+  },
+  testTmdb: testTmdbKey,
+  testTvdb: testTvdbKey,
+}));
+
+// The Status page (#329): Clear cache forgets saved searches and remembered Sources (ready and dead); settings stay.
+app.use('/api/status', createStatusRoutes({
+  version: APP_VERSION,
+  clearCache: () => ({ searches: clearSearchCache(), sources: clearReadyCache() + forgetDeadSources() }),
+}));
+
+// --- The settings app's pages (#324): each page address answers with the app, ahead of the manifest-key routes ---
+const sendUiPage = (file: string) => (_req: express.Request, res: express.Response) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.sendFile(path.join(__dirname, '..', 'ui', 'dist', file));
+};
+app.get(UI_PAGE_PATH, sendUiPage('index.html'));
+app.get(OLD_UI_PATH, sendUiPage('index.html'));
 
 // --- Key-protected proxy routes (no JWT auth, validated by manifest key) ---
 // Mounted at both /:manifestKey/ (legacy) and /stremio/:manifestKey/ (recommended for reverse proxy setups)
 
-const easynewsRoutes = createEasynewsProxyRoutes({ config, getLatestVersions });
+const easynewsRoutes = createEasynewsProxyRoutes({ config });
 const playRoutes = createPlayStreamRoutes(playDeps);
 const stremioRouter = express.Router({ mergeParams: false });
 // Serve manifest with absolute logo URL (Stremio doesn't resolve relative paths correctly)
 stremioRouter.get('/manifest.json', (req, res) => {
   const baseUrl = requestContext.getStore()?.baseUrl || resolveBaseUrl(req);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify({ ...addonManifest, logo: `${baseUrl}/pwa-512x512.png` }));
+  res.end(JSON.stringify({ ...addonManifest, logo: `${baseUrl}/icon-512.png` }));
 });
 stremioRouter.use(getRouter(addon));
 
@@ -214,6 +249,9 @@ app.get('*', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(__dirname, '..', 'ui', 'dist', 'index.html'));
 });
+
+// Last: any route's failure, an async one's too, is answered in words instead of ending KaijuFlow.
+answerRouteErrors(app);
 
 // Start server
 // Clean up orphaned segment cache file from previous versions
@@ -249,11 +287,14 @@ process.on('SIGINT', () => {
     console.error('Stale indexer stats cleanup error:', err)
   );
 
+  // The built-in AltMount (#325, ADR 0011): set up through its API, tried again until it answers.
+  startBuiltInAltmountSetup();
+
   // Each enabled Newznab indexer with no caps saved has them fetched now (#297), so the first search need not wait.
   prefetchIndexerCaps().catch(err => console.error('Indexer caps fetch error:', err));
 
   app.listen(PORT, () => {
-    console.log(`\n\u{1F680} Usenet Ultimate is running!\n`);
+    console.log(`\n\u{1F680} KaijuFlow is running!\n`);
     console.log(`\u{1F3A8} Configuration UI: http://localhost:${PORT}`);
     console.log(`\u{1F4CB} Configured indexers: ${config.indexers.length} Newznab, ${(config.syncedIndexers || []).length} synced${config.easynewsEnabled ? ', EasyNews enabled' : ''}`);
     console.log(`\u{1F512} Auth: ${hasAnyUsers() ? 'Configured' : 'Setup required (first run)'}\n`);

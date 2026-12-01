@@ -202,7 +202,7 @@ def found_by_name(get, title):
 WATCH_MODES = {WATCHED: {}, STOPPED_EARLY: {'watch_s': STOP_AFTER_S, 'after_skip_s': 0}}
 
 
-# What KaijuFlow's log says of a browsed title's Head start once the next list was asked for (src/play/ultimateFallback.ts:
+# What KaijuFlow's log says of a browsed title's Head start once the next list was asked for (src/play/playEntry.ts:
 # headStart writes `[<session key>] Head start: ...`, listAsked `[<session key>] Head start stopped: ...`, and a Walk
 # that ends, on its own or stopped, its summary `[<session key>]   3 checked · ...`, or `No eligible candidates`, or
 # `Error:`).

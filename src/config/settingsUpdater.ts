@@ -5,12 +5,12 @@
  * from the UI settings panel.
  */
 
-import type { UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer, StreamDisplayConfig } from '../types.js';
-import { DEFAULT_INDEXER_TIMEOUT_SECONDS, SERIES_PACK_KEYWORDS } from '../types.js';
-import { configData, saveConfigFile } from './schema.js';
+import type { UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer } from '../types.js';
+import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
+import { changeConfig, configData, saveConfigFile } from './schema.js';
 import { dropDeletedSettings } from './deletedSettingsMigration.js';
-import { enforceZyclopsEnabled } from './indexerCrud.js';
-import { validateRulesBlock } from '../rules/importers.js';
+import { foldResultsSettings, validateResultsSettings } from './resultsSettings.js';
+import { foldEntryStyle, validateEntryStyle, type EntryStyle } from './entryStyle.js';
 
 // Clamp a timeout value to the integer-seconds domain. Rejects non-finite/non-number input.
 function coerceTimeoutSeconds(raw: unknown): number | undefined {
@@ -39,10 +39,7 @@ function logTimeoutChange(
   }
 }
 
-export function updateSettings(settings: {
-  addonEnabled?: boolean;
-  cacheEnabled?: boolean;
-  cacheTTL?: number;
+function applySettings(settings: {
   indexManager?: 'newznab' | 'prowlarr' | 'nzbhydra';
   prowlarrUrl?: string;
   prowlarrApiKey?: string;
@@ -54,38 +51,15 @@ export function updateSettings(settings: {
   nzbhydraPassword?: string;
   nzbhydraTimeoutEnabled?: boolean;
   nzbhydraTimeout?: number;
-  zyclopsEndpoint?: string;
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
-  altmountPrepareTimeout?: number;
-  playStreamBufferMB?: number;
-  playPipeBufferMB?: number;
-  playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';
-  playCacheTimeouts?: boolean;
-  healthyNzbDbMode?: 'time' | 'storage';
-  healthyNzbDbTTL?: number;
-  healthyNzbDbMaxSizeMB?: number;
-  filterDeadNzbs?: boolean;
-  deadNzbDbMode?: 'time' | 'storage';
-  deadNzbDbTTL?: number;
-  deadNzbDbMaxSizeMB?: number;
   proxyMode?: 'disabled' | 'http';
   proxyUrl?: string;
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
   useTextSearch?: boolean;
-  includeSeasonPacks?: boolean;
-  cardOrder?: string[];
-  userAgents?: {
-    indexerSearch?: string;
-    nzbDownload?: string;
-    webdavOperations?: string;
-    general?: string;
-  };
   filters?: any;
-  movieFilters?: any;
-  tvFilters?: any;
   syncedIndexers?: SyncedIndexer[];
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
@@ -97,38 +71,31 @@ export function updateSettings(settings: {
   easynewsMode?: 'ddl' | 'nzb';
   easynewsHealthCheck?: boolean;
   autoPlay?: AutoPlayConfig;
-  streamDisplayConfig?: StreamDisplayConfig;
+  entryStyle?: unknown;
+  /** An old page's drag-to-build layout (before #337): saved as its nearest entry style. */
+  streamDisplayConfig?: unknown;
   healthChecks?: {
     providers?: UsenetProvider[];
     maxTotalConnections?: number;
     verifyTlsCertificates?: boolean;
   };
-  ultimateFallback?: {
-    enabled: boolean;
+  play?: {
     whenToResolve?: 'on-results' | 'on-tile-selection';
-    userPickFallback?: 'uf-lobby' | 'failure-video' | 'fallback-chain';
-    candidateCount?: number;
-    preferenceMode?: 'priority' | 'speed';
-    archiveInspection?: boolean;
-    sampleCount?: 3 | 7;
-    priorityMoviesTimeoutSeconds?: number;
-    priorityTvTimeoutSeconds?: number;
-    prioritySeasonPackTimeoutSeconds?: number;
-    speedMoviesTimeoutSeconds?: number;
-    speedTvTimeoutSeconds?: number;
-    speedSeasonPackTimeoutSeconds?: number;
     healthCheckIndexers?: Record<string, boolean>;
   };
 }): void {
-  if (settings.addonEnabled !== undefined) {
-    configData.addonEnabled = settings.addonEnabled;
+  // The Results settings (#336): an old page's save keeps the three and loses the rest (its movie and TV overrides
+  // are not saved at all); a save the page could not have sent is refused in words before anything changes.
+  const results = settings.filters !== undefined ? { filters: structuredClone(settings.filters) } : undefined;
+  if (results) {
+    foldResultsSettings(results);
+    validateResultsSettings(results.filters);
   }
-  if (settings.cacheEnabled !== undefined) {
-    configData.cacheEnabled = settings.cacheEnabled;
-  }
-  if (settings.cacheTTL !== undefined) {
-    configData.cacheTTL = settings.cacheTTL;
-  }
+  // The entry style (#337): an old page's layout is saved as its nearest style; a style KaijuFlow doesn't have is refused.
+  const display: Record<string, unknown> = { entryStyle: settings.entryStyle, streamDisplayConfig: settings.streamDisplayConfig };
+  if (settings.streamDisplayConfig === undefined) delete display.streamDisplayConfig;
+  foldEntryStyle(display);
+  if (display.entryStyle !== undefined) validateEntryStyle(display.entryStyle);
   if (settings.indexManager !== undefined) {
     configData.indexManager = settings.indexManager;
   }
@@ -175,9 +142,6 @@ export function updateSettings(settings: {
     }
     logTimeoutChange('NZBHydra', prevEnabled, prevSeconds, configData.nzbhydraTimeoutEnabled, configData.nzbhydraTimeout);
   }
-  if (settings.zyclopsEndpoint !== undefined) {
-    configData.zyclopsEndpoint = settings.zyclopsEndpoint;
-  }
   if (settings.altmountUrl !== undefined) {
     configData.altmountUrl = settings.altmountUrl;
   }
@@ -187,46 +151,10 @@ export function updateSettings(settings: {
   if (settings.altmountCategory !== undefined) {
     configData.altmountCategory = settings.altmountCategory.trim() || 'kaijuflow';
   }
-  if (settings.altmountPrepareTimeout !== undefined) {
-    configData.altmountPrepareTimeout = Math.max(1, Math.round(Number(settings.altmountPrepareTimeout)) || 300);
-  }
-  if (settings.playStreamBufferMB !== undefined) {
-    configData.playStreamBufferMB = settings.playStreamBufferMB;
-  }
-  if (settings.playPipeBufferMB !== undefined) {
-    configData.playPipeBufferMB = settings.playPipeBufferMB;
-  }
-  if (settings.playDeliveryMethod !== undefined) {
-    configData.playDeliveryMethod = settings.playDeliveryMethod;
-  }
-  if (settings.playCacheTimeouts !== undefined) {
-    configData.playCacheTimeouts = settings.playCacheTimeouts;
-  }
-  if (settings.healthyNzbDbMode !== undefined) {
-    configData.healthyNzbDbMode = settings.healthyNzbDbMode;
-  }
-  if (settings.healthyNzbDbTTL !== undefined) {
-    configData.healthyNzbDbTTL = Math.min(345600, Math.max(15, settings.healthyNzbDbTTL));
-  }
-  if (settings.healthyNzbDbMaxSizeMB !== undefined) {
-    configData.healthyNzbDbMaxSizeMB = Math.min(50, Math.max(1, settings.healthyNzbDbMaxSizeMB));
-  }
-  if (settings.filterDeadNzbs !== undefined) {
-    configData.filterDeadNzbs = settings.filterDeadNzbs;
-  }
-  if (settings.deadNzbDbMode !== undefined) {
-    configData.deadNzbDbMode = settings.deadNzbDbMode;
-  }
-  if (settings.deadNzbDbTTL !== undefined) {
-    configData.deadNzbDbTTL = Math.min(345600, Math.max(15, settings.deadNzbDbTTL));
-  }
-  if (settings.deadNzbDbMaxSizeMB !== undefined) {
-    configData.deadNzbDbMaxSizeMB = Math.min(50, Math.max(1, settings.deadNzbDbMaxSizeMB));
-  }
   // Proxy mode / URL changes invalidate the searchExitIp baseline (each
   // proxy configuration has its own exit IP). Cached search results carry
   // stamps under the old config; on grab they'd fail-closed with
-  // "VPN IP changed." In-flight UF sessions need to be cancelled so they
+  // "VPN IP changed." In-flight Play entry sessions need to be cancelled so they
   // stop walking their backup chain against the dead proxy. Detect any of
   // these settings changing and reset everything downstream together.
   const proxyConfigChanged =
@@ -245,11 +173,11 @@ export function updateSettings(settings: {
   }
 
   if (proxyConfigChanged) {
-    console.log(`🔒 proxy configuration changed; clearing proxy cache, search cache, fallback groups, and in-flight Ultimate Fallback sessions`);
+    console.log(`🔒 proxy configuration changed; clearing proxy cache, search cache, fallback groups, and in-flight Play entry sessions`);
     import('../proxy.js').then(m => m.clearProxyCache()).catch(() => {});
     import('../addon/index.js').then(m => m.clearSearchCache?.()).catch(() => {});
     import('../play/fallbackManager.js').then(m => m.clearFallbackGroups?.()).catch(() => {});
-    import('../play/ultimateFallback.js').then(m => m.cancelAllUltimateFallbacks?.()).catch(() => {});
+    import('../play/playEntry.js').then(m => m.cancelAllPlayEntryWalks?.()).catch(() => {});
   }
   if (settings.searchConfig !== undefined) {
     // Clear the cached TVDB bearer token if the API key changed. The token is
@@ -265,57 +193,10 @@ export function updateSettings(settings: {
       console.log('🔗 TVDB API key changed, clearing cached token');
       import('../idResolver.js').then(m => m.clearTvdbToken?.()).catch(() => {});
     }
-    // Flush TVDB-derived title + translation caches when the English-title
-    // preference flips so the next search picks up the new setting instead
-    // of returning the previously-cached resolution.
-    const prevPreferEnglish = configData.searchConfig?.tvdbPreferEnglishTitle ?? true;
-    const nextPreferEnglish = settings.searchConfig.tvdbPreferEnglishTitle ?? true;
-    if (prevPreferEnglish !== nextPreferEnglish) {
-      console.log('🔗 TVDB English-title preference changed, clearing cached titles');
-      import('../idResolver.js').then(m => m.clearTvdbTitleCache?.()).catch(() => {});
-    }
-    if (settings.searchConfig.includeMultiSeasonPacks !== undefined) {
-      settings.searchConfig.includeMultiSeasonPacks = !!settings.searchConfig.includeMultiSeasonPacks;
-    }
-    if (settings.searchConfig.seriesPackKeywords !== undefined) {
-      // Whitelist canonical keywords on write so a malformed payload can't poison the field.
-      const KNOWN = new Set<string>(SERIES_PACK_KEYWORDS);
-      const raw = Array.isArray(settings.searchConfig.seriesPackKeywords) ? settings.searchConfig.seriesPackKeywords : [];
-      const seen = new Set<string>();
-      const cleaned: string[] = [];
-      for (const k of raw) {
-        if (typeof k !== 'string') continue;
-        if (!KNOWN.has(k)) continue;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        cleaned.push(k);
-      }
-      settings.searchConfig.seriesPackKeywords = cleaned;
-    }
+    // The search switches an old page still sends are dropped below (dropDeletedSettings, #335).
     configData.searchConfig = settings.searchConfig;
-    configData.includeSeasonPacks = settings.searchConfig.includeSeasonPacks;
   }
-  if (settings.includeSeasonPacks !== undefined) {
-    configData.includeSeasonPacks = settings.includeSeasonPacks;
-  }
-  if (settings.cardOrder !== undefined) {
-    configData.cardOrder = settings.cardOrder;
-  }
-  if (settings.userAgents !== undefined) {
-    configData.userAgents = settings.userAgents;
-  }
-  if (settings.filters !== undefined) {
-    validateRulesBlock(settings.filters?.rules);
-    configData.filters = settings.filters;
-  }
-  if (settings.movieFilters !== undefined) {
-    validateRulesBlock(settings.movieFilters?.rules);
-    configData.movieFilters = settings.movieFilters;
-  }
-  if (settings.tvFilters !== undefined) {
-    validateRulesBlock(settings.tvFilters?.rules);
-    configData.tvFilters = settings.tvFilters;
-  }
+  if (results) configData.filters = results.filters;
   if (settings.autoPlay !== undefined) {
     configData.autoPlay = settings.autoPlay;
   }
@@ -363,52 +244,35 @@ export function updateSettings(settings: {
       providers: settings.healthChecks.providers ?? existingProviders,
     };
   }
-  if (settings.streamDisplayConfig !== undefined) {
-    configData.streamDisplayConfig = settings.streamDisplayConfig;
+  if (display.entryStyle !== undefined) {
+    configData.entryStyle = display.entryStyle as EntryStyle;
   }
-  // UF transition detection — gate cancel + cache-clear narrowly so unrelated
-  // UF field tweaks don't nuke in-flight playback or purge useful search caches.
-  let ufEnableTransitioned = false;
-  let ufIndexersChanged = false;
-  if (settings.ultimateFallback !== undefined) {
-    const wasUfEnabled = configData.ultimateFallback?.enabled === true;
-    const prevHcIndexersJson = JSON.stringify(configData.ultimateFallback?.healthCheckIndexers ?? {});
-    configData.ultimateFallback = { ...configData.ultimateFallback, ...settings.ultimateFallback };
-    const isUfEnabled = configData.ultimateFallback?.enabled === true;
-    ufEnableTransitioned = wasUfEnabled && !isUfEnabled;
-    ufIndexersChanged =
-      JSON.stringify(configData.ultimateFallback?.healthCheckIndexers ?? {}) !== prevHcIndexersJson;
+  // Cache-clear narrowly, so unrelated tweaks don't purge useful search caches.
+  let playIndexersChanged = false;
+  if (settings.play !== undefined) {
+    const prevHcIndexersJson = JSON.stringify(configData.play?.healthCheckIndexers ?? {});
+    configData.play = { ...configData.play, ...settings.play };
+    playIndexersChanged =
+      JSON.stringify(configData.play?.healthCheckIndexers ?? {}) !== prevHcIndexersJson;
   }
 
   // A page loaded before a setting was deleted may still send it (the list-time checks, Auto-queue, backups, the search
-  // methods): it is not saved.
+  // methods; the search switches and Zyclops, #335; the old fallback group, #332): it is not saved.
   dropDeletedSettings({
-    healthChecks: configData.healthChecks, ultimateFallback: configData.ultimateFallback, searchConfig: configData.searchConfig,
+    healthChecks: configData.healthChecks, play: configData.play, searchConfig: configData.searchConfig,
     indexers: configData.indexers, syncedIndexers: configData.syncedIndexers,
   });
 
-  // Enforce minimum cacheTTL when auto play is enabled
-  if ((configData.autoPlay?.enabled ?? true) && configData.cacheTTL < 9000) {
-    configData.cacheTTL = 9000;
-  }
 
-
-  // Only cancel UF sessions on a genuine enable→disable transition. Tweaks to
-  // timeouts / candidate count / etc. let in-flight pipelines finish — users
-  // are already watching them. Search cache only needs clearing when the set
-  // of vetting indexers changes (or on a disable, since UF tile injection
-  // depends on the enabled flag).
-  if (ufEnableTransitioned) {
-    import('../play/ultimateFallback.js').then(m => m.cancelAllUltimateFallbacks()).catch(() => {});
-  }
-  if (ufEnableTransitioned || ufIndexersChanged) {
+  // Search cache only needs clearing when the set of vetting indexers changes.
+  if (playIndexersChanged) {
     import('../addon/index.js').then(m => m.clearSearchCache()).catch(() => {});
   }
 
-  // Mutual exclusion: force enabled + disable proxy/health checks for Zyclops-enabled indexers
-  for (const indexer of configData.indexers) {
-    enforceZyclopsEnabled(indexer, 'settings save');
-  }
-
   saveConfigFile(configData);
+}
+
+/** Save settings all or nothing: a save whose write fails leaves KaijuFlow's settings as they were (changeConfig). */
+export function updateSettings(settings: Parameters<typeof applySettings>[0]): void {
+  changeConfig(() => applySettings(settings));
 }

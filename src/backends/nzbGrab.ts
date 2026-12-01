@@ -1,12 +1,12 @@
 /**
  * NZB grab shared by every Backend (ADR 0003): the cached copy or an indexer
  * download through the proxy, then validation and grab tracking. The Backend's
- * prepare gets the NZB through grabSourceNzb (sourceNzb.ts); Best's Walk
+ * prepare gets the NZB through grabSourceNzb (sourceNzb.ts); the Play entry's Walk
  * grabs through walkGrab, which sorts failures the same way.
  */
 
 import { config as globalConfig } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { proxyFetch, verifyProxyCircuit } from '../proxy.js';
 import { getCachedNzbContent, cacheNzbContent } from '../health/nzbContentCache.js';
 import { trackGrab } from '../statsTracker.js';
@@ -57,7 +57,7 @@ export async function grabNzb(
     console.log(`${logPrefix}  \u{1F4BE} Using cached NZB from health check (${nzbContent.length} bytes)`);
   } else {
     // Download NZB from indexer with timeout
-    const downloadUserAgent = globalConfig.userAgents?.nzbDownload || getLatestVersions().chrome;
+    const downloadUserAgent = userAgent();
     console.log(`${logPrefix}  \u{1F4E5} Downloading NZB from indexer: ${nzbUrl.substring(0, 80)}...`);
     const stopped = () => new Error(`NZB download stopped for ${indexerForLog}`);
     try {

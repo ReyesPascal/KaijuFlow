@@ -5,23 +5,23 @@
  *  - deduplicateAndPreFilter: content-only passes (cacheable) — remake filter
  *    (the same upload on several indexers is already one Release, #299).
  *  - applyUserFilters: user-preference passes (re-run on every request) —
- *    URL dedup, multi-episode filter, quality filters, sort, stream limits.
+ *    URL dedup, hidden resolutions, sort, the per-resolution limit.
  *
  * The actual implementations live in dedup.ts / filters.ts / sort.ts /
  * limits.ts. This file wires them together and re-exports the individual
  * passes for callers that want to invoke them directly.
  */
 
-import { config, getTvAllowMultiEpisode } from '../config/index.js';
+import { config } from '../config/index.js';
 import { stripBareArchiveParts, deduplicateByUrl, deduplicateByIndexerContent } from './dedup.js';
-import { applyRemakeFilter, applyMultiEpisodeFilter, applyQualityFilters, applyRankedRules } from './filters.js';
+import { applyRemakeFilter, applyQualityFilters } from './filters.js';
 import { sortResults } from './sort.js';
 import { applyStreamLimits } from './limits.js';
 
 // Re-export the individual passes so downstream callers can import from
 // resultProcessor without caring about the submodule split.
 export { stripBareArchiveParts, deduplicateByUrl, deduplicateByIndexerContent } from './dedup.js';
-export { applyRemakeFilter, applyMultiEpisodeFilter, applyQualityFilters, applyRankedRules } from './filters.js';
+export { applyRemakeFilter, applyQualityFilters } from './filters.js';
 export { sortResults } from './sort.js';
 export { applyStreamLimits } from './limits.js';
 
@@ -35,13 +35,13 @@ export function deduplicateAndPreFilter(allResults: any[], hasRemake?: boolean, 
 }
 
 /**
- * User-preference-dependent processing: junk filter, dedup-by-url,
- * multi-episode filter, quality filter, sort, stream limits.
+ * User-preference-dependent processing: junk filter, dedup-by-url, the Results settings (hidden resolutions, the
+ * prefer order, entries per resolution; one set for movies and TV, #336).
  * Runs on every request (including cache hits) to reflect current settings.
  * Deprioritized packs (yearless remake season packs) are filtered separately
- * and appended after sorting but before stream limits.
+ * and appended after sorting but before the limit.
  */
-export function applyUserFilters(results: any[], type: string, now?: number, runtime?: number, deprioritizedPacks?: any[], options?: { quiet?: boolean; timings?: { sortMs: number } }): any[] {
+export function applyUserFilters(results: any[], deprioritizedPacks?: any[], options?: { quiet?: boolean; timings?: { sortMs: number } }): any[] {
   // The sort's time (#249), handed back so the list's step lines can show the filters and the sort apart.
   const sorted = (fn: () => any[]): any[] => {
     const t0 = performance.now();
@@ -51,20 +51,13 @@ export function applyUserFilters(results: any[], type: string, now?: number, run
   results = deduplicateByIndexerContent(results);
   results = deduplicateByUrl(results);
 
-  if (type !== 'movie' && !getTvAllowMultiEpisode(config)) {
-    results = applyMultiEpisodeFilter(results);
-  }
-
-  const filterConfig = (type === 'movie' ? config.movieFilters : config.tvFilters) || config.filters;
-  const queryType = type === 'movie' ? 'movie' : 'series';
+  const filterConfig = config.filters;
   results = applyQualityFilters(results, filterConfig);
-  results = applyRankedRules(results, filterConfig, queryType, runtime);
   let filteredDeprioritized = deprioritizedPacks?.length ? applyQualityFilters(deprioritizedPacks, filterConfig) : [];
   if (filteredDeprioritized.length) {
-    filteredDeprioritized = applyRankedRules(filteredDeprioritized, filterConfig, queryType, runtime);
-    filteredDeprioritized = sorted(() => sortResults(filteredDeprioritized, filterConfig, now, runtime));
+    filteredDeprioritized = sorted(() => sortResults(filteredDeprioritized, filterConfig));
   }
-  results = sorted(() => sortResults(results, filterConfig, now, runtime));
+  results = sorted(() => sortResults(results, filterConfig));
   results = [...results, ...filteredDeprioritized];
   results = applyStreamLimits(results, filterConfig);
   // Suppressed for the library-gate pre-check call so the UL short-circuit

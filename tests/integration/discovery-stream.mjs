@@ -41,13 +41,13 @@ try {
   report.stages.push('original Newznab XML parsing');
   const {deduplicateAndPreFilter,applyUserFilters}=await load('addon/resultProcessor');
   const pre=deduplicateAndPreFilter(parsed.results);
-  const filtered=applyUserFilters(pre.results,'movie',Date.now(),undefined,pre.deprioritizedPacks,{quiet:true});
+  const filtered=applyUserFilters(pre.results,pre.deprioritizedPacks,{quiet:true});
   assert.equal(filtered.length,1);report.stages.push('original result processing/filtering');
   const {default:express}=await import(root+'/node_modules/express/index.js');
   const {handleStream}=await load('play/streamHandler');
   const {createPlayStreamRoutes}=await load('routes/play');
   const app=express();
-  app.use('/stremio/:manifestKey/play',createPlayStreamRoutes({config,handleStream,getLatestVersions:()=>({chrome:'synthetic'})}));
+  app.use('/stremio/:manifestKey/play',createPlayStreamRoutes({config,handleStream}));
   const base=await listen(app);
   const {requestContext}=await load('requestContext');
   const {buildStreams}=await load('addon/streamBuilder');

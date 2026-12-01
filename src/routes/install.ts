@@ -1,0 +1,69 @@
+/**
+ * Install routes — /api/install/* (#328), behind the login.
+ *   GET  /api/install/link — the manifest link a player on another device adds, and the address it was built from
+ *     { url, address, from: 'base-url' | 'saved' | 'browser' | 'lan' }, or { url: null, why, askAddress: true } when no
+ *     address other devices reach is known (src/setup/installAddress.ts).
+ *   POST /api/install/address { address } — the address typed on the Install page when it couldn't tell (owner,
+ *     2026-12-01): checked, tested (KaijuFlow must answer its /health there) and only then saved as the base URL.
+ *     The result is said in words.
+ */
+
+import { Router, type Request } from 'express';
+import os from 'node:os';
+import { installAddress, runsInContainer, typedAddress } from '../setup/installAddress.js';
+
+interface InstallDeps {
+  manifestKeyOf: (userId: string) => string | undefined;
+  /** The address saved on this page (config's `baseUrl`). */
+  savedAddress: () => string | undefined;
+  saveAddress: (base: string) => void;
+}
+
+/** Whether a KaijuFlow answers at `base` (its public /health), within 5 s. */
+async function answersAt(base: string): Promise<boolean> {
+  try {
+    const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout(5000) });
+    return r.ok && (await r.json() as { status?: string }).status === 'ok';
+  } catch {
+    return false;
+  }
+}
+
+export function createInstallRoutes(deps: InstallDeps): Router {
+  const router = Router();
+  router.get('/link', (req: Request, res) => {
+    const key = deps.manifestKeyOf((req as any).user?.userId);
+    if (!key) {
+      res.json({ url: null, why: 'This login has no install key. Sign out and in again, then reload this page.' });
+      return;
+    }
+    const a = installAddress({
+      baseUrl: process.env.BASE_URL,
+      savedUrl: deps.savedAddress(),
+      requestHost: req.get('host'),
+      protocol: req.protocol,
+      port: Number(process.env.PORT) || 1337,
+      interfaces: os.networkInterfaces(),
+      inContainer: runsInContainer(),
+    });
+    if (a.base === null) {
+      res.json({ url: null, why: a.why, askAddress: true });
+      return;
+    }
+    res.json({ url: `${a.base}/stremio/${key}/manifest.json`, address: a.base, from: a.from });
+  });
+
+  router.post('/address', async (req, res) => {
+    const typed = typedAddress(req.body?.address);
+    if ('error' in typed) return res.status(400).json({ ok: false, message: typed.error });
+    if (!(await answersAt(typed.base))) {
+      return res.status(422).json({
+        ok: false,
+        message: `Not saved: KaijuFlow didn't answer at ${typed.base}. Check the address and the port (the one your compose file publishes, 1337 unless you changed it).`,
+      });
+    }
+    deps.saveAddress(typed.base);
+    res.json({ ok: true, address: typed.base, message: `Saved: KaijuFlow answers at ${typed.base}.` });
+  });
+  return router;
+}

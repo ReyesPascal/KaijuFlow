@@ -1,107 +1,62 @@
 /**
- * Settings routes — /api/settings, /api/config, /api/user-agents/latest,
- *                   /api/proxy/status, /api/ip/local, /api/search-cache
+ * Settings routes — /api/settings, /api/config, /api/entry-styles
  *
- * GET  /api/config              — Full config for the frontend
- * PUT  /api/settings            — Update settings
+ * GET  /api/config              — The settings the pages show (the Results settings, the Head start)
+ * PUT  /api/settings            — Save those (nothing else a body carries is saved)
  * POST /api/settings            — Update settings (backwards compatibility)
- * GET  /api/user-agents/latest  — Fetch latest user-agent versions
- * GET  /api/proxy/status        — Test HTTP proxy connection
- * GET  /api/ip/local            — Get server's public IP (no proxy)
- * DELETE /api/search-cache      — Clear search results cache
+ * GET  /api/entry-styles        — Each entry style's preview (#337)
  */
 
 import { Router } from 'express';
 import type { Config } from '../types.js';
-import { configData } from '../config/schema.js';
-import { getTvAllowMultiEpisode } from '../config/accessors.js';
-import { recalculateTTLExpirations, clearMultiEpisodeDeadEntries, clearTimeoutDeadEntries } from '../play/streamCache.js';
+import { renameOldPlayKey } from '../config/upstreamNames.js';
+import { entryStylePreviews } from '../addon/entryStylePreview.js';
 
 interface SettingsDeps {
   config: Config;
   updateSettings: (settings: Record<string, any>) => void;
-  fetchLatestVersions: (force: boolean) => Promise<void>;
-  getLatestVersions: () => { chrome: string; prowlarr: string; sabnzbd: string };
-  testProxyConnection: (proxyUrl?: string) => Promise<any>;
-  clearSearchCache: () => void;
 }
 
-/** Build the full config response object (shared by GET /config, PUT /settings, POST /settings) */
+/**
+ * The settings the pages read (spec #323 "Settings API": the reduced shape): the Results settings and the Head start.
+ * Connection settings (keys, providers, indexers, AltMount) are saved only by their test-then-save calls, and the
+ * hidden Prowlarr, NZBHydra and EasyNews settings stay on disk, never sent to the browser.
+ */
 function buildConfigResponse(config: Config) {
   return {
-    addonEnabled: config.addonEnabled,
-    indexers: config.indexers.map(i => ({
-      name: i.name,
-      url: i.url,
-      enabled: i.enabled,
-      apiKey: i.apiKey,
-      website: i.website,
-      logo: i.logo,
-      caps: i.caps,
-      pagination: i.pagination,
-      maxPages: i.maxPages,
-      timeoutEnabled: i.timeoutEnabled,
-      timeout: i.timeout,
-      zyclops: i.zyclops,
-    })),
-    cacheEnabled: config.cacheEnabled,
-    cacheTTL: config.cacheTTL,
-    indexManager: config.indexManager,
-    prowlarrUrl: config.prowlarrUrl,
-    prowlarrApiKey: config.prowlarrApiKey,
-    prowlarrTimeoutEnabled: config.prowlarrTimeoutEnabled,
-    prowlarrTimeout: config.prowlarrTimeout,
-    nzbhydraUrl: config.nzbhydraUrl,
-    nzbhydraApiKey: config.nzbhydraApiKey,
-    nzbhydraUsername: config.nzbhydraUsername,
-    nzbhydraPassword: config.nzbhydraPassword,
-    nzbhydraTimeoutEnabled: config.nzbhydraTimeoutEnabled,
-    nzbhydraTimeout: config.nzbhydraTimeout,
-    altmountUrl: config.altmountUrl,
-    altmountApiKey: config.altmountApiKey,
-    altmountCategory: config.altmountCategory,
-    altmountPrepareTimeout: config.altmountPrepareTimeout,
-    playStreamBufferMB: config.playStreamBufferMB,
-    playPipeBufferMB: config.playPipeBufferMB,
-    playDeliveryMethod: config.playDeliveryMethod,
-    playCacheTimeouts: config.playCacheTimeouts,
-    healthyNzbDbMode: config.healthyNzbDbMode,
-    healthyNzbDbTTL: config.healthyNzbDbTTL,
-    healthyNzbDbMaxSizeMB: config.healthyNzbDbMaxSizeMB,
-    deadNzbDbMode: config.deadNzbDbMode,
-    deadNzbDbTTL: config.deadNzbDbTTL,
-    deadNzbDbMaxSizeMB: config.deadNzbDbMaxSizeMB,
-    easynewsEnabled: config.easynewsEnabled,
-    easynewsUsername: config.easynewsUsername,
-    easynewsPassword: config.easynewsPassword,
-    easynewsPagination: config.easynewsPagination,
-    easynewsMaxPages: config.easynewsMaxPages,
-    easynewsTimeoutEnabled: config.easynewsTimeoutEnabled,
-    easynewsTimeout: config.easynewsTimeout,
-    easynewsMode: config.easynewsMode,
-    easynewsHealthCheck: config.easynewsHealthCheck,
-    proxyMode: config.proxyMode,
-    proxyUrl: config.proxyUrl,
-    proxyIndexers: config.proxyIndexers,
-    searchConfig: config.searchConfig,
-    includeSeasonPacks: config.includeSeasonPacks,
-    cardOrder: config.cardOrder,
-    userAgents: config.userAgents,
     filters: config.filters,
-    movieFilters: config.movieFilters,
-    tvFilters: config.tvFilters,
-    healthChecks: config.healthChecks,
-    ultimateFallback: config.ultimateFallback,
-    autoPlay: config.autoPlay,
-    streamDisplayConfig: config.streamDisplayConfig,
-    syncedIndexers: config.syncedIndexers,
-    zyclopsEndpoint: config.zyclopsEndpoint,
+    entryStyle: config.entryStyle,
+    // Only the saved setting (#332): the wait times and the Sources checked at once are env only.
+    play: { whenToResolve: config.play?.whenToResolve },
+    // What the Head start costs, for the Playback page's switch (#333): the NZBs it grabs a title, the Sources checked
+    // at once (env only). Read only, and outside play so a save that sends the group back can't store it.
+    headStartDownloads: config.play?.candidateCount,
   };
+}
+
+const WHEN_TO_RESOLVE = ['on-results', 'on-tile-selection'];
+
+/**
+ * What a page's save may change: the Results settings (an old page's layout too, folded into an entry style) and the
+ * Head start. Anything else an old page sends is not saved; upstream's old group name for the Head start is read as
+ * `play` (#340). Refused in words when the Head start's value isn't one KaijuFlow has.
+ */
+function pageSave(body: unknown): Record<string, unknown> {
+  const b: Record<string, unknown> = body && typeof body === 'object' ? { ...(body as Record<string, unknown>) } : {};
+  renameOldPlayKey(b);
+  const out: Record<string, unknown> = {};
+  for (const k of ['filters', 'entryStyle', 'streamDisplayConfig']) if (b[k] !== undefined) out[k] = b[k];
+  const when = (b.play as { whenToResolve?: unknown } | undefined)?.whenToResolve;
+  if (when !== undefined) {
+    if (!WHEN_TO_RESOLVE.includes(when as string)) throw new Error('The Head start is on (on-results) or off (on-tile-selection).');
+    out.play = { whenToResolve: when };
+  }
+  return out;
 }
 
 export function createSettingsRoutes(deps: SettingsDeps): Router {
   const router = Router();
-  const { config, updateSettings, fetchLatestVersions, getLatestVersions, testProxyConnection, clearSearchCache } = deps;
+  const { config, updateSettings } = deps;
 
   // Configuration API endpoint for frontend
   router.get('/config', (req, res) => {
@@ -111,76 +66,21 @@ export function createSettingsRoutes(deps: SettingsDeps): Router {
   // Shared handler for PUT and POST /settings
   function handleSettingsUpdate(req: any, res: any) {
     try {
-      const wasMultiEpAllowed = getTvAllowMultiEpisode(config);
-      const wasCacheTimeoutsEnabled = config.playCacheTimeouts !== false;
-      updateSettings(req.body);
-      // Recalculate NZB database expirations when TTL, mode, or storage limit changes
-      if (req.body.healthyNzbDbTTL !== undefined || req.body.deadNzbDbTTL !== undefined ||
-          req.body.healthyNzbDbMode !== undefined || req.body.deadNzbDbMode !== undefined ||
-          req.body.healthyNzbDbMaxSizeMB !== undefined || req.body.deadNzbDbMaxSizeMB !== undefined) {
-        recalculateTTLExpirations();
-      }
-      // Flush dead NZB entries blocked for multi-episode files when the effective TV value transitions false → true
-      if (!wasMultiEpAllowed && getTvAllowMultiEpisode(config)) {
-        clearMultiEpisodeDeadEntries();
-      }
-      // Flush timed-out dead NZB entries when "Include Timed-Out NZBs" is disabled
-      if (wasCacheTimeoutsEnabled && req.body.playCacheTimeouts === false) {
-        clearTimeoutDeadEntries();
-      }
+      updateSettings(pageSave(req.body));
       res.json(buildConfigResponse(config));
     } catch (error) {
       res.status(400).json({ error: (error as Error).message });
     }
   }
 
+  // Each entry style's preview for the Results page (#337): a made-up list, written as a real stream list is.
+  router.get('/entry-styles', (req, res) => {
+    res.json({ previews: entryStylePreviews() });
+  });
+
   router.put('/settings', handleSettingsUpdate);
   // Keep POST for backwards compatibility
   router.post('/settings', handleSettingsUpdate);
-
-  // Get latest user-agent versions
-  router.get('/user-agents/latest', async (req, res) => {
-    try {
-      await fetchLatestVersions(true); // Force refresh
-      const versions = getLatestVersions();
-      res.json({
-        indexerSearch: versions.prowlarr,
-        nzbDownload: versions.sabnzbd,
-        webdavOperations: versions.sabnzbd,
-        general: versions.chrome
-      });
-    } catch (error) {
-      res.status(500).json({ error: (error as Error).message });
-    }
-  });
-
-  // HTTP proxy status endpoint
-  router.get('/proxy/status', async (req, res) => {
-    try {
-      const proxyUrl = req.query.url as string | undefined;
-      const result = await testProxyConnection(proxyUrl);
-      res.json(result);
-    } catch (error) {
-      res.json({ connected: false, error: (error as Error).message });
-    }
-  });
-
-  // Local (direct) IP endpoint — fetches public IP without any proxy
-  router.get('/ip/local', async (req, res) => {
-    try {
-      const response = await fetch('https://api.ipify.org?format=json');
-      const data = await response.json() as { ip: string };
-      res.json({ ip: data.ip });
-    } catch (error) {
-      res.json({ ip: null, error: (error as Error).message });
-    }
-  });
-
-  // Clear search results cache endpoint
-  router.delete('/search-cache', (req, res) => {
-    clearSearchCache();
-    res.json({ success: true });
-  });
 
   return router;
 }

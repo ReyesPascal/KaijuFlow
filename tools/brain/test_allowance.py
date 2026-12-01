@@ -131,12 +131,12 @@ class AllowanceTest(unittest.TestCase):
         self.assertIn('downloads      1     450     449', text)
 
     def test_only_the_standin_is_counted(self):
-        # spec #298's review (P8): no live Usenet Ultimate copy's counters, which this machine does not have
+        # spec #298's review (P8): no live upstream copy's counters, which this machine does not have
         limits_file(self.limits)
         record_folder(self.runs, 'a-record', 'l', [api('RECORD', hours_ago(1))])
         text = '\n'.join(self.lines())
         self.assertIn("since 2026-11-09 12:00 UTC; the stand-in's 1 searches, 0 downloads.", text)
-        self.assertNotIn('Usenet Ultimate', text)
+        self.assertNotIn('upstream', text.lower())
         self.assertNotIn('copies', text)
 
     def test_clock_time_reset_counts_from_the_latest_reset(self):

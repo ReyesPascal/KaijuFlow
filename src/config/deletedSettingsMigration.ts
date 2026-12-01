@@ -13,27 +13,65 @@ const DELETED: Record<string, string[]> = {
     'autoQueueMode'],
   // Backups (#192): only the Source being played is prepared, the next only when it fails. The list entry's attempts
   // cap (#228): a failed list entry walks on through the whole list, as the cap's default did.
-  ultimateFallback: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts'],
+  play: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts',
+    // The old fallback group (#332): the main switch (the Play entry is always on), "when a clicked entry
+    // fails" (walking on is the only way), the preference mode and both sets of wait times (env only), the Sources
+    // checked at once (env only), the articles to sample (fixed at 3) and the archive switch.
+    'enabled', 'userPickFallback', 'preferenceMode', 'candidateCount', 'sampleCount', 'archiveInspection',
+    'priorityMoviesTimeoutSeconds', 'priorityTvTimeoutSeconds', 'prioritySeasonPackTimeoutSeconds',
+    'speedMoviesTimeoutSeconds', 'speedTvTimeoutSeconds', 'speedSeasonPackTimeoutSeconds'],
   // The old global search methods (Kaiju Search, #285: every indexer is asked by ID and by name at once).
   // The priority dedup (#299: an upload on several indexers is one Release).
-  searchConfig: ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime', 'indexerPriorityDedup'],
+  searchConfig: ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime', 'indexerPriorityDedup',
+    // The search switches, fixed at today's defaults (searchSwitches.ts), and the dead anime title switch (#335).
+    'includeSeasonPacks', 'seasonPackPagination', 'seasonPackAdditionalPages', 'skipAnimeTitleResolve', 'urlDedup', 'junkFilter',
+    'cacheEmptyResults', 'absoluteEpisodeFallback', 'parallelAlternateTitleSearch', 'tvdbPreferEnglishTitle', 'aliasTitleFallback',
+    'includeMultiSeasonPacks', 'seriesPackKeywords', 'seriesPackPagination', 'seriesPackAdditionalPages',
+    // The remake and multi-episode switches of configs older than their move to the filters, fixed on (#336).
+    'enableRemakeFiltering', 'allowMultiEpisodeFiles'],
 };
 
 /** Settings deleted from every indexer entry (direct `indexers` and synced `syncedIndexers`), and why. */
 const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
-  // The per-indexer search methods (Kaiju Search, #285).
-  indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod'],
-  // The per-indexer list-time check choice (#191), and the search methods (#285).
-  syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod'],
+  // The per-indexer search methods (Kaiju Search, #285). Zyclops, deleted (#335). The logo, which pointed at the old
+  // app's favicon proxy (#341, #340).
+  indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'zyclops', 'logo'],
+  // The per-indexer list-time check choice (#191), the search methods (#285) and the logo (#340).
+  syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'logo'],
 };
 
-/** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), and the priority
- *  dedup's order of indexers (#299). */
-const DELETED_TOP = ['useTextSearch', 'indexerPriority'];
+/** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), the priority
+ *  dedup's order of indexers (#299), the legacy season-pack switch and Zyclops's address (#335). */
+const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', 'zyclopsEndpoint',
+  // Fixed values (#334): one delivery (pipe, direct and both buffers deleted), one User-Agent, a fixed search cache and
+  // Source memory. The play settings' names before #200 go too, with the old proxy switch and the streaming mode.
+  'playDeliveryMethod', 'playStreamBufferMB', 'playPipeBufferMB', 'playCacheTimeouts', 'userAgents',
+  'cacheEnabled', 'cacheTTL', 'filterDeadNzbs', 'healthyNzbDbMode', 'healthyNzbDbTTL', 'healthyNzbDbMaxSizeMB',
+  'deadNzbDbMode', 'deadNzbDbTTL', 'deadNzbDbMaxSizeMB',
+  'streamingMode', 'nzbdavProxyEnabled', 'nzbdavStreamingMethod', 'nzbdavStreamBufferMB', 'nzbdavPipeBufferMB', 'nzbdavCacheTimeouts',
+  // The AltMount prepare cap (#332): env only (ALTMOUNT_PREPARE_TIMEOUT).
+  'altmountPrepareTimeout',
+  // The old Dashboard's "Addon" switch (r2 of spec #323): its card went with #341 and nothing sets it again, so an old
+  // false would empty every list for good. The addon is always on. Its card order went with the same Dashboard.
+  'addonEnabled', 'cardOrder'];
 
 /** Env vars of the deleted settings: set, they are ignored (startup says so). */
 export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_BACKUPS', 'ULTIMATE_FALLBACK_BACKUP_PROCESSING_LIMIT',
-  'ULTIMATE_FALLBACK_MAX_ATTEMPTS'];
+  'ULTIMATE_FALLBACK_MAX_ATTEMPTS',
+  // The search switches' and Zyclops's (#335).
+  'URL_DEDUP', 'JUNK_FILTER', 'CACHE_EMPTY_RESULTS', 'ABSOLUTE_EPISODE_FALLBACK', 'PARALLEL_ALTERNATE_TITLE_SEARCH',
+  'TVDB_PREFER_ENGLISH_TITLE', 'ALIAS_TITLE_FALLBACK', 'ZYCLOPS_ENDPOINT',
+  // The old fallback group (#332), under its env names of then; its wait times and Sources checked at once stay as env.
+  'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
+  'ULTIMATE_FALLBACK_SAMPLE_COUNT', 'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT',
+  'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT',
+  // Remake detection and multi-episode files, fixed on (#336).
+  'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES'];
+
+/** Env vars of the settings fixed in #334 (and their names before #200): set, they are ignored (startup says so). */
+export const FIXED_ENV = ['PLAY_DELIVERY_METHOD', 'PLAY_STREAM_BUFFER_MB', 'STREAM_BUFFER_MB', 'PLAY_PIPE_BUFFER_MB',
+  'CACHE_TTL', 'FILTER_DEAD_NZBS', 'INCLUDE_TIMEOUTS_AS_DEAD_NZBS',
+  'STREAMING_MODE', 'NZBDAV_PROXY_ENABLED', 'NZBDAV_STREAMING_METHOD', 'NZBDAV_STREAM_BUFFER_MB', 'NZBDAV_PIPE_BUFFER_MB'];
 
 /** Drop every deleted setting from a config (or from the sections a save sends). True when anything changed. */
 export function dropDeletedSettings(c: Record<string, unknown>): boolean {

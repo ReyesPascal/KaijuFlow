@@ -146,8 +146,8 @@ def snapshot_settings(test_dir):
 
 def is_best_entry(stream):
     """Whether a Stream of KaijuFlow's list is the Best entry on top (#190): it plays one of the Sources below it, so it is
-    no Source itself. Told by its play address, /play/stream/ultimate-fallback."""
-    return '/play/stream/ultimate-fallback' in str(stream.get('url', ''))
+    no Source itself. Told by its play address, /play/stream/play-entry."""
+    return '/play/stream/play-entry' in str(stream.get('url', ''))
 
 
 def read_list(got):

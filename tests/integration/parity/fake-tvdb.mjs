@@ -3,10 +3,13 @@
 // IMDB id (login, /search/remoteid, /series/:id/episodes/default) and refuses what real TVDB refuses: a wrong API
 // key at login and any other call without the token (401), an unknown series (404). Its replies keep the layout of
 // real TVDB's, captured in tests/fixtures/tvdb/ (tests/unit/fake-tvdb-shape.test.ts holds it to them).
-// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired }]), asked[] }.
+// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired }]), asked[], logins[] (each login's
+// body) }. TVDB_SUBSCRIBER is a subscriber key that logs in only with its PIN (#327).
 
 const TOKEN = 'synthetic-tvdb-token';
 export const TVDB_KEY = 'synthetic-tvdb-key';
+/** A subscriber ("user-supported") key (#327): TVDB logs it in only with its PIN. */
+export const TVDB_SUBSCRIBER = { key: 'synthetic-tvdb-subscriber-key', pin: '4242' };
 const PAGE_SIZE = 500;
 
 /** A series record as real TVDB writes it (search and episodes replies), synthetic values. */
@@ -36,17 +39,22 @@ export async function createFakeTvdb(listen) {
   const shows = new Map(); // imdb id (with "tt") -> { id, name, episodes }
   const byId = new Map();
   const asked = [];
+  const logins = []; // each login's body, as sent
   let nextId = 900001;
   const url = await listen(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
+    // KaijuFlow can go away mid-request (a suite stops it with SIGKILL): an unanswered read must not end the suite.
+    const chunks = [];
+    try { for await (const c of req) chunks.push(c); } catch { return; }
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
     asked.push(`${req.method} ${path}`);
     const json = (status, x) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(x)); };
     const refuse = (status, message) => json(status, { status: 'failure', message, data: null });
     if (req.method === 'POST' && path === '/v4/login') {
-      let apikey;
-      try { apikey = JSON.parse(Buffer.concat(chunks).toString()).apikey; } catch { /* no body */ }
-      return apikey === TVDB_KEY ? json(200, { status: 'success', data: { token: TOKEN } }) : refuse(401, 'InvalidAPIKey: apikey invalid');
+      let apikey, body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString()); apikey = body.apikey; } catch { /* no body */ }
+      logins.push(body);
+      const subscriber = apikey === TVDB_SUBSCRIBER.key && body.pin === TVDB_SUBSCRIBER.pin;
+      return apikey === TVDB_KEY || subscriber ? json(200, { status: 'success', data: { token: TOKEN } }) : refuse(401, 'InvalidAPIKey: apikey invalid');
     }
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return json(401, { message: 'Unauthorized' });
     const remote = /^\/v4\/search\/remoteid\/([^/]+)$/.exec(path);
@@ -70,6 +78,7 @@ export async function createFakeTvdb(listen) {
     url,
     key: TVDB_KEY,
     asked,
+    logins,
     /** A show TVDB knows under this IMDB id, with its episodes ({ season, episode, aired: 'YYYY-MM-DD' }). */
     addShow(imdbId, name, episodes) {
       const show = { id: nextId++, name, episodes };

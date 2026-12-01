@@ -18,14 +18,6 @@ cp -a "$A4_ROOT/node_modules" "$A4_RUN_DIR/work/node_modules"
 cp "$A4_ROOT/tests/a4/synthetic.mjs" "$A4_RUN_DIR/work/synthetic.mjs"
 cp "$A4_ROOT/tests/a4/cache-restart.mjs" "$A4_RUN_DIR/work/cache-restart.mjs"
 mkdir -p "$A4_RUN_DIR/work/config" "$A4_RUN_DIR/work/assets" "$A4_RUN_DIR/work/ui"
-cp "$A4_ROOT/tests/a4/react-autosave.cjs" "$A4_RUN_DIR/work/ui/react-autosave.cjs"
-cp "$A4_ROOT/ui/.a4-hook.cjs" "$A4_RUN_DIR/work/ui/hook.cjs"
-mkdir -p "$A4_RUN_DIR/work/ui/node_modules"
-for pkg in react react-test-renderer react-is scheduler object-assign loose-envify; do
-  if [[ -d "$A4_ROOT/ui/node_modules/$pkg" ]]; then
-    cp -a "$A4_ROOT/ui/node_modules/$pkg" "$A4_RUN_DIR/work/ui/node_modules/$pkg"
-  fi
-done
 cp -a "$A4_ROOT/ui/public" "$A4_RUN_DIR/work/ui/public"
 chown -R nobody:nogroup "$A4_RUN_DIR/work"
 printf 'A4-ISO-000 PASS\n' > "$A4_RUN_DIR/app-import.started"
@@ -38,9 +30,5 @@ cache_status=0
 runuser -u nobody -- env -i PATH="$PATH" HOME="$A4_RUN_DIR/home" TMPDIR="$A4_RUN_DIR/tmp" \
   NODE_ENV=test A4_APP_ROOT="$A4_RUN_DIR/work" A4_CACHE_RESULTS="$A4_RUN_DIR/cache-results.json" \
   node "$A4_RUN_DIR/work/cache-restart.mjs" || cache_status=$?
-react_status=0
-runuser -u nobody -- env -i PATH="$PATH" HOME="$A4_RUN_DIR/home" TMPDIR="$A4_RUN_DIR/tmp" \
-  NODE_ENV=test A4_APP_ROOT="$A4_RUN_DIR/work" A4_UI_RESULTS="$A4_RUN_DIR/react-results.json" \
-  node "$A4_RUN_DIR/work/ui/react-autosave.cjs" || react_status=$?
-echo "A4: original behavior status=$behavior_status cache status=$cache_status React hook status=$react_status"
-[[ "$behavior_status" -eq 0 && "$cache_status" -eq 0 && "$react_status" -eq 0 ]]
+echo "A4: original behavior status=$behavior_status cache status=$cache_status"
+[[ "$behavior_status" -eq 0 && "$cache_status" -eq 0 ]]

@@ -378,22 +378,22 @@
 2026-11-24T12:23:50.720415314Z [KF-STEP] {"step":"fallback_group","ms":1,"ok":true,"t":"2026-11-24T12:23:50.720Z","ref":"tt0247102:4:4","candidates":3,"groups":5,"dev":true}
 2026-11-24T12:23:50.720429064Z 🔄 Created fallback group 178c49bd-c1b with 3 candidates
 2026-11-24T12:23:50.723894655Z [KF-STEP] {"step":"list_build","ms":5,"ok":true,"t":"2026-11-24T12:23:50.723Z","ref":"tt0247102:4:4","streams":4,"dev":true}
-2026-11-24T12:23:50.723998935Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] Head start: checking Best's Sources before a press
-2026-11-24T12:23:50.724081111Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] Starting — 3 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-11-24T12:23:50.723998935Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] Head start: checking Best's Sources before a press
+2026-11-24T12:23:50.724081111Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] Starting — 3 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
 2026-11-24T12:23:50.724212136Z [KF-STEP] {"step":"head_start","ms":0,"ok":true,"t":"2026-11-24T12:23:50.724Z","ref":"tt0247102:4:4","dev":true}
-2026-11-24T12:23:50.724670767Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #1]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-11-24T12:23:50.724701551Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #2]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/drunkenslug/nzb/aHR0cHM6Ly9kcnVua2Vuc2x1Zy5jb20...
-2026-11-24T12:23:50.724736056Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #3]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-11-24T12:23:50.724670767Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #1]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-11-24T12:23:50.724701551Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #2]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/drunkenslug/nzb/aHR0cHM6Ly9kcnVua2Vuc2x1Zy5jb20...
+2026-11-24T12:23:50.724736056Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #3]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-11-24T12:23:50.725955708Z [KF-STEP] {"step":"list","ms":5089,"ok":true,"t":"2026-11-24T12:23:50.725Z","ref":"tt0247102:4:4","cache":"miss","streams":4,"cpu_ms":573,"gc_ms":20,"gc_n":14,"loop_max_ms":60,"loop_p99_ms":0,"elu":0.06,"heap_mb":269,"dev":true}
-2026-11-24T12:23:51.075195881Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #1]   ✅ NZB downloaded (26811 bytes)
+2026-11-24T12:23:51.075195881Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #1]   ✅ NZB downloaded (26811 bytes)
 2026-11-24T12:23:51.078121746Z   [e4e44cf38aa3e911eed0381a1] 10 files (0 video, 4 archive)
 2026-11-24T12:23:51.078137906Z   [e4e44cf38aa3e911eed0381a1] Checking archive: e4e44cf38aa3e911eed0381a104185a5.part1.rar
 2026-11-24T12:23:51.078218848Z   [e4e44cf38aa3e911eed0381a1] 🔍 Inspecting archive header...
-2026-11-24T12:23:51.259229093Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #2]   ✅ NZB downloaded (27453 bytes)
+2026-11-24T12:23:51.259229093Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #2]   ✅ NZB downloaded (27453 bytes)
 2026-11-24T12:23:51.261106919Z   [e4e44cf38aa3e911eed0381a1] 10 files (0 video, 4 archive)
 2026-11-24T12:23:51.261116632Z   [e4e44cf38aa3e911eed0381a1] Checking archive: e4e44cf38aa3e911eed0381a104185a5.part1.rar
 2026-11-24T12:23:51.261117981Z   [e4e44cf38aa3e911eed0381a1] 🔍 Inspecting archive header...
-2026-11-24T12:23:51.753759144Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #3]   ✅ NZB downloaded (2513123 bytes)
+2026-11-24T12:23:51.753759144Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [grab #3]   ✅ NZB downloaded (2513123 bytes)
 2026-11-24T12:23:51.915129004Z   [health-check] NZB contains password metadata
 2026-11-24T12:23:51.918970354Z   [ikYsq73nIxeisGXyafaTiW47T] 102 files (0 video, 88 archive)
 2026-11-24T12:23:51.919007841Z   [ikYsq73nIxeisGXyafaTiW47T] Checking archive: ikYsq73nIxeisGXyafaTiW47TqEggrlyn4W.part001.rar
@@ -411,27 +411,27 @@
 2026-11-24T12:23:52.805776772Z   [e4e44cf38aa3e911eed0381a1] Checking 3 segments across 1 provider(s)
 2026-11-24T12:23:52.862835606Z   [ikYsq73nIxeisGXyafaTiW47T] → Blocked: Archive header unreadable
 2026-11-24T12:23:52.862947579Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":1108,"ok":false,"t":"2026-11-24T12:23:52.862Z","ref":"tt0247102:4:4","title":"Girlfriends.2000.S04.NTSC.3xDVD9.DD.5.1-RAiNY","status":"blocked","dev":true}
-2026-11-24T12:23:52.863019311Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] ❌ #3 not healthy (Archive header unreadable) — Girlfriends.2000.S04.NTSC.3xDVD9.DD.5.1-RAiNY
+2026-11-24T12:23:52.863019311Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] ❌ #3 not healthy (Archive header unreadable) — Girlfriends.2000.S04.NTSC.3xDVD9.DD.5.1-RAiNY
 2026-11-24T12:23:52.863983955Z   [e4e44cf38aa3e911eed0381a1] Result: 3/3 found (Newshosting (3/3))
 2026-11-24T12:23:52.864000390Z   [e4e44cf38aa3e911eed0381a1] → Verified: stored archive
 2026-11-24T12:23:52.864067439Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":1789,"ok":true,"t":"2026-11-24T12:23:52.864Z","ref":"tt0247102:4:4","title":"Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor","status":"verified_stored","dev":true}
-2026-11-24T12:23:52.864176011Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] 🚀 Submitting #1 Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor [NinjaCentral] to the Backend
-2026-11-24T12:23:52.864181182Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1] 🆕 Starting new stream preparation: Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor
-2026-11-24T12:23:52.864412009Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1]   💾 Using cached NZB from health check (26811 bytes)
+2026-11-24T12:23:52.864176011Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] 🚀 Submitting #1 Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor [NinjaCentral] to the Backend
+2026-11-24T12:23:52.864181182Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1] 🆕 Starting new stream preparation: Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor
+2026-11-24T12:23:52.864412009Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1]   💾 Using cached NZB from health check (26811 bytes)
 2026-11-24T12:23:52.864415856Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":0,"ok":true,"t":"2026-11-24T12:23:52.864Z","ref":"tt0247102:4:4","title":"Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor","dev":true}
 2026-11-24T12:23:52.864655552Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":0,"ok":true,"t":"2026-11-24T12:23:52.864Z","ref":"tt0247102:4:4","title":"Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor","wait_ms":0,"result":"not-scrambled","parts":0,"dev":true}
-2026-11-24T12:23:52.865204350Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1]   📤 Sending Source to AltMount (waits up to 15s)
+2026-11-24T12:23:52.865204350Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1]   📤 Sending Source to AltMount (waits up to 15s)
 2026-11-24T12:23:53.687267829Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":822,"ok":true,"t":"2026-11-24T12:23:53.687Z","ref":"tt0247102:4:4","title":"Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor","includes_upload":true,"job":"5","dev":true}
-2026-11-24T12:23:53.687280479Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1]   ✅ AltMount prepared the Source (streamable)
+2026-11-24T12:23:53.687280479Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1]   ✅ AltMount prepared the Source (streamable)
 2026-11-24T12:23:53.689158727Z [KF-STEP] {"step":"first_byte","source":"NinjaCentral","ms":2,"ok":true,"t":"2026-11-24T12:23:53.689Z","ref":"tt0247102:4:4","title":"Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor","job":"5","dev":true}
-2026-11-24T12:23:53.689524868Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1] ✅ Stream ready: Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor
-2026-11-24T12:23:53.689564350Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] ✅ Resolved in 3.0s — Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor [NinjaCentral]
-2026-11-24T12:23:53.689807722Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-24T12:23:53.689827762Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   3 checked · 2 healthy · 1 dead · 0 skipped · 3 grabbed · 3.0s
-2026-11-24T12:23:53.689841341Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
-2026-11-24T12:23:53.689854108Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-24T12:23:53.689891178Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   #1 [MKV · 161.79 MB] Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.R [NinjaCentral] → primary
-2026-11-24T12:23:53.689907419Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   #2 [MKV] Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.R [DrunkenSlug] → standby
-2026-11-24T12:23:53.689916213Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   #3 Girlfriends.2000.S04.NTSC.3xDVD9.DD.5.1-RAiNY [NinjaCentral] → dead
-2026-11-24T12:23:55.726934204Z 🎟️ /stream hit: kind=UF filename=ultimate-fallback q=[t] ua=Python-urllib/3.14
+2026-11-24T12:23:53.689524868Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] [prepare #1] ✅ Stream ready: Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor
+2026-11-24T12:23:53.689564350Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] ✅ Resolved in 3.0s — Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor [NinjaCentral]
+2026-11-24T12:23:53.689807722Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-24T12:23:53.689827762Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   3 checked · 2 healthy · 1 dead · 0 skipped · 3 grabbed · 3.0s
+2026-11-24T12:23:53.689841341Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
+2026-11-24T12:23:53.689854108Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-24T12:23:53.689891178Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   #1 [MKV · 161.79 MB] Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.R [NinjaCentral] → primary
+2026-11-24T12:23:53.689907419Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   #2 [MKV] Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.R [DrunkenSlug] → standby
+2026-11-24T12:23:53.689916213Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0247102:4:4]   #3 Girlfriends.2000.S04.NTSC.3xDVD9.DD.5.1-RAiNY [NinjaCentral] → dead
+2026-11-24T12:23:55.726934204Z 🎟️ /stream hit: kind=UF filename=play-entry q=[t] ua=Python-urllib/3.14
 2026-11-24T12:23:52.862782378Z   [ikYsq73nIxeisGXyafaTiW47T] ⚠️ Archive inspection failed (Newshosting): Article not found: 430 No Such Article

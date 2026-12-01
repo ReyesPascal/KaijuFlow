@@ -22,7 +22,7 @@ const rel = (file: string) => path.relative(SRC, file).split(path.sep).join('/')
 
 test('the Backend slot holds one Backend, AltMount', () => {
   const backends = fs.readdirSync(path.join(SRC, 'backends')).filter(f => f.endsWith('.ts')).sort();
-  assert.deepEqual(backends, ['altmount.ts', 'capabilities.ts', 'firstByte.ts', 'index.ts', 'nzbGrab.ts', 'sourceNzb.ts', 'types.ts']);
+  assert.deepEqual(backends, ['altmount.ts', 'altmountSetup.ts', 'capabilities.ts', 'firstByte.ts', 'index.ts', 'nzbGrab.ts', 'sourceNzb.ts', 'types.ts']);
   const index = fs.readFileSync(path.join(SRC, 'backends/index.ts'), 'utf8');
   assert.match(index, /return createAltmountBackend\(buildAltmountSettings\(\)\);/);
   assert.doesNotMatch(index, /nzbdav/i, 'getActiveBackend has no NzbDAV branch');
@@ -45,7 +45,7 @@ test('no NzbDAV client code is left', () => {
 
 // Retro of #16: callers ask what the Backend can do (its capabilities,
 // src/backends/capabilities.ts) rather than checking which Backend id is
-// selected, so turning a capability on (Ultimate Fallback for AltMount, done in #190)
+// selected, so turning a capability on (the Play entry for AltMount, done in #190)
 // touches only src/backends/.
 const ID_COMPARE_OWNERS = ['backends/', 'config/'];
 
@@ -81,7 +81,7 @@ test('only the shared step calls grabNzb', () => {
 
 // #200: the code stops saying NzbDAV. Only the code that reads what older versions
 // saved may name it: the config migrations and the dead marks' old flag name.
-const OLD_NAME_READERS = ['config/migrations.ts', 'config/playSettingsMigration.ts'];
+const OLD_NAME_READERS = ['config/migrations.ts', 'config/deletedSettingsMigration.ts'];
 
 test('no NzbDAV name in src/ outside the readers of old saved data', () => {
   const violations: string[] = [];

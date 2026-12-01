@@ -15,15 +15,16 @@ import { getActiveBackend, isSourceFailure, type Backend, type BackendSource } f
 import { getOrCreateStream, isPreparing, evictReadyByVideoPath, setPrepareFn, cleanupExpiredCache, isVideoPathBroken, markVideoPathBroken, clearVideoPathBroken, type PlaySource } from './streamCache.js';
 import { recall, keyOf, sourcesOf } from './sourceMemory.js';
 import { logPlayed, logPlayFailed } from '../utils/stepTiming.js';
+import { pressOf, type Press } from '../status/plays.js';
 import { getFallbackGroup } from './fallbackManager.js';
-import { getDeliveryLog, WebDav404Error, isUltimateFallbackActive } from './utils.js';
+import { getDeliveryLog, WebDav404Error, isPlayEntryActive } from './utils.js';
 import { episodeOf, episodeForTile, playContextOfTile, type PlayContext } from './playContext.js';
-import { claimSession, getSessionPromise, getSessionBackups, ultimateFallbackFromCandidates, walkFoundNothing, type UfBackupStream } from './ultimateFallback.js';
+import { claimSession, getSessionPromise, getSessionBackups, playEntryFromCandidates, walkFoundNothing, type PlayBackupStream } from './playEntry.js';
 import { requireHealthySource } from './playTimeCheck.js';
 import { WalkLimits, WALK_MAX_GRABS } from './walk.js';
 import { grabRelease, refusedBy } from './releaseGrab.js';
 import { encodeTileEnvelope, parseTilePayload } from './redirectHelpers.js';
-import { serveVideo, type InlineProxy } from './delivery.js';
+import { serveVideo } from './delivery.js';
 import { keepAlive } from './keepAlive.js';
 import { ProxyCircuitAbortError } from '../proxy.js';
 import { resolveBaseUrl } from '../utils/urlHelpers.js';
@@ -48,7 +49,7 @@ const STREAM_LOG_STATE_TTL_MS = 3_600_000; // 1 hour — evict stale entries to 
 // KaijuFlow (AUDIT.md finding 5): on a fresh play request, stop waiting for the
 // first source after this long and try the next one. The first source is NOT
 // cancelled or marked dead: it keeps preparing in the stream cache, so it is
-// ready next time. Only applies when Ultimate Fallback gives a next candidate.
+// ready next time. Only applies when the Play entry gives a next candidate.
 // PTP 1.0.2.1 gives up on a source at ~42 s (30 s soft + 12 s hard), so 25 s
 // leaves room for the backup. 0 disables.
 // The one exception to "the next Source is prepared only when the one being
@@ -157,7 +158,7 @@ function isClientDisconnect(error: unknown): boolean {
 // short-circuit seeks in inline-proxy mode so they skip library check.
 // Completely outside the cache pipeline — doesn't interfere with library checks.
 
-// It holds the video, not the Delivery method: every request is served with the method as it is now (#248).
+// It holds the video only: every request is served by the one Delivery (#248, #334).
 interface CachedDelivery { streamData: StreamData; timestamp: number; played: FallbackCandidate }
 const recentDeliveries = new Map<string, CachedDelivery>();
 
@@ -174,7 +175,9 @@ const playedLogged = new Set<string>();
 const PLAYED_LOG_TTL_MS = 15_000;
 
 /** The press's `played` step line (#242): this Source's video is served now. */
-function logPlayedOnce(req: Request, source: { title: string; indexerName?: string; flow?: string; proof?: string }, videoPath?: string): void {
+function logPlayedOnce(req: Request, source: { title: string; indexerName?: string; flow?: string; proof?: string }, videoPath?: string, press?: Press): void {
+  // The Status page's play (#329): this press played now (a repeat of an ended press is ignored there).
+  press?.played(source.title, source.indexerName);
   const entry = `${req.params.filename ?? '-'}::${typeof req.query.t === 'string' ? req.query.t : ''}::${source.title}`;
   if (playedLogged.has(entry)) return;
   playedLogged.add(entry);
@@ -182,13 +185,13 @@ function logPlayedOnce(req: Request, source: { title: string; indexerName?: stri
   logPlayed(source.title, source.indexerName, { flow: source.flow, proof: source.proof, video: videoPath?.split('/').pop() });
 }
 
-/** The lobby's line for a press of Best it serves, once per video in LOBBY_LOG_THROTTLE_MS (range probes and seeks repeat it). */
+/** The lobby's line for a press of the Play entry it serves, once per video in LOBBY_LOG_THROTTLE_MS (range probes and seeks repeat it). */
 function logLobbyServe(sessionKey: string, videoPath: string): void {
   const now = Date.now();
   const last = lobbyServeLogged.get(videoPath);
   if (last !== undefined && now - last < LOBBY_LOG_THROTTLE_MS) return;
   lobbyServeLogged.set(videoPath, now);
-  console.log(last === undefined ? `👑 Lobby: serving Ultimate-Fallback result for ${sessionKey}` : `👑 Lobby: cached resolve served (sk=${sessionKey})`);
+  console.log(last === undefined ? `▶️ Lobby: serving the Play entry's result for ${sessionKey}` : `▶️ Lobby: cached resolve served (sk=${sessionKey})`);
 }
 
 // ============================================================================
@@ -202,7 +205,7 @@ class WalkLimitError extends Error {
 }
 
 /**
- * The grab of a clicked list entry's walk-on (ADR 0004, "The walk's grabs", #255): Best's Walk's grab of a Release
+ * The grab of a clicked list entry's walk-on (ADR 0004, "The walk's grabs", #255): The Play entry's Walk's grab of a Release
  * (grabRelease, #300: its fastest indexer's NZB, another's when that fetch fails), under the walk's limits. A Release
  * every indexer of which refused earlier in the walk, or one past its 30 grabs, is not grabbed (WalkLimitError). Every
  * Source gone or bad is a Source failure (dead for every episode); a refusal skips the indexer for the rest of the walk,
@@ -281,7 +284,7 @@ export async function prepareStream(playSource: PlaySource, play?: PlayContext, 
 
   // Steps 1-3: hand the Source to the Backend and wait for its video, with no time limit of KaijuFlow's
   // (AltMount's prepare timeout is the limit; keep-alive answers the player meanwhile).
-  // The grab sorts the indexer's answer as Best's Walk does (ADR 0004); the check and the Backend use its NZB.
+  // The grab sorts the indexer's answer as the Play entry's Walk does (ADR 0004); the check and the Backend use its NZB.
   // A Release (#300): the Source whose NZB was fetched is the one checked and handed over.
   const grabbed = await grabForWalk(playSource, walk, play, logPrefix);
   const fetched: BackendSource = { ...source, nzbUrl: grabbed.nzbUrl, indexerName: grabbed.indexerName, searchExitIp: grabbed.searchExitIp ?? searchExitIp };
@@ -414,7 +417,6 @@ function dedupKey(backend: Backend, candidate: { nzbUrl: string; title: string }
 export async function handleStream(
   req: Request,
   res: ExpressResponse,
-  proxyFn?: InlineProxy,
 ): Promise<void> {
   const backend = getActiveBackend();
   // Express returns string[] for repeated query keys (`?t=a&t=b`). Take the
@@ -428,7 +430,7 @@ export async function handleStream(
   // Tile URL is a single base64url-JSON envelope under `?t=`. iOS / Infuse
   // handoff truncates URLs at the first `&`, so all tile state is packed
   // into one query param. The envelope schema differs per tile type
-  // (regular result tile vs UF lobby tile) but the encoding mechanism is
+  // (regular result tile vs Play entry lobby tile) but the encoding mechanism is
   // uniform; `parseTilePayload` runs all per-field type guards in one place
   // and returns a typed object the handler destructures cleanly.
   let nzbUrl: string;
@@ -445,20 +447,20 @@ export async function handleStream(
   let tPackCi: number | undefined;
   // Search-time exit IP sourced from the FBG candidate (if `idx` points to one)
   // or the envelope's `ip` field. Hydrates the sentinel candidate built below so
-  // verifyProxyCircuit has a baseline when the FBG is missing (UF disabled, no
+  // verifyProxyCircuit has a baseline when the FBG is missing (the Play entry off, no
   // `fbg` in URL, or group TTL expired).
   let tPackSearchExitIp: string | undefined;
   // The clicked Release's Sources on every indexer (#300), from its fallback group.
   let clickedSources: ReleaseSource[] | undefined;
-  const isUfTilePath = req.params.filename === 'ultimate-fallback';
+  const isPlayEntryPath = req.params.filename === 'play-entry';
   const payload = parseTilePayload(typeof req.query.t === 'string' ? req.query.t : undefined);
   fallbackGroupId = payload.fbg;
   tPackSessionKey = payload.sk;
   tPackRc = payload.rc;
   tPackCi = payload.ci;
-  if (isUfTilePath) {
-    // UF tile carries only sk + fbg (+ rc/ci on redirect). The lobby block
-    // below uses sessionKey to find an existing UF session promise.
+  if (isPlayEntryPath) {
+    // Play entry carries only sk + fbg (+ rc/ci on redirect). The lobby block
+    // below uses sessionKey to find an existing Play entry session promise.
     nzbUrl = '';
     title = '';
     indexerName = '';
@@ -483,10 +485,10 @@ export async function handleStream(
   const userPick = tPackUserPick;
   const sessionKey = tPackSessionKey;
 
-  // UF tile clicks send only `sk` (no nzb/title) and rely on the lobby block below.
+  // Play entry clicks send only `sk` (no nzb/title) and rely on the lobby block below.
   // Regular requests must still provide nzb+title.
-  const isUfTileRequest = !userPick && !!sessionKey && !nzbUrl && isUltimateFallbackActive();
-  if (!isUfTileRequest && (!nzbUrl || !title)) {
+  const isPlayEntryRequest = !userPick && !!sessionKey && !nzbUrl && isPlayEntryActive();
+  if (!isPlayEntryRequest && (!nzbUrl || !title)) {
     res.status(400).send('Missing required parameters: nzb, title');
     return;
   }
@@ -498,7 +500,7 @@ export async function handleStream(
   const isSeasonPackRequest = (tPackSp ?? req.query.sp) === '1';
 
   // Build the list of candidates to try (primary first, then fallbacks).
-  // Skip the initial candidate when nzbUrl/title are empty (UF tile request case):
+  // Skip the initial candidate when nzbUrl/title are empty (Play entry request case):
   // a sentinel with empty fields would cause prepareStream to scan the library root
   // if it survived past the fbg-expansion block (e.g. when fbg is set but the group
   // has expired).
@@ -507,7 +509,7 @@ export async function handleStream(
     candidates.push({ nzbUrl, title, indexerName, isSeasonPack: isSeasonPackRequest, searchExitIp: tPackSearchExitIp, sources: clickedSources });
   }
 
-  const fallbackEnabled = isUltimateFallbackActive();
+  const fallbackEnabled = isPlayEntryActive();
 
   // Check whether this request should produce detailed logs.
   // During fallback processing, a single stream title may generate multiple
@@ -519,8 +521,7 @@ export async function handleStream(
     const group = getFallbackGroup(fallbackGroupId);
     if (group) {
       // Walk from clicked index through end of group, then wrap to top through
-      // clicked-1 — every untried candidate gets a turn. Same wrap-from-clicked
-      // walk for both userPickFallback='fallback-chain' and 'uf-lobby' modes.
+      // clicked-1 — every untried candidate gets a turn.
       candidates.length = 0;
       const clickedIdx = group.candidates.findIndex(
         c => c.nzbUrl === nzbUrl && c.title === title
@@ -529,7 +530,7 @@ export async function handleStream(
         candidates.push(...group.candidates.slice(clickedIdx));
         candidates.push(...group.candidates.slice(0, clickedIdx));
       } else {
-        // Clicked NZB not found in group — push sentinel (skip empty for UF tile
+        // Clicked NZB not found in group — push sentinel (skip empty for Play entry
         // requests) + all group candidates so the chain still has something to walk.
         if (nzbUrl && title) candidates.push({ nzbUrl, title, indexerName, isSeasonPack: isSeasonPackRequest, searchExitIp: tPackSearchExitIp, sources: clickedSources });
         candidates.push(...group.candidates);
@@ -551,6 +552,16 @@ export async function handleStream(
   const candidateStart = maxCandidates > 0
     ? Math.min(Math.max(0, safeNum(tPackCi) ?? 0), maxCandidates - 1)
     : 0;
+  // The Status page's play (#329): this request's press, the one open for its title or a new one.
+  const press = pressOf({
+    key: sessionKey || candidates[0]?.nzbUrl || nzbUrl || 'unknown',
+    sessionKey: sessionKey || play?.sessionKey,
+    title: play?.flow ? (play.season !== undefined && play.episode !== undefined
+      ? `${play.flow.name}, S${String(play.season).padStart(2, '0')}E${String(play.episode).padStart(2, '0')}`
+      : `${play.flow.name}${play.flow.year ? ` (${play.flow.year})` : ''}`) : (candidates[0]?.title || title || 'A title'),
+    releases: [...candidates, ...(fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.candidates ?? [] : [])].map(c => c.title),
+    fresh: redirectCount === 0 && candidateStart === 0,
+  });
   if (redirectCount > 0 || candidateStart > 0) {
     console.log(`📦 Decoded rc=${redirectCount} ci=${candidateStart} from t-envelope`);
   }
@@ -565,7 +576,7 @@ export async function handleStream(
   // walked past the click), so we don't gate on the clicked NZB's dead state; the cache hit is
   // already a known-good resolution.
   const isFreshRequest = candidateStart === 0;
-  if (isFreshRequest && candidates.length > 0 && !isUfTileRequest) {
+  if (isFreshRequest && candidates.length > 0 && !isPlayEntryRequest) {
     {
       const key = dedupKey(backend, candidates[0], play);
       const cached = recentDeliveries.get(key);
@@ -577,31 +588,31 @@ export async function handleStream(
         // no library check, no submission. If the file is gone we fall through
         // to a fresh candidate loop via the live videoPathExists gate above.
         if (verbose) console.log(`📦 Stream dedup hit (delivered ${Math.round((Date.now() - cached.timestamp) / 1000)}s ago)`);
-        logPlayedOnce(req, cached.played, cached.streamData.videoPath);
-        await serveVideo(req, res, cached.streamData, proxyFn);
+        logPlayedOnce(req, cached.played, cached.streamData.videoPath, press);
+        await serveVideo(req, res, cached.streamData);
         return;
       }
     }
   }
 
-  // ── Ultimate-Fallback Lobby ─────────────────────────────────────────
-  // When Ultimate-Fallback is active and the user didn't explicitly pick a
+  // ── Play entry lobby ─────────────────────────────────────────
+  // When the Play entry is active and the user didn't explicitly pick a
   // stream tile (user_pick=1), await its session promise instead of starting
   // our own Backend submission. Self-redirect keeps ExoPlayer alive.
-  // Set when Best's Walk ended with no Source to play (GLOSSARY: Walk): the press then shows the failure video, it
+  // Set when the Play entry's Walk ended with no Source to play (GLOSSARY: Walk): the press then shows the failure video, it
   // does not walk the list a second time (#228).
   let walkFoundNoSource = false;
-  if (!userPick && isUltimateFallbackActive() && sessionKey) {
+  if (!userPick && isPlayEntryActive() && sessionKey) {
     // No session for this title (no Head start: off, stopped by a newer list request, or a player that only
-    // asks at play): Best starts here, so the await-flow below picks up the new session promise.
+    // asks at play): The Play entry starts here, so the await-flow below picks up the new session promise.
     if (!getSessionPromise(sessionKey)) {
       const group = fallbackGroupId ? getFallbackGroup(fallbackGroupId) : undefined;
       if (!group?.candidates?.length) {
-        console.log(`👑 UF tile click but no fallback group (sk=${sessionKey}, fbg=${fallbackGroupId}) — falling through`);
+        console.log(`▶️ Play entry pressed but no fallback group (sk=${sessionKey}, fbg=${fallbackGroupId}) — falling through`);
       } else {
-        console.log(`👑 UF fired on tile click [${sessionKey}]`);
+        console.log(`▶️ Play entry walk began on the press [${sessionKey}]`);
         // Its Walk reads the list's play context, so it looks for the episode the Head start would have (#246).
-        ultimateFallbackFromCandidates(group.context, group.candidates, globalConfig.ultimateFallback!).catch(err => console.error('❌ Ultimate-Fallback error (on-tile-selection):', err));
+        playEntryFromCandidates(group.context, group.candidates, globalConfig.play!).catch(err => console.error('❌ Play entry error (on-tile-selection):', err));
       }
     }
     const sessionPromise = getSessionPromise(sessionKey);
@@ -619,23 +630,23 @@ export async function handleStream(
 
         // Verify the cached primary still exists on the Backend before serving. The broken-path marker short-circuits
         // when /v has just observed a 4xx/5xx (PROPFIND lies for evicted content
-        // whose directory entry persists). Falls through to UF backups / fresh
+        // whose directory entry persists). Falls through to Play entry backups / fresh
         // resolution if either signal says the file is gone.
         if (isVideoPathBroken(streamData.videoPath) || !await backend.stillPrepared(streamData.videoPath)) {
           throw new Error('Primary path no longer available');
         }
 
-        // Ultimate-Fallback resolved — deliver the stream
+        // The Play entry resolved — deliver the stream
         logLobbyServe(sessionKey, streamData.videoPath);
         if (streamData.sourceTitle) {
           const fromGroup = fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.candidates.find(c => c.title === streamData.sourceTitle) : undefined;
-          logPlayedOnce(req, { title: streamData.sourceTitle, indexerName: fromGroup?.indexerName, flow: fromGroup?.flow, proof: fromGroup?.proof }, streamData.videoPath);
+          logPlayedOnce(req, { title: streamData.sourceTitle, indexerName: fromGroup?.indexerName, flow: fromGroup?.flow, proof: fromGroup?.proof }, streamData.videoPath, press);
         }
-        await serveVideo(req, res, streamData, proxyFn);
+        await serveVideo(req, res, streamData);
         return;
       } catch (err) {
         // Two reasons we land here:
-        //   1. Primary path went dead mid-session — the UF tile block below
+        //   1. Primary path went dead mid-session — the Play entry block below
         //      iterates the session's vetted backups and serves the next one.
         //   2. Session promise rejected (all candidates exhausted) — no
         //      backups to fall back to; the single-attempt path below kicks in.
@@ -643,43 +654,44 @@ export async function handleStream(
         // first case; only log here for the second.
         walkFoundNoSource = walkFoundNothing(err);
         if ((err as Error).message !== 'Primary path no longer available') {
-          console.log(`👑 Lobby: session ended without resolution — falling through to single attempt`);
+          console.log(`▶️ Lobby: session ended without resolution — falling through to single attempt`);
         }
       }
     }
   }
 
-  // UF tile request (no nzb/title in URL). If the Lobby's primary is unavailable,
-  // iterate the session's UF-vetted backup streams and serve the first whose
+  // Play entry request (no nzb/title in URL). If the Lobby's primary is unavailable,
+  // iterate the session's Play-entry-vetted backup streams and serve the first whose
   // videoPath still exists on the Backend — no candidate loop, no re-submit, no TTL
   // coupling. /v's _fb param bounces back to this tile URL on mid-stream break,
   // which re-enters here and picks the next backup (previous now missing).
-  if (isUfTileRequest) {
-    const ufBackups = sessionKey ? getSessionBackups(sessionKey) : null;
-    let usable: UfBackupStream | undefined;
-    for (const b of ufBackups?.backupStreams ?? []) {
+  if (isPlayEntryRequest) {
+    const playBackups = sessionKey ? getSessionBackups(sessionKey) : null;
+    let usable: PlayBackupStream | undefined;
+    for (const b of playBackups?.backupStreams ?? []) {
       if (isVideoPathBroken(b.videoPath)) continue;
       if (await backend.stillPrepared(b.videoPath)) { usable = b; break; }
     }
     if (usable) {
       const idxTag = usable.candidateIndex !== undefined ? `#${usable.candidateIndex} ` : '';
-      console.log(`👑 Ultimate-Fallback [${sessionKey}] Primary path no longer available — falling back to backup: ${idxTag}${usable.title} [${usable.indexerName}]`);
-      await serveVideo(req, res, usable, proxyFn);
+      console.log(`▶️ Play entry [${sessionKey}] Primary path no longer available — falling back to backup: ${idxTag}${usable.title} [${usable.indexerName}]`);
+      await serveVideo(req, res, usable);
       return;
     }
     if (walkFoundNoSource) {
-      console.log(`👑 UF tile: Best's Walk found no Source to play (sk=${sessionKey}) — serving failure video`);
+      console.log(`▶️ Play entry: its Walk found no Source to play (sk=${sessionKey}) — serving failure video`);
+      press.didNotPlay();
       await sendFailureVideo(req, res);
       return;
     }
-    // Fall-through: after UF-vetted backups exhausted, redirect to the first
+    // Fall-through: after Play-entry-vetted backups exhausted, redirect to the first
     // untried fallback-group candidate. Encoded as the canonical tile
     // envelope so the handler's user-pick path takes over (presence of
     // url/title/indexer in the payload implies user-pick); sequential
     // iteration walks the rest of the chain in one handleStream invocation,
     // skipping broken candidates via prepareStream's library-pre-check + dedup.
     const groupForFallthrough = fallbackGroupId ? getFallbackGroup(fallbackGroupId) : undefined;
-    const triedUrls = ufBackups?.backupUrls ?? new Set<string>();
+    const triedUrls = playBackups?.backupUrls ?? new Set<string>();
     const nextCandidate = (groupForFallthrough?.candidates ?? []).find(c => !triedUrls.has(c.nzbUrl));
     if (nextCandidate && groupForFallthrough) {
       const remaining = groupForFallthrough.candidates.filter(c => !triedUrls.has(c.nzbUrl)).length;
@@ -688,7 +700,7 @@ export async function handleStream(
         url: nextCandidate.nzbUrl,
         title: nextCandidate.title,
         indexer: nextCandidate.indexerName,
-        // Carry the resolved type so a UF-enabled install whose fallback group
+        // Carry the resolved type so an install whose fallback group
         // is later evicted still files this candidate under the right category.
         ...(contentType === 'movie' || contentType === 'series' ? { ty: contentType } : {}),
         ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
@@ -696,21 +708,22 @@ export async function handleStream(
         ...(nextCandidate.isSeasonPack ? episodeForTile(groupForFallthrough.context) : {}),
       });
       const fallthroughUrl = new URL(`${resolveBaseUrl(req)}${req.baseUrl}/stream/${filename}?t=${fallthroughT}`);
-      console.log(`👑 UF tile: ${ufBackups?.backupStreams?.length ?? 0} UF backup(s) exhausted — falling through to fallback group (${remaining} candidate(s) remaining)`);
+      console.log(`▶️ Play entry: ${playBackups?.backupStreams?.length ?? 0} Play entry backup(s) exhausted — falling through to fallback group (${remaining} candidate(s) remaining)`);
       res.redirect(302, fallthroughUrl.href);
       return;
     }
 
-    const backupCount = ufBackups?.backupStreams?.length ?? 0;
+    const backupCount = playBackups?.backupStreams?.length ?? 0;
     const sessionExists = sessionKey ? getSessionPromise(sessionKey) !== null : false;
     if (backupCount > 0) {
-      console.log(`👑 UF tile: ${backupCount} backup(s) checked but all broken — serving failure video`);
+      console.log(`▶️ Play entry: ${backupCount} backup(s) checked but all broken — serving failure video`);
     } else if (sessionExists) {
-      console.log(`👑 UF tile: session active but no backups produced (sk=${sessionKey}) — serving failure video`);
+      console.log(`▶️ Play entry: session active but no backups produced (sk=${sessionKey}) — serving failure video`);
     } else {
-      console.log(`👑 UF tile: no session for sk=${sessionKey} (expired or never triggered) — serving failure video`);
+      console.log(`▶️ Play entry: no session for sk=${sessionKey} (expired or never triggered) — serving failure video`);
     }
-    await sendFailureVideo(req, res);
+    press.didNotPlay();
+      await sendFailureVideo(req, res);
     return;
   }
 
@@ -718,22 +731,16 @@ export async function handleStream(
   const logDeadSkips = !deadSkipLoggedGroups.has(deadSkipKey);
 
   // Build candidate order.
-  // user_pick + UF enabled: honor the click, try only that NZB, fall into UF lobby on failure.
-  // Otherwise (UF tile click / lobby fall-through): prefer UF's pre-vetted backups, then
+  // user_pick: a failed list entry walks on down the list, the only way (#190, #332).
+  // Otherwise (Play entry click): prefer the Play entry's pre-vetted backups, then
   // resume sequential from after the last vetted URL.
-  const ufLobbyAvailable = isUltimateFallbackActive();
   const sessionBackups = sessionKey ? getSessionBackups(sessionKey) : null;
-  // What a failed list entry does: walk on down the list (the default, #190) or fall into the Best entry.
-  const userPickMode = globalConfig.ultimateFallback?.userPickFallback ?? 'fallback-chain';
   if (userPick && redirectCount === 0) {
-    console.log(`🎯 User-pick attempt: userPickFallback=${userPickMode}, sk=${sessionKey || 'none'}, fbg=${fallbackGroupId || 'none'}`);
+    console.log(`🎯 User-pick attempt: sk=${sessionKey || 'none'}, fbg=${fallbackGroupId || 'none'}`);
   }
   const candidateOrder: number[] = [];
-  if (userPick && ufLobbyAvailable && userPickMode !== 'fallback-chain') {
-    candidateOrder.push(candidateStart);
-  } else if (userPick && userPickMode === 'fallback-chain') {
-    // Walk results from clicked through end. Skip the vetted-backup-priority
-    // branch — sequential order is what the user opted into.
+  if (userPick) {
+    // Walk results from clicked through end. Skip the vetted-backup-priority branch.
     for (let i = candidateStart; i < maxCandidates; i++) candidateOrder.push(i);
   } else if (sessionBackups?.backupUrls?.size && candidates.length > 0) {
     for (let i = candidateStart; i < maxCandidates; i++) {
@@ -766,8 +773,8 @@ export async function handleStream(
     if (candidate !== dedupCandidate) {
       recentDeliveries.set(dedupKey(backend, candidate, play), { streamData, timestamp: Date.now(), played: candidate });
     }
-    logPlayedOnce(req, candidate, streamData.videoPath);
-    await serveVideo(req, res, streamData, proxyFn);
+    logPlayedOnce(req, candidate, streamData.videoPath, press);
+    await serveVideo(req, res, streamData);
   };
 
   // The first Source the first-Source switch left preparing (#192), to go back to if every later one fails.
@@ -835,7 +842,7 @@ export async function handleStream(
       const streamData = waited.value;
 
       if (i > 0) {
-        console.log(`👑 Backup stream loaded [${i + 1}/${maxCandidates}]: ${candidate.title} [${candidate.indexerName}]`);
+        console.log(`▶️ Backup stream loaded [${i + 1}/${maxCandidates}]: ${candidate.title} [${candidate.indexerName}]`);
       }
 
       await deliver(candidate, streamData);
@@ -871,36 +878,13 @@ export async function handleStream(
       const err = error as Error;
       console.error(`\u274C Stream failed [${i + 1}/${maxCandidates}] ${candidate.title}: ${err.message}`);
       logPlayFailed(candidate.title, candidate.indexerName, err);
-
-      // User-pick failure: fall straight into the UF lobby instead of walking the candidate chain.
-      // The user explicitly chose this NZB; when it fails, UF's pre-vetted pool is the fallback.
-      if (
-        userPick
-        && sessionKey
-        && isUltimateFallbackActive()
-        && userPickMode === 'uf-lobby'
-        && keep.canRedirect()
-        && !res.headersSent
-      ) {
-        // Site 4 of 6: build a fresh UF envelope so sk + fbg + rc all survive
-        // iOS handoff (single `t` query param, no `&` after the path).
-        const lobbyT = encodeTileEnvelope({
-          sk: sessionKey,
-          ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
-          rc: redirectCount + 1,
-        });
-        const lobbyUrl = new URL(`${resolveBaseUrl(req)}${req.baseUrl}/stream/ultimate-fallback?t=${lobbyT}`);
-        console.log(`👑 User-pick failed — redirecting to UF lobby (rc=${redirectCount + 1})`);
-        res.redirect(302, lobbyUrl.href);
-        return;
-      }
     }
   }
 
   // In walk-on mode, every Source after the first-Source switch failed while the clicked Source is still preparing
   // (or became ready meanwhile): go back to it instead of the failure video. Wait for it in this request's time,
-  // else a self-redirect resumes at it. The UF-lobby order below keeps its redirect behavior.
-  if (userPick && userPickMode === 'fallback-chain' && (candidateStart > 0 || warming !== undefined)
+  // else a self-redirect resumes at it.
+  if (userPick && (candidateStart > 0 || warming !== undefined)
     && !circuitAborted && !res.headersSent && !req.socket.destroyed) {
     const first = candidates[0];
     const recalled = recall(first, play);
@@ -922,35 +906,13 @@ export async function handleStream(
     }
   }
 
-  // User-pick loop exhausted without serving (e.g. the clicked NZB was dead-cached and
-  // `continue`d past the catch-block's lobby redirect). Fall into the UF lobby as the
-  // final fallback before the failure video. Only fires when userPickFallback='uf-lobby'.
-  if (
-    userPick
-    && sessionKey
-    && isUltimateFallbackActive()
-    && userPickMode === 'uf-lobby'
-    && keep.canRedirect()
-    && !res.headersSent
-  ) {
-    // Site 5 of 6: same fresh-envelope pattern as site 4.
-    const lobbyT = encodeTileEnvelope({
-      sk: sessionKey,
-      ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
-      rc: redirectCount + 1,
-    });
-    const lobbyUrl = new URL(`${resolveBaseUrl(req)}${req.baseUrl}/stream/ultimate-fallback?t=${lobbyT}`);
-    console.log(`👑 User-pick exhausted — redirecting to UF lobby (rc=${redirectCount + 1})`);
-    res.redirect(302, lobbyUrl.href);
-    return;
-  }
-
   // All candidates exhausted -- serve the 3-hour failure video. The long duration
   // ensures Stremio never considers the episode "completed", so it won't mark it
   // as watched or auto-advance to the next episode. The user sees the
   // "Stream Unavailable" message and goes back to the stream list manually.
   console.error(`\u274C All ${maxCandidates} candidate(s) exhausted, serving failure video`);
   if (!res.headersSent) {
-    await sendFailureVideo(req, res);
+    press.didNotPlay();
+      await sendFailureVideo(req, res);
   }
 }

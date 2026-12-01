@@ -1,6 +1,6 @@
 ---
 id: warm-lists-slow-2026-11-13
-title: Warm lists were as slow as cold ones on 2026-11-13, on KaijuFlow and Usenet Ultimate.
+title: Warm lists were as slow as cold ones on 2026-11-13, on KaijuFlow and upstream.
 kind: slow play
 step: health_batch
 whose: unknown
@@ -29,7 +29,7 @@ seen:
 
 ## What the viewer saw
 
-Warm lists as slow as cold ones: Interstellar 12 to 13 s warm, Dune 11 to 17 s, Game of Thrones S02E03 9 to 22 s, on KaijuFlow and Usenet Ultimate (archived baseline).
+Warm lists as slow as cold ones: Interstellar 12 to 13 s warm, Dune 11 to 17 s, Game of Thrones S02E03 9 to 22 s, on KaijuFlow and upstream (archived baseline).
 
 ## Signs
 

@@ -31,6 +31,13 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile original application without starting it
         run: npm run build
+      # The browser suites (ui-*.mjs, #324) load the built settings app and run Playwright's Chromium.
+      - name: Build the settings app
+        run: |
+          npm ci --prefix ui --no-audit --no-fund
+          npm run build:ui
+      - name: Install Playwright's Chromium and its system libraries
+        run: npx playwright install --with-deps chromium-headless-shell
       - name: Isolation proof, negative gate injection, and synthetic behavior
         id: a4
         continue-on-error: true

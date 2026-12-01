@@ -19,6 +19,7 @@ import http from 'http';
 import { createHash } from 'crypto';
 import { config } from './config/index.js';
 import { requestContext } from './requestContext.js';
+import { configuredBaseUrl } from './utils/urlHelpers.js';
 
 /**
  * Deterministic short hash of a proxy egress IP. Used as the stable stamp on
@@ -76,11 +77,8 @@ function isProxyEnabled(): boolean {
 
 /**
  * Check whether proxy is enabled for a specific indexer.
- * Two cases force-bypass the HTTP proxy at every layer (search, grab,
+ * One case force-bypasses the HTTP proxy at every layer (search, grab,
  * the Walk's grab, health-check):
- *  - Zyclops-routed indexers: Zyclops IS the proxy for that indexer, so an
- *    HTTP proxy on top would create a double-tunnel and a search/grab IP
- *    mismatch the verifier can't reason about.
  *  - The built-in EasyNews indexer: its searcher, /nzb route, and /resolve
  *    route all call easynews.com directly with no proxy agent attached. The
  *    HTTP proxy is never on the wire for EasyNews traffic, so verifyProxyCircuit
@@ -91,7 +89,6 @@ function isProxyEnabled(): boolean {
 function isProxyEnabledForIndexer(indexerName: string): boolean {
   if (config.proxyMode === 'disabled' || !config.proxyMode) return false;
   const indexer = config.indexers?.find(i => i.name === indexerName);
-  if (indexer?.zyclops?.enabled) return false;
   if (!indexer && indexerName.toLowerCase() === 'easynews') return false;
   const indexerMap = config.proxyIndexers;
   if (!indexerMap) return true; // default: all indexers proxied
@@ -132,7 +129,7 @@ function isDirectUrl(targetUrl: string): boolean {
 /**
  * Hide the addon's own deployment hostname in proxy log lines so a shared log
  * doesn't expose the operator's public URL. Indexer hostnames pass through
- * unchanged; only the live request's baseUrl or env-configured BASE_URL
+ * unchanged; only the live request's baseUrl or the configured base URL
  * is redacted.
  */
 function redactOwnHost(hostname: string): string {
@@ -140,9 +137,10 @@ function redactOwnHost(hostname: string): string {
     const reqBase = requestContext.getStore()?.baseUrl;
     if (reqBase && new URL(reqBase).hostname === hostname) return '<addon>';
   } catch { /* ignore parse errors */ }
-  if (process.env.BASE_URL) {
+  const configured = configuredBaseUrl();
+  if (configured) {
     try {
-      if (new URL(process.env.BASE_URL).hostname === hostname) return '<addon>';
+      if (new URL(configured).hostname === hostname) return '<addon>';
     } catch { /* ignore */ }
   }
   return hostname;
@@ -158,42 +156,6 @@ function getProxyAgent(): HttpsProxyAgent<string> {
     startKeepalive();
   }
   return proxyAgent;
-}
-
-/**
- * Test connectivity through the HTTP proxy.
- * Returns the exit IP if successful.
- */
-export async function testProxyConnection(proxyUrl?: string): Promise<{ connected: boolean; ip?: string; error?: string }> {
-  const url = proxyUrl || config.proxyUrl || PROXY_DEFAULT_URL;
-  try {
-    const agent = new HttpsProxyAgent(url);
-    const res = await new Promise<{ ip: string }>((resolve, reject) => {
-      const req = https.request({
-        hostname: 'api.ipify.org',
-        path: '/?format=json',
-        method: 'GET',
-        agent,
-        timeout: 10000,
-      }, (res) => {
-        const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
-        res.on('end', () => {
-          try {
-            const data = JSON.parse(Buffer.concat(chunks).toString());
-            resolve({ ip: data.ip || PROBE_UNKNOWN });
-          } catch { reject(new Error('Invalid response')); }
-        });
-        res.on('error', reject);
-      });
-      req.on('timeout', () => { req.destroy(); reject(new Error('Proxy connectivity probe timed out after 10s')); });
-      req.on('error', reject);
-      req.end();
-    });
-    return { connected: true, ip: res.ip };
-  } catch (error) {
-    return { connected: false, error: (error as Error).message };
-  }
 }
 
 /**
@@ -518,7 +480,7 @@ async function waitForVerify(flight: VerifyFlight, stop?: AbortSignal): Promise<
 function fanOutRotationClears(): void {
   void import('./addon/index.js').then(m => m.clearSearchCache?.()).catch(err => console.warn('🔒 ⚠️ clearSearchCache failed:', err?.message));
   void import('./play/fallbackManager.js').then(m => m.clearFallbackGroups?.()).catch(err => console.warn('🔒 ⚠️ clearFallbackGroups failed:', err?.message));
-  void import('./play/ultimateFallback.js').then(m => m.cancelAllUltimateFallbacks?.()).catch(err => console.warn('🔒 ⚠️ cancelAllUltimateFallbacks failed:', err?.message));
+  void import('./play/playEntry.js').then(m => m.cancelAllPlayEntryWalks?.()).catch(err => console.warn('🔒 ⚠️ cancelAllPlayEntryWalks failed:', err?.message));
 }
 
 /**
@@ -528,7 +490,7 @@ function fanOutRotationClears(): void {
  *
  * `expectedIp` is the IP that was live when the search producing this grab ran.
  * It must be supplied by the caller (read from `result.searchExitIp` for a
- * grab, or from the CandidateState for an Ultimate Fallback submit). Per-result
+ * grab, or from the CandidateState for a Play entry submit). Per-result
  * binding is what protects against a newer search overwriting a global baseline
  * between rotation and grab.
  *
@@ -585,7 +547,7 @@ export async function verifyProxyCircuit(targetUrl: string, label: string, index
 
   // Concurrent verifies with the same expectedIp share one probe (saves a redundant
   // ipify round-trip), but the success log lives OUTSIDE this dedup so every caller
-  // emits one log line with its own label. Without that lift, a multi-candidate UF
+  // emits one log line with its own label. Without that lift, a multi-candidate Play entry
   // run only logs the first caller's verify and the rest pass through silently.
   let flight = verifyInflight.get(expectedIp);
   if (!flight) {

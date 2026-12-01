@@ -21,7 +21,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { StreamData, ReleaseSource } from './types.js';
 import { BACKEND_ID } from '../backends/types.js';
-import { config as globalConfig } from '../config/index.js';
+import { READY_MEMORY_TTL_SECONDS, DEAD_MEMORY_MAX_MB } from '../config/fixedValues.js';
 import { episodeOf, type PlayContext } from './playContext.js';
 import { pruneIndexerUnavailableMarks, MULTI_EPISODE_BLOCKED_ERROR } from './utils.js';
 
@@ -122,19 +122,15 @@ const deadMarks = new Map<string, DeadNzbEntry>();
 const isActiveBackendEntry = (e: ReadyEntry): boolean => e.backend === BACKEND_ID;
 const isTimeoutMark = (e: DeadNzbEntry): boolean => (e.error as { isTimeout?: boolean }).isTimeout === true;
 const isEpisodeMark = (e: DeadNzbEntry): boolean => (e.error as { isEpisodeSpecific?: boolean }).isEpisodeSpecific === true;
-/** A timed-out mark is kept only for this run when the owner turned off remembering timeouts. */
-const hiddenTimeout = (e: DeadNzbEntry): boolean => isTimeoutMark(e) && globalConfig.playCacheTimeouts === false;
 
-// ── TTLs and the storage limit ────────────────────────────────────────
+// ── Fixed limits (#334) ───────────────────────────────────────────────
 
-/** In 'storage' mode entries never expire by time; the storage limit bounds them instead. */
+/** A ready Source is remembered for a fixed time; a dead mark never expires by time, the storage limit bounds them. */
 export function getReadyTTLMs(): number {
-  if (globalConfig.healthyNzbDbMode === 'storage') return Infinity;
-  return (globalConfig.healthyNzbDbTTL ?? 259200) * 1000;
+  return READY_MEMORY_TTL_SECONDS * 1000;
 }
 export function getDeadTTLMs(): number {
-  if (globalConfig.deadNzbDbMode === 'storage') return Infinity;
-  return (globalConfig.deadNzbDbTTL ?? 86400) * 1000;
+  return Infinity;
 }
 
 function readySize(): number {
@@ -160,12 +156,7 @@ function enforceStorageLimit(cache: Map<string, unknown>, sizeFn: () => number, 
     else break;
   }
 }
-const limitReady = () => {
-  if (globalConfig.healthyNzbDbMode === 'storage') enforceStorageLimit(readyCache, readySize, globalConfig.healthyNzbDbMaxSizeMB ?? 50);
-};
-const limitDead = () => {
-  if (globalConfig.deadNzbDbMode === 'storage') enforceStorageLimit(deadMarks, deadSize, globalConfig.deadNzbDbMaxSizeMB ?? 50);
-};
+const limitDead = () => enforceStorageLimit(deadMarks, deadSize, DEAD_MEMORY_MAX_MB);
 
 // ── Disk ──────────────────────────────────────────────────────────────
 
@@ -242,7 +233,7 @@ export function saveCacheToDisk(): void {
 
   const deadData: Record<string, SerializedDeadEntry> = {};
   for (const [key, entry] of deadMarks.entries()) {
-    if (entry.expiresAt <= now || hiddenTimeout(entry)) continue;
+    if (entry.expiresAt <= now) continue;
     deadData[key] = {
       title: entry.title,
       indexerName: entry.indexerName,
@@ -276,11 +267,7 @@ function packNeverReady(nzbUrl: string, isSeasonPack?: boolean): boolean {
 
 function setDead(key: string, source: RememberedSource, error: Error, linkOnly = false): void {
   const createdAt = Date.now();
-  // A timed-out play is remembered for this run only (the search cache's TTL) when the owner turned that off.
-  const persist = !(error as { isTimeout?: boolean }).isTimeout || globalConfig.playCacheTimeouts !== false;
-  const ttl = persist ? getDeadTTLMs() : (globalConfig.cacheTTL || 7200) * 1000;
-  deadMarks.set(key, { title: source.title, indexerName: source.indexerName, size: source.size, error, ...(linkOnly ? { linkOnly } : {}), createdAt, expiresAt: createdAt + ttl });
-  if (!persist) return;
+  deadMarks.set(key, { title: source.title, indexerName: source.indexerName, size: source.size, error, ...(linkOnly ? { linkOnly } : {}), createdAt, expiresAt: createdAt + getDeadTTLMs() });
   limitDead();
   saveCacheToDisk();
 }
@@ -293,7 +280,6 @@ export function remember(outcome: Outcome): void {
     const createdAt = Date.now();
     readyCache.set(readyKey(source.nzbUrl, source.title, episodePattern),
       { data: outcome.ready, indexerName: source.indexerName, createdAt, expiresAt: createdAt + getReadyTTLMs(), backend: BACKEND_ID });
-    limitReady();
     saveCacheToDisk();
     return;
   }
@@ -398,7 +384,8 @@ export function expireRemembered(): void {
   if (removed) saveCacheToDisk();
 }
 
-/** Give every entry the current TTL from now and apply the storage limit: called when a TTL or mode setting changes. */
+/** Give every entry the fixed TTL from now and apply the storage limit: at startup, for entries saved under the old
+ *  settings (#334). */
 export function recalculateTTLExpirations(): void {
   const now = Date.now();
   const readyTTL = getReadyTTLMs();
@@ -406,7 +393,6 @@ export function recalculateTTLExpirations(): void {
   const deadTTL = getDeadTTLMs();
   for (const entry of deadMarks.values()) { entry.createdAt = now; entry.expiresAt = now + deadTTL; }
   expireRemembered();
-  limitReady();
   limitDead();
   saveCacheToDisk();
 }
@@ -438,7 +424,6 @@ export function clearReadyCache(): number {
 export const forgetDeadSources = (): number => clearDeadWhere(() => true, 'dead marks');
 /** Marks of an episode only available in a combined multi-episode file. */
 export const clearMultiEpisodeDeadEntries = (): number => clearDeadWhere(e => e.error.message === MULTI_EPISODE_BLOCKED_ERROR, 'multi-episode dead marks');
-export const clearTimeoutDeadEntries = (): number => clearDeadWhere(isTimeoutMark, 'timed-out dead marks');
 
 /** Forget one entry by the key the settings page shows. */
 export function forgetEntry(key: string): boolean {
@@ -460,7 +445,7 @@ export function getCacheEntries(): {
   }
   const failed = [];
   for (const [key, entry] of deadMarks.entries()) {
-    if (entry.expiresAt < now || hiddenTimeout(entry)) continue;
+    if (entry.expiresAt < now) continue;
     const sepIdx = key.indexOf('::');
     let episodePattern: string | undefined;
     if (sepIdx !== -1 && isEpisodeMark(entry)) {
@@ -479,7 +464,7 @@ export function memoryStats(): { ready: number; failed: number; readySizeMB: num
   let ready = 0;
   for (const entry of readyCache.values()) if (entry.expiresAt > now && isActiveBackendEntry(entry)) ready++;
   let failed = 0;
-  for (const entry of deadMarks.values()) if (entry.expiresAt > now && !hiddenTimeout(entry)) failed++;
+  for (const entry of deadMarks.values()) if (entry.expiresAt > now) failed++;
   const mb = (bytes: number) => Math.round(bytes / 1024 / 1024 * 100) / 100;
   return { ready, failed, readySizeMB: mb(readySize()), deadSizeMB: mb(deadSize()) };
 }

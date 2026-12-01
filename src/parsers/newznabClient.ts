@@ -9,7 +9,7 @@ import axios from 'axios';
 import { parseStringPromise } from 'xml2js';
 import { NZBSearchResult, IndexerCaps } from '../types.js';
 import { config } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { getAxiosProxyConfig } from '../proxy.js';
 import { CAPS_VERSION } from '../config/capsMigration.js';
 
@@ -18,16 +18,51 @@ export interface NewznabParsedResponse {
   results: NZBSearchResult[];
   total?: number;    // from <newznab:response total="...">
   offset?: number;   // from <newznab:response offset="...">
+  apiLimits?: ApiLimits; // from <newznab:apilimits>, when the indexer reports its day's use (#330)
+}
+
+/** The day's use an indexer reports in a search reply: searches (api) and NZB downloads (grab), each with its limit. */
+export interface ApiLimits {
+  searches?: number;
+  searchesMax?: number;
+  downloads?: number;
+  downloadsMax?: number;
+}
+
+/** <newznab:apilimits apiCurrent="16" apiMax="100" grabCurrent="3" grabMax="25"/>; names in any case, any may be missing. */
+function apiLimitsOf(channel: any): ApiLimits | undefined {
+  const a = channel?.['newznab:apilimits']?.[0]?.$;
+  if (!a) return undefined;
+  const lower: Record<string, string> = {};
+  for (const [k, v] of Object.entries(a)) lower[k.toLowerCase()] = String(v);
+  const num = (k: string) => (/^\d+$/.test(lower[k] ?? '') ? Number(lower[k]) : undefined);
+  const limits = { searches: num('apicurrent'), searchesMax: num('apimax'), downloads: num('grabcurrent'), downloadsMax: num('grabmax') };
+  return Object.values(limits).some((v) => v !== undefined) ? limits : undefined;
+}
+
+/**
+ * A Newznab error reply, `<error code="100" description="Incorrect user credentials"/>`. Indexers send one with HTTP 200
+ * for a wrong or reset key, a reached limit and the like, so it is a failed request, never "no results" (spec #323's
+ * second review, item 4).
+ */
+export class NewznabErrorReply extends Error {
+  constructor(readonly code: string, readonly description: string) {
+    super(`the indexer answered error ${code}: ${description}`);
+    this.name = 'NewznabErrorReply';
+  }
 }
 
 // Shared Newznab XML parser with pagination metadata
-// Extracts NZBSearchResult[] plus total/offset from <newznab:response>
+// Extracts NZBSearchResult[] plus total/offset from <newznab:response>; throws NewznabErrorReply for an error reply.
 export async function parseNewznabXmlWithMeta(xmlData: string): Promise<NewznabParsedResponse> {
   const parsed = await parseStringPromise(xmlData);
+  const error = parsed?.error?.$;
+  if (error) throw new NewznabErrorReply(String(error.code ?? ''), String(error.description ?? ''));
 
   // Extract pagination from <newznab:response offset="0" total="500" />
   let total: number | undefined;
   let offset: number | undefined;
+  const apiLimits = apiLimitsOf(parsed.rss?.channel?.[0]);
   const newznabResponse = parsed.rss?.channel?.[0]?.['newznab:response']?.[0];
   if (newznabResponse?.$) {
     total = parseInt(newznabResponse.$.total, 10) || undefined;
@@ -35,7 +70,7 @@ export async function parseNewznabXmlWithMeta(xmlData: string): Promise<NewznabP
   }
 
   if (!parsed.rss?.channel?.[0]?.item) {
-    return { results: [], total, offset };
+    return { results: [], total, offset, apiLimits };
   }
 
   const items = parsed.rss.channel[0].item;
@@ -77,7 +112,7 @@ export async function parseNewznabXmlWithMeta(xmlData: string): Promise<NewznabP
     };
   });
 
-  return { results, total, offset };
+  return { results, total, offset, apiLimits };
 }
 
 // Backward-compatible wrapper — extracts NZBSearchResult[] only
@@ -115,36 +150,21 @@ export async function fetchIndexerCaps(
   url: string,
   apiKey: string,
   indexerName?: string,
-  zyclops?: import('../types.js').ZyclopsIndexerConfig
 ): Promise<IndexerCaps> {
-  const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+  const ua = userAgent();
 
-  // Determine effective URL: use Zyclops proxy if enabled
-  let effectiveUrl = url;
-  let extraParams: Record<string, string> = {};
-  const isZyclops = zyclops?.enabled === true;
-
-  if (isZyclops) {
-    const zyclopsEndpoint = config.zyclopsEndpoint || 'https://zyclops.elfhosted.com';
-    effectiveUrl = `${zyclopsEndpoint.replace(/\/$/, '')}/api`;
-    extraParams = { target: url };
-    if (zyclops.backbone?.length) extraParams.backbone = zyclops.backbone.join(',');
-    if (zyclops.providerHosts) extraParams.provider_host = zyclops.providerHosts;
-    console.log(`🤖 Fetching caps via Zyclops for ${indexerName || 'unknown'}: ${url} → ${effectiveUrl}`);
-  }
-
-  const response = await axios.get(effectiveUrl, {
-    params: { t: 'caps', apikey: apiKey, ...extraParams },
-    timeout: isZyclops ? 30000 : 10000,
-    headers: { 'User-Agent': userAgent },
-    ...(isZyclops ? {} : getAxiosProxyConfig(url, indexerName)),
+  const response = await axios.get(url, {
+    params: { t: 'caps', apikey: apiKey },
+    timeout: 10000,
+    headers: { 'User-Agent': ua },
+    ...getAxiosProxyConfig(url, indexerName),
   });
 
   const parsed = await parseStringPromise(response.data);
   const caps = capsOfReply(parsed);
   if (!caps) {
     const e = parsed?.error?.$;
-    throw new Error(e ? `the indexer answered error ${e.code}: ${e.description}` : 'no <searching> block in the caps reply');
+    throw e ? new NewznabErrorReply(String(e.code), String(e.description)) : new Error('no <searching> block in the caps reply');
   }
 
   const shown = (ps?: string[]) => (ps ? `[${ps.join(', ')}]` : 'unknown');

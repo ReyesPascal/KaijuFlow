@@ -16,7 +16,7 @@ from brainreport import (  # noqa: E402
     top_pick)
 
 # The setups as the page's verdicts name them (GLOSSARY), the other setups of the runs before #185 among them.
-SHORT_NAMES = {'kaijuflow': 'KaijuFlow', 'uu': 'Usenet Ultimate', 'altmount-addon': 'AltMount direct',
+SHORT_NAMES = {'kaijuflow': 'KaijuFlow', 'uu': 'upstream', 'altmount-addon': 'AltMount direct',
                'kaijuflow-1page': 'KaijuFlow with one page per indexer'}
 EXPECTED_SETTINGS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'expected-settings.json')  # the live one
 EPISODE = re.compile(r'\bS\d{1,3}[ ._-]?E\d{1,4}|\b\d{1,2}x\d{2}\b', re.I)  # a title that names an episode, not a whole season
@@ -310,7 +310,7 @@ def _part_text(part):
 
 
 def _pairs_text(pairs, mine, part, note=None):
-    """'KaijuFlow 1 title failed · 1 of 8 plays, Usenet Ultimate 2 titles failed · 2 of 8 plays, AltMount direct 1 title
+    """'KaijuFlow 1 title failed · 1 of 8 plays, upstream 2 titles failed · 2 of 8 plays, AltMount direct 1 title
     failed · 1 of 6 plays (KaijuFlow 1 title failed · 1 of 6 plays on the same titles; 1 title left out: not like for
     like)': KaijuFlow's figure, then each other setup's, with what note(pair) says of it and KaijuFlow's figure on the same
     titles when some were left out."""
@@ -325,7 +325,7 @@ def _pairs_text(pairs, mine, part, note=None):
 
 
 def _vs(p):
-    """'KaijuFlow 1 title failed · 2 of 8 plays against Usenet Ultimate 0 titles failed · 0 of 8 plays', the two figures of
+    """'KaijuFlow 1 title failed · 2 of 8 plays against upstream 0 titles failed · 0 of 8 plays', the two figures of
     a pair on the titles they were judged on, with how many were left out."""
     words = (f"{SHORT_NAMES[JUDGED]} {fails_words(p['mine'])} against {SHORT_NAMES[p['side']]} "
              f"{fails_words(p['theirs'])}")

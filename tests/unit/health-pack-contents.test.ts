@@ -25,19 +25,18 @@ const loose = (names: string[]): F[] => names.map(name => ({ name, segs: 3 }));
 const episodes = (form: (e: string) => string) => ['01', '02', '03', '04', '05', '06', '07', '08'].map(e => form(e));
 
 /** The Play-time check of an NZB of these files for SxxEyy, every article on the fake news server. */
-async function check(files: F[], season: number, episode: number, allowMulti = false) {
+// Multi-episode files are listed, fixed (#336): there is no switch to run these under both ways.
+async function check(files: F[], season: number, episode: number) {
   const { url, provider } = await nzbWithNews([...files, ...side()]);
   configData.healthChecks = { ...savedHealthChecks, providers: [provider] } as typeof savedHealthChecks;
-  return checkSource({ nzbUrl: url, title: BLOOM, indexerName: 'Parity', episodePattern: buildEpisodePattern(season, episode, allowMulti) });
+  return checkSource({ nzbUrl: url, title: BLOOM, indexerName: 'Parity', episodePattern: buildEpisodePattern(season, episode) });
 }
 
 test("the BLOOM 7z, holding S01E01 to S01E08, is blocked for S01E71, for that episode only", async () => {
-  for (const allowMulti of [false, true]) {
-    const result = await check(bloom7z(), 1, 71, allowMulti);
-    assert.equal(result.status, 'blocked', result.message);
-    assert.match(result.message, /S01E71/);
-    assert.equal(result.episodeOnly, true);
-  }
+  const result = await check(bloom7z(), 1, 71);
+  assert.equal(result.status, 'blocked', result.message);
+  assert.match(result.message, /S01E71/);
+  assert.equal(result.episodeOnly, true);
 });
 
 test('the same BLOOM 7z passes for S01E03, an episode it holds', async () => {

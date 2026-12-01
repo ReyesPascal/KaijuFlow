@@ -7,7 +7,7 @@ KaijuFlow preserves the entire upstream application. Each phase uses scoped bran
 | A — Baseline | A1 provenance; A2 full source import; A3 architecture audit; A4 behavioral baseline | 192 verified blobs and modes, both notices, secret scan, isolated backend/UI builds, reviewed import, complete architecture map and regression evidence |
 | B — Dependencies and security | Dependency/licensing review, sensitive-data handling, API compatibility, NNTP TLS validation | Scoped fixes and compatibility/security evidence |
 | C — Health reliability | Smart and Fixed modes, sampling, multi-provider fallback, cache awareness, stop conditions, timeouts | Synthetic regression fixtures and comparable pre/post metrics |
-| D — Streaming reliability | Ultimate Fallback, ready/dead caches, NzbDAV, HTTP range/seek, original-quality 4K playback | Failure recovery and playback measurements on equivalent hardware and sources |
+| D — Streaming reliability | the Play entry, ready/dead caches, NzbDAV, HTTP range/seek, original-quality 4K playback | Failure recovery and playback measurements on equivalent hardware and sources |
 | F — Integration and deployment | Isolated integration, private images, recovery rehearsal, rollout proposal | Recorded image/config rollback procedure and explicit production approval |
 
 ## Remaining baseline work

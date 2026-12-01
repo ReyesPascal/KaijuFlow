@@ -14,7 +14,7 @@ Source architecture (TypeScript compiler API / ts-morph and dependency-cruiser) 
 
 ### Preserved identities and confirmed environment
 
-- Original: `DSmart33/Usenet-Ultimate` tag `v1.4.1`, commit `499efbdeb631b1b059f8aa70d07c12beaf504876`. 192/192 file blob IDs, byte sizes and executable bits matched an independent Git tree comparison, including 14 binaries.
+- Original: `the upstream repository` tag `v1.4.1`, commit `499efbdeb631b1b059f8aa70d07c12beaf504876`. 192/192 file blob IDs, byte sizes and executable bits matched an independent Git tree comparison, including 14 binaries.
 - Import: `ReyesPascal/KaijuFlow@c83a3c733b6394eb140a1c0a1dc500010a9f22e5`, PR #1 still unmerged. A3 audit branch `audit/node20-a3-baseline`, draft PR #3 targeting the import branch.
 - Node 20 backend/frontend build PASS independently in [Actions run 42355054013](https://github.com/ReyesPascal/KaijuFlow/actions/runs/42355054013). This is build-only, **not a runtime/NNTP/4K test**. Node 20 EOL means this does not make it the preferred REA runtime.
 - Host CLI verified via Brain Tunnel: `/home/ryan/fusion-android-analysis/rea-runtime/bin/rea-agents` = 6.8.0; separate `/home/ryan/fusion-android-analysis/tools/node-v24.22.2-linux-x64/bin/node` = v24.22.2; Ghidra exists at `/home/ryan/fusion-android-analysis/tools/ghidra_12.1.4_PUBLIC`. Normal host Node is v22.22.1, **not** the REA runtime.
@@ -39,7 +39,7 @@ Retain [A3 v0.1](../A3_STATIC_ARCHITECTURE.md) as a preliminary 13-subsystem map
 - AST/symbol inventory using TypeScript compiler API or ts-morph on both root `tsconfig.json` and `ui/tsconfig.json`; imports/exports, route declarations, event callbacks, async call edges, dynamic imports, config reads/writes and startup side effects. No changes to original source files.
 - Use dependency-cruiser for backend/UI dependency edges, cycles, unresolved imports and boundary violations. Interpret dynamic dispatch as unknown, not absent.
 - For each module: stable subsystem ID; full source path and pinned SHA; entry points and HTTP routes; output/side effects; outbound services; state/file/cache mutations; timeout/error paths; settings and UI control mapping; testable contract; unknowns.
-- Trace the complete pipeline: indexers and title/episode metadata → filter/dedup/rank → Smart/Fixed article checks and archives → provider pool/backup → NzbDAV lookup or NZB submission → WebDAV/HTTP Range and seeks → cache/Ultimate Fallback → UI and logs.
+- Trace the complete pipeline: indexers and title/episode metadata → filter/dedup/rank → Smart/Fixed article checks and archives → provider pool/backup → NzbDAV lookup or NZB submission → WebDAV/HTTP Range and seeks → cache/the Play entry → UI and logs.
 - Include Docker, installers, auth, proxy/circuit, migrations and third-party dependencies, not only Smart mode or streaming.
 - Record findings as `source-observed`; do not infer behavior merely from import graphs.
 
@@ -58,7 +58,7 @@ Retain [A3 v0.1](../A3_STATIC_ARCHITECTURE.md) as a preliminary 13-subsystem map
    rea-agents analyze-javascript-application --help
    ```
 3. Start with a bounded full **artifact inventory** where resource use permits; `--detail summary --evidence_output <new-absent-path> --format json` keeps complete canonical Evidence separate from printed summary. Bound `--max-semantic-nodes`, heap and timeout when appropriate; record partial coverage if admission limits are hit. A successful process does not prove completeness.
-4. Run explicit pilot selection for Smart/Fixed coordinator, healthCheckPipeline/articleChecker/NNTP connection, and NzbDAV streamHandler/Ultimate Fallback/streamCache. Resolve exact compiled paths from `dist/`, and include relevant imports and manifests in `--source-path` lists **explicitly**. Selected-source mode does not pull dependencies automatically.
+4. Run explicit pilot selection for Smart/Fixed coordinator, healthCheckPipeline/articleChecker/NNTP connection, and NzbDAV streamHandler/the Play entry/streamCache. Resolve exact compiled paths from `dist/`, and include relevant imports and manifests in `--source-path` lists **explicitly**. Selected-source mode does not pull dependencies automatically.
 5. Analyze `ui/dist/` separately, only if output inspection promises information not already available from TypeScript. Do not assume source maps for Vite output.
 6. Store full raw Evidence only in the restricted local evidence store; hash it. Review summary, unknowns, parse errors, coverage and limitations before adding a scrubbed record to `evidence/index/`. Investigate mismatches rather than declaring them bugs.
 7. **Stop criterion:** if REA gives no new useful artifact/provenance information, stop expanding that subsystem's REA work. Prefer source analysis and executable tests.
@@ -72,7 +72,7 @@ Use Vitest or Node's test runner; add protocol-level fakes where practical (not 
 - Indexers: Newznab, Prowlarr, NZBHydra, EasyNews and metadata/title/episode cases including error, timeout, dedup, sorting, ranking and rules.
 - Verification: Smart batch budget, min-healthy early stop, Fixed top-N, bypass modes, pool and backup provider ordering, article `STAT`, zero/missing samples, concurrency, cancellation, timed-out/reconnected sockets and teardown.
 - Archives: generated safe RAR4/RAR5/7z/ZIP, malformed headers, encrypted/multipart/obfuscated cases and segment boundaries.
-- Caches and recovery: pending→ready/dead, TTL, concurrent same-title, persistence/restart/corruption, proxy circuit changes, Ultimate Fallback ordering and cancellations.
+- Caches and recovery: pending→ready/dead, TTL, concurrent same-title, persistence/restart/corruption, proxy circuit changes, the Play entry ordering and cancellations.
 - Settings/UI: auth boundaries, per-user manifest keys, config migrations/defaults, provider management, endpoint status and React controls. Use Playwright isolated browser contexts when browser semantics matter.
 
 **Gate 3:** each case has fabricated input, reproducible expected/actual output, pass/fail, fixture digest, source/test SHA and preserved negative cases.

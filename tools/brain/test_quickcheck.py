@@ -714,7 +714,7 @@ DRAWN = [['movie', 'tt0000001', 'First Film', 'popular-film', '2020-05-01'],
          ['movie', 'tt0000003', 'Old Film', 'rare-film', '1984-01-01'],
          ['series', 'tt0000004:1:2', 'New Show S01E02', 'popular-episode', '2025-01-08'],
          ['series', 'tt0000005:2:1', 'Old Show S02E01', 'rare-episode', '2001-09-01']]
-BEST = {'name': 'KaijuFlow', 'title': 'KaijuFlow ▶ Best', 'url': 'http://localhost:1338/u/play/stream/ultimate-fallback?x=1'}
+BEST = {'name': 'KaijuFlow', 'title': 'KaijuFlow ▶ Best', 'url': 'http://localhost:1338/u/play/stream/play-entry?x=1'}
 
 
 ALTMOUNT = {'image': 'ghcr.io/kipsilabs/altmount:v0.4.0', 'id': 'sha256:5e1f'}  # AltMount's test copy (#287)
@@ -779,7 +779,7 @@ class CheckWorld:
         return list(self.problems)
 
     def snapshot(self):
-        return {'kaijuflow': {'ultimateFallback.whenToResolve': 'on-results', 'altmountApiKey': '***'}}
+        return {'kaijuflow': {'play.whenToResolve': 'on-results', 'altmountApiKey': '***'}}
 
     def git_info(self):
         return 'head1', False
@@ -1302,7 +1302,7 @@ class IndexerRuleTest(unittest.TestCase):
         wanted = {}
         for entry in brainrun.load_expected_settings():
             wanted.update(entry['settings'])
-        self.assertEqual(wanted['ultimateFallback.whenToResolve'], 'on-results')  # "On Search" in the settings UI
+        self.assertEqual(wanted['play.whenToResolve'], 'on-results')  # "On Search" in the settings UI
         self.assertEqual([k for k in wanted if 'SearchMethod' in k], [])  # Kaiju Search has nothing to set (#285)
 
     def test_an_indexer_with_another_value_is_named(self):

@@ -112,7 +112,7 @@ const summary={sourceCommit:BASE,typescript:ts.version,uiFiles:files.length,pars
 fs.mkdirSync(OUT,{recursive:true});
 const json=JSON.stringify({summary,edges,dynamic,unresolvedComponents:[...unresolvedComponents].sort(),errors},null,2)+'\n';
 fs.writeFileSync(path.join(OUT,'callback-edges.json'),json);
-const focus=/ProviderManager|HealthChecksOverlay|UltimateFallbackOverlay|StreamingOverlay|IndexManagerOverlay|InstallTab|AuthScreens|NzbDatabaseOverlay/;
+const focus=/ProviderManager|HealthChecksOverlay|PlayEntryOverlay|StreamingOverlay|IndexManagerOverlay|InstallTab|AuthScreens|NzbDatabaseOverlay/;
 const selected=edges.filter(x=>focus.test(x.child)||focus.test(x.parent));
 const md=['# A3-ROUTE-003 — source-only typed callback projection','','Immutable source '+BASE+', TypeScript '+ts.version+'. No transitive runtime-reachability claim.','','## Counts','',...Object.entries(summary).map(([k,v])=>'- '+k+': '+v),'','## Selected cross-file JSX prop edges','',...selected.slice(0,150).map(x=>'- '+x.at+' '+x.parent+' -> '+x.child+' ('+x.childDefinition+').'+x.prop+' = '+x.expression+'; child '+JSON.stringify(x.childUses)+'; origin '+JSON.stringify(x.origin)),'','## Dynamic network URL expressions','',...dynamic.map(x=>'- '+x.at+' '+x.owner+': '+x.urlExpression),'','## Scope / uncertainty','- Uses TypeScript symbols for imported component declarations, hook function returns and direct prop bindings. Child uses are syntactic; no full closure, alias, state or runtime route resolution.','- Do not infer 603 complete event-to-network chains from prior AST enumeration.','- No source edit, app boot, production network, or live credentials.'];
 fs.writeFileSync(path.join(OUT,'CALLBACK_SUMMARY.md'),md.join('\n')+'\n');

@@ -23,6 +23,12 @@ type NntpProvider = { host: string; port: number; useTLS: boolean; username: str
 export const DEFAULT_HEALTH_CHECK_CONNECTION_CAP = 8;
 const MAX_HEALTH_CHECK_CONNECTION_CAP = 100;
 
+/** A cap as the limiter keeps it: a whole number from 1 to 100, else the default. */
+function capOf(cap: number): number {
+  const n = Math.floor(cap);
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_HEALTH_CHECK_CONNECTION_CAP) : DEFAULT_HEALTH_CHECK_CONNECTION_CAP;
+}
+
 /**
  * Counts open health-check connections against the cap. A slot is held from
  * just before connecting until the socket closes, including while the socket
@@ -36,10 +42,7 @@ class ConnectionLimiter {
   private idle = new Set<() => void>();
 
   setCap(cap: number): void {
-    const n = Math.floor(cap);
-    this.cap = Number.isFinite(n) && n >= 1
-      ? Math.min(n, MAX_HEALTH_CHECK_CONNECTION_CAP)
-      : DEFAULT_HEALTH_CHECK_CONNECTION_CAP;
+    this.cap = capOf(cap);
     // Cap lowered: close idle pooled sockets now instead of waiting for them.
     let excess = this.open - this.cap;
     while (excess-- > 0 && this.idle.size > 0) this.evictOneIdle();
@@ -119,6 +122,12 @@ export function bindHealthCheckConnectionCap(read: () => number | undefined): vo
   readCap = read;
 }
 
+/** The most connections KaijuFlow's own checks hold at once, as the limiter applies it (the built-in AltMount gets
+ *  the rest of the plan, altmountSetup.ts). */
+export function healthCheckConnectionCap(): number {
+  return capOf(readCap() ?? DEFAULT_HEALTH_CHECK_CONNECTION_CAP);
+}
+
 const limiter = new ConnectionLimiter();
 
 let readVerifyTlsCertificates: () => boolean = () => true;
@@ -169,14 +178,35 @@ function isCertificateError(err: unknown): boolean {
 }
 
 /**
+ * A greeting alone doesn't show that KaijuFlow may read: real providers greet anyone, then answer 480 ("authentication
+ * required") to every read until AUTHINFO. So where KaijuFlow must know without reading an article, a connection with
+ * no login reads once, the health check's own STAT, for an article no server holds: only an answer about the article
+ * (223 or 430) shows the server serves without a login (spec #323's second review, item 3). Save and test
+ * (usenetLoginTest.ts) and Status's provider check (`proveRead`) ask it. A health check doesn't: its own STATs show it,
+ * and articleChecker.ts reads a 480 there as a login the server needs, not a missing article.
+ */
+export const NO_LOGIN_READ = 'STAT <kaijuflow-no-login-read@invalid>';
+
+/** A server that wants a login KaijuFlow doesn't send, in words (Status shows it as "Login failed"). */
+export const NEEDS_LOGIN = 'the server needs a login: it asks for a username and password';
+
+/** The answer to NO_LOGIN_READ: the server `reads` without a login, `needs-login` (480), or `refused` the read. */
+export function noLoginAnswer(line: string): 'reads' | 'needs-login' | 'refused' {
+  const code = line.slice(0, 3);
+  if (code === '223' || code === '430') return 'reads';
+  return code === '480' ? 'needs-login' : 'refused';
+}
+
+/**
  * Connect to Usenet and authenticate. Waits for a slot under the total
  * health-check connection cap; the slot is freed when the socket closes.
+ * `proveRead`: with no login, read once (NO_LOGIN_READ) before the connection counts as working.
  */
-export async function connectToUsenet(provider: NntpProvider, stop?: AbortSignal): Promise<NntpSocket> {
+export async function connectToUsenet(provider: NntpProvider, stop?: AbortSignal, { proveRead = false } = {}): Promise<NntpSocket> {
   const release = await limiter.acquire(stop);
   let socket: NntpSocket;
   try {
-    socket = await openAuthenticatedSocket(provider, stop);
+    socket = await openAuthenticatedSocket(provider, stop, proveRead);
   } catch (err) {
     release();
     throw err;
@@ -206,7 +236,7 @@ export function closeGracefully(socket: NntpSocket, timeoutMs = 2000): void {
   socket.end('QUIT\r\n');
 }
 
-function openAuthenticatedSocket(provider: NntpProvider, stop?: AbortSignal): Promise<NntpSocket> {
+function openAuthenticatedSocket(provider: NntpProvider, stop: AbortSignal | undefined, proveRead: boolean): Promise<NntpSocket> {
   return new Promise((resolve, reject) => {
     let resolved = false;
 
@@ -219,6 +249,8 @@ function openAuthenticatedSocket(provider: NntpProvider, stop?: AbortSignal): Pr
     }, 10000);
 
     let buffer = '';
+    /** No login to send: NO_LOGIN_READ was sent after the greeting, and its answer decides. */
+    let reading = false;
 
     const socket = provider.useTLS
       ? tls.connect(tlsConnectOptions(provider.host, provider.port))
@@ -240,16 +272,28 @@ function openAuthenticatedSocket(provider: NntpProvider, stop?: AbortSignal): Pr
       buffer = lines.pop() || '';
 
       for (const line of lines) {
+        if (reading) {
+          if (resolved) return;
+          resolved = true;
+          cleanup();
+          const answer = noLoginAnswer(line);
+          if (answer === 'reads') return resolve(socket);
+          socket.destroy();
+          return reject(new Error(answer === 'needs-login'
+            ? NEEDS_LOGIN
+            : `the server refused a read without a username and password ("${line.trim()}")`));
+        }
         // Server greeting
         if (line.startsWith('200') || line.startsWith('201')) {
           if (provider.username && provider.password) {
             socket.write(`AUTHINFO USER ${provider.username}\r\n`);
-          } else {
-            if (!resolved) {
-              resolved = true;
-              cleanup();
-              resolve(socket);
-            }
+          } else if (proveRead) {
+            reading = true;
+            socket.write(`${NO_LOGIN_READ}\r\n`);
+          } else if (!resolved) {
+            resolved = true;
+            cleanup();
+            resolve(socket);
           }
         }
         // Username accepted

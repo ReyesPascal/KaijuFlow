@@ -10,15 +10,15 @@ import { Router } from 'express';
 import axios from 'axios';
 import { trackGrab } from '../statsTracker.js';
 import type { Config } from '../types.js';
+import { userAgent } from '../userAgent.js';
 
 interface EasynewsProxyDeps {
   config: Config;
-  getLatestVersions: () => { chrome: string };
 }
 
 export function createEasynewsProxyRoutes(deps: EasynewsProxyDeps): Router {
   const router = Router({ mergeParams: true });
-  const { config, getLatestVersions } = deps;
+  const { config } = deps;
 
   // EasyNews direct download resolve endpoint (key-protected)
   // Resolves CDN URL with auth server-side and redirects client to it
@@ -41,14 +41,14 @@ export function createEasynewsProxyRoutes(deps: EasynewsProxyDeps): Router {
       const port = dlPort || '443';
       const directUrl = `${baseUrl}/${farm}/${port}/${hash}.${ext}/${encodeURIComponent(filename)}.${ext}`;
       const authHeader = 'Basic ' + Buffer.from(`${username}:${password}`).toString('base64');
-      const userAgent = config.userAgents?.general || getLatestVersions().chrome;
+      const ua = userAgent();
 
       // GET with maxRedirects:0 to capture the CDN redirect (some servers don't redirect on HEAD)
       try {
         const resolveResp = await axios.get(directUrl, {
           headers: {
             Authorization: authHeader,
-            'User-Agent': userAgent,
+            'User-Agent': ua,
           },
           maxRedirects: 0,
           timeout: 15000,
@@ -84,7 +84,7 @@ export function createEasynewsProxyRoutes(deps: EasynewsProxyDeps): Router {
         const streamResp = await axios.get(directUrl, {
           headers: {
             Authorization: authHeader,
-            'User-Agent': userAgent,
+            'User-Agent': ua,
           },
           responseType: 'stream',
           maxRedirects: 5,
@@ -119,7 +119,7 @@ export function createEasynewsProxyRoutes(deps: EasynewsProxyDeps): Router {
       }
 
       const authHeader = 'Basic ' + Buffer.from(`${username}:${password}`).toString('base64');
-      const userAgent = config.userAgents?.general || getLatestVersions().chrome;
+      const ua = userAgent();
 
       // Build the dl-nzb POST payload
       // Format: autoNZB=1&{index}&sig={sig}={hash}|{filename_b64}:{ext_b64}
@@ -136,7 +136,7 @@ export function createEasynewsProxyRoutes(deps: EasynewsProxyDeps): Router {
         headers: {
           Authorization: authHeader,
           'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': userAgent,
+          'User-Agent': ua,
         },
         responseType: 'arraybuffer',
         timeout: 30000,

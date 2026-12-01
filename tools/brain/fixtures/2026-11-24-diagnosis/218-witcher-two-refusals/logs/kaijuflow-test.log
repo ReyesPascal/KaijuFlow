@@ -1,6 +1,6 @@
 2026-11-23T18:35:38.347581047Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":946,"ok":true,"t":"2026-11-23T18:35:38.347Z","title":"Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 1 Atmos HDR HEVC-XEBEC","wait_ms":0,"result":"not-rar5","parts":44}
-2026-11-23T18:35:38.347606034Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] [prepare #3]   🧩 Unscramble skipped (not-rar5, 44 parts, 946 ms): uploading the original NZB
-2026-11-23T18:35:38.348815770Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] [prepare #3]   📤 Sending Source to AltMount (waits up to 15s)
+2026-11-23T18:35:38.347606034Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] [prepare #3]   🧩 Unscramble skipped (not-rar5, 44 parts, 946 ms): uploading the original NZB
+2026-11-23T18:35:38.348815770Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] [prepare #3]   📤 Sending Source to AltMount (waits up to 15s)
 2026-11-23T18:35:38.899026368Z 
 2026-11-23T18:35:38.899052635Z 
 2026-11-23T18:35:38.899055367Z ╔══════════════════════════════════════════════════════════════════════
@@ -19,20 +19,20 @@
 2026-11-23T18:35:39.428864078Z 🎯 TVDB title resolved: tt5180504 → "The Witcher"
 2026-11-23T18:35:39.429256410Z 🔗 Using cached TVDB token
 2026-11-23T18:35:39.579479462Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":1231,"ok":true,"t":"2026-11-23T18:35:39.579Z","title":"Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 1 Atmos HDR HEVC-XEBEC","includes_upload":true,"job":"24"}
-2026-11-23T18:35:39.579490556Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] [prepare #3]   ✅ AltMount prepared the Source (streamable)
+2026-11-23T18:35:39.579490556Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] [prepare #3]   ✅ AltMount prepared the Source (streamable)
 2026-11-23T18:35:39.584961160Z [KF-STEP] {"step":"first_byte","source":"NinjaCentral","ms":5,"ok":true,"t":"2026-11-23T18:35:39.584Z","title":"Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 1 Atmos HDR HEVC-XEBEC","job":"24"}
-2026-11-23T18:35:39.585306142Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] [prepare #3] ✅ Stream ready: Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 1 Atmos HDR HEVC-XEBEC
-2026-11-23T18:35:39.585336871Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   📦 #3 Backup submitted (MKV, videoPath: /complete/kaijuflow/Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 1 Atmos HDR HEVC-XEBEC/Squid_Game_S01E01_Red_Light_Green_Light_2160p_NF_WEB-DL_DDP5_1_Atmos_HDR_HEVC-XEBEC/Squid_Game_S01E01_Red_Light_Green_Light_2160p_NF_WEB-DL_DDP5_1_Atmos_HDR_HEVC-XEBEC.mkv) — Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 [NinjaCentral]
-2026-11-23T18:35:39.585373496Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-23T18:35:39.585384951Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   3 checked · 3 healthy · 0 dead · 0 skipped · 6.3s
-2026-11-23T18:35:39.585387309Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   ⚙️  pool: 3 · list order · desiredBackups: Off · backupProcessingLimit: 0/3
-2026-11-23T18:35:39.585395986Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-23T18:35:39.585503243Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   👑 #1 [MKV · 8.43 GB] Squid.Game.S01E01.Red.Light.Green.Light.REPACK.2160p.NF.WEB- [NinjaCentral] → primary
-2026-11-23T18:35:39.585508697Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   ✅ #2 [MKV · 8.4 GB] Squid.Game.S01E01.Red.Light.Green.Light.2160p.NF.WEB-DL.DDP5 [NinjaCentral] → backup
-2026-11-23T18:35:39.585510349Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   ✅ #3 [MKV · 8.4 GB] Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 [NinjaCentral] → backup
-2026-11-23T18:35:39.585511679Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-23T18:35:39.585513324Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   📦 Backups: 2 · 2 evaluated · 0 mismatch · 0 unknown · 0 duplicate · 0 failed
-2026-11-23T18:35:39.585514638Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T18:35:39.585306142Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] [prepare #3] ✅ Stream ready: Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 1 Atmos HDR HEVC-XEBEC
+2026-11-23T18:35:39.585336871Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   📦 #3 Backup submitted (MKV, videoPath: /complete/kaijuflow/Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 1 Atmos HDR HEVC-XEBEC/Squid_Game_S01E01_Red_Light_Green_Light_2160p_NF_WEB-DL_DDP5_1_Atmos_HDR_HEVC-XEBEC/Squid_Game_S01E01_Red_Light_Green_Light_2160p_NF_WEB-DL_DDP5_1_Atmos_HDR_HEVC-XEBEC.mkv) — Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 [NinjaCentral]
+2026-11-23T18:35:39.585373496Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T18:35:39.585384951Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   3 checked · 3 healthy · 0 dead · 0 skipped · 6.3s
+2026-11-23T18:35:39.585387309Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   ⚙️  pool: 3 · list order · desiredBackups: Off · backupProcessingLimit: 0/3
+2026-11-23T18:35:39.585395986Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T18:35:39.585503243Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   ▶️ #1 [MKV · 8.43 GB] Squid.Game.S01E01.Red.Light.Green.Light.REPACK.2160p.NF.WEB- [NinjaCentral] → primary
+2026-11-23T18:35:39.585508697Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   ✅ #2 [MKV · 8.4 GB] Squid.Game.S01E01.Red.Light.Green.Light.2160p.NF.WEB-DL.DDP5 [NinjaCentral] → backup
+2026-11-23T18:35:39.585510349Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   ✅ #3 [MKV · 8.4 GB] Squid Game S01E01 Red Light Green Light 2160p NF WEB-DL DDP5 [NinjaCentral] → backup
+2026-11-23T18:35:39.585511679Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T18:35:39.585513324Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1]   📦 Backups: 2 · 2 evaluated · 0 mismatch · 0 unknown · 0 duplicate · 0 failed
+2026-11-23T18:35:39.585514638Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt10919420:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 2026-11-23T18:35:40.009194804Z 
 2026-11-23T18:35:40.009251856Z ═══ Search Setup ══════════════════════════════════════════════
 2026-11-23T18:35:40.009262121Z 📋 Newznab search methods: text across 1 indexer(s)
@@ -483,11 +483,11 @@
 2026-11-23T18:35:41.537800730Z     30. 📦 The.Witcher.S01.1080p.Web-DL.x264-OFT [NinjaCentral]
 2026-11-23T18:35:41.537801781Z    ... and 56 more
 2026-11-23T18:35:41.581123210Z 🔄 Created fallback group 522939fe-5d1 with 86 candidates
-2026-11-23T18:35:46.667725422Z 🎟️ /stream hit: kind=UF filename=ultimate-fallback q=[t] ua=Python-urllib/3.14
+2026-11-23T18:35:46.667725422Z 🎟️ /stream hit: kind=UF filename=play-entry q=[t] ua=Python-urllib/3.14
 2026-11-23T18:35:46.667904950Z   📊 Streaming : 6 requests, 0 disconnects in last 30s
-2026-11-23T18:35:46.668150334Z 👑 UF fired on tile click [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]
-2026-11-23T18:35:46.668333048Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] Starting — 86 candidate(s), pool size 3, list order, wait times: priority (movies=30s, tv=15s, pack=30s)
-2026-11-23T18:35:46.670220528Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] No library hits in pool — launching grab chain + health checks + Backend prepare
+2026-11-23T18:35:46.668150334Z ▶️ UF fired on tile click [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]
+2026-11-23T18:35:46.668333048Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] Starting — 86 candidate(s), pool size 3, list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-11-23T18:35:46.670220528Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] No library hits in pool — launching grab chain + health checks + Backend prepare
 2026-11-23T18:35:47.605387939Z   [health-check] NZB contains password metadata
 2026-11-23T18:35:47.607602697Z   [28sOVLcvbQOhXviegEX8So5zQ] 54 files (0 video, 54 archive)
 2026-11-23T18:35:47.607613410Z   [28sOVLcvbQOhXviegEX8So5zQ] Checking archive: 28sOVLcvbQOhXviegEX8So5zQ1aN47vK.7z.001
@@ -505,13 +505,13 @@
 2026-11-23T18:35:48.320382136Z   [7a870da9cbcc480a075cde6a2] Result: 3/3 found (Newshosting (3/3))
 2026-11-23T18:35:48.320409893Z   [7a870da9cbcc480a075cde6a2] → Verified: stored archive
 2026-11-23T18:35:48.320415711Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":648,"ok":true,"t":"2026-11-23T18:35:48.320Z","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB","status":"verified_stored"}
-2026-11-23T18:35:48.320427844Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #1 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB [NinjaCentral] to the Backend
-2026-11-23T18:35:48.320451253Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1] 🆕 Starting new stream preparation: The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB
-2026-11-23T18:35:48.320552820Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   💾 Using cached NZB from health check (1258534 bytes)
+2026-11-23T18:35:48.320427844Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #1 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB [NinjaCentral] to the Backend
+2026-11-23T18:35:48.320451253Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1] 🆕 Starting new stream preparation: The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB
+2026-11-23T18:35:48.320552820Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   💾 Using cached NZB from health check (1258534 bytes)
 2026-11-23T18:35:48.321215378Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":1,"ok":true,"t":"2026-11-23T18:35:48.321Z","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB"}
 2026-11-23T18:35:48.542343368Z   [31d9d1ed623242d8db809aa98] → Blocked: Archive header unreadable
 2026-11-23T18:35:48.542352910Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":930,"ok":false,"t":"2026-11-23T18:35:48.542Z","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.H.265-CRYBABIES","status":"blocked"}
-2026-11-23T18:35:48.542450375Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ #3 not healthy (Archive header unreadable) — The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.H.265-CRYBABIES
+2026-11-23T18:35:48.542450375Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ #3 not healthy (Archive header unreadable) — The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.H.265-CRYBABIES
 2026-11-23T18:35:50.360976058Z   [7z] Tail fetched: 25/11712 segs, 17525492B decoded. nextHeaderOffset=8373058222, nextHeaderSize=38. endData first16=1706f1c2b912f3010980ec00070b0100
 2026-11-23T18:35:50.361001078Z   [7z] Decoding lzma1 metadata (236 packed → 1766 unpacked, from tail buffer)...
 2026-11-23T18:35:50.361720005Z   [28sOVLcvbQOhXviegEX8So5zQ] [7z] End metadata: 4 files, encrypted=false
@@ -528,225 +528,225 @@
 2026-11-23T18:35:54.284769309Z   [77xqi1dTncaRE1vJZc492U] 🔍 Inspecting archive header...
 2026-11-23T18:35:54.645764191Z   [77xqi1dTncaRE1vJZc492U] [7z] Fetching end metadata (10062 segments across all parts)...
 2026-11-23T18:35:54.955263847Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":6633,"ok":true,"t":"2026-11-23T18:35:54.954Z","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB","wait_ms":0,"result":"read-error","parts":74}
-2026-11-23T18:35:54.955304047Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   🧩 Unscramble skipped (read-error, 74 parts, 6633 ms): uploading the original NZB
-2026-11-23T18:35:54.956396493Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   📤 Sending Source to AltMount (waits up to 9s)
+2026-11-23T18:35:54.955304047Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   🧩 Unscramble skipped (read-error, 74 parts, 6633 ms): uploading the original NZB
+2026-11-23T18:35:54.956396493Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   📤 Sending Source to AltMount (waits up to 9s)
 2026-11-23T18:35:57.789415213Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":2832,"ok":false,"t":"2026-11-23T18:35:57.788Z","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB","includes_upload":true}
-2026-11-23T18:35:57.792410955Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1] ❌ Failed: AltMount could not process the Source: {"error":{"code":"INTERNAL_SERVER_ERROR","details":"","message":"no files were successfully processed (all files failed validation)"},"success":false}
-2026-11-23T18:35:57.792425605Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Prepare failed for #1 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB
-2026-11-23T18:35:57.798462827Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #2 The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB [NinjaCentral] to the Backend
-2026-11-23T18:35:57.798477397Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2] 🆕 Starting new stream preparation: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
-2026-11-23T18:35:57.798538212Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   💾 Using cached NZB from health check (1097598 bytes)
+2026-11-23T18:35:57.792410955Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1] ❌ Failed: AltMount could not process the Source: {"error":{"code":"INTERNAL_SERVER_ERROR","details":"","message":"no files were successfully processed (all files failed validation)"},"success":false}
+2026-11-23T18:35:57.792425605Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Prepare failed for #1 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB
+2026-11-23T18:35:57.798462827Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #2 The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB [NinjaCentral] to the Backend
+2026-11-23T18:35:57.798477397Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2] 🆕 Starting new stream preparation: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
+2026-11-23T18:35:57.798538212Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   💾 Using cached NZB from health check (1097598 bytes)
 2026-11-23T18:35:57.799330222Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":1,"ok":true,"t":"2026-11-23T18:35:57.799Z","title":"The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB"}
 2026-11-23T18:35:58.148798828Z   [7z] Tail fetched: 25/10062 segs, 17357508B decoded. nextHeaderOffset=7170161264, nextHeaderSize=52. endData first16=1706f180f95fab010980f000070b0100
 2026-11-23T18:35:58.149321963Z   [77xqi1dTncaRE1vJZc492U] [7z] End metadata: 0 files, encrypted=true
 2026-11-23T18:35:58.149467784Z   [77xqi1dTncaRE1vJZc492U] Archive: 7z, encrypted=true, compression=compressed, 0 files
 2026-11-23T18:35:58.149475331Z   [77xqi1dTncaRE1vJZc492U] → Blocked: Encrypted archive (password in NZB)
 2026-11-23T18:35:58.149586357Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":3929,"ok":false,"t":"2026-11-23T18:35:58.149Z","title":"The Witcher - S01E01 - The End's Beginning WEBDL-2160p","status":"blocked"}
-2026-11-23T18:35:58.149594483Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ #4 not healthy (Encrypted archive (password in NZB)) — The Witcher - S01E01 - The End's Beginning WEBDL-2160p
+2026-11-23T18:35:58.149594483Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ #4 not healthy (Encrypted archive (password in NZB)) — The Witcher - S01E01 - The End's Beginning WEBDL-2160p
 2026-11-23T18:35:58.984755348Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":1184,"ok":true,"t":"2026-11-23T18:35:58.984Z","title":"The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB","wait_ms":0,"result":"not-rar5","parts":54}
-2026-11-23T18:35:58.984788421Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   🧩 Unscramble skipped (not-rar5, 54 parts, 1184 ms): uploading the original NZB
-2026-11-23T18:35:58.986294733Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   📤 Sending Source to AltMount (waits up to 14s)
-2026-11-23T18:35:59.273090308Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #6 The.Witcher.2019.S01E01.2160p.NF.WEB-DL.H265.SDR.DDP.Atmos.5.1.English-HONE
+2026-11-23T18:35:58.984788421Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   🧩 Unscramble skipped (not-rar5, 54 parts, 1184 ms): uploading the original NZB
+2026-11-23T18:35:58.986294733Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   📤 Sending Source to AltMount (waits up to 14s)
+2026-11-23T18:35:59.273090308Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #6 The.Witcher.2019.S01E01.2160p.NF.WEB-DL.H265.SDR.DDP.Atmos.5.1.English-HONE
 2026-11-23T18:35:59.287328935Z   [The.Witcher.S01E01.2160p.] 9 files (1 video, 0 archive) [MKV]
 2026-11-23T18:35:59.287361119Z   [The.Witcher.S01E01.2160p.] Checking video: 3YuT.mkv
 2026-11-23T18:35:59.287364554Z   [The.Witcher.S01E01.2160p.] Checking 3 segments across 1 provider(s)
-2026-11-23T18:35:59.289584744Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #8 The.Witcher.S01E01.DV.2160p.WEB.h265-EDITH
-2026-11-23T18:35:59.290429053Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #7 The.Witcher.(2019).S01.(2160p.NF.WEB-DL.H265.SDR.DDP.Atmos.5.1.English.-.HONE)
-2026-11-23T18:35:59.291635235Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #9 The.Witcher.S01E01.HDR.2160p.WEB.h265-EDITH
-2026-11-23T18:35:59.292877568Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #10 The.Witcher.S01E01.MULTI.DV.2160p.WEB.H265-HiggsBoson
-2026-11-23T18:35:59.293634328Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #11 The.Witcher.S01E01.GERMAN.DL.HDR.2160p.WEB.h265-SAUERKRAUT
-2026-11-23T18:35:59.294339567Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #12 The.Witcher.S01E01.HDR.2160p.WEB.h265-EDITH
-2026-11-23T18:35:59.295727127Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #14 The.Witcher.S01E01.GERMAN.DL.HDR.2160p.WEB.h265-SAUERKRAUT
-2026-11-23T18:35:59.296751686Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #13 The.Witcher.S01E01.DV.2160p.WEB.h265-EDITH
-2026-11-23T18:35:59.297504479Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #16 The.Witcher.S01E01.2160p.WEB.h265-BETTY
-2026-11-23T18:35:59.298239457Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #15 The.Witcher.S01E01.2160p.WEB.h265-BETTY
-2026-11-23T18:35:59.300720223Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #17 The.Witcher.S01E01.2160p.WEB.h265-BETTY
-2026-11-23T18:35:59.302076026Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #18 The.Witcher.S01.2160p.WEB.h265-BETTY
-2026-11-23T18:35:59.302786426Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #19 The.Witcher.S01E01.HDR.2160p.WEBRip.x265-iNSPiRiT
-2026-11-23T18:35:59.303351830Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #20 The.Witcher.S01E01.GERMAN.DL.2160p.HDR.WEBRiP.H265-TSCC
-2026-11-23T18:35:59.304841295Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #22 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.Multi.DD+5.1.H264-NINJACENTRAL
-2026-11-23T18:35:59.306134664Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #21 The.Witcher.S01E01.GERMAN.DL.2160p.HDR.WEBRiP.H265-TSCC
-2026-11-23T18:35:59.306941969Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #28 The.Witcher.S01.NF.1080p.WEB-DL.DDP5.1.Multi.H264-PrimeFix
-2026-11-23T18:35:59.307956857Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #24 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1.x264-GLUE
-2026-11-23T18:35:59.308561153Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #30 The.Witcher.S01.1080p.Web-DL.x264-OFT
-2026-11-23T18:35:59.309228944Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #29 The.Witcher.S01.1080p.Web-DL.x264-OFT
-2026-11-23T18:35:59.309855576Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #31 The Witcher S01 1080p NF WEB-DL DDP5 1 Atmos SDR H 264-GRiMM
-2026-11-23T18:35:59.310420793Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #32 The.Witcher.S01E01.the.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1.Atmos.x264-NINJACENTRAL
-2026-11-23T18:35:59.311216270Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #26 The Witcher (2019) (362696) - S01E01 - [WEBDL-1080p] [Sonarr]
-2026-11-23T18:35:59.311859315Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #25 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.HDR.DDP5.1.Atmos.H.265
-2026-11-23T18:35:59.312486910Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #23 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1.x264-NTG
-2026-11-23T18:35:59.313108258Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #36 The.Witcher.2019.S01.1080p.NF.WEB-DL.DDP5.1.AV1-Vialle
-2026-11-23T18:35:59.313807157Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #35 The Witcher 2019 S01E01 1080p NF WEB-DL DDP5 1 AV1-Vialle
-2026-11-23T18:35:59.314425973Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #27 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1.x264-NTG
-2026-11-23T18:35:59.315067126Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #33 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.Thai.DD+5.1.H264-NINJACENTRAL
-2026-11-23T18:35:59.315787563Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #34 The.Witcher.S01E01.Des.Endes.Anfang.GERMAN.AC3.1080p.WebDL.x265-w00t
-2026-11-23T18:35:59.317990843Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #38 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP
-2026-11-23T18:35:59.318809214Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #37 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP
-2026-11-23T18:35:59.320137219Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #43 The.Witcher.S01E01.GERMAN.DL.1080p.HDR.WEB.H265-TSCC
-2026-11-23T18:35:59.321010713Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #46 The.Witcher.S01E01.1080p.NF.WEBRip.DDP5.1.x264.1-NTb
-2026-11-23T18:35:59.321650905Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #39 The.Witcher.S01E01.GERMAN.DL.1080p.WEB.X264-FENDT
-2026-11-23T18:35:59.322270558Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #40 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP
-2026-11-23T18:35:59.322878358Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #42 The.Witcher.S01E01.GERMAN.DL.1080p.WEB.x264-TSCC
-2026-11-23T18:35:59.323474661Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #41 The.Witcher.S01E01.iNTERNAL.HDR.1080p.WEB.H265-AMRAP
-2026-11-23T18:35:59.324730084Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #47 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEBRip.DDP5.1.x264-NTb-AsRequested
-2026-11-23T18:35:59.325382903Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #62 The.Witcher.S01E01.WEB4k.OPUS.VFF.ENG.1080p.x265.10Bits.T0M.mkv
-2026-11-23T18:35:59.325632875Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #68 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.H.264-NINJACENTRAL
-2026-11-23T18:35:59.325910893Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #48 The.Witcher.S01-S04.1080p.WEBRip.x265-KONTRAST
-2026-11-23T18:35:59.326203056Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #64 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.x264-NTG
-2026-11-23T18:35:59.326458433Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #44 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEBRip.DDP5.1.X264-NTb
-2026-11-23T18:35:59.326780504Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #67 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.H.264-NINJACENTRAL
-2026-11-23T18:35:59.327041269Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #45 The Witcher S01E01 The Ends Beginning 1080p NF WEBRip DDP5 1 x264-NTb
-2026-11-23T18:35:59.327312643Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #58 The.Witcher.S01E01.German.AC3.DL.1080p.WebRip.x265-FuN
-2026-11-23T18:35:59.327614469Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #49 The.Witcher.S01E01.1080p.WEBRip.x264.DD.5.1-RPG
-2026-11-23T18:35:59.328557085Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #70 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1.H.264-NINJACENTRAL
-2026-11-23T18:35:59.328995989Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #74 The.Witcher.S01E01.INTERNAL.720p.WEB.X264-STARZ
-2026-11-23T18:35:59.329930277Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #69 The Witcher S01E01 The Ends Beginning 720p NF WEB-DL AAC5 1 H 264-NINJACENTRAL
-2026-11-23T18:35:59.330256757Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #83 The.Witcher.S01E01.The.Ends.Beginning.NF.WEB-DL.DD5.1.x264-NTG
-2026-11-23T18:35:59.330568972Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #84 The.Witcher.S01E01.The.Ends.Beginning
-2026-11-23T18:35:59.331026422Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #75 The.Witcher.S01E01.iNTERNAL.720p.WEB.X264-STARZ
-2026-11-23T18:35:59.331244964Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #78 The.Witcher.S01E01.720p.NF.WEBRip.DDP5.1.x264.2-NTb
-2026-11-23T18:35:59.331496379Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #73 The.Witcher.S01E01.iNTERNAL.720p.WEB.X264-STARZ
-2026-11-23T18:35:59.331739505Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #85 The.Witcher.S01E01.480p.x264-mSD
-2026-11-23T18:35:59.331977069Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #76 The.Witcher.S01E01.GERMAN.DL.720p.WEB.x264-TSCC
-2026-11-23T18:35:59.332284661Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #80 The Witcher S01E01 720p HEVC x265-MeGusta
-2026-11-23T18:35:59.332527134Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #72 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1.H.264-NINJACENTRAL
-2026-11-23T18:35:59.332805459Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #71 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1.H.264-NINJACENTRAL
-2026-11-23T18:35:59.333094089Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #86 The.Witcher.S01E01.iNTERNAL.480p.x264-mSD
+2026-11-23T18:35:59.289584744Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #8 The.Witcher.S01E01.DV.2160p.WEB.h265-EDITH
+2026-11-23T18:35:59.290429053Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #7 The.Witcher.(2019).S01.(2160p.NF.WEB-DL.H265.SDR.DDP.Atmos.5.1.English.-.HONE)
+2026-11-23T18:35:59.291635235Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #9 The.Witcher.S01E01.HDR.2160p.WEB.h265-EDITH
+2026-11-23T18:35:59.292877568Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #10 The.Witcher.S01E01.MULTI.DV.2160p.WEB.H265-HiggsBoson
+2026-11-23T18:35:59.293634328Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #11 The.Witcher.S01E01.GERMAN.DL.HDR.2160p.WEB.h265-SAUERKRAUT
+2026-11-23T18:35:59.294339567Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #12 The.Witcher.S01E01.HDR.2160p.WEB.h265-EDITH
+2026-11-23T18:35:59.295727127Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #14 The.Witcher.S01E01.GERMAN.DL.HDR.2160p.WEB.h265-SAUERKRAUT
+2026-11-23T18:35:59.296751686Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #13 The.Witcher.S01E01.DV.2160p.WEB.h265-EDITH
+2026-11-23T18:35:59.297504479Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #16 The.Witcher.S01E01.2160p.WEB.h265-BETTY
+2026-11-23T18:35:59.298239457Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #15 The.Witcher.S01E01.2160p.WEB.h265-BETTY
+2026-11-23T18:35:59.300720223Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #17 The.Witcher.S01E01.2160p.WEB.h265-BETTY
+2026-11-23T18:35:59.302076026Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #18 The.Witcher.S01.2160p.WEB.h265-BETTY
+2026-11-23T18:35:59.302786426Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #19 The.Witcher.S01E01.HDR.2160p.WEBRip.x265-iNSPiRiT
+2026-11-23T18:35:59.303351830Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #20 The.Witcher.S01E01.GERMAN.DL.2160p.HDR.WEBRiP.H265-TSCC
+2026-11-23T18:35:59.304841295Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #22 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.Multi.DD+5.1.H264-NINJACENTRAL
+2026-11-23T18:35:59.306134664Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #21 The.Witcher.S01E01.GERMAN.DL.2160p.HDR.WEBRiP.H265-TSCC
+2026-11-23T18:35:59.306941969Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #28 The.Witcher.S01.NF.1080p.WEB-DL.DDP5.1.Multi.H264-PrimeFix
+2026-11-23T18:35:59.307956857Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #24 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1.x264-GLUE
+2026-11-23T18:35:59.308561153Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #30 The.Witcher.S01.1080p.Web-DL.x264-OFT
+2026-11-23T18:35:59.309228944Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #29 The.Witcher.S01.1080p.Web-DL.x264-OFT
+2026-11-23T18:35:59.309855576Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #31 The Witcher S01 1080p NF WEB-DL DDP5 1 Atmos SDR H 264-GRiMM
+2026-11-23T18:35:59.310420793Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #32 The.Witcher.S01E01.the.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1.Atmos.x264-NINJACENTRAL
+2026-11-23T18:35:59.311216270Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #26 The Witcher (2019) (362696) - S01E01 - [WEBDL-1080p] [Sonarr]
+2026-11-23T18:35:59.311859315Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #25 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.HDR.DDP5.1.Atmos.H.265
+2026-11-23T18:35:59.312486910Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #23 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1.x264-NTG
+2026-11-23T18:35:59.313108258Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #36 The.Witcher.2019.S01.1080p.NF.WEB-DL.DDP5.1.AV1-Vialle
+2026-11-23T18:35:59.313807157Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #35 The Witcher 2019 S01E01 1080p NF WEB-DL DDP5 1 AV1-Vialle
+2026-11-23T18:35:59.314425973Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #27 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1.x264-NTG
+2026-11-23T18:35:59.315067126Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #33 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.Thai.DD+5.1.H264-NINJACENTRAL
+2026-11-23T18:35:59.315787563Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #34 The.Witcher.S01E01.Des.Endes.Anfang.GERMAN.AC3.1080p.WebDL.x265-w00t
+2026-11-23T18:35:59.317990843Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #38 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP
+2026-11-23T18:35:59.318809214Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #37 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP
+2026-11-23T18:35:59.320137219Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #43 The.Witcher.S01E01.GERMAN.DL.1080p.HDR.WEB.H265-TSCC
+2026-11-23T18:35:59.321010713Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #46 The.Witcher.S01E01.1080p.NF.WEBRip.DDP5.1.x264.1-NTb
+2026-11-23T18:35:59.321650905Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #39 The.Witcher.S01E01.GERMAN.DL.1080p.WEB.X264-FENDT
+2026-11-23T18:35:59.322270558Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #40 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP
+2026-11-23T18:35:59.322878358Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #42 The.Witcher.S01E01.GERMAN.DL.1080p.WEB.x264-TSCC
+2026-11-23T18:35:59.323474661Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #41 The.Witcher.S01E01.iNTERNAL.HDR.1080p.WEB.H265-AMRAP
+2026-11-23T18:35:59.324730084Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #47 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEBRip.DDP5.1.x264-NTb-AsRequested
+2026-11-23T18:35:59.325382903Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #62 The.Witcher.S01E01.WEB4k.OPUS.VFF.ENG.1080p.x265.10Bits.T0M.mkv
+2026-11-23T18:35:59.325632875Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #68 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.H.264-NINJACENTRAL
+2026-11-23T18:35:59.325910893Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #48 The.Witcher.S01-S04.1080p.WEBRip.x265-KONTRAST
+2026-11-23T18:35:59.326203056Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #64 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.x264-NTG
+2026-11-23T18:35:59.326458433Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #44 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEBRip.DDP5.1.X264-NTb
+2026-11-23T18:35:59.326780504Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #67 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.H.264-NINJACENTRAL
+2026-11-23T18:35:59.327041269Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #45 The Witcher S01E01 The Ends Beginning 1080p NF WEBRip DDP5 1 x264-NTb
+2026-11-23T18:35:59.327312643Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #58 The.Witcher.S01E01.German.AC3.DL.1080p.WebRip.x265-FuN
+2026-11-23T18:35:59.327614469Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #49 The.Witcher.S01E01.1080p.WEBRip.x264.DD.5.1-RPG
+2026-11-23T18:35:59.328557085Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #70 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1.H.264-NINJACENTRAL
+2026-11-23T18:35:59.328995989Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #74 The.Witcher.S01E01.INTERNAL.720p.WEB.X264-STARZ
+2026-11-23T18:35:59.329930277Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #69 The Witcher S01E01 The Ends Beginning 720p NF WEB-DL AAC5 1 H 264-NINJACENTRAL
+2026-11-23T18:35:59.330256757Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #83 The.Witcher.S01E01.The.Ends.Beginning.NF.WEB-DL.DD5.1.x264-NTG
+2026-11-23T18:35:59.330568972Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #84 The.Witcher.S01E01.The.Ends.Beginning
+2026-11-23T18:35:59.331026422Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #75 The.Witcher.S01E01.iNTERNAL.720p.WEB.X264-STARZ
+2026-11-23T18:35:59.331244964Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #78 The.Witcher.S01E01.720p.NF.WEBRip.DDP5.1.x264.2-NTb
+2026-11-23T18:35:59.331496379Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #73 The.Witcher.S01E01.iNTERNAL.720p.WEB.X264-STARZ
+2026-11-23T18:35:59.331739505Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #85 The.Witcher.S01E01.480p.x264-mSD
+2026-11-23T18:35:59.331977069Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #76 The.Witcher.S01E01.GERMAN.DL.720p.WEB.x264-TSCC
+2026-11-23T18:35:59.332284661Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #80 The Witcher S01E01 720p HEVC x265-MeGusta
+2026-11-23T18:35:59.332527134Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #72 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1.H.264-NINJACENTRAL
+2026-11-23T18:35:59.332805459Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #71 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1.H.264-NINJACENTRAL
+2026-11-23T18:35:59.333094089Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #86 The.Witcher.S01E01.iNTERNAL.480p.x264-mSD
 2026-11-23T18:35:59.567022256Z   [The.Witcher.S01E01.2160p.] Result: 3/3 found (Newshosting (3/3))
 2026-11-23T18:35:59.567051087Z   [The.Witcher.S01E01.2160p.] → Verified
 2026-11-23T18:35:59.567053759Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":291,"ok":true,"t":"2026-11-23T18:35:59.566Z","title":"The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested","status":"verified"}
-2026-11-23T18:36:00.373253945Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #82 The.Witcher.S01E01.720p.HEVC.x265
-2026-11-23T18:36:00.375232554Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #81 The.Witcher.S01E01.720p.HEVC.X265-MeGusta
-2026-11-23T18:36:00.377124061Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #79 The.Witcher.S01E01.720p.WEBRip.X264-METCON
-2026-11-23T18:36:00.379043727Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #77 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEBRip.DDP5.1.X264-NTb
-2026-11-23T18:36:00.380634199Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #66 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.H.264-NINJACENTRAL
-2026-11-23T18:36:00.382093976Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #65 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.x264-NTG
-2026-11-23T18:36:00.383327432Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #53 The.Witcher.S01.Complete.1080p.WEB-Rip.x264.Dual.Audio.[Hindi.DD5.1-English.DD5.1]-ESUB.~.Ranvijay
-2026-11-23T18:36:00.384274641Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #63 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.X264-NTG
-2026-11-23T18:36:00.385066286Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #60 The.Witcher.S01E01.REPACK.1080p.WEBRip.DDP5.1.Atmos.H265-d3g
-2026-11-23T18:36:00.385920776Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #51 The Witcher S01 1080p NF WEBRip DDP5.1 Atmos x264
-2026-11-23T18:36:00.577718380Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #50 The.Witcher.S01-S04.1080p.10bit.WEBRip.6CH.x265-PSA
-2026-11-23T18:36:00.579811661Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #52 The.Witcher.S01E01.REPACK.1080p.WEBRip.DDP5.1.Atmos.H265-d3g
-2026-11-23T18:36:00.581136946Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #54 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD.5.1.H265-d3g
-2026-11-23T18:36:00.582304774Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #55 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD+5.1.H265-d3g
-2026-11-23T18:36:00.583601696Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #56 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD+5.1.H265-D3G
-2026-11-23T18:36:00.584634191Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #57 The.Witcher.S01E01.1080p.WEBRip.x265-HiQVE
-2026-11-23T18:36:00.785081960Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #61 The.Witcher.S01E01.WEB4k.OPUS.VFF.ENG.1080p.x265.10Bits.T0M.mkv
-2026-11-23T18:36:00.787023199Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #59 The.Witcher.[2019].S01.1080p.WEBRip.10bit.EAC3.5.1.x265-iVy
+2026-11-23T18:36:00.373253945Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #82 The.Witcher.S01E01.720p.HEVC.x265
+2026-11-23T18:36:00.375232554Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #81 The.Witcher.S01E01.720p.HEVC.X265-MeGusta
+2026-11-23T18:36:00.377124061Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #79 The.Witcher.S01E01.720p.WEBRip.X264-METCON
+2026-11-23T18:36:00.379043727Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #77 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEBRip.DDP5.1.X264-NTb
+2026-11-23T18:36:00.380634199Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #66 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.H.264-NINJACENTRAL
+2026-11-23T18:36:00.382093976Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #65 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.x264-NTG
+2026-11-23T18:36:00.383327432Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #53 The.Witcher.S01.Complete.1080p.WEB-Rip.x264.Dual.Audio.[Hindi.DD5.1-English.DD5.1]-ESUB.~.Ranvijay
+2026-11-23T18:36:00.384274641Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #63 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1.X264-NTG
+2026-11-23T18:36:00.385066286Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #60 The.Witcher.S01E01.REPACK.1080p.WEBRip.DDP5.1.Atmos.H265-d3g
+2026-11-23T18:36:00.385920776Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #51 The Witcher S01 1080p NF WEBRip DDP5.1 Atmos x264
+2026-11-23T18:36:00.577718380Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #50 The.Witcher.S01-S04.1080p.10bit.WEBRip.6CH.x265-PSA
+2026-11-23T18:36:00.579811661Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #52 The.Witcher.S01E01.REPACK.1080p.WEBRip.DDP5.1.Atmos.H265-d3g
+2026-11-23T18:36:00.581136946Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #54 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD.5.1.H265-d3g
+2026-11-23T18:36:00.582304774Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #55 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD+5.1.H265-d3g
+2026-11-23T18:36:00.583601696Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #56 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD+5.1.H265-D3G
+2026-11-23T18:36:00.584634191Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #57 The.Witcher.S01E01.1080p.WEBRip.x265-HiQVE
+2026-11-23T18:36:00.785081960Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #61 The.Witcher.S01E01.WEB4k.OPUS.VFF.ENG.1080p.x265.10Bits.T0M.mkv
+2026-11-23T18:36:00.787023199Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Grab failed for #59 The.Witcher.[2019].S01.1080p.WEBRip.10bit.EAC3.5.1.x265-iVy
 2026-11-23T18:36:01.007129566Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":2020,"ok":true,"t":"2026-11-23T18:36:01.006Z","title":"The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB","includes_upload":true,"job":"26"}
-2026-11-23T18:36:01.007143767Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   ✅ AltMount prepared the Source (streamable)
+2026-11-23T18:36:01.007143767Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   ✅ AltMount prepared the Source (streamable)
 2026-11-23T18:36:01.012372665Z [KF-STEP] {"step":"first_byte","source":"NinjaCentral","ms":5,"ok":true,"t":"2026-11-23T18:36:01.012Z","title":"The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB","job":"26"}
-2026-11-23T18:36:01.012794989Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2] ✅ Stream ready: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
-2026-11-23T18:36:01.012867180Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ✅ Resolved in 14.3s — The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB [NinjaCentral]
-2026-11-23T18:36:01.013128397Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 📦 Container locked: MKV (from primary #2, videoPath: /complete/kaijuflow/The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB.mkv)
-2026-11-23T18:36:01.013132324Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   📦 #5 Backup match (MKV) — The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-A [NinjaCentral]
-2026-11-23T18:36:01.013134656Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #5 The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested [NinjaCentral] to the Backend
-2026-11-23T18:36:01.013145348Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #5] 🆕 Starting new stream preparation: The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested
-2026-11-23T18:36:01.013148316Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #5]   💾 Using cached NZB from health check (155157 bytes)
-2026-11-23T18:36:01.013273217Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 📦 No replacement grabs (desiredBackups=0) — draining; free library hits still captured
+2026-11-23T18:36:01.012794989Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2] ✅ Stream ready: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
+2026-11-23T18:36:01.012867180Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ✅ Resolved in 14.3s — The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB [NinjaCentral]
+2026-11-23T18:36:01.013128397Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 📦 Container locked: MKV (from primary #2, videoPath: /complete/kaijuflow/The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB.mkv)
+2026-11-23T18:36:01.013132324Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   📦 #5 Backup match (MKV) — The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-A [NinjaCentral]
+2026-11-23T18:36:01.013134656Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #5 The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested [NinjaCentral] to the Backend
+2026-11-23T18:36:01.013145348Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #5] 🆕 Starting new stream preparation: The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested
+2026-11-23T18:36:01.013148316Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #5]   💾 Using cached NZB from health check (155157 bytes)
+2026-11-23T18:36:01.013273217Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 📦 No replacement grabs (desiredBackups=0) — draining; free library hits still captured
 2026-11-23T18:36:01.013279365Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":0,"ok":true,"t":"2026-11-23T18:36:01.013Z","title":"The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested"}
 2026-11-23T18:36:01.013473141Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":0,"ok":true,"t":"2026-11-23T18:36:01.013Z","title":"The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested","wait_ms":0,"result":"not-scrambled","parts":0}
-2026-11-23T18:36:01.014117723Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #5]   📤 Sending Source to AltMount (waits up to 15s)
-2026-11-23T18:36:01.020683189Z 👑 Lobby: serving Ultimate-Fallback result for c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1
+2026-11-23T18:36:01.014117723Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #5]   📤 Sending Source to AltMount (waits up to 15s)
+2026-11-23T18:36:01.020683189Z ▶️ Lobby: serving Play entry result for c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1
 2026-11-23T18:36:01.020696568Z   📡 Dual-Stage Proxy 302 streaming: /complete/kaijuflow/The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB.mkv (7.8 GB)
 2026-11-23T18:35:48.542258054Z   [31d9d1ed623242d8db809aa98] ⚠️ Archive inspection failed (Newshosting): Article not found: 430 No Such Article
 
 2026-11-23T18:36:04.385170178Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":3370,"ok":false,"t":"2026-11-23T18:36:04.384Z","title":"The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested","includes_upload":true}
-2026-11-23T18:36:04.386323408Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #5] ❌ Failed: AltMount could not process the Source: {"error":{"code":"INTERNAL_SERVER_ERROR","details":"","message":"file 'The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested' does not match allowed extensions (allowed: [.mkv .mp4 .avi .ts .m2ts .vob .m4v .mov .wmv .mpg .mpeg .xvid .rm .rmvb .asf .asx .wtv .mk3d .dvr-ms .mp3 .flac 
-2026-11-23T18:36:04.386552053Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   📦 #5 Backup failed — The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-A [NinjaCentral]
-2026-11-23T18:36:04.386750617Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-23T18:36:04.386794320Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   86 checked · 1 healthy · 85 dead · 0 skipped · 17.7s
-2026-11-23T18:36:04.386804189Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ⚙️  pool: 3 · list order · desiredBackups: Off · backupProcessingLimit: 0/3
-2026-11-23T18:36:04.386812018Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-23T18:36:04.387314588Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   👑 #2 [MKV · 7.8 GB] The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 [NinjaCentral] → primary
-2026-11-23T18:36:04.387339014Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #1 [MKV] The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1 [NinjaCentral] → prepare-failed
-2026-11-23T18:36:04.387396344Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #3 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1 [NinjaCentral] → dead
-2026-11-23T18:36:04.387430871Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #4 The Witcher - S01E01 - The End's Beginning WEBDL-2160p [NinjaCentral] → dead
-2026-11-23T18:36:04.387444016Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #5 [MKV] The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-A [NinjaCentral] → prepare-failed
-2026-11-23T18:36:04.387452978Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #6 The.Witcher.2019.S01E01.2160p.NF.WEB-DL.H265.SDR.DDP.Atmos.5 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387501556Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #7 The.Witcher.(2019).S01.(2160p.NF.WEB-DL.H265.SDR.DDP.Atmos.5 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387514783Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #8 The.Witcher.S01E01.DV.2160p.WEB.h265-EDITH [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387545830Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #9 The.Witcher.S01E01.HDR.2160p.WEB.h265-EDITH [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387583462Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #10 The.Witcher.S01E01.MULTI.DV.2160p.WEB.H265-HiggsBoson [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387617095Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #11 The.Witcher.S01E01.GERMAN.DL.HDR.2160p.WEB.h265-SAUERKRAUT [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387628365Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #12 The.Witcher.S01E01.HDR.2160p.WEB.h265-EDITH [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387677224Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #13 The.Witcher.S01E01.DV.2160p.WEB.h265-EDITH [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387708034Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #14 The.Witcher.S01E01.GERMAN.DL.HDR.2160p.WEB.h265-SAUERKRAUT [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387737466Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #15 The.Witcher.S01E01.2160p.WEB.h265-BETTY [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387748539Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #16 The.Witcher.S01E01.2160p.WEB.h265-BETTY [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387796333Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #17 The.Witcher.S01E01.2160p.WEB.h265-BETTY [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387808422Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #18 The.Witcher.S01.2160p.WEB.h265-BETTY [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387845939Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #19 The.Witcher.S01E01.HDR.2160p.WEBRip.x265-iNSPiRiT [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387894280Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #20 The.Witcher.S01E01.GERMAN.DL.2160p.HDR.WEBRiP.H265-TSCC [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387922115Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #21 The.Witcher.S01E01.GERMAN.DL.2160p.HDR.WEBRiP.H265-TSCC [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387930987Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #22 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.Multi. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387953092Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #23 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387960957Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #24 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.387999690Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #25 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.HDR.DD [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388023265Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #26 The Witcher (2019) (362696) - S01E01 - [WEBDL-1080p] [Sonarr [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388030686Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #27 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388066538Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #28 The.Witcher.S01.NF.1080p.WEB-DL.DDP5.1.Multi.H264-PrimeFix [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388078105Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #29 The.Witcher.S01.1080p.Web-DL.x264-OFT [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388098775Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #30 The.Witcher.S01.1080p.Web-DL.x264-OFT [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388129718Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #31 The Witcher S01 1080p NF WEB-DL DDP5 1 Atmos SDR H 264-GRiMM [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388140627Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #32 The.Witcher.S01E01.the.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388165082Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #33 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.Thai.D [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388176783Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #34 The.Witcher.S01E01.Des.Endes.Anfang.GERMAN.AC3.1080p.WebDL.x [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388223067Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #35 The Witcher 2019 S01E01 1080p NF WEB-DL DDP5 1 AV1-Vialle [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388234943Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #36 The.Witcher.2019.S01.1080p.NF.WEB-DL.DDP5.1.AV1-Vialle [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388249907Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #37 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388258179Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #38 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388294862Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #39 The.Witcher.S01E01.GERMAN.DL.1080p.WEB.X264-FENDT [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388302402Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #40 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388335396Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #41 The.Witcher.S01E01.iNTERNAL.HDR.1080p.WEB.H265-AMRAP [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388346143Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #42 The.Witcher.S01E01.GERMAN.DL.1080p.WEB.x264-TSCC [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388370774Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #43 The.Witcher.S01E01.GERMAN.DL.1080p.HDR.WEB.H265-TSCC [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388387491Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #44 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEBRip.DDP5.1 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388422449Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #45 The Witcher S01E01 The Ends Beginning 1080p NF WEBRip DDP5 1 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388429842Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #46 The.Witcher.S01E01.1080p.NF.WEBRip.DDP5.1.x264.1-NTb [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388466752Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #47 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEBRip.DDP5.1 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388478539Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #48 The.Witcher.S01-S04.1080p.WEBRip.x265-KONTRAST [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388501048Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #49 The.Witcher.S01E01.1080p.WEBRip.x264.DD.5.1-RPG [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388542425Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #50 The.Witcher.S01-S04.1080p.10bit.WEBRip.6CH.x265-PSA [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388557069Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #51 The Witcher S01 1080p NF WEBRip DDP5.1 Atmos x264 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388568152Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #52 The.Witcher.S01E01.REPACK.1080p.WEBRip.DDP5.1.Atmos.H265-d3g [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388614212Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #53 The.Witcher.S01.Complete.1080p.WEB-Rip.x264.Dual.Audio.[Hind [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388621922Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #54 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD.5.1.H2 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388662340Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #55 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD+5.1.H2 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388675164Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #56 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD+5.1.H2 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388686364Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #57 The.Witcher.S01E01.1080p.WEBRip.x265-HiQVE [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388691995Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #58 The.Witcher.S01E01.German.AC3.DL.1080p.WebRip.x265-FuN [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388735088Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #59 The.Witcher.[2019].S01.1080p.WEBRip.10bit.EAC3.5.1.x265-iVy [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388742461Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #60 The.Witcher.S01E01.REPACK.1080p.WEBRip.DDP5.1.Atmos.H265-d3g [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388782981Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #61 The.Witcher.S01E01.WEB4k.OPUS.VFF.ENG.1080p.x265.10Bits.T0M. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388795372Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #62 The.Witcher.S01E01.WEB4k.OPUS.VFF.ENG.1080p.x265.10Bits.T0M. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388831139Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #63 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388839168Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #64 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388868148Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #65 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388883684Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #66 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388932957Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #67 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388947801Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #68 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.388976836Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #69 The Witcher S01E01 The Ends Beginning 720p NF WEB-DL AAC5 1  [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389028592Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #70 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389041028Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #71 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389070728Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #72 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389116309Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #73 The.Witcher.S01E01.iNTERNAL.720p.WEB.X264-STARZ [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389135267Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #74 The.Witcher.S01E01.INTERNAL.720p.WEB.X264-STARZ [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389177554Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #75 The.Witcher.S01E01.iNTERNAL.720p.WEB.X264-STARZ [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389204897Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #76 The.Witcher.S01E01.GERMAN.DL.720p.WEB.x264-TSCC [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389213247Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #77 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEBRip.DDP5.1. [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389247101Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #78 The.Witcher.S01E01.720p.NF.WEBRip.DDP5.1.x264.2-NTb [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389254796Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #79 The.Witcher.S01E01.720p.WEBRip.X264-METCON [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389302299Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #80 The Witcher S01E01 720p HEVC x265-MeGusta [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389328666Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #81 The.Witcher.S01E01.720p.HEVC.X265-MeGusta [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389338313Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #82 The.Witcher.S01E01.720p.HEVC.x265 [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389397103Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #83 The.Witcher.S01E01.The.Ends.Beginning.NF.WEB-DL.DD5.1.x264-N [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389415112Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #84 The.Witcher.S01E01.The.Ends.Beginning [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389450117Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #85 The.Witcher.S01E01.480p.x264-mSD [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389473281Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #86 The.Witcher.S01E01.iNTERNAL.480p.x264-mSD [NinjaCentral] → grab-failed
-2026-11-23T18:36:04.389504352Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-11-23T18:36:04.389537457Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   📦 Backups: 0 · 1 evaluated · 0 mismatch · 0 unknown · 0 duplicate · 1 failed
-2026-11-23T18:36:04.389559434Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T18:36:04.386323408Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #5] ❌ Failed: AltMount could not process the Source: {"error":{"code":"INTERNAL_SERVER_ERROR","details":"","message":"file 'The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested' does not match allowed extensions (allowed: [.mkv .mp4 .avi .ts .m2ts .vob .m4v .mov .wmv .mpg .mpeg .xvid .rm .rmvb .asf .asx .wtv .mk3d .dvr-ms .mp3 .flac 
+2026-11-23T18:36:04.386552053Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   📦 #5 Backup failed — The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-A [NinjaCentral]
+2026-11-23T18:36:04.386750617Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T18:36:04.386794320Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   86 checked · 1 healthy · 85 dead · 0 skipped · 17.7s
+2026-11-23T18:36:04.386804189Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ⚙️  pool: 3 · list order · desiredBackups: Off · backupProcessingLimit: 0/3
+2026-11-23T18:36:04.386812018Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T18:36:04.387314588Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ▶️ #2 [MKV · 7.8 GB] The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 [NinjaCentral] → primary
+2026-11-23T18:36:04.387339014Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #1 [MKV] The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1 [NinjaCentral] → prepare-failed
+2026-11-23T18:36:04.387396344Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #3 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1 [NinjaCentral] → dead
+2026-11-23T18:36:04.387430871Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #4 The Witcher - S01E01 - The End's Beginning WEBDL-2160p [NinjaCentral] → dead
+2026-11-23T18:36:04.387444016Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #5 [MKV] The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-A [NinjaCentral] → prepare-failed
+2026-11-23T18:36:04.387452978Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #6 The.Witcher.2019.S01E01.2160p.NF.WEB-DL.H265.SDR.DDP.Atmos.5 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387501556Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #7 The.Witcher.(2019).S01.(2160p.NF.WEB-DL.H265.SDR.DDP.Atmos.5 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387514783Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #8 The.Witcher.S01E01.DV.2160p.WEB.h265-EDITH [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387545830Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #9 The.Witcher.S01E01.HDR.2160p.WEB.h265-EDITH [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387583462Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #10 The.Witcher.S01E01.MULTI.DV.2160p.WEB.H265-HiggsBoson [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387617095Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #11 The.Witcher.S01E01.GERMAN.DL.HDR.2160p.WEB.h265-SAUERKRAUT [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387628365Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #12 The.Witcher.S01E01.HDR.2160p.WEB.h265-EDITH [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387677224Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #13 The.Witcher.S01E01.DV.2160p.WEB.h265-EDITH [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387708034Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #14 The.Witcher.S01E01.GERMAN.DL.HDR.2160p.WEB.h265-SAUERKRAUT [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387737466Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #15 The.Witcher.S01E01.2160p.WEB.h265-BETTY [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387748539Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #16 The.Witcher.S01E01.2160p.WEB.h265-BETTY [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387796333Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #17 The.Witcher.S01E01.2160p.WEB.h265-BETTY [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387808422Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #18 The.Witcher.S01.2160p.WEB.h265-BETTY [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387845939Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #19 The.Witcher.S01E01.HDR.2160p.WEBRip.x265-iNSPiRiT [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387894280Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #20 The.Witcher.S01E01.GERMAN.DL.2160p.HDR.WEBRiP.H265-TSCC [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387922115Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #21 The.Witcher.S01E01.GERMAN.DL.2160p.HDR.WEBRiP.H265-TSCC [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387930987Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #22 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.Multi. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387953092Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #23 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387960957Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #24 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.387999690Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #25 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.HDR.DD [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388023265Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #26 The Witcher (2019) (362696) - S01E01 - [WEBDL-1080p] [Sonarr [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388030686Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #27 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388066538Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #28 The.Witcher.S01.NF.1080p.WEB-DL.DDP5.1.Multi.H264-PrimeFix [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388078105Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #29 The.Witcher.S01.1080p.Web-DL.x264-OFT [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388098775Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #30 The.Witcher.S01.1080p.Web-DL.x264-OFT [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388129718Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #31 The Witcher S01 1080p NF WEB-DL DDP5 1 Atmos SDR H 264-GRiMM [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388140627Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #32 The.Witcher.S01E01.the.Ends.Beginning.1080p.NF.WEB-DL.DDP5.1 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388165082Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #33 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEB-DL.Thai.D [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388176783Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #34 The.Witcher.S01E01.Des.Endes.Anfang.GERMAN.AC3.1080p.WebDL.x [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388223067Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #35 The Witcher 2019 S01E01 1080p NF WEB-DL DDP5 1 AV1-Vialle [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388234943Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #36 The.Witcher.2019.S01.1080p.NF.WEB-DL.DDP5.1.AV1-Vialle [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388249907Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #37 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388258179Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #38 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388294862Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #39 The.Witcher.S01E01.GERMAN.DL.1080p.WEB.X264-FENDT [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388302402Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #40 The.Witcher.S01E01.iNTERNAL.1080p.WEB.X264-AMRAP [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388335396Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #41 The.Witcher.S01E01.iNTERNAL.HDR.1080p.WEB.H265-AMRAP [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388346143Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #42 The.Witcher.S01E01.GERMAN.DL.1080p.WEB.x264-TSCC [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388370774Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #43 The.Witcher.S01E01.GERMAN.DL.1080p.HDR.WEB.H265-TSCC [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388387491Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #44 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEBRip.DDP5.1 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388422449Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #45 The Witcher S01E01 The Ends Beginning 1080p NF WEBRip DDP5 1 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388429842Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #46 The.Witcher.S01E01.1080p.NF.WEBRip.DDP5.1.x264.1-NTb [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388466752Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #47 The.Witcher.S01E01.The.Ends.Beginning.1080p.NF.WEBRip.DDP5.1 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388478539Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #48 The.Witcher.S01-S04.1080p.WEBRip.x265-KONTRAST [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388501048Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #49 The.Witcher.S01E01.1080p.WEBRip.x264.DD.5.1-RPG [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388542425Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #50 The.Witcher.S01-S04.1080p.10bit.WEBRip.6CH.x265-PSA [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388557069Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #51 The Witcher S01 1080p NF WEBRip DDP5.1 Atmos x264 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388568152Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #52 The.Witcher.S01E01.REPACK.1080p.WEBRip.DDP5.1.Atmos.H265-d3g [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388614212Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #53 The.Witcher.S01.Complete.1080p.WEB-Rip.x264.Dual.Audio.[Hind [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388621922Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #54 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD.5.1.H2 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388662340Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #55 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD+5.1.H2 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388675164Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #56 The.Witcher.S01E01.The.Ends.Beginning.WEBRip.1080p.DD+5.1.H2 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388686364Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #57 The.Witcher.S01E01.1080p.WEBRip.x265-HiQVE [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388691995Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #58 The.Witcher.S01E01.German.AC3.DL.1080p.WebRip.x265-FuN [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388735088Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #59 The.Witcher.[2019].S01.1080p.WEBRip.10bit.EAC3.5.1.x265-iVy [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388742461Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #60 The.Witcher.S01E01.REPACK.1080p.WEBRip.DDP5.1.Atmos.H265-d3g [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388782981Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #61 The.Witcher.S01E01.WEB4k.OPUS.VFF.ENG.1080p.x265.10Bits.T0M. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388795372Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #62 The.Witcher.S01E01.WEB4k.OPUS.VFF.ENG.1080p.x265.10Bits.T0M. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388831139Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #63 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388839168Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #64 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388868148Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #65 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388883684Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #66 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388932957Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #67 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388947801Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #68 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.DDP5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.388976836Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #69 The Witcher S01E01 The Ends Beginning 720p NF WEB-DL AAC5 1  [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389028592Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #70 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389041028Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #71 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389070728Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #72 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEB-DL.AAC5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389116309Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #73 The.Witcher.S01E01.iNTERNAL.720p.WEB.X264-STARZ [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389135267Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #74 The.Witcher.S01E01.INTERNAL.720p.WEB.X264-STARZ [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389177554Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #75 The.Witcher.S01E01.iNTERNAL.720p.WEB.X264-STARZ [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389204897Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #76 The.Witcher.S01E01.GERMAN.DL.720p.WEB.x264-TSCC [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389213247Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #77 The.Witcher.S01E01.The.Ends.Beginning.720p.NF.WEBRip.DDP5.1. [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389247101Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #78 The.Witcher.S01E01.720p.NF.WEBRip.DDP5.1.x264.2-NTb [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389254796Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #79 The.Witcher.S01E01.720p.WEBRip.X264-METCON [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389302299Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #80 The Witcher S01E01 720p HEVC x265-MeGusta [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389328666Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #81 The.Witcher.S01E01.720p.HEVC.X265-MeGusta [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389338313Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #82 The.Witcher.S01E01.720p.HEVC.x265 [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389397103Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #83 The.Witcher.S01E01.The.Ends.Beginning.NF.WEB-DL.DD5.1.x264-N [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389415112Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #84 The.Witcher.S01E01.The.Ends.Beginning [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389450117Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #85 The.Witcher.S01E01.480p.x264-mSD [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389473281Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   ❌ #86 The.Witcher.S01E01.iNTERNAL.480p.x264-mSD [NinjaCentral] → grab-failed
+2026-11-23T18:36:04.389504352Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-11-23T18:36:04.389537457Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1]   📦 Backups: 0 · 1 evaluated · 0 mismatch · 0 unknown · 0 duplicate · 1 failed
+2026-11-23T18:36:04.389559434Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 2026-11-23T18:36:04.714553027Z 
 2026-11-23T18:36:04.714603640Z 
 2026-11-23T18:36:04.714609801Z ╔══════════════════════════════════════════════════════════════════════

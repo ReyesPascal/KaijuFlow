@@ -1,6 +1,6 @@
 /**
  * Late Sources (#301): what a slower indexer's answer adds once the list went out without it. One way of taking them,
- * for the list's fallback group (fallbackManager.addToFallbackGroup) and for Best's Walk under way (ultimateFallback).
+ * for the list's fallback group (fallbackManager.addToFallbackGroup) and for the Play entry's Walk under way (play).
  */
 
 import type { FallbackCandidate } from './types.js';

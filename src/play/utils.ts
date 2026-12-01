@@ -3,7 +3,6 @@
  * dead-mark helpers).
  */
 
-import { config as globalConfig } from '../config/index.js';
 import { backendCapabilities } from '../backends/capabilities.js';
 
 /**
@@ -11,12 +10,11 @@ import { backendCapabilities } from '../backends/capabilities.js';
  * Used by stream resolution and auto-resolve to locate the correct episode
  * within a season pack or multi-episode release.
  */
-export function buildEpisodePattern(season: number, episode: number, allowMultiEpisodeFiles: boolean): string {
+export function buildEpisodePattern(season: number, episode: number): string {
   const s = season.toString().padStart(2, '0');
   const e = episode.toString().padStart(2, '0');
-  return allowMultiEpisodeFiles
-    ? `S${s}(?:[. _-]?E\\d+|-\\d{1,2})*(?:[. _-]?E${e}|-${e})(?!\\d)`
-    : `S${s}[. _-]?E${e}(?!\\d|[. _-]?E\\d|-\\d)`;
+  // A multi-episode file (S01E01E02) holds the episode too: multi-episode files are always allowed (fixed, #336).
+  return `S${s}(?:[. _-]?E\\d+|-\\d{1,2})*(?:[. _-]?E${e}|-${e})(?!\\d)`;
 }
 
 /**
@@ -37,11 +35,12 @@ export function buildDateEpisodePattern(episodeAired: string | undefined): strin
 }
 
 /**
- * Ultimate Fallback needs the Backend's ultimateFallback capability (on for AltMount since #190): without it, it acts as
- * off even if the saved setting is enabled. When on, it is the Play-time check (playTimeCheck.ts). Use instead of reading `ultimateFallback.enabled`.
+ * The Play entry, the Head start and walking on are just how KaijuFlow plays (#332): it has no switch,
+ * and runs whenever the Backend has the playEntry capability (on for AltMount since #190). When on, it is the
+ * Play-time check (playTimeCheck.ts).
  */
-export function isUltimateFallbackActive(): boolean {
-  return globalConfig.ultimateFallback?.enabled === true && backendCapabilities().ultimateFallback;
+export function isPlayEntryActive(): boolean {
+  return backendCapabilities().playEntry;
 }
 
 /**
@@ -63,10 +62,10 @@ export function encodeWebdavPath(rawPath: string): string {
 // Lives here (rather than streamHandler) to avoid a circular dependency
 // between streamCache and streamHandler.
 
-const lastDeliveryLog = new Map<string, { mode: 'pipe' | 'proxy' | 'direct'; at: number }>();
+const lastDeliveryLog = new Map<string, { at: number }>();
 
 /** Get the delivery log map (used by streamHandler for dedup + TTL eviction) */
-export function getDeliveryLog(): Map<string, { mode: 'pipe' | 'proxy' | 'direct'; at: number }> {
+export function getDeliveryLog(): Map<string, { at: number }> {
   return lastDeliveryLog;
 }
 

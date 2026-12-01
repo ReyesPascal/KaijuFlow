@@ -80,7 +80,7 @@ class Baseline(unittest.TestCase):
         for row, (target, _, verdict) in zip(rows, results):
             self.assertTrue(row.startswith(verdict['result'].capitalize() + ' ' + target), row)
         # the figures, as worked out by hand for the published page
-        self.assertEqual(rows[1], 'Not met Cold start no slower than Usenet Ultimate KaijuFlow 6.73 s Limit 5.51 s 1.22 s over '
+        self.assertEqual(rows[1], 'Not met Cold start no slower than upstream KaijuFlow 6.73 s Limit 5.51 s 1.22 s over '
                                   "Inside the noise: KaijuFlow's two cold rounds differ by 1.86 s (8.59 and 6.73 s), more than that. "
                                   '0 s 7 s')
         self.assertEqual(rows[2], 'Met Warm list no slower than 4.7 s KaijuFlow 3.46 s Limit 4.70 s 1.24 s to spare 0 s 5 s')
@@ -95,10 +95,10 @@ class Baseline(unittest.TestCase):
 
     def test_the_cold_start_ruler_has_every_setup_fastest_first_and_both_cold_start_limits(self):
         hero = re.search(r'<div class="sl-plot sl-hero">.*?</ol>', self.index).group(0)
-        self.assertEqual(lanes(hero), [('AltMount direct', '3.70 s'), ('Usenet Ultimate', '5.51 s'),
+        self.assertEqual(lanes(hero), [('AltMount direct', '3.70 s'), ('upstream', '5.51 s'),
                                        ('KaijuFlow, one page', '5.53 s'), ('KaijuFlow', '6.73 s')])
         flags = [text(f) for f in re.findall(r'<p class="sl-flag.*?</p>', hero)]
-        self.assertEqual(flags, ['Limit 5.51 s: Usenet Ultimate Not met, 1.22 s over',
+        self.assertEqual(flags, ['Limit 5.51 s: upstream Not met, 1.22 s over',
                                  'Limit 4.70 s: AltMount direct + 1 s Not met, 2.03 s over'])
         # on a ruler of 0 to 7 s
         self.assertEqual(re.findall(r'class="sl-lim" style="[^"]*left:([\d.]+)%', hero), ['78.71', '67.14'])
@@ -112,11 +112,11 @@ class Baseline(unittest.TestCase):
 
     def test_the_four_setup_rulers_carry_the_limits_of_their_measure(self):
         four = section(self.index, 'Top pick plays</h3>')
-        self.assertIn('<h2>KaijuFlow starts slower than Usenet Ultimate</h2>', four)
+        self.assertIn('<h2>KaijuFlow starts slower than upstream</h2>', four)
         caps = re.findall(r'<figcaption class="sl-cap"><b>([^<]*)</b>', four)
         self.assertEqual(caps, ['Start, cold', 'Start, warm', 'List, cold', 'List, warm'])
         flags = [text(f) for f in re.findall(r'<p class="sl-flag.*?</p>', four)]
-        self.assertEqual(flags, ['Limit 5.51 s: Usenet Ultimate', 'Limit 4.70 s: AltMount direct + 1 s',
+        self.assertEqual(flags, ['Limit 5.51 s: upstream', 'Limit 4.70 s: AltMount direct + 1 s',
                                  'Limit 0.12 s: AltMount direct + 0.05 s', 'Limit 4.70 s'])
         self.assertIn('No target: AltMount direct checks nothing before it lists', four)
         self.assertIn('<span class="sl-num sl-pv">40 of 40</span><span class="sl-pn">AltMount direct</span>', four)
@@ -130,7 +130,7 @@ class Baseline(unittest.TestCase):
         self.assertIn('<b>21.94 s</b><small>1 of 2 failed</small>', titles)
         # the table's columns: the setups in the page's order; the one-page side failed The Matrix in both cold rounds
         self.assertEqual(re.findall(r'<th scope="col" class="sl-r[^"]*"><span>([^<]*)</span>', titles),
-                         ['KaijuFlow', 'Usenet Ultimate', 'AltMount direct', 'KaijuFlow, one page'])
+                         ['KaijuFlow', 'upstream', 'AltMount direct', 'KaijuFlow, one page'])
         [matrix] = [text(r) for r in re.findall(r'<tr><th scope="row">The Matrix</th>.*?</tr>', titles)]
         self.assertTrue(matrix.startswith('The Matrix 11.43 '), matrix)
         self.assertTrue(matrix.endswith(' – did not play'), matrix)
@@ -347,13 +347,13 @@ class Report(unittest.TestCase):
 
     def test_the_cold_start_and_warm_list_rulers_carry_every_setup_and_their_limits(self):
         cold, warm = re.findall(r'<figure class="sl-fig".*?</figure>', self.report)
-        self.assertEqual(lanes(cold), [('AltMount direct', '3.70 s'), ('Usenet Ultimate', '5.51 s'),
+        self.assertEqual(lanes(cold), [('AltMount direct', '3.70 s'), ('upstream', '5.51 s'),
                                        ('KaijuFlow, one page', '5.53 s'), ('KaijuFlow', '6.73 s')])
         self.assertEqual([text(f) for f in re.findall(r'<p class="sl-flag.*?</p>', cold)],
-                         ['Limit 5.51 s: Usenet Ultimate Not met, 1.22 s over',
+                         ['Limit 5.51 s: upstream Not met, 1.22 s over',
                           'Limit 4.70 s: AltMount direct + 1 s Not met, 2.03 s over'])
         self.assertEqual(lanes(warm), [('AltMount direct', '0.79 s'), ('KaijuFlow, one page', '3.16 s'),
-                                       ('KaijuFlow', '3.46 s'), ('Usenet Ultimate', '4.08 s')])
+                                       ('KaijuFlow', '3.46 s'), ('upstream', '4.08 s')])
         self.assertEqual([text(f) for f in re.findall(r'<p class="sl-flag.*?</p>', warm)], ['Limit 4.70 s Met, 1.24 s to spare'])
 
     def test_the_setups_are_named_in_the_pages_words(self):
@@ -374,8 +374,8 @@ class Report(unittest.TestCase):
         self.assertIn('Inside the noise: KaijuFlow\'s own two rounds differ by more than the target is met or missed by.', foot)
 
     def test_a_target_inside_the_noise_says_so_with_both_rounds(self):
-        row = target_row(self.report, 'Cold start no slower than Usenet Ultimate')
-        self.assertEqual(row, 'Not met Cold start no slower than Usenet Ultimate KaijuFlow 6.73 s Limit 5.51 s 1.22 s over '
+        row = target_row(self.report, 'Cold start no slower than upstream')
+        self.assertEqual(row, 'Not met Cold start no slower than upstream KaijuFlow 6.73 s Limit 5.51 s 1.22 s over '
                               'Inside the noise (8.59 and 6.73 s)')
 
     def test_it_is_one_letter_sheet(self):
@@ -405,13 +405,13 @@ FAILED = {('kaijuflow', 'cold', 1, 'Old Film'), ('altmount-addon', 'cold', 2, 'M
 
 
 def speed_test_run(root, folder_name='2026-11-16T100000Z-speed', edit_visits=None, **meta):
-    """A finished speed test (a run on the tagged title list) as a run folder under root: KaijuFlow, Usenet Ultimate and
+    """A finished speed test (a run on the tagged title list) as a run folder under root: KaijuFlow, upstream and
     AltMount direct, four rounds of Matrix and Dune (easy) and Old Film and Rare Show S01E01 (hard).
 
     Every top pick plays with list 2.0 s and start 1.5 s (3.5 s title to video), except: KaijuFlow lists in 1.0 s on the
     easy list (2.5 s) and plays warm in 0.4 + 0.2 s (0.6 s); AltMount direct lists in 0.5 s (2.0 s); the plays in FAILED
-    give no video (a fallback counts as played since #185, so none is here). So the easy list has KaijuFlow 0 failed plays, Usenet Ultimate 0,
-    AltMount direct 1 (Matrix, Cold 2); the hard list KaijuFlow 1 (Old Film, Cold 1), Usenet Ultimate 2 (one title, Old
+    give no video (a fallback counts as played since #185, so none is here). So the easy list has KaijuFlow 0 failed plays, upstream 0,
+    AltMount direct 1 (Matrix, Cold 2); the hard list KaijuFlow 1 (Old Film, Cold 1), upstream 2 (one title, Old
     Film, in both cold rounds), AltMount direct 1 (Rare Show S01E01, Cold 1). Worked out by hand: 5 of 6 targets met (the
     hard list's cold title to video is not: KaijuFlow 3.50 s, AltMount direct 2.00 s with as few fails), the outcome is
     "try KaijuFlow without its own pre-list check", and the final bar is met on the easy list and not on the hard one."""
@@ -468,13 +468,13 @@ class SpeedTest(unittest.TestCase):
             'KaijuFlow fails no more plays than any other setup, and none on the easy list Met 0 titles failed · 0 of 8 '
             'plays No fail Met 1 title failed · 1 of 8 plays No more than AltMount direct (1 title failed · 1 of 8 plays)',
             "KaijuFlow's median cold title to video is no slower than any setup with as few fails or fewer "
-            'Met 2.50 s, limit 3.50 s 1.00 s to spare; Against Usenet Ultimate Not met 3.50 s, limit 2.00 s 1.50 s over; '
+            'Met 2.50 s, limit 3.50 s 1.00 s to spare; Against upstream Not met 3.50 s, limit 2.00 s 1.50 s over; '
             'Against AltMount direct',
             'Warm title to video under about 1 s Met 0.60 s, limit 1.00 s 0.40 s to spare Met 0.60 s, limit 1.00 s 0.40 s to spare'])
 
     def test_on_the_page_a_target_row_says_what_was_measured_on_every_setup(self):
         row = text(re.findall(r'<li class="sl-trow">.*?</li>', self.index)[4])
-        self.assertIn('Measured: KaijuFlow 3.50 s (1 title failed · 1 of 8 plays), Usenet Ultimate 3.50 s (1 title failed · '
+        self.assertIn('Measured: KaijuFlow 3.50 s (1 title failed · 1 of 8 plays), upstream 3.50 s (1 title failed · '
                       '2 of 8 plays; more failed plays: not held against it), AltMount direct 2.00 s (1 title failed · 1 of 8 '
                       'plays).', row)
         sub = text(re.search(r'<p class="sl-text sl-sub">Each list.*?</p>', self.index).group(0))
@@ -501,7 +501,7 @@ class SpeedTest(unittest.TestCase):
                                   'fails (a tie counts as fewest), and the fastest title to video among setups with as few '
                                   f'fails. Easy list: met, KaijuFlow fails the fewest plays (KaijuFlow {none} against Usenet '
                                   f'Ultimate {none}) and is the fastest '
-                                  "among setups with as few (cold title to video 2.50 s against Usenet Ultimate's 3.50 s). "
+                                  "among setups with as few (cold title to video 2.50 s against upstream's 3.50 s). "
                                   f'Hard list: not met, AltMount direct fails as few plays (KaijuFlow {one} against AltMount '
                                   f"direct {one}) and is as fast or faster (cold title to video 2.00 s against KaijuFlow's 3.50 s).")
 
@@ -510,8 +510,8 @@ class SpeedTest(unittest.TestCase):
             easy, hard = re.findall(r'<figure class="sl-fig".*?</figure>', page)[:2]
             self.assertTrue(text(easy).startswith('Easy list: cold title to video.'), text(easy))
             self.assertTrue(text(hard).startswith('Hard list: cold title to video.'), text(hard))
-            self.assertEqual(lanes(easy), [('KaijuFlow', '2.50 s'), ('Usenet Ultimate', '3.50 s'), ('AltMount direct', '2.00 s')])
-            self.assertEqual(lanes(hard), [('AltMount direct', '2.00 s'), ('KaijuFlow', '3.50 s'), ('Usenet Ultimate', '3.50 s')])
+            self.assertEqual(lanes(easy), [('KaijuFlow', '2.50 s'), ('upstream', '3.50 s'), ('AltMount direct', '2.00 s')])
+            self.assertEqual(lanes(hard), [('AltMount direct', '2.00 s'), ('KaijuFlow', '3.50 s'), ('upstream', '3.50 s')])
             self.assertIn('Title asked for', easy)
             if page is self.report:  # the report's fails table right under its rulers holds the fails
                 self.assertNotIn('title failed', easy + hard)
@@ -534,7 +534,7 @@ class SpeedTest(unittest.TestCase):
         easy, hard = section(self.index, 'Easy list, title by title'), section(self.index, 'Hard list, title by title')
         for sec in (easy, hard):
             self.assertEqual(re.findall(r'<th scope="col" class="sl-r[^"]*"><span>([^<]*)</span>', sec),
-                             ['KaijuFlow', 'Usenet Ultimate', 'AltMount direct'])
+                             ['KaijuFlow', 'upstream', 'AltMount direct'])
         self.assertEqual(self.table_rows(easy), ['Matrix 2.50 3.50 2.00 Failed: Cold 2', 'Dune 2.50 3.50 2.00'])
         self.assertEqual(self.table_rows(hard), ['Old Film 3.50 Failed: Cold 1 – Failed: Cold 1, Cold 2 2.00',
                                                  'Rare Show S01E01 3.50 3.50 2.00 Failed: Cold 1'])
@@ -545,7 +545,7 @@ class SpeedTest(unittest.TestCase):
         fails = section(self.report, 'Fails, title by title')
         self.assertEqual(self.table_rows(fails), [
             'KaijuFlow None 1 title failed · 1 of 8 plays: Old Film (Cold 1)',
-            'Usenet Ultimate None 1 title failed · 2 of 8 plays: Old Film (Cold 1, Cold 2)',
+            'upstream None 1 title failed · 2 of 8 plays: Old Film (Cold 1, Cold 2)',
             'AltMount direct 1 title failed · 1 of 8 plays: Matrix (Cold 2) 1 title failed · 1 of 8 plays: Rare Show S01E01 '
             '(Cold 1)'])
         self.assertEqual(re.findall(r'<th scope="col"[^>]*>([^<]*)</th>', fails), ['Setup', 'Easy list', 'Hard list'])
@@ -573,7 +573,7 @@ class SpeedTest(unittest.TestCase):
         self.assertNotIn('No target: AltMount direct checks nothing', four)
         self.assertNotIn('sl-lim', four)
         plays = text(re.search(r'<div class="sl-plays">.*?</div>', four).group(0))
-        self.assertEqual(plays, 'Fails, both lists 1 of 16 plays KaijuFlow, 1 title failed 2 of 16 plays Usenet Ultimate, '
+        self.assertEqual(plays, 'Fails, both lists 1 of 16 plays KaijuFlow, 1 title failed 2 of 16 plays upstream, '
                                 '1 title failed 2 of 16 plays AltMount direct, 2 titles failed')
 
 
@@ -627,7 +627,7 @@ class SpeedTestWithATitleLeftOut(unittest.TestCase):
             f'Ultimate {self.LEFT_OUT}'), text(hard))
         self.assertNotIn('too many', text(hard))
         [row] = [text(r) for r in re.findall(r'<tr><th scope="row">.*?</tr>', self.report) if target in r]
-        self.assertTrue(row.endswith(f'Met {self.NONE_ON_FOUR} No more than Usenet Ultimate ({self.NONE_ON_FOUR}); '
+        self.assertTrue(row.endswith(f'Met {self.NONE_ON_FOUR} No more than upstream ({self.NONE_ON_FOUR}); '
                                      f'{self.LEFT_OUT}'), row)
 
     def test_the_outcome_line_is_the_same_everywhere_and_says_what_was_left_out(self):
@@ -637,7 +637,7 @@ class SpeedTestWithATitleLeftOut(unittest.TestCase):
             self.assertEqual(text(re.search(r'<p class="sl-lead">.*?</p>', page).group(0)), outcome)
 
     def test_the_final_bar_judges_the_same_titles_and_says_so(self):
-        why = (f'Hard list: not met, Usenet Ultimate fails as few plays (KaijuFlow {self.NONE_ON_FOUR} against Usenet '
+        why = (f'Hard list: not met, upstream fails as few plays (KaijuFlow {self.NONE_ON_FOUR} against Usenet '
                f"Ultimate {self.NONE_ON_FOUR}; {self.LEFT_OUT}) and is as fast or faster (cold title to video 3.50 s against "
                "KaijuFlow's 3.50 s).")
         for page in (self.index, self.report):
@@ -661,7 +661,7 @@ class SpeedTestAgainstEarlierRuns(unittest.TestCase):
         root = tempdir(self)
         earlier = speed_test_run(root, label='Test 1b')
 
-        def all_play(visits):  # the later run: KaijuFlow plays Old Film too, and Usenet Ultimate is as before
+        def all_play(visits):  # the later run: KaijuFlow plays Old Film too, and upstream is as before
             for v in visits:
                 if (v['side'], v['title']) == ('kaijuflow', 'Old Film'):
                     v.update(ok=True, start_s=1.5, note=None)
@@ -682,10 +682,10 @@ class RealBaseline(unittest.TestCase):
     def test_the_real_run_folder_gives_the_same_verdict_as_its_fixture(self):
         index = bp.build([REAL])
         self.assertIn('<h1>6 of 6 targets met</h1>', index)
-        self.assertIn('Limit 3.46 s: Usenet Ultimate', index)
+        self.assertIn('Limit 3.46 s: upstream', index)
         report = bp.build_report([REAL])
         self.assertIn('<h1>6 of 6 targets met</h1>', report)
-        self.assertIn('Limit 3.46 s: Usenet Ultimate', report)
+        self.assertIn('Limit 3.46 s: upstream', report)
 
 
 if __name__ == '__main__':

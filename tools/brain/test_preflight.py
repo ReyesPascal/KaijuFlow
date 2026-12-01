@@ -606,20 +606,19 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         self.assertIn('altmountApiKey', self.refused({'expected': [{'copies': ['kaijuflow'], 'settings': {'altmountApiKey': SECRET}}]}))
         self.assertNotIn(SECRET, why)
 
-    # ---- the committed file: the standard rules the owner defined in issue #109 on 2026-11-13
-    DROP = r'\bCOMPLETE[. _-](UHD[. _-])?BLU-?RAY\b|\bBDMV\b|\b(UHD|BD)[. _-]?ISO\b|\bBD(25|50|66|100)\b'
+    # ---- the committed file: KaijuFlow's default Results settings (#336; the #109 rules of 2026-11-13 went with it)
 
     def committed(self):
         entries = brainrun.load_expected_settings()
         self.assertEqual([e['copies'] for e in entries], [['kaijuflow']] * 3)  # the one setup (#187); the third entry is the dev switch (#280)
         return entries[0]['settings']
 
-    def test_the_committed_file_holds_kaijuflows_fallback_on_as_the_play_time_check(self):
+    def test_the_committed_file_holds_kaijuflows_head_start_on(self):
         entry = brainrun.load_expected_settings()[1]  # #185: a fallback counts as played, so KaijuFlow plays as at home
-        self.assertEqual((entry['copies'], entry['settings']), (['kaijuflow'], {  # #190: the Play-time check's settings
-            'ultimateFallback.enabled': True, 'ultimateFallback.candidateCount': 3, 'ultimateFallback.preferenceMode': 'priority',
-            'ultimateFallback.whenToResolve': 'on-results',  # the Head start (#206, "On Search"); the attempts cap is gone (#228)
-            # no search method: Kaiju Search asks every indexer by ID and by name, with nothing to set (#285)
+        self.assertEqual((entry['copies'], entry['settings']), (['kaijuflow'], {
+            'play.whenToResolve': 'on-results',  # the Head start (#206, "On Search"); the attempts cap is gone (#228)
+            # The Play entry has no switch, and the Sources checked at once and the wait times are env only: KaijuFlow
+            # drops them from a config (#332). No search method: Kaiju Search has nothing to set (#285).
         }))
 
     def test_the_committed_file_holds_the_dev_switch_on_in_kaijuflows_test_copy(self):
@@ -640,29 +639,26 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         self.assertEqual(code, 1, text)
         self.assertIn('KaijuFlow has no devDiagnostics setting, but the expected settings file', text)
 
-    def test_a_kaijuflow_copy_with_its_fallback_off_stops_with_one_sentence(self):
-        td = make_copies(self, kf_fallback=False)
-        cfg = make_cfg(td)  # then the file of the fixture folder gets the fallback entry too
+    def test_a_kaijuflow_copy_with_its_head_start_off_stops_with_one_sentence(self):
+        td = make_copies(self, kf_head_start=False)
+        cfg = make_cfg(td)  # then the file of the fixture folder gets the Head start entry too
         write_expected(td, [{'copies': ['kaijuflow'], 'settings': rules()},
-                            {'copies': ['kaijuflow'], 'settings': {'ultimateFallback.enabled': True}}])
+                            {'copies': ['kaijuflow'], 'settings': {'play.whenToResolve': 'on-results'}}])
         code, text = run_command(cfg, FakeWorld(cfg, allowance=PLENTY))
         self.assertEqual(code, 1, text)
         self.assertEqual([x.split(': change')[0] for x in text.splitlines() if x.strip()], [
-            f"KaijuFlow has ultimateFallback.enabled set to false, but the expected settings file ({cfg['expected_settings']}) says true"])
+            f"KaijuFlow has play.whenToResolve set to \"on-tile-selection\", but the expected settings file ({cfg['expected_settings']}) says \"on-results\""])
         cfg = make_cfg(make_copies(self), expected_settings=cfg['expected_settings'])  # the fixture copy as expected: on
         self.assertEqual(run_command(cfg, FakeWorld(cfg, allowance=PLENTY))[0], 0)
 
-    def test_the_committed_file_holds_the_standard_rules_for_kaijuflow(self):
-        rules_ = self.committed()
-        self.assertEqual(sorted(rules_), ['movieFilters', 'tvFilters'])
-        films, episodes = rules_['movieFilters'], rules_['tvFilters']
-        self.assertEqual((films['maxFileSize'], episodes['maxFileSize']), (32212254720, 10737418240))  # 30 GB and 10 GB
-        for section in (films, episodes):
-            self.assertEqual(section['rules'], {'rankedRegexPatterns': [dict(
-                section['rules']['rankedRegexPatterns'][0], name='No disc images', pattern=self.DROP, flags='i', mode='drop', enabled=True)]})
-            self.assertEqual(section['sortOrder'][:5], ['regexScore', 'quality', 'videoTag', 'seScore', 'size'])  # KaijuFlow's default order
-            self.assertEqual(section['resolutionPriority'][0], '4k')
-        self.assertEqual(dict(films, maxFileSize=0), dict(episodes, maxFileSize=0))  # the size cap is the only difference
+    def test_the_committed_file_holds_kaijuflows_default_results_settings_and_no_old_filter_rules(self):
+        # #336: one set of Results settings at KaijuFlow's defaults; the size caps and the drop rule "No disc images" of
+        # #109 are gone (KaijuFlow drops disc images itself, with no setting: the owner's decision)
+        self.assertEqual(self.committed(), {'filters': {
+            'sortOrder': ['quality', 'videoTag', 'size', 'visualTag', 'audioTag'], 'enabledPriorities': {'resolution': {}}}})
+        expected = json.dumps(brainrun.load_expected_settings())
+        for gone in ('movieFilters', 'tvFilters', 'maxFileSize', 'rankedRegexPatterns', 'No disc images'):
+            self.assertNotIn(gone, expected)
 
     def test_the_committed_file_holds_no_host_address_login_or_key(self):
         with open(brainrun.EXPECTED_SETTINGS_FILE) as f:
@@ -677,7 +673,7 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         cfg = make_cfg(make_copies(self, kf_rules={}), expected_settings=None)
         code, text = run_command(cfg, FakeWorld(cfg, allowance=PLENTY))
         self.assertEqual(code, 1, text)
-        self.assertIn('KaijuFlow has no movieFilters setting, but the expected settings file (tools/brain/expected-settings.json) has one', text)
+        self.assertIn('KaijuFlow has no filters setting, but the expected settings file (tools/brain/expected-settings.json) has one', text)
 
 class DocsOnlyCommitTest(unittest.TestCase):
     """Ticket #113: the image is compared with the code that goes into it, asked of the real git in a small repository."""

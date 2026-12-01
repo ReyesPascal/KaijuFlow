@@ -1,8 +1,11 @@
 // AltMount is KaijuFlow's only Backend (#188): an old config naming NzbDAV is read as AltMount,
-// its nzbdav* play settings load under the play* names with no streaming-mode key (#200),
+// its nzbdav* play settings load with no streaming-mode key (#200) and lose the delivery, buffers, User-Agents, search cache
+// and Source memory settings (#334),
 // the list-time health-check settings (#191), Auto-queue's setting (#226) and the backup settings (#192) are dropped
-// from an old config and from a save by an old page, an old config on Best-on-a-press gets the Head start once (#206),
-// AltMount settings save and reload, AltMount "test connection".
+// from an old config and from a save by an old page, an old config on the Play entry on a press gets the Head start once (#206),
+// the old fallback group's settings are dropped and an old config with its main switch off plays with the
+// Play entry on (#332), AltMount "test connection"; the config the UI reads and a page's save hold only the Results
+// settings and the Head start (spec #323's reduced shape: AltMount's settings are KaijuFlow's own, ADR 0011).
 // Real config/settings/test routes over HTTP; the Backend is a fake AltMount on loopback.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -40,14 +43,23 @@ try {
   const OLD_LIST_TIME = { enabled: true, mode: 'full', archiveInspection: true, sampleCount: 7, nzbsToInspect: 6, inspectionMethod: 'smart',
     smartBatchSize: 3, smartAdditionalRuns: 1, smartMinHealthy: 1, hideBlocked: true, maxConnections: 12, healthCheckIndexers: { Ninja: false } };
   const healthChecks = { ...OLD_LIST_TIME, providers: [provider], maxTotalConnections: 9, verifyTlsCertificates: false, autoQueueMode: 'top' };
-  // Its fallback settings: the old default, Best on a press (before #206), backups (before #192) and the list entry's attempts cap (before #228).
-  const ultimateFallback = { enabled: true, candidateCount: 3, whenToResolve: 'on-tile-selection', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 };
+  // Its fallback settings: the old default, the Play entry on a press (before #206), backups (before #192) and the list entry's attempts cap (before #228).
+  // And every setting of the old group (before #332), its main switch off.
+  const OLD_GROUP = { enabled: false, userPickFallback: 'uf-lobby', preferenceMode: 'speed', candidateCount: 5, sampleCount: 7, archiveInspection: false,
+    priorityMoviesTimeoutSeconds: 60, priorityTvTimeoutSeconds: 20, prioritySeasonPackTimeoutSeconds: 45,
+    speedMoviesTimeoutSeconds: 10, speedTvTimeoutSeconds: 5, speedSeasonPackTimeoutSeconds: 10 };
+  const ultimateFallback = { ...OLD_GROUP, whenToResolve: 'on-tile-selection', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 };
   const OLD_METHODS = { movieSearchMethod: ['imdb'], tvSearchMethod: ['imdb', 'text'], animeMovieSearchMethod: ['text'], animeTvSearchMethod: ['text'] };
-  const old = { cacheEnabled: true, cacheTTL: 9000, indexManager: 'newznab',
-    altmountUrl: fake, altmountApiKey: GOOD, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, ultimateFallback,
+  // Its delivery, buffers, User-Agents, search cache and Source memory settings (fixed values since #334).
+  const FIXED = { playDeliveryMethod: 'pipe', playStreamBufferMB: 32, playPipeBufferMB: 2, playCacheTimeouts: false,
+    userAgents: { indexerSearch: 'Custom/1.0', nzbDownload: 'Custom/1.0', webdavOperations: 'Custom/1.0', general: 'Custom/1.0' },
+    cacheEnabled: false, cacheTTL: 60, filterDeadNzbs: false, healthyNzbDbMode: 'storage', healthyNzbDbTTL: 60, healthyNzbDbMaxSizeMB: 1,
+    deadNzbDbMode: 'time', deadNzbDbTTL: 60, deadNzbDbMaxSizeMB: 1 };
+  const old = { ...FIXED, indexManager: 'newznab',
+    altmountUrl: fake, altmountApiKey: GOOD, altmountPrepareTimeout: 120, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, ultimateFallback,
     // Its search methods (before #285), on a synced and a direct indexer and in the search settings.
     indexers: [{ name: 'Direct', url: 'http://direct.example/api', apiKey: 'k', enabled: true, ...OLD_METHODS }],
-    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, includeSeasonPacks: true }, useTextSearch: true,
+    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'synthetic-tmdb' }, useTextSearch: true,
     syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, enabledForHealthCheck: false, ...OLD_METHODS }] };
   fs.mkdirSync(root + '/config', { recursive: true });
   fs.writeFileSync(configFile, JSON.stringify(old));
@@ -59,9 +71,8 @@ try {
   const { default: express } = await import(root + '/node_modules/express/index.js');
   const app = express();
   app.use(express.json());
-  const noop = () => {};
-  app.use('/api', createSettingsRoutes({ config, updateSettings, fetchLatestVersions: async () => {}, getLatestVersions: () => ({ chrome: 'synthetic', prowlarr: 's', sabnzbd: 's' }), testProxyConnection: async () => ({}), clearSearchCache: noop }));
-  app.use('/api/play', createPlayApiRoutes({ config, getLatestVersions: () => ({ chrome: 'synthetic' }) }));
+  app.use('/api', createSettingsRoutes({ config, updateSettings }));
+  app.use('/api/play', createPlayApiRoutes({ config }));
   const kf = await listen(app);
   const call = async (method, path, body) => {
     const r = await fetch(kf + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -79,31 +90,64 @@ try {
   await check('the NzbDAV settings are gone from disk and from the config the UI reads; the rest is kept', async () => {
     const d = diskConfig();
     for (const k of Object.keys(NZBDAV_KEYS)) assert.equal(d[k], undefined, k);
-    assert.equal(d.cacheTTL, 9000);
     assert.equal(d.altmountUrl, fake); assert.equal(d.altmountApiKey, GOOD);
     const { json } = await call('GET', '/api/config');
     for (const k of Object.keys(NZBDAV_KEYS)) assert.equal(json[k], undefined, k);
-    assert.equal(json.altmountCategory, 'kaijuflow');
   });
 
-  await check('old play settings load under the play* names, with no streaming-mode key (#200)', async () => {
-    const d = diskConfig();
-    for (const k of Object.keys(OLD_PLAY)) assert.equal(d[k], undefined, k);
-    assert.equal(d.playDeliveryMethod, 'direct'); assert.equal(d.playStreamBufferMB, 64);
-    assert.equal(d.playPipeBufferMB, 4); assert.equal(d.playCacheTimeouts, false);
+  // Spec #323 "Settings API: it holds the reduced settings shape"; review round: it still sent the browser the hidden
+  // Prowlarr, NZBHydra, EasyNews and AltMount credentials and the old card order.
+  await check('the config the UI reads holds only what the pages show: the Results settings and the Head start', async () => {
     const { json } = await call('GET', '/api/config');
-    for (const k of Object.keys(OLD_PLAY)) assert.equal(json[k], undefined, k);
-    assert.equal(json.playDeliveryMethod, 'direct'); assert.equal(json.playStreamBufferMB, 64);
-    assert.equal(json.playPipeBufferMB, 4); assert.equal(json.playCacheTimeouts, false);
+    assert.deepEqual(Object.keys(json).sort(), ['entryStyle', 'filters', 'headStartDownloads', 'play']);
+    assert.deepEqual(Object.keys(json.play), ['whenToResolve']);
+  });
+
+  await check('a page\'s save stores only those: connection settings (keys, providers, AltMount) are never saved untested through it', async () => {
+    const before = diskConfig();
+    const put = await call('PUT', '/api/settings', {
+      searchConfig: { tmdbApiKey: 'untested-key' }, healthChecks: { providers: [] }, altmountUrl: dead, altmountApiKey: 'untested',
+      prowlarrApiKey: 'x', cardOrder: ['a'], indexers: [], entryStyle: 'compact',
+    });
+    assert.equal(put.status, 200, JSON.stringify(put.json));
+    const d = diskConfig();
+    for (const k of ['searchConfig', 'healthChecks', 'altmountUrl', 'altmountApiKey', 'indexers']) assert.deepEqual(d[k], before[k], k);
+    assert.equal('prowlarrApiKey' in d, 'prowlarrApiKey' in before);
+    assert.equal(d.entryStyle, 'compact', 'the page\'s own setting is saved');
+  });
+
+  await check('an old tab\'s save of the Head start under upstream\'s group name is saved as play (#340)', async () => {
+    const put = await call('PUT', '/api/settings', { ultimateFallback: { whenToResolve: 'on-tile-selection' } });
+    assert.equal(put.status, 200, JSON.stringify(put.json));
+    assert.equal(diskConfig().play.whenToResolve, 'on-tile-selection');
+    assert.equal('ultimateFallback' in diskConfig(), false);
+    await call('PUT', '/api/settings', { play: { whenToResolve: 'on-results' } });
+  });
+
+  // Old play settings (#200) are renamed and then go with the delivery, buffer and Source memory settings (#334).
+  await check('old play settings load as nothing: no streaming mode (#200), delivery, buffers or timed-out switch (#334)', async () => {
+    const d = diskConfig();
+    const { json } = await call('GET', '/api/config');
+    for (const k of [...Object.keys(OLD_PLAY), ...Object.keys(FIXED)]) {
+      assert.equal(k in d, false, `${k} on disk`);
+      assert.equal(k in json, false, `${k} in the config the UI reads`);
+    }
+  });
+
+  await check('a delivery, buffer, User-Agent, cache or Source memory setting sent by an old page is not saved (#334)', async () => {
+    const put = await call('PUT', '/api/settings', { ...FIXED });
+    assert.equal(put.status, 200);
+    const d = diskConfig();
+    for (const k of Object.keys(FIXED)) {
+      assert.equal(k in d, false, `${k} on disk`);
+      assert.equal(k in put.json, false, `${k} in the answer`);
+    }
   });
 
   await check('an old config holding Auto-queue loads without it; its other health-check settings are kept (#226)', async () => {
     const d = diskConfig().healthChecks;
     assert.equal('autoQueueMode' in d, false, 'on disk');
     assert.deepEqual(d.providers, [provider]); assert.equal(d.maxTotalConnections, 9); assert.equal(d.verifyTlsCertificates, false);
-    const { json } = await call('GET', '/api/config');
-    assert.equal('autoQueueMode' in json.healthChecks, false, 'in the config the UI reads');
-    assert.equal(json.healthChecks.maxTotalConnections, 9); assert.equal(json.healthChecks.verifyTlsCertificates, false);
   });
 
   await check('an old config loses the list-time health-check settings and keeps the rest (#191)', async () => {
@@ -112,9 +156,6 @@ try {
     assert.deepEqual(d.healthChecks.providers, [provider]);
     assert.equal(d.healthChecks.maxTotalConnections, 9); assert.equal(d.healthChecks.verifyTlsCertificates, false);
     assert.equal(d.syncedIndexers[0].enabledForHealthCheck, undefined); assert.equal(d.syncedIndexers[0].enabledForSearch, true);
-    const { json } = await call('GET', '/api/config');
-    for (const k of Object.keys(OLD_LIST_TIME)) assert.equal(json.healthChecks[k], undefined, k);
-    assert.equal(json.healthChecks.maxTotalConnections, 9);
   });
 
   await check('an old config loses the search methods, on every indexer and in the search settings; the rest is kept (#285)', async () => {
@@ -125,50 +166,57 @@ try {
     }
     for (const k of ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime']) assert.equal(k in d.searchConfig, false, `searchConfig.${k}`);
     assert.equal('useTextSearch' in d, false);
-    assert.equal(d.indexers[0].name, 'Direct'); assert.equal(d.searchConfig.includeSeasonPacks, true);
-    const { json } = await call('GET', '/api/config');
-    assert.equal('movieSearchMethod' in json.indexers[0], false, 'in the config the UI reads');
-    assert.equal('useTextSearch' in json, false);
+    assert.equal(d.indexers[0].name, 'Direct'); assert.equal(d.searchConfig.tmdbApiKey, 'synthetic-tmdb');
   });
 
-  await check('an old config on Best-on-a-press gets the Head start, and loses the backup settings and the attempts cap (#206, #192, #228)', async () => {
-    const d = diskConfig().ultimateFallback;
+  await check('an old config on the Play entry on a press gets the Head start, and loses the backup settings and the attempts cap (#206, #192, #228)', async () => {
+    const d = diskConfig().play;
     assert.equal(d.whenToResolve, 'on-results', 'on disk');
     for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(k in d, false, `${k} on disk`);
-    assert.equal(d.candidateCount, 3); assert.equal(d.enabled, true);
     const { json } = await call('GET', '/api/config');
-    assert.equal(json.ultimateFallback.whenToResolve, 'on-results', 'in the config the UI reads');
-    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(k in json.ultimateFallback, false, `${k} in the config the UI reads`);
+    assert.equal(json.play.whenToResolve, 'on-results', 'in the config the UI reads');
+    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(k in json.play, false, `${k} in the config the UI reads`);
   });
 
-  await check('a deleted setting sent by an old page is not saved (#191, #226, #192, #228)', async () => {
+  await check('an old config loses every setting of the old fallback group and the AltMount prepare cap (#332)', async () => {
+    const d = diskConfig();
+    for (const k of Object.keys(OLD_GROUP)) assert.equal(k in d.play, false, `${k} on disk`);
+    assert.equal('altmountPrepareTimeout' in d, false, 'the prepare cap on disk');
+    const { json } = await call('GET', '/api/config');
+    for (const k of Object.keys(OLD_GROUP)) assert.equal(k in json.play, false, `${k} in the config the UI reads`);
+    assert.equal('altmountPrepareTimeout' in json, false, 'the prepare cap in the config the UI reads');
+  });
+
+  await check('an old config with the main switch off plays with the Play entry on (#332)', async () => {
+    const { requestContext } = await import(root + '/dist/requestContext.js');
+    const { buildStreams } = await import(root + '/dist/addon/streamBuilder.js');
+    const result = { title: 'Synthetic.Movie.2026.1080p.WEB-DL.x264-KF', link: 'http://indexer.example/nzb/1', indexerName: 'Direct', size: 2e9 };
+    const built = requestContext.run({ baseUrl: 'http://kf.example', pathPrefix: '', manifestKey: 'm' },
+      () => buildStreams({ allResults: [result], healthResults: new Map(), play: { sessionKey: 'sk-332', type: 'movie' }, now: Date.now() }));
+    assert.equal(built.streams.length, 2, 'the Play entry above the one list entry');
+    assert.match(new URL(built.streams[0].url).pathname, /\/play\/stream\/play-entry$/, 'the first entry is the Play entry');
+    assert.ok(built.fallbackGroupId, 'a list entry that fails walks on down the list');
+  });
+
+  await check('a deleted setting sent by an old page is not saved (#191, #226, #192, #228, #332)', async () => {
     const put = await call('PUT', '/api/settings', {
       healthChecks: { providers: [provider], maxTotalConnections: 9, inspectionMethod: 'fixed', nzbsToInspect: 4, hideBlocked: false, autoQueueMode: 'all' },
-      ultimateFallback: { enabled: true, candidateCount: 3, desiredBackups: 2, backupProcessingLimit: 1, maxAttempts: 5 },
+      play: { ...OLD_GROUP, desiredBackups: 2, backupProcessingLimit: 1, maxAttempts: 5 },
+      altmountPrepareTimeout: 90,
     });
     assert.equal(put.status, 200);
     const d = diskConfig();
     for (const k of ['inspectionMethod', 'nzbsToInspect', 'hideBlocked', 'autoQueueMode']) assert.equal(d.healthChecks[k], undefined, k);
     assert.equal(d.healthChecks.maxTotalConnections, 9);
-    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(d.ultimateFallback[k], undefined, k);
-    assert.equal(d.ultimateFallback.candidateCount, 3);
+    for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts', ...Object.keys(OLD_GROUP)]) assert.equal(d.play[k], undefined, k);
+    assert.equal(d.altmountPrepareTimeout, undefined, 'the prepare cap');
   });
 
-  await check('the Head start move runs once: a later choice of Best on a press stays (#206)', async () => {
-    const put = await call('PUT', '/api/settings', { ultimateFallback: { enabled: true, whenToResolve: 'on-tile-selection' } });
+  await check('the Head start move runs once: a later choice of the Play entry on a press stays (#206)', async () => {
+    const put = await call('PUT', '/api/settings', { play: { enabled: true, whenToResolve: 'on-tile-selection' } });
     assert.equal(put.status, 200);
-    assert.equal(diskConfig().ultimateFallback.whenToResolve, 'on-tile-selection');
+    assert.equal(diskConfig().play.whenToResolve, 'on-tile-selection');
     assert.equal(diskConfig().headStartMigrated, true);
-  });
-
-  await check('AltMount settings save to disk and reload', async () => {
-    const put = await call('PUT', '/api/settings', { altmountUrl: fake, altmountApiKey: GOOD, altmountCategory: 'kf', altmountPrepareTimeout: 120 });
-    assert.equal(put.status, 200);
-    const d = diskConfig();
-    assert.equal(d.altmountUrl, fake); assert.equal(d.altmountCategory, 'kf'); assert.equal(d.altmountPrepareTimeout, 120);
-    const { json } = await call('GET', '/api/config');
-    assert.equal(json.altmountApiKey, GOOD);
-    assert.equal(json.altmountPrepareTimeout, 120);
   });
 
   await check('asking for NzbDAV changes nothing: AltMount stays the Backend', async () => {

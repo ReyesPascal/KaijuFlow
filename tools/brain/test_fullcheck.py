@@ -353,9 +353,9 @@ class RealNextEpisodeTest(unittest.TestCase):
 
 
 class HeadStartTest(unittest.TestCase):
-    """fullcheck.head_start on KaijuFlow's own lines (src/play/ultimateFallback.ts), as `docker logs --timestamps` gives them."""
-    BEGAN = "2026-11-30T10:00:00.1Z 👑 Ultimate-Fallback [{}] Head start: checking Best's Sources before a press"
-    STOPPED = "2026-11-30T10:00:03.2Z 👑 Ultimate-Fallback [{}] Head start stopped: a newer list request [k:movie:tt9::] has it"
+    """fullcheck.head_start on KaijuFlow's own lines (src/play/playEntry.ts), as `docker logs --timestamps` gives them."""
+    BEGAN = "2026-11-30T10:00:00.1Z ▶️ Play entry [{}] Head start: checking its Sources before a press"
+    STOPPED = "2026-11-30T10:00:03.2Z ▶️ Play entry [{}] Head start stopped: a newer list request [k:movie:tt9::] has it"
 
     def test_a_head_start_begun_and_stopped_by_the_next_list(self):
         key = 'abc123:series:tt0903747:1:6'
@@ -368,8 +368,8 @@ class HeadStartTest(unittest.TestCase):
 
     def test_one_whose_walk_ended_on_its_own_before_the_next_list_is_not_left_running(self):
         key = 'abc123:movie:tt0113277::'
-        for ended in ('2026-11-30T10:00:02.0Z 👑 Ultimate-Fallback [{}]   3 checked · 1 healthy · 2 dead · 0 skipped · '
-                      '1 grabbed · 1.9s', '2026-11-30T10:00:02.0Z 👑 Ultimate-Fallback [{}] No eligible candidates'):
+        for ended in ('2026-11-30T10:00:02.0Z ▶️ Play entry [{}]   3 checked · 1 healthy · 2 dead · 0 skipped · '
+                      '1 grabbed · 1.9s', '2026-11-30T10:00:02.0Z ▶️ Play entry [{}] No eligible candidates'):
             text = '\n'.join([self.BEGAN.format(key), ended.format(key)])
             self.assertEqual(fc.head_start(text, 'movie', 'tt0113277'), fc.HEAD_ENDED)
         # a Walk the next list stopped writes its summary too: stopped it is
@@ -417,7 +417,7 @@ class FullWorld(CheckWorld):
         super().__init__(plays=plays, drawn=TITLES + EXTRAS + spare)
         self.watches, self.seed = watches or {}, seed
         # KaijuFlow's Head start of a list asked for and left: begun by the list, stopped by the next list request
-        # (src/play/ultimateFallback.ts, headStart and listAsked), unless its title is in `left_running`
+        # (src/play/playEntry.ts, headStart and listAsked), unless its title is in `left_running`
         self.heads, self.left_running = [], set(left_running)
 
     def list_asked(self, kind, vid, browsed=False):
@@ -426,9 +426,9 @@ class FullWorld(CheckWorld):
         t = br.iso(self.clock)
         for vid_, key_ in self.heads:
             if vid_ not in self.left_running:
-                self.log.append(f"{t} 👑 Ultimate-Fallback [{key_}] Head start stopped: a newer list request [{key}] has it")
+                self.log.append(f"{t} ▶️ Play entry [{key_}] Head start stopped: a newer list request [{key}] has it")
         self.heads = [(vid, key)] if browsed else []  # a played title's session is a play (claimSession): not a Head start's
-        self.log.append(f"{t} 👑 Ultimate-Fallback [{key}] Head start: checking Best's Sources before a press")
+        self.log.append(f"{t} ▶️ Play entry [{key}] Head start: checking its Sources before a press")
 
     def draw_titles(self, check, kinds):
         self.calls.append(('draw', check.split(' ')[0], dict(kinds)))
@@ -688,7 +688,7 @@ class RealWatchTest(unittest.TestCase):
     """RealIO's watched press, with HTTP faked: the watch reads the Best entry's address after its first video."""
 
     def test_a_watched_press_reads_the_best_entrys_address_after_the_video_starts(self):
-        best = {'name': 'KaijuFlow', 'title': 'Best', 'url': 'http://localhost:1338/u/play/stream/ultimate-fallback?x=1'}
+        best = {'name': 'KaijuFlow', 'title': 'Best', 'url': 'http://localhost:1338/u/play/stream/play-entry?x=1'}
         body = json.dumps({'streams': [best, {'name': 'KaijuFlow', 'title': 'A'}]}).encode()
         size = 6600 * 1_000_000
         ranges = []

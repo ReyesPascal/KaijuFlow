@@ -45,7 +45,7 @@ Every change backs each file it changes up into `<test dir>/backups/` first, wri
 
 ## The 1338 test container
 
-`~/kaijuflow-test/config` is the container's own config, first copied from Usenet Ultimate's (`backend: altmount`, AltMount `http://<HOST_IP>:8087`, category `kaijuflow`). To use it:
+`~/kaijuflow-test/config` is the container's own config, first copied from upstream's (`backend: altmount`, AltMount `http://<HOST_IP>:8087`, category `kaijuflow`). To use it:
 
 (Its compose file is now part of `compose.test.yaml` above, pointing at the KaijuFlow-side test AltMount on 8087 instead of the live AltMount; the old live-AltMount settings are in `config.bak-60-*`.)
 

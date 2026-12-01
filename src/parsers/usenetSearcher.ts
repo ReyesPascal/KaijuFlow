@@ -2,7 +2,7 @@
  * UsenetSearcher class — wraps a single Newznab indexer.
  *
  * Provides generic search, movie search (IMDB/TMDB/TVDB/text), and
- * TV show search (IMDB/TVDB/TVmaze/text) with pagination, Zyclops
+ * TV show search (IMDB/TVDB/TVmaze/text) with pagination,
  * routing, season-pack detection, and text-match filtering.
  */
 
@@ -10,12 +10,14 @@ import { nameKeeps, withSearchIndexer, mainName, yearlessFilmKeeps } from './sea
 import axios from 'axios';
 import { UsenetIndexer, NZBSearchResult, DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { config } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
+import { userAgent } from '../userAgent.js';
 import { getAxiosProxyConfig, probeSearchExitIp } from '../proxy.js';
-import { parseNewznabXmlWithMeta } from './newznabClient.js';
+import { parseNewznabXmlWithMeta, NewznabErrorReply } from './newznabClient.js';
 import { stripDiacritics, tagSeasonPack, normalizeTitle, extractTitleFromRelease, runSeriesPackQueries, buildSeriesPackPaginationMaxPages, buildSeasonPackPaginationMaxPages, extractSeasonTokens } from './titleMatching.js';
 import { slog, withSubBuffer } from './searchLogger.js';
 import { timeIndexerPage } from '../utils/stepTiming.js';
+import { noteApiLimits } from '../indexers/usage.js';
 
 // Return the proxy exit IP only when pre- and post-request probes agree.
 // A disagreement means the VPN rotated while the axios call was in flight;
@@ -33,10 +35,48 @@ function consensusSearchIp(preIp: string | undefined, postIp: string | undefined
 /** The categories of a film's last search (#345): Movies, and TV > Anime, where anime groups post films too. */
 export const YEARLESS_FILM_CATEGORIES = '2000,5070';
 
+/** A failed request in words: the indexer's error reply, its HTTP answer, or why it couldn't be reached. */
+function failureWords(error: any): string {
+  if (error instanceof NewznabErrorReply) return error.message;
+  const r = error?.response;
+  if (r?.status) return `the indexer answered ${r.status}${r.statusText ? ` ${r.statusText}` : ''}`;
+  return error?.code ? `couldn't reach the indexer (${error.code})` : error?.message || 'the request failed';
+}
+
 export class UsenetSearcher {
   public timedOut = false;
+  /** Requests whose reply was read, and why the first failed request failed. */
+  private answered = 0;
+  private firstFailure: string | undefined;
 
   constructor(private indexer: UsenetIndexer) {}
+
+  /**
+   * Why this indexer's search failed, in words, when it did: none of its requests was answered and one got an error (an
+   * error reply such as a reset key's, an HTTP error, no connection). Undefined when one was answered, or when it only
+   * timed out (`timedOut`). The orchestrator keeps it as the indexer's last search, which Status and the Indexers page
+   * read (spec #323's second review, item 4: these errors were swallowed as "no results").
+   */
+  failure(): string | undefined {
+    return this.answered === 0 ? this.firstFailure : undefined;
+  }
+
+  private noteFailure(error: any): void {
+    this.firstFailure ??= failureWords(error);
+  }
+
+  /** A search reply's releases. The day's use the indexer reports in it is kept for the Indexers page (#330). */
+  private async parseReply(xml: string) {
+    let parsed;
+    try {
+      parsed = await parseNewznabXmlWithMeta(xml);
+    } catch (err) {
+      throw err instanceof NewznabErrorReply ? err : new Error('the indexer\'s answer was not a Newznab reply', { cause: err });
+    }
+    this.answered++;
+    noteApiLimits(this.indexer.name, parsed.apiLimits);
+    return parsed;
+  }
 
   // Resolved timeout in ms, or undefined when timeouts are disabled.
   private getTimeoutMs(): number | undefined {
@@ -56,96 +96,45 @@ export class UsenetSearcher {
     return `[timeout=${s === undefined ? 'disabled' : `${s}s`}]`;
   }
 
-  /**
-   * Compute the effective URL and extra params for this indexer.
-   * When Zyclops is enabled, ALL requests go through the Zyclops endpoint.
-   * The original indexer URL becomes the `target` parameter.
-   * SAFETY: The indexer URL must NEVER be used directly when Zyclops is enabled.
-   */
-  private getEffectiveEndpoint(): {
-    url: string;
-    extraParams: Record<string, string>;
-    isZyclops: boolean;
-  } {
-    const zyclops = this.indexer.zyclops;
-    if (!zyclops?.enabled) {
-      return { url: this.indexer.url, extraParams: {}, isZyclops: false };
-    }
-
-    const zyclopsEndpoint = config.zyclopsEndpoint || 'https://zyclops.elfhosted.com';
-    const zyclopsUrl = `${zyclopsEndpoint.replace(/\/$/, '')}/api`;
-
-    const extraParams: Record<string, string> = {
-      target: this.indexer.url,
-    };
-
-    if (zyclops.backbone?.length) {
-      extraParams.backbone = zyclops.backbone.join(',');
-    }
-    if (zyclops.providerHosts) {
-      extraParams.provider_host = zyclops.providerHosts;
-    }
-
-    if (zyclops.showUnknown === true) {
-      extraParams.show_unknown = 'true';
-    }
-    if (zyclops.singleIp === false) {
-      extraParams.single_ip = 'false';
-    }
-
-    slog(`🤖 Zyclops routing ${this.indexer.name}: ${this.indexer.url} → ${zyclopsUrl} ${JSON.stringify(extraParams)}`);
-
-    return { url: zyclopsUrl, extraParams, isZyclops: true };
-  }
-
   async search(query: string, category?: string, paginationOverride?: { enabled: boolean; maxPages: number }): Promise<NZBSearchResult[]> {
     try {
-      const { url: effectiveUrl, extraParams, isZyclops } = this.getEffectiveEndpoint();
+      const effectiveUrl = this.indexer.url;
 
       const params: any = {
         t: 'search',
         apikey: this.indexer.apiKey,
         q: query,
         extended: 1,
-        ...extraParams,
       };
 
       if (category) {
         params.cat = category;
       }
 
-      slog(`🔍 Searching ${this.indexer.name}: ${effectiveUrl}${isZyclops ? ' (via Zyclops, ' : ' '}${this.timeoutLabel()}${isZyclops ? ')' : ''}`);
+      slog(`🔍 Searching ${this.indexer.name}: ${effectiveUrl} ${this.timeoutLabel()}`);
       slog(`   Query: "${query}", Category: ${category || 'all'}`);
 
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
-      // SAFETY: Skip proxy when Zyclops is enabled, Zyclops IS the proxy.
       // Double-probe (pre/post) and stamp only on agreement; if the VPN
       // rotated during the axios call, neither IP is trustworthy and we
       // leave searchExitIp undefined so the grab fails closed instead of
       // racing the verifier into a false match. See consensusSearchIp.
-      const preIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name, true);
+      const preIp = await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name, true);
       const response = await timeIndexerPage(this.indexer.name, 1, () => axios.get(effectiveUrl, {
         params,
         timeout: this.getTimeoutMs(),
-        headers: { 'User-Agent': userAgent },
-        ...(isZyclops ? {} : getAxiosProxyConfig(this.indexer.url, this.indexer.name)),
+        headers: { 'User-Agent': ua },
+        ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
       }));
-      const postIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name);
+      const postIp = await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name);
       const searchExitIp = consensusSearchIp(preIp, postIp, this.indexer.name, 'search');
 
       slog(`✅ Response received (${response.status}), parsing...`);
 
-      const { results, total } = await parseNewznabXmlWithMeta(response.data);
+      const { results, total } = await this.parseReply(response.data);
       slog(`   📦 Found ${results.length} results${total ? ` (total: ${total})` : ''}`);
 
-      // Tag results from Zyclops as pre-verified healthy
-      if (isZyclops) {
-        for (const result of results) {
-          result.zyclopsVerified = true;
-        }
-        slog(`🤖 Tagged ${results.length} result(s) as Zyclops-verified for ${this.indexer.name}`);
-      }
       if (searchExitIp) {
         for (const result of results) result.searchExitIp = searchExitIp;
       }
@@ -161,25 +150,19 @@ export class UsenetSearcher {
           try {
             // Double-probe per page so a rotation during this page's axios
             // call can't stamp the wrong IP. See consensusSearchIp.
-            const pagePreIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name, true);
+            const pagePreIp = await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name, true);
             const pageResponse = await timeIndexerPage(this.indexer.name, page, () => axios.get(effectiveUrl, {
               params: { ...params, offset: currentOffset },
               timeout: this.getTimeoutMs(),
-              headers: { 'User-Agent': userAgent },
-              ...(isZyclops ? {} : getAxiosProxyConfig(this.indexer.url, this.indexer.name)),
+              headers: { 'User-Agent': ua },
+              ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
             }));
-            const pagePostIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name);
+            const pagePostIp = await probeSearchExitIp(this.indexer.url, 'search', this.indexer.name);
             const pageExitIp = consensusSearchIp(pagePreIp, pagePostIp, this.indexer.name, 'search');
 
-            const pageData = await parseNewznabXmlWithMeta(pageResponse.data);
+            const pageData = await this.parseReply(pageResponse.data);
             if (pageData.results.length === 0) break;
 
-            // Tag paginated results from Zyclops
-            if (isZyclops) {
-              for (const result of pageData.results) {
-                result.zyclopsVerified = true;
-              }
-            }
             if (pageExitIp) {
               for (const result of pageData.results) result.searchExitIp = pageExitIp;
             }
@@ -204,6 +187,7 @@ export class UsenetSearcher {
         this.timedOut = true;
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
+        this.noteFailure(error);
         console.error(`❌ Search error for ${this.indexer.name}:`);
         if (error.response) {
           console.error(`   Status: ${error.response.status}`);
@@ -245,53 +229,44 @@ export class UsenetSearcher {
       }
 
       // ID-based search (IMDB, TMDB, TVDB)
-      const { url: effectiveUrl, extraParams, isZyclops } = this.getEffectiveEndpoint();
+      const effectiveUrl = this.indexer.url;
 
       const params: any = {
         t: 'movie',  // movie-search function
         apikey: this.indexer.apiKey,
         extended: 1,
-        ...extraParams,
       };
 
       if (externalId) {
         params[externalId.idParam] = externalId.idValue;
-        slog(`🔍 Movie search for ${externalId.idParam}: ${externalId.idValue}${isZyclops ? ' (via Zyclops, ' : ' '}${this.timeoutLabel()}${isZyclops ? ')' : ''}`);
+        slog(`🔍 Movie search for ${externalId.idParam}: ${externalId.idValue} ${this.timeoutLabel()}`);
       } else if (imdbId.startsWith('tt')) {
         params.imdbid = imdbId.replace('tt', '');  // Remove 'tt' prefix
-        slog(`🔍 Movie search for IMDB: ${imdbId}${isZyclops ? ' (via Zyclops, ' : ' '}${this.timeoutLabel()}${isZyclops ? ')' : ''}`);
+        slog(`🔍 Movie search for IMDB: ${imdbId} ${this.timeoutLabel()}`);
       } else {
         slog(`⚠️  Movie imdb-method search skipped: no externalId and imdbId "${imdbId}" is not a tt-prefixed IMDB id`);
         return [];
       }
       slog(`🔍 Searching ${this.indexer.name}: ${effectiveUrl}`);
 
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
-      // SAFETY: Skip proxy when Zyclops is enabled, Zyclops IS the proxy.
       // Double-probe (pre/post) and stamp only on agreement. See consensusSearchIp.
-      const preIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name, true);
+      const preIp = await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name, true);
       const response = await timeIndexerPage(this.indexer.name, 1, () => axios.get(effectiveUrl, {
         params,
         timeout: this.getTimeoutMs(),
-        headers: { 'User-Agent': userAgent },
-        ...(isZyclops ? {} : getAxiosProxyConfig(this.indexer.url, this.indexer.name)),
+        headers: { 'User-Agent': ua },
+        ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
       }));
-      const postIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name);
+      const postIp = await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name);
       const searchExitIp = consensusSearchIp(preIp, postIp, this.indexer.name, 'movie-search');
 
       slog(`✅ Response received (${response.status}), parsing...`);
 
-      const { results, total } = await parseNewznabXmlWithMeta(response.data);
+      const { results, total } = await this.parseReply(response.data);
       slog(`   📦 Found ${results.length} results${total ? ` (total: ${total})` : ''}`);
 
-      // Tag results from Zyclops as pre-verified healthy
-      if (isZyclops) {
-        for (const result of results) {
-          result.zyclopsVerified = true;
-        }
-        slog(`🤖 Tagged ${results.length} result(s) as Zyclops-verified for ${this.indexer.name}`);
-      }
       if (searchExitIp) {
         for (const result of results) result.searchExitIp = searchExitIp;
       }
@@ -307,24 +282,19 @@ export class UsenetSearcher {
           try {
             // Double-probe per page so a rotation during this page's axios
             // call can't stamp the wrong IP. See consensusSearchIp.
-            const pagePreIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name, true);
+            const pagePreIp = await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name, true);
             const pageResponse = await timeIndexerPage(this.indexer.name, page, () => axios.get(effectiveUrl, {
               params: { ...params, offset: currentOffset },
               timeout: this.getTimeoutMs(),
-              headers: { 'User-Agent': userAgent },
-              ...(isZyclops ? {} : getAxiosProxyConfig(this.indexer.url, this.indexer.name)),
+              headers: { 'User-Agent': ua },
+              ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
             }));
-            const pagePostIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name);
+            const pagePostIp = await probeSearchExitIp(this.indexer.url, 'movie-search', this.indexer.name);
             const pageExitIp = consensusSearchIp(pagePreIp, pagePostIp, this.indexer.name, 'movie-search');
 
-            const pageData = await parseNewznabXmlWithMeta(pageResponse.data);
+            const pageData = await this.parseReply(pageResponse.data);
             if (pageData.results.length === 0) break;
 
-            if (isZyclops) {
-              for (const result of pageData.results) {
-                result.zyclopsVerified = true;
-              }
-            }
             if (pageExitIp) {
               for (const result of pageData.results) result.searchExitIp = pageExitIp;
             }
@@ -349,6 +319,7 @@ export class UsenetSearcher {
         this.timedOut = true;
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
+        this.noteFailure(error);
         console.error(`❌ Movie search error for ${this.indexer.name}:`);
         if (error.response) {
           console.error(`   Status: ${error.response.status}`);
@@ -428,8 +399,8 @@ export class UsenetSearcher {
             : (s: string) => s;
 
         const wantPacks = options?.includePacks !== false;
-        const includeSeasonPacks = wantPacks && !isAbsolute && !isDate && (config.searchConfig?.includeSeasonPacks ?? config.includeSeasonPacks);
-        const includeMultiSeasonPacks = wantPacks && !isAbsolute && !isDate && (config.searchConfig?.includeMultiSeasonPacks ?? true);
+        const includeSeasonPacks = wantPacks && !isAbsolute && !isDate && SEARCH_SWITCHES.includeSeasonPacks;
+        const includeMultiSeasonPacks = wantPacks && !isAbsolute && !isDate && SEARCH_SWITCHES.includeMultiSeasonPacks;
 
         const tasks: Promise<NZBSearchResult[]>[] = [];
 
@@ -504,7 +475,7 @@ export class UsenetSearcher {
         }));
 
         if (includeSeasonPacks) {
-          const seasonPackPagination = buildSeasonPackPaginationMaxPages(config.searchConfig);
+          const seasonPackPagination = buildSeasonPackPaginationMaxPages(SEARCH_SWITCHES);
           const packQuery = stripDiacritics(`${title} S${s}`);
           tasks.push(withSubBuffer(`Season pack [${this.indexer.name}]: ${packQuery}`, async () => {
             slog(`🔍 [${this.indexer.name}] Season pack search for: ${packQuery}`);
@@ -526,7 +497,7 @@ export class UsenetSearcher {
         }
 
         if (season > 1 && includeMultiSeasonPacks) {
-          const fanoutPagination = buildSeriesPackPaginationMaxPages(config.searchConfig);
+          const fanoutPagination = buildSeriesPackPaginationMaxPages(SEARCH_SWITCHES);
           const fanoutQuery = stripDiacritics(`${title} S01`);
           tasks.push(withSubBuffer(`Multi-season fanout [${this.indexer.name}]: ${fanoutQuery}`, async () => {
             slog(`🔍 [${this.indexer.name}] Multi-season fanout query: ${fanoutQuery}`);
@@ -544,12 +515,12 @@ export class UsenetSearcher {
         }
 
         if (includeMultiSeasonPacks) {
-          const seriesPagination = buildSeriesPackPaginationMaxPages(config.searchConfig);
+          const seriesPagination = buildSeriesPackPaginationMaxPages(SEARCH_SWITCHES);
           tasks.push(withSubBuffer(`Series-pack keyword queries [${this.indexer.name}]`, () => runSeriesPackQueries({
             searchFn: (q) => this.search(q, '5000', seriesPagination),
             title, season, episodesInSeason,
             isTitleMatch: (rt) => nameKeeps(title, rt, year, country, additionalTitles, titleYear),
-            searchConfig: config.searchConfig,
+            searchConfig: SEARCH_SWITCHES,
             logPrefix: this.indexer.name,
           })));
         }
@@ -564,7 +535,7 @@ export class UsenetSearcher {
       }
 
       // ID-based search (IMDB, TMDB, TVDB, TVmaze)
-      const { url: effectiveUrl, extraParams, isZyclops } = this.getEffectiveEndpoint();
+      const effectiveUrl = this.indexer.url;
 
       const params: any = {
         t: 'tvsearch',  // TV search function
@@ -572,22 +543,21 @@ export class UsenetSearcher {
         season: season,
         ep: episode,
         extended: 1,
-        ...extraParams,
       };
 
       if (externalId) {
         params[externalId.idParam] = externalId.idValue;
-        slog(`🔍 TV search for ${externalId.idParam}: ${externalId.idValue} S${season.toString().padStart(2, '0')}E${episode.toString().padStart(2, '0')}${isZyclops ? ' (via Zyclops, ' : ' '}${this.timeoutLabel()}${isZyclops ? ')' : ''}`);
+        slog(`🔍 TV search for ${externalId.idParam}: ${externalId.idValue} S${season.toString().padStart(2, '0')}E${episode.toString().padStart(2, '0')} ${this.timeoutLabel()}`);
       } else if (imdbId.startsWith('tt')) {
         params.imdbid = imdbId.replace('tt', '');  // Remove 'tt' prefix
-        slog(`🔍 TV search for IMDB: ${imdbId} S${season.toString().padStart(2, '0')}E${episode.toString().padStart(2, '0')}${isZyclops ? ' (via Zyclops, ' : ' '}${this.timeoutLabel()}${isZyclops ? ')' : ''}`);
+        slog(`🔍 TV search for IMDB: ${imdbId} S${season.toString().padStart(2, '0')}E${episode.toString().padStart(2, '0')} ${this.timeoutLabel()}`);
       } else {
         slog(`⚠️  TV imdb-method search skipped: no externalId and imdbId "${imdbId}" is not a tt-prefixed IMDB id`);
         return [];
       }
       slog(`🔍 Searching ${this.indexer.name}: ${effectiveUrl}`);
 
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
       // Absorb timeout on the main request so the outer flow still reaches the
       // season-pack block below. A season-pack query is semantically a different
@@ -598,32 +568,24 @@ export class UsenetSearcher {
       let total: number | undefined;
       let searchExitIp: string | undefined;
       try {
-        // SAFETY: Skip proxy when Zyclops is enabled, Zyclops IS the proxy.
         // Double-probe (pre/post) and stamp only on agreement. See consensusSearchIp.
-        const preIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name, true);
+        const preIp = await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name, true);
         const response = await timeIndexerPage(this.indexer.name, 1, () => axios.get(effectiveUrl, {
           params,
           timeout: this.getTimeoutMs(),
-          headers: { 'User-Agent': userAgent },
-          ...(isZyclops ? {} : getAxiosProxyConfig(this.indexer.url, this.indexer.name)),
+          headers: { 'User-Agent': ua },
+          ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
         }));
-        const postIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name);
+        const postIp = await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name);
         searchExitIp = consensusSearchIp(preIp, postIp, this.indexer.name, 'tv-search');
 
         slog(`✅ Response received (${response.status}), parsing...`);
 
-        const parsed = await parseNewznabXmlWithMeta(response.data);
+        const parsed = await this.parseReply(response.data);
         results = parsed.results;
         total = parsed.total;
         slog(`   📦 Found ${results.length} results${total ? ` (total: ${total})` : ''}`);
 
-        // Tag results from Zyclops as pre-verified healthy
-        if (isZyclops) {
-          for (const result of results) {
-            result.zyclopsVerified = true;
-          }
-          slog(`🤖 Tagged ${results.length} result(s) as Zyclops-verified for ${this.indexer.name}`);
-        }
         if (searchExitIp) {
           for (const result of results) result.searchExitIp = searchExitIp;
         }
@@ -648,24 +610,19 @@ export class UsenetSearcher {
           try {
             // Double-probe per page so a rotation during this page's axios
             // call can't stamp the wrong IP. See consensusSearchIp.
-            const pagePreIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name, true);
+            const pagePreIp = await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name, true);
             const pageResponse = await timeIndexerPage(this.indexer.name, page, () => axios.get(effectiveUrl, {
               params: { ...params, offset: currentOffset },
               timeout: this.getTimeoutMs(),
-              headers: { 'User-Agent': userAgent },
-              ...(isZyclops ? {} : getAxiosProxyConfig(this.indexer.url, this.indexer.name)),
+              headers: { 'User-Agent': ua },
+              ...getAxiosProxyConfig(this.indexer.url, this.indexer.name),
             }));
-            const pagePostIp = isZyclops ? undefined : await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name);
+            const pagePostIp = await probeSearchExitIp(this.indexer.url, 'tv-search', this.indexer.name);
             const pageExitIp = consensusSearchIp(pagePreIp, pagePostIp, this.indexer.name, 'tv-search');
 
-            const pageData = await parseNewznabXmlWithMeta(pageResponse.data);
+            const pageData = await this.parseReply(pageResponse.data);
             if (pageData.results.length === 0) break;
 
-            if (isZyclops) {
-              for (const result of pageData.results) {
-                result.zyclopsVerified = true;
-              }
-            }
             if (pageExitIp) {
               for (const result of pageData.results) result.searchExitIp = pageExitIp;
             }
@@ -687,9 +644,9 @@ export class UsenetSearcher {
       const packTasks: Promise<NZBSearchResult[]>[] = [];
       const wantPacks = options?.includePacks !== false;
 
-      const includeSeasonPacks = wantPacks && (config.searchConfig?.includeSeasonPacks ?? config.includeSeasonPacks);
+      const includeSeasonPacks = wantPacks && SEARCH_SWITCHES.includeSeasonPacks;
       if (includeSeasonPacks && episodesInSeason && title) {
-        const seasonPackPagination = buildSeasonPackPaginationMaxPages(config.searchConfig);
+        const seasonPackPagination = buildSeasonPackPaginationMaxPages(SEARCH_SWITCHES);
         const sp = season.toString().padStart(2, '0');
         const packQuery = stripDiacritics(`${title} S${sp}`);
         slog(`🔍 [${this.indexer.name}] Season pack search for: ${packQuery}`);
@@ -708,9 +665,9 @@ export class UsenetSearcher {
         })());
       }
 
-      const includeMultiSeasonPacks = wantPacks && (config.searchConfig?.includeMultiSeasonPacks ?? true);
+      const includeMultiSeasonPacks = wantPacks && SEARCH_SWITCHES.includeMultiSeasonPacks;
       if (season > 1 && includeMultiSeasonPacks && title) {
-        const fanoutPagination = buildSeriesPackPaginationMaxPages(config.searchConfig);
+        const fanoutPagination = buildSeriesPackPaginationMaxPages(SEARCH_SWITCHES);
         const fanoutQuery = stripDiacritics(`${title} S01`);
         slog(`🔍 [${this.indexer.name}] Multi-season fanout query: ${fanoutQuery}`);
         packTasks.push((async () => {
@@ -727,10 +684,10 @@ export class UsenetSearcher {
 
       if (wantPacks && title && episodesInSeason) {
         packTasks.push(runSeriesPackQueries({
-          searchFn: (q) => this.search(q, '5000', buildSeriesPackPaginationMaxPages(config.searchConfig)),
+          searchFn: (q) => this.search(q, '5000', buildSeriesPackPaginationMaxPages(SEARCH_SWITCHES)),
           title, season, episodesInSeason,
           isTitleMatch: (rt) => nameKeeps(title, rt, year, country, additionalTitles, titleYear),
-          searchConfig: config.searchConfig,
+          searchConfig: SEARCH_SWITCHES,
           logPrefix: this.indexer.name,
         }));
       }
@@ -744,6 +701,7 @@ export class UsenetSearcher {
         this.timedOut = true;
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
+        this.noteFailure(error);
         console.error(`❌ TV search error for ${this.indexer.name}:`);
         if (error.response) {
           console.error(`   Status: ${error.response.status}`);
@@ -783,9 +741,9 @@ export class UsenetSearcher {
     const s = season.toString().padStart(2, '0');
     const packTasks: Promise<NZBSearchResult[]>[] = [];
 
-    const includeSeasonPacks = config.searchConfig?.includeSeasonPacks ?? config.includeSeasonPacks;
+    const includeSeasonPacks = SEARCH_SWITCHES.includeSeasonPacks;
     if (includeSeasonPacks && episodesInSeason) {
-      const seasonPackPagination = buildSeasonPackPaginationMaxPages(config.searchConfig);
+      const seasonPackPagination = buildSeasonPackPaginationMaxPages(SEARCH_SWITCHES);
       const packQuery = stripDiacritics(`${title} S${s}`);
       packTasks.push(withSubBuffer(`Season pack: ${packQuery}`, async () => {
         const packResults = await this.search(packQuery, '5000', seasonPackPagination);
@@ -802,9 +760,9 @@ export class UsenetSearcher {
       }));
     }
 
-    const includeMultiSeasonPacks = config.searchConfig?.includeMultiSeasonPacks ?? true;
+    const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
     if (season > 1 && includeMultiSeasonPacks) {
-      const fanoutPagination = buildSeriesPackPaginationMaxPages(config.searchConfig);
+      const fanoutPagination = buildSeriesPackPaginationMaxPages(SEARCH_SWITCHES);
       const fanoutQuery = stripDiacritics(`${title} S01`);
       packTasks.push(withSubBuffer(`Multi-season fanout: ${fanoutQuery}`, async () => {
         const fanoutResults = await this.search(fanoutQuery, '5000', fanoutPagination);
@@ -820,10 +778,10 @@ export class UsenetSearcher {
 
     if (episodesInSeason && includeMultiSeasonPacks) {
       packTasks.push(withSubBuffer(`Series-pack keyword queries`, () => runSeriesPackQueries({
-        searchFn: (q) => this.search(q, '5000', buildSeriesPackPaginationMaxPages(config.searchConfig)),
+        searchFn: (q) => this.search(q, '5000', buildSeriesPackPaginationMaxPages(SEARCH_SWITCHES)),
         title, season, episodesInSeason,
         isTitleMatch: (rt) => nameKeeps(title, rt, year, country, additionalTitles, titleYear),
-        searchConfig: config.searchConfig,
+        searchConfig: SEARCH_SWITCHES,
         logPrefix: this.indexer.name,
       })));
     }
