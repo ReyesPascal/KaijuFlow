@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
@@ -277,6 +278,74 @@ def grab_past_standin(evidence, failure):
     if refused:
         return YES, facts + [refused[0]]
     return CANT, facts + [f'no line says {BAD_KEY}']
+
+
+ABS_TAG = re.compile(r'\bE\d{1,3}\b', re.I | re.A)  # what an absolute retry strips from a name (usenetSearcher matchTitle)
+ABS_FALLBACK = re.compile(r'(Alt-title )?[Aa]bsolute fallback: "(.*) E\d+"')
+# extractTitleFromRelease's anchors (src/parsers/titleMatching.ts): a name's title ends at the first of these
+TITLE_ANCHORS = [re.compile(p, re.I | re.A) for p in (
+    r'\bS\d{1,2}(?:E\d{1,2})+', r'\bS\d{1,2}\b(?!\w)', r'\b(2160p|1440p|1080p|720p|576p|480p|360p|240p|144p|4K|UHD)\b',
+    r'\b(BluRay|Blu-ray|WEB-DL|WEBDL|WEBRip|HDRip|DVDRip|HDTV|REMUX)\b', r'\b(HEVC|H\.?265|x265|H\.?264|x264|AV1|AVC)\b')]
+TITLE_YEAR = re.compile(r'\b(19|20)\d{2}\b', re.A)
+
+
+def name_norm(name):
+    """A name as KaijuFlow's normalizeTitle compares it (src/parsers/titleMatching.ts): NFD, combining marks off,
+    lowercase, & and + as `and`, then only a-z and 0-9."""
+    s = re.sub('[̀-ͯ]', '', unicodedata.normalize('NFD', name)).lower()
+    return re.sub(r'[^a-z0-9]', '', re.sub(r'[&+]', 'and', s))
+
+
+def release_title(release):
+    """The title part of a release name as KaijuFlow's extractTitleFromRelease cuts it: dots and underscores as spaces,
+    everything before the first anchor (the last year counts, unless it starts the name); the whole name when that is
+    empty."""
+    cleaned = re.sub(r'\s+', ' ', re.sub(r'[._]', ' ', release)).strip()
+    cut = len(cleaned)
+    years = list(TITLE_YEAR.finditer(cleaned))
+    if years and 0 < years[-1].start() < cut:
+        cut = years[-1].start()
+    for anchor in TITLE_ANCHORS:
+        m = anchor.search(cleaned)
+        if m and m.start() < cut:
+            cut = m.start()
+    return cleaned[:cut].strip() or cleaned
+
+
+@clue('empty-name-kept-bare-episode', "Did an absolute-numbering name search keep the Source because both its name, less "
+      'the episode tag, and the name searched by are empty to the name rule (a name with no Latin letter or digit)?')
+def empty_name_kept_bare_episode(evidence, failure):
+    """KaijuFlow's (#287, Case log fail-import-wait-e5a40e99): an absolute retry asks `<name> E118` and strips the first
+    `E\\d{1,3}` from each result's name before the exact-name rule. A name with no Latin letter or digit (a TVDB native
+    name in Hangul, kana, Cyrillic) normalizes to nothing, and so does a result named only `E118`, so the rule holds on
+    "" === "" and another show's post, filed under the bare episode tag, is kept as the title's Source. A Source whose
+    title part, less the tag, keeps a Latin letter or digit cannot be kept that way: no, from its name alone."""
+    release = failure.get('release')
+    if not release:
+        return CANT, ['the failure names no Source']
+    rest = name_norm(release_title(ABS_TAG.sub(' ', release, count=1)))
+    if rest:
+        return NO, [f'{release}: its title part less an episode tag is "{rest}" to the name rule, not empty']
+    kept = [s for s in evidence.steps if s.get('step') == 'search' and isinstance(s.get('results'), list)
+            and any(r.get('release') == release and r.get('flow') != 'dropped' for r in s['results'])]
+    if not kept:
+        return CANT, [f'no search line lists {release} as kept']
+    absolute = [s for s in kept if str(s.get('way', '')).endswith(':absolute')]
+    if not absolute:
+        return NO, [f"{release} was kept by the search way {', '.join(sorted({str(s.get('way')) for s in kept}))}, "
+                    'not an absolute-numbering name search']
+    alt = any(str(s.get('way')).count(':') > 1 for s in absolute)  # name:<where the name came from>:absolute
+    asked = [line for line in evidence.kf_lines
+             if (m := ABS_FALLBACK.search(line)) and bool(m.group(1)) == alt]
+    facts = [f"{release} was kept by the way {absolute[0].get('way')}, its title part empty to the name rule once the "
+             'episode tag is stripped']
+    if not asked:
+        return CANT, facts + ["KaijuFlow's log holds no absolute fallback line naming what it asked"]
+    empty = [line for line in asked if not name_norm(ABS_FALLBACK.search(line).group(2))]
+    if not empty:
+        return NO, facts + [asked[0], 'every name asked by an absolute fallback keeps a Latin letter or digit']
+    return YES, facts + [empty[0], f'"{ABS_FALLBACK.search(empty[0]).group(2)}" has no Latin letter or digit: the '
+                         'name rule compared "" with ""']
 
 
 @clue('altmount-extension-refused', "Did AltMount refuse the Source's file for its extension?")

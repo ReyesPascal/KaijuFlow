@@ -445,6 +445,30 @@
       "last_seen": "2026-11-10"
     },
     {
+      "id": "native-name-keeps-bare-episode",
+      "file": "native-name-keeps-bare-episode.md",
+      "title": "KaijuFlow's absolute-numbering name search keeps a release named only the episode tag when the name searched by has no Latin letter or digit",
+      "kind": "fail",
+      "step": "search",
+      "whose": "KaijuFlow",
+      "status": "fix in progress",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "* | import_wait not ok | *does not match allowed extensions*"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "empty-name-kept-bare-episode",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
+    },
+    {
       "id": "no-extension-file-passed",
       "file": "no-extension-file-passed.md",
       "title": "A file with no extension passed the health check, and AltMount accepts only listed extensions.",
