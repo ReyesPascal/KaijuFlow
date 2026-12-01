@@ -61,11 +61,14 @@ const limitsIndexer = () => serve((req, res) => {
       + '<newznab:apilimits apiCurrent="16" apiMax="100" grabCurrent="3" grabMax="25"/><newznab:response total="0" offset="0"/></channel></rss>');
 });
 
-/** Refuses every key but FIXED_KEY with Newznab's error 100 (HTTP 200), as a real indexer does. */
+/** Refuses every key but FIXED_KEY with Newznab's error 100, as a real indexer does: with HTTP 200 for caps and the
+ *  test search (q=test), with HTTP 401 for a real search, so that search fails and is recorded as failed. */
 const refusingIndexer = () => serve((req, res) => {
   const u = new URL(req.url, 'http://x');
-  res.writeHead(200, { 'Content-Type': 'application/xml' });
-  if (u.searchParams.get('apikey') !== FIXED_KEY) return res.end('<?xml version="1.0" encoding="UTF-8"?><error code="100" description="Incorrect user credentials"/>');
+  const realSearch = u.searchParams.get('t') !== 'caps' && u.searchParams.get('q') !== 'test';
+  const refused = u.searchParams.get('apikey') !== FIXED_KEY;
+  res.writeHead(refused && realSearch ? 401 : 200, { 'Content-Type': 'application/xml' });
+  if (refused) return res.end('<?xml version="1.0" encoding="UTF-8"?><error code="100" description="Incorrect user credentials"/>');
   res.end(u.searchParams.get('t') === 'caps' ? CAPS : '<rss><channel><newznab:response total="0" offset="0"/></channel></rss>');
 });
 
