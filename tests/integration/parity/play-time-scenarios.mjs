@@ -87,6 +87,30 @@ function offerDailyPackThenEpisode({ backend, indexer, tvdb }, tag) {
   return { id: `${show}:1:2`, pack, single };
 }
 
+/**
+ * Offer, for S04E07 of a new show, The Wire's CtrlHD layout (#315): a season pack of loose videos naming its files
+ * `S0406`, `S0407`, `S0408` (season and episode with no E) on top, then a pack naming them `S04E06` ... Fake AltMount
+ * picks each pack's episode as real AltMount v0.4.0 does, by the names in the NZB it is sent (`matchNames`).
+ * Returns { id, ssee, named }.
+ */
+function offerSseePackThenNamedPack({ backend, indexer }, tag) {
+  const show = `tt${nextImdb++}`;
+  const pack = (name, size, group) => {
+    // The tag in the group keeps each scenario's titles and file names (fake AltMount's paths) its own.
+    group = `${group}${tag}`;
+    const title = `KaijuFlow.PlayTime.Wire.S04.1080p.BluRay.DD5.1.x264-${group}`;
+    const episodes = [6, 7, 8].map(episode => ({ season: 4, episode, media: mediaFor(`${tag}-${group}-e${episode}`),
+      name: `KaijuFlow.PlayTime.Wire.${name(episode)}.1080p.BluRay.DD5.1.x264-${group}` }));
+    const p = { tag: `${tag}-${group}`, title, media: episodes[1].media, size };
+    p.link = backend.addSeries(p.tag, title, episodes, { matchNames: true });
+    return p;
+  };
+  const ssee = pack(e => `S04${String(e).padStart(2, '0')}`, 80 * GB, 'CtrlHD');
+  const named = pack(e => `S04E${String(e).padStart(2, '0')}`, 40 * GB, 'XILEF');
+  indexer.offer(show, [ssee, named]);
+  return { id: `${show}:4:7`, ssee, named };
+}
+
 /** Run fn with the fake TVDB's key in the settings, so titles get their episodes (and aired dates) from it. */
 async function withTvdb(w, fn) {
   const saved = w.configData.searchConfig;
@@ -1496,6 +1520,42 @@ export const playTimeScenarios = [
       assertBytes(r.body, single.media, 'the click falls back to the next Source');
       assert.equal(w.backend.submitsFor(pack.tag), 0, 'the pack whose wanted episode is gone never reaches AltMount');
       await assertDeadForThisEpisodeOnly(w, id, pack);
+    },
+  },
+  {
+    // #315: a pack naming the asked episode only as S0407 (no E), which AltMount v0.4.0's matcher reads as season 40,
+    // passes the check and goes up with its loose video files renamed S04E06 ... in their subjects, the rest of the
+    // NZB byte for byte. AltMount then finds S04E07 in it: Best plays the pack, with no fallback.
+    id: 'best-plays-a-pack-naming-its-episodes-without-e-renamed',
+    async run(w) {
+      const { id, ssee } = offerSseePackThenNamedPack(w, 'ssee');
+      const original = await (await fetch(ssee.link, { headers: { 'x-fake-copy': '1' } })).text();
+      const before = w.backend.submitted.length;
+      const streams = await w.list('series', id);
+      assert.equal(entryTitle(streams[1]), ssee.title, 'the S0407 pack is the top Source');
+      const r = await play(streams[0].url);
+      assert.equal(r.status, 200);
+      assertBytes(r.body, ssee.media, 'Best plays S04E07 from the S0407 pack');
+      assert.deepEqual(w.backend.submitted.slice(before), [ssee.tag], 'the pack is the one Source AltMount gets');
+      const renamed = original
+        .replace('.Wire.S0406.', '.Wire.S04E06.').replace('.Wire.S0407.', '.Wire.S04E07.').replace('.Wire.S0408.', '.Wire.S04E08.');
+      assert.notEqual(renamed, original);
+      assert.equal(w.backend.uploadedNzbs(ssee.tag)[0], renamed, 'only the episode names in the subjects change');
+    },
+  },
+  {
+    // #315 from a list entry: a click on the S0407 pack plays it the same way.
+    id: 'list-entry-plays-a-pack-naming-its-episodes-without-e-renamed',
+    async run(w) {
+      const { id, ssee } = offerSseePackThenNamedPack(w, 'sseepick');
+      const before = w.backend.submitted.length;
+      const streams = await w.list('series', id);
+      const r = await play(streams[1].url);
+      assert.equal(r.status, 200);
+      assertBytes(r.body, ssee.media, 'the click plays S04E07 from the S0407 pack');
+      // The list's Head start may upload the pack too: every upload is the pack's, none the next Source's.
+      const sent = w.backend.submitted.slice(before);
+      assert.ok(sent.length > 0 && sent.every(t => t === ssee.tag), `only the pack reaches AltMount, no fallback: ${sent}`);
     },
   },
   {

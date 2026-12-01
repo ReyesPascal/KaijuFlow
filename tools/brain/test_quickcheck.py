@@ -540,6 +540,74 @@ class RealCheckTest(unittest.TestCase):
         self.assertIn('| 0 of 5 | not known (no search lines: the dev switch was off) |', qc.render_report(check, self.outcomes(check)))
 
 
+DRILL_DOWNS = os.path.join(HERE, 'fixtures', '2026-12-01-judge')  # two Drill-downs the judge got wrong (#359)
+SOUL_MATE = '043004Z-soul-mate-s01e71'  # two Sources of one release name, both blocked at their check
+HEAVENS = '042845Z-battle-through-the-heavens'  # a yearless anime film played as a maybe
+# TMDB's other names of tt51165610 (its original title, and the name KaijuFlow searched it by), Case log
+# wrong-title-first-byte-6f7606e1
+HEAVENS_NAMES = ['斗破苍穹剧场版：双帝之战', 'Battle Through the Heavens Movie: Duel of the Two Dou Emperors']
+
+
+def drill_down(folder, edit=lambda steps: steps):
+    """A Drill-down's one visit as write_check_ending judges it (fixtures/2026-12-01-judge/<folder>/): its raw.json visit,
+    the steps taken from its play's step lines through quickcheck.visit_steps, as the check does; and its indexers.
+    `edit(steps)` changes KaijuFlow's lines first."""
+    check = json.loads(read(DRILL_DOWNS, folder, 'check.json'))
+    steps = edit([json.loads(line) for line in read(DRILL_DOWNS, folder, 'steps.jsonl').splitlines() if line.strip()])
+    v = check['visits'][0]
+    v['steps'] = qc.visit_steps(steps, v['id'], br.iso(br.parse_ts(v['t_start']) - datetime.timedelta(seconds=1)))
+    return v, check['indexers']
+
+
+def played_as(**changes):
+    """An edit of a Drill-down's step lines: its played line with `changes`."""
+    return lambda steps: [dict(s, **changes) if s['step'] == 'played' else s for s in steps]
+
+
+class DrillDownJudgeTest(unittest.TestCase):
+    """The judge on two real Drill-downs it judged fails although KaijuFlow did the right thing (#359)."""
+
+    def judge(self, folder, edit=lambda steps: steps, names=lambda: HEAVENS_NAMES):
+        v, indexers = drill_down(folder, edit)
+        return qc.judge(v, names=names, indexers=indexers)
+
+    def test_two_sources_of_one_name_both_blocked_are_nothing_to_play(self):
+        # Soul Mate S01E71: two NZBs of the BLOOM pack, two play_check lines, both blocked (#346)
+        o = self.judge(SOUL_MATE)
+        self.assertEqual((o['outcome'], o['why']), ('nothing to play', 'every Source KaijuFlow looked at failed its check (2 of 2)'))
+
+    def test_one_of_two_sources_of_one_name_checked_is_still_a_fail(self):
+        def one_check(steps):
+            first = next(i for i, s in enumerate(steps) if s['step'] == 'play_check')
+            return [s for i, s in enumerate(steps) if s['step'] != 'play_check' or i == first]
+        o = self.judge(SOUL_MATE, one_check)
+        self.assertEqual((o['outcome'], o['why']), ('fail', 'no video (failure video), and only 1 of 2 Sources were checked'))
+
+    def test_a_maybe_film_the_yearless_film_rule_fits_is_the_right_title(self):
+        # Battle Through the Heavens: [Shridhuu] ... Movie - Battle of the Two Emperors [2160p ...], kept as a maybe (#345)
+        for names in (lambda: HEAVENS_NAMES, lambda: [], lambda: None):
+            o = self.judge(HEAVENS, names=names)
+            self.assertEqual((o['outcome'], o['why'], o['release']),
+                             ('played', '', '[Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors '
+                                            '[2160p HEVC + DDP2.0, AAC2.0, AAC2.0 HiFi]'))
+
+    def test_a_wrong_film_whose_played_line_is_maybe_is_still_the_wrong_title(self):
+        for release in ('[Shridhuu] Battle Through the Heavens Movie - Fights Break Sphere [1080p HEVC]',  # another film
+                        '[Shridhuu] Battle Through the Heavens Movie 2018 [1080p HEVC]',  # another year
+                        '[FSP] Battle Through the Heavens - 187 [2160p]'):  # an episode of the series
+            with self.subTest(release=release):
+                o = self.judge(HEAVENS, played_as(title=release, video=release + '.mkv'))
+                self.assertEqual((o['outcome'], o['why']), ('fail', f'the wrong title played: {release} (the name '
+                                                                    '"Battle Through the Heavens: The Battle of Two Emperors" is not in it)'))
+
+    def test_a_sure_source_is_never_judged_by_the_yearless_film_rule(self):
+        for flow in ('sure', None):
+            with self.subTest(flow=flow):
+                o = self.judge(HEAVENS, played_as(flow=flow))
+                self.assertEqual(o['outcome'], 'fail')
+                self.assertIn('the wrong title played', o['why'])
+
+
 class ReportTest(unittest.TestCase):
     def test_a_check_with_no_fail_passes_and_says_fallbacks_were_not_tested(self):
         outcomes = [outcome('A', title_to_video=4.0), outcome('B', title_to_video=6.0), outcome('C', title_to_video=5.0),

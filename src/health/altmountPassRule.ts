@@ -10,6 +10,7 @@
 
 import type { ArchiveInfo } from '../archive/index.js';
 import { hasVideoContent } from '../archive/index.js';
+import { VIDEO_EXTENSIONS } from './fileClassifier.js';
 
 /**
  * Why AltMount can't stream this archive, or null when it can. `info` is the
@@ -29,4 +30,113 @@ export function whyAltMountCannotStream(info: ArchiveInfo | null, password?: str
   if (info.compression !== 'stored') return 'Compressed archive';
   if (!hasVideoContent(info)) return 'No video files in archive';
   return null;
+}
+
+/*
+ * AltMount v0.4.0's Stremio episode matcher (`stremioEpisodeSelector.matches`,
+ * internal/api/nzb_stremio_handlers.go), ported to say whether AltMount can pick
+ * the asked episode's file out of a pack. It reads an explicit SxxEyy marker or
+ * NxNN; with neither, a season token plus an episode token. A name that gives the
+ * episode as SSEE / SSEEE with no E (`The.Wire.S0407...mkv`) is read as season 40
+ * with no episode, so the file is never served (Casebook altmount-ssee-episode-names,
+ * proved by the Drill-down 2026-12-01T021148Z-drill-down, #315). Reported upstream
+ * as kipsilabs/altmount#1096: this refusal is lifted only when a check or a
+ * drill-down shows a later AltMount reading SSEE ("What AltMount streams changes
+ * only on evidence", rules.md).
+ */
+const SEASON_EPISODE = /s0*(\d{1,2})((?:[ ._-]*e0*\d{1,3})+)/gi;
+const EPISODE_ONLY = /e0*(\d{1,3})/gi;
+const X_EPISODE = /(?:^|[^0-9])0*(\d{1,2})x0*(\d{1,3})(?:[^0-9]|$)/gi;
+const SEASON_CONTEXT = /\b(?:season|series|s)[ ._-]*0*(\d{1,2})/gi;
+const EPISODE_CONTEXT = /\b(?:episode|ep|e)[ ._-]*0*(\d{1,3})/gi;
+
+/** True when AltMount v0.4.0's matcher picks this file name for season `season`, episode `episode`. */
+export function altMountReadsEpisode(name: string, season: number, episode: number): boolean {
+  let explicit = false;
+  for (const m of name.matchAll(SEASON_EPISODE)) {
+    explicit = true;
+    if (Number(m[1]) !== season) continue;
+    if ([...m[2].matchAll(EPISODE_ONLY)].some(e => Number(e[1]) === episode)) return true;
+  }
+  for (const m of name.matchAll(X_EPISODE)) {
+    explicit = true;
+    if (Number(m[1]) === season && Number(m[2]) === episode) return true;
+  }
+  // An explicit marker is trusted alone, as AltMount does.
+  if (explicit) return false;
+  if (![...name.matchAll(SEASON_CONTEXT)].some(m => Number(m[1]) === season)) return false;
+  return [...name.matchAll(EPISODE_CONTEXT)].some(m => Number(m[1]) === episode);
+}
+
+/** True when the name gives the episode as SSEE or SSEEE: `S0407`, `S01071`, with no E. */
+function namesEpisodeWithoutE(name: string, season: number, episode: number): boolean {
+  const s = String(season).padStart(2, '0');
+  const ee = String(episode).padStart(2, '0');
+  const eee = String(episode).padStart(3, '0');
+  return new RegExp(`(?:^|[^a-z0-9])s${s}(?:${ee}|${eee})(?![0-9])`, 'i').test(name);
+}
+
+/**
+ * Why AltMount v0.4.0 can't play the asked episode out of this pack of loose
+ * videos (`names`: its video files' names, from the NZB's subjects), or null.
+ * Refused only when a file names the episode as SSEE / SSEEE and none names it
+ * in a form AltMount's matcher reads. A single video file is not a pack and
+ * is left as it was (#315's done-when).
+ */
+export function whyAltMountCannotFindEpisode(names: string[], season: number, episode: number): string | null {
+  if (names.length < 2) return null;
+  const withoutE = names.find(n => namesEpisodeWithoutE(n, season, episode));
+  if (!withoutE || names.some(n => altMountReadsEpisode(n, season, episode))) return null;
+  return `Episode file named with no E (${withoutE}): AltMount v0.4.0 cannot pick it out of the pack`;
+}
+
+/** The name with every SSEE / SSEEE token of `season` written SxxEyy: `S0407` → `S04E07`, `S01071` → `S01E71`. */
+function withE(name: string, season: number): string {
+  const s = String(season).padStart(2, '0');
+  return name.replace(new RegExp(`(^|[^a-z0-9])s${s}(\\d{2,3})(?![0-9])`, 'gi'),
+    (_, before: string, ep: string) => `${before}S${s}E${String(Number(ep)).padStart(2, '0')}`);
+}
+
+/**
+ * The names a pack's loose videos go up to AltMount with (#315 part 2, the owner's pick of 2026-11-30): when AltMount
+ * v0.4.0 can't find the asked episode in them because they name it only as SSEE / SSEEE (`whyAltMountCannotFindEpisode`),
+ * every SSEE / SSEEE token of the asked season is written SxxEyy, and its matcher then reads them; otherwise the names
+ * as they are. The Backend uploads the NZB with these names in its subjects (`renameEpisodeFiles`), and the health
+ * check judges and samples the pack by them. Lifted with the block when a later AltMount reads SSEE (#1096).
+ */
+export function altMountEpisodeNames(names: string[], season: number, episode: number): string[] {
+  if (!whyAltMountCannotFindEpisode(names, season, episode)) return names;
+  return names.map(n => withE(n, season));
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** The episodes ([season, episode]) a file name gives in a form AltMount v0.4.0's matcher reads: SxxEyy (with its
+ *  chained episodes, S01E01E02) and NxNN. */
+function episodesAltMountReads(name: string): [number, number][] {
+  const out: [number, number][] = [];
+  for (const m of name.matchAll(SEASON_EPISODE)) for (const e of m[2].matchAll(EPISODE_ONLY)) out.push([Number(m[1]), Number(e[1])]);
+  for (const m of name.matchAll(X_EPISODE)) out.push([Number(m[1]), Number(m[2])]);
+  return out;
+}
+
+/**
+ * Why the asked episode is not in this pack (`names`: its video files, loose in the NZB or inside its archive), or
+ * null (#346, owner's decision of 2026-11-30). Refused only on clear evidence: the files name episodes of the asked
+ * season in a form AltMount reads (SxxEyy, NxNN) and none is the asked one, so AltMount would import the pack and find
+ * no file for it (the 2026 Soul Mate's BLOOM pack, S01E01 to S01E08, for the 2005 telenovela's S01E71). Files with no
+ * episode marker, or naming only other seasons, pass as before; a single video file is not a pack.
+ */
+export function whyPackLacksEpisode(names: string[], season: number, episode: number): string | null {
+  if (names.length < 2) return null;
+  const named = names.flatMap(episodesAltMountReads).filter(([s]) => s === season).map(([, e]) => e);
+  if (named.length === 0 || names.some(n => altMountReadsEpisode(n, season, episode))) return null;
+  const sorted = [...new Set(named)].sort((a, b) => a - b);
+  const span = sorted.length === 1 ? `S${two(season)}E${two(sorted[0])}` : `S${two(season)}E${two(sorted[0])} to S${two(season)}E${two(sorted.at(-1)!)}`;
+  return `No file of the pack is S${two(season)}E${two(episode)}: its files name ${span}`;
+}
+
+/** The video files inside an archive (paths as the archive lists them), for `whyPackLacksEpisode`. */
+export function archiveVideoNames(info: ArchiveInfo | null): string[] {
+  return (info?.files ?? []).map(f => f.name).filter(n => VIDEO_EXTENSIONS.some(ext => n.toLowerCase().endsWith(ext)));
 }

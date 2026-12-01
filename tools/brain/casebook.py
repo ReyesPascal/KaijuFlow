@@ -22,6 +22,9 @@ INDEX = 'index.json'
 REGENERATE = 'run python3 -I tools/brain/casebook.py index'
 
 FIELDS = ('id', 'title', 'kind', 'step', 'whose', 'status', 'match', 'confirm', 'fix', 'seen')
+# The one field an entry may leave out, after `fix`: what its fix's proof accepts besides a play with no failure (#362).
+ACCEPTS = ('nothing to play',)
+ORDER = FIELDS[:FIELDS.index('fix') + 1] + ('accepts',) + FIELDS[FIELDS.index('fix') + 1:]
 SECTIONS = ('What the viewer saw', 'Signs', 'Cause', 'How it was proved', 'Ruled out', 'Fix', 'History')
 KINDS = ('fail', 'fallback', 'check miss', 'slow play', 'wrong title', 'nothing to play')
 # Where a play went wrong: KaijuFlow's step-line names (tools/brain/docs/formats.md, "Step lines"), `search` (#279)
@@ -137,12 +140,12 @@ def mapping(item, where, order, optional=()):
 
 def check_fields(fields, name):
     """Raises FormatError for a front matter that breaks the format."""
-    if tuple(fields) != FIELDS:
+    if tuple(fields) != tuple(f for f in ORDER if f in fields) or not set(FIELDS) <= set(fields):
         missing = [f for f in FIELDS if f not in fields]
-        extra = [f for f in fields if f not in FIELDS]
+        extra = [f for f in fields if f not in ORDER]
         detail = (f'missing {", ".join(missing)}' if missing else '') + ('; ' if missing and extra else '') + \
             (f'unknown {", ".join(extra)}' if extra else '')
-        raise FormatError(f'{name}: the fields must be {", ".join(FIELDS)} in that order'
+        raise FormatError(f'{name}: the fields must be {", ".join(FIELDS)} in that order (accepts may follow fix)'
                           + (f' ({detail})' if detail else ''))
     for key in ('id', 'title', 'kind', 'step', 'whose', 'status', 'fix'):
         if not isinstance(fields[key], str):
@@ -150,8 +153,8 @@ def check_fields(fields, name):
     stem = os.path.splitext(name)[0]
     if not NAME.match(fields['id']) or fields['id'] != stem:
         raise FormatError(f'{name}: id must be the file name without .md, in lower-case words joined by -')
-    for key, allowed in (('kind', KINDS), ('step', STEPS), ('whose', WHOSE), ('status', STATUSES)):
-        if fields[key] not in allowed:
+    for key, allowed in (('kind', KINDS), ('step', STEPS), ('whose', WHOSE), ('status', STATUSES), ('accepts', ACCEPTS)):
+        if key in fields and fields[key] not in allowed:
             raise FormatError(f'{name}: {key} {fields[key]!r} is not one of: {", ".join(allowed)}')
     if fields['whose'] == 'unknown' and fields['status'] != 'open':
         raise FormatError(f'{name}: whose unknown is only for an open entry')

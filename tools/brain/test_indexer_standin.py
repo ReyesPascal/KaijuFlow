@@ -285,6 +285,21 @@ class StandinTest(unittest.TestCase):
             self.assertEqual(st, 403)
         self.assertEqual(FakeIndexer.hits, hits)  # nothing was sent anywhere
 
+    def test_links_on_the_api_hosts_bare_sibling_are_the_indexers_own(self):
+        # DrunkenSlug: the key file says https://api.drunkenslug.com, its answers link NZBs on https://drunkenslug.com
+        # (Drill-down 2026-12-01T040000Z: those links went past the stand-in with the key scrubbed, code 100).
+        ix = {'url': 'https://api.drunkenslug.com', 'apikey': REAL_KEY}
+        body = (b'<item><link>https://drunkenslug.com/getnzb/abc.nzb&amp;i=20&amp;r=' + REAL_KEY.encode() + b'</link>'
+                b'<enclosure url="https://evil.example/getnzb/x.nzb"/></item>')
+        out = indexer_standin.rewrite_links(body, ix, 'drunkenslug')
+        self.assertNotIn(b'https://drunkenslug.com', out)
+        self.assertNotIn(REAL_KEY.encode(), out)
+        self.assertIn(b'https://evil.example/getnzb/x.nzb', out)  # another host is left alone
+        for url, own in (('https://drunkenslug.com/getnzb/a', True), ('https://api.drunkenslug.com/api?t=get', True),
+                         ('http://drunkenslug.com/getnzb/a', False), ('https://drunkenslug.com.evil.example/a', False),
+                         ('https://evil.example/a', False), ('https://x.drunkenslug.com/a', False)):
+            self.assertEqual(indexer_standin.on_own_host(url, ix), own, url)
+
     def record_one_search(self, delay):
         """Record one search page and its NZBs against a fake indexer that takes `delay` seconds; returns the bytes."""
         FakeIndexer.delay = delay

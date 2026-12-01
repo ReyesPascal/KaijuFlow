@@ -21,7 +21,7 @@ const NINJA_CAPS = capsFixture('ninjacentral-caps.xml');
 const WRONG_KEY = capsFixture('drunkenslug-error-wrong-key.xml');
 const EMPTY = `<?xml version="1.0"?><rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response offset="0" total="0"/></channel></rss>`;
 
-interface Asked { t: string; ids: Record<string, string>; episode?: string }
+interface Asked { t: string; ids: Record<string, string>; episode?: string; cat?: string }
 
 /** A fake Newznab indexer: `t=caps` gets `capsReply` (or no answer at all with 'down': the connection is dropped),
  *  once `capsHeld` settles when given; every search an empty answer at once. `asked` lists every request. */
@@ -30,7 +30,7 @@ function fakeIndexer(capsReply: string | 'down', asked: Asked[], capsHeld?: Prom
     const p = new URL(req.url ?? '', 'http://x').searchParams;
     const t = p.get('t') ?? '';
     asked.push({ t, ids: Object.fromEntries([...p].filter(([k]) => /^(imdb|tmdb|tvdb|tvmaze)id$/.test(k))),
-      ...(p.get('season') ? { episode: `S${p.get('season')}E${p.get('ep')}` } : {}) });
+      ...(p.get('season') ? { episode: `S${p.get('season')}E${p.get('ep')}` } : {}), ...(p.get('cat') ? { cat: p.get('cat')! } : {}) });
     if (t === 'caps' && capsHeld) await capsHeld;
     if (t === 'caps' && capsReply === 'down') { req.socket.destroy(); return; }
     res.writeHead(200, { 'Content-Type': 'text/xml;charset=UTF-8' });
@@ -297,7 +297,7 @@ test("a failed caps fetch keeps IMDb only and nothing is kept; one the indexer a
 
   for (const a of [asked, downAsked]) {
     assert.deepEqual(a.filter(x => x.t === 'movie').map(x => x.ids), [{ imdbid: '0133093' }], 'asked by IMDb only');
-    assert.equal(a.filter(x => x.t === 'search').length, 1, 'and by name');
+    assert.deepEqual(a.filter(x => x.t === 'search').map(x => x.cat), ['2000', '2000,5070'], 'and by name, then the last search, as the film was found nowhere (#345)');
   }
   assert.deepEqual(kept, []);
   assert.equal(configData.indexers[0].caps, undefined);

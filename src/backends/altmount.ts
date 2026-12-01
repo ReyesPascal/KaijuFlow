@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { ALTMOUNT_CAPABILITIES } from './capabilities.js';
 import { kindOfStatus, kindOfFetchError, firstByteKeptError, logFirstByteFailure, type FirstByteKind } from './firstByte.js';
 import { grabSourceNzb } from './sourceNzb.js';
+import { renameEpisodeFiles } from '../archive/episodeRename.js';
 import { timeStep } from '../utils/stepTiming.js';
 import { VIDEO_EXTENSIONS } from '../health/fileClassifier.js';
 import { PrepareCancelledError, isSourceFailure, sourceFailure, type Backend, type BackendStatus, type MediaRequest, type PreparedVideo } from './types.js';
@@ -255,7 +256,13 @@ export function createAltmountBackend(settings: AltmountSettings): Backend {
         throw err;
       }
       if (isCancelled()) throw new PrepareCancelledError();
-      const { nzb, remainingMs } = grabbed;
+      const { remainingMs } = grabbed;
+      const se = seasonEpisodeOf(source.episodePattern);
+      // A pack naming the episode only as S0407 goes up with its files named S04E07, which AltMount v0.4.0's matcher
+      // reads (#315, kipsilabs/altmount#1096); the health check passed it on those names.
+      const renamed = se ? renameEpisodeFiles(grabbed.nzb, se.season, se.episode) : { nzb: grabbed.nzb, renamed: 0 };
+      if (renamed.renamed > 0) console.log(`${logPrefix}  \u270F\uFE0F Renamed ${renamed.renamed} episode file(s) SxxEyy for AltMount v0.4.0 (named with no E)`);
+      const nzb = renamed.nzb;
       // The setting is the ceiling; a shorter attempt budget from the caller wins.
       const settingSec = Math.max(1, settings.prepareTimeoutSec ?? 300);
       const waitSec = remainingMs > 0 ? Math.min(settingSec, Math.max(1, Math.ceil(remainingMs / 1000))) : settingSec;
@@ -263,7 +270,6 @@ export function createAltmountBackend(settings: AltmountSettings): Backend {
       form.append('file', new Blob([nzb], { type: 'application/x-nzb' }), `${altmountUploadName(source.title)}.nzb`);
       form.append('category', settings.category || 'kaijuflow');
       form.append('timeout', String(waitSec));
-      const se = seasonEpisodeOf(source.episodePattern);
       if (se) {
         form.append('season', String(se.season));
         form.append('episode', String(se.episode));

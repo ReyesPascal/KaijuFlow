@@ -187,6 +187,56 @@ export function strictMatch(release: string, title: FlowTitle): { ok: boolean; w
   return { ok: false, why: `it names no season or episode (S${two(season)}E${two(episode)} wanted)` };
 }
 
+// --------------------------------------------------------------------------- the yearless film rule (#345)
+
+/** A film's main name: its name before a subtitle (`Battle Through the Heavens: The Battle of Two Emperors` →
+ *  `Battle Through the Heavens`), what a release names first, the subtitle often in other words. The Clue
+ *  search-missed-yearless-release's `main_name`. */
+export function mainName(name: string): string {
+  return name.split(/:\s| - /)[0].trim();
+}
+
+// The Clue's own patterns (tools/brain/clues.py, EPISODE, YEAR, TAG_WORDS, FILLER): an episode, season or part marker,
+// a year, the words where a release name's own words end and its tags begin, and the words a film's release may add.
+const EPISODE_MARK = /(?<![A-Za-z0-9])(?:S\d{1,2}[ ._-]*E\d{1,4}|S\d{1,2}|E\d{2,4}|ep\.?[ ._-]*\d+|episode|season|\d{1,2}x\d{2,3})(?![A-Za-z0-9])|\s-\s\d{1,4}(?=\s|$|\[|\()/gi;
+const ANY_YEAR = /(?<![A-Za-z0-9])((?:19|20)\d\d)(?![A-Za-z0-9])/g;
+const TAG_WORDS = new Set(['480p', '576p', '720p', '1080p', '1080i', '2160p', '4k', 'uhd', 'hd', 'sd', 'bluray', 'bdrip', 'brrip',
+  'bdremux', 'remux', 'web', 'webrip', 'webdl', 'hdtv', 'dvdrip', 'dvd', 'hdrip', 'x264', 'x265', 'h264', 'h265', 'hevc', 'avc',
+  'hdr', 'hdr10', 'dv', 'proper', 'repack', 'internal', 'multi', 'dual', 'uncut', 'extended', 'remastered', 'imax', '10bit',
+  'aac', 'ddp', 'dts', 'ac3', 'subbed', 'dubbed', 'complete']);
+const FILLER = new Set(['movie', 'film', 'the', 'of', 'a', 'an', 'and']);
+
+/**
+ * The yearless film rule (#345, owner's decision 2026-11-30): whether a release is the film when it is named as anime
+ * groups name a film, `[Group] <main name> Movie - <subtitle> [tags]`, with no year. After any leading `[group]` tags
+ * the name begins with the film's main name, every word after it up to its first tag (a resolution, a source, a codec,
+ * a year, a bracket) is a word of the title's names or `movie`, `film`, `the`, `of`, `a`, `an`, `and`; it holds no
+ * episode, season or part marker (S05E217, S01, E12, `- 219`), and no year but the film's (a marker or a number that is
+ * a word of the title's names is the title's own). The Clue search-missed-yearless-release's `release_of`.
+ *
+ * It keeps only the last search's results (`yearlessFilmKeeps`), and a Source only it keeps is a maybe, never sure
+ * (`markSources`): the strict rule and its quick-check copy are unchanged.
+ */
+export function yearlessFilmMatch(release: string, title: FlowTitle): { ok: boolean; why: string } {
+  if (title.type !== 'movie') return { ok: false, why: 'not a film' };
+  const names = [title.name, ...(title.otherNames ?? [])].filter(Boolean);
+  const own = new Set(names.flatMap(words));
+  const marker = [...release.matchAll(EPISODE_MARK)].find(m => !words(m[0]).every(w => own.has(w)));
+  if (marker) return { ok: false, why: `an episode or season marker (${marker[0].trim()})` };
+  const year = /^\d{4}/.test(title.year ?? '') ? title.year!.slice(0, 4) : undefined;
+  const other = [...release.matchAll(ANY_YEAR)].map(m => m[1]).find(y => y !== year && !own.has(y));
+  if (other) return { ok: false, why: `another year (${other})` };
+  const head = release.replace(/^\s*"?(?:\s*[[(【][^\])】]*[\])】])+/, '').split(/[[(【]/)[0];
+  const got = words(head);
+  const main = words(mainName(title.name));
+  if (main.length === 0 || !main.every((w, i) => got[i] === w)) return { ok: false, why: `a name not beginning with ${mainName(title.name)}` };
+  for (const w of got.slice(main.length)) {
+    if (TAG_WORDS.has(w) || full(YEAR, w) || /^\d{3,4}p$/.test(w)) break;
+    if (!FILLER.has(w) && !own.has(w)) return { ok: false, why: `a word not in the title's names (${w})` };
+  }
+  return { ok: true, why: '' };
+}
+
 // --------------------------------------------------------------------------- the flow
 
 /** The loose rule: the inherited text-search match, over the title's name and its other names. */
@@ -250,6 +300,14 @@ export function nameKeeps(name: string, release: string, year?: string, country?
   return false;
 }
 
+/** The name filter of a film's last search (#345): what `nameKeeps` keeps, and a release the yearless film rule fits
+ *  (`yearlessFilmMatch`) on the title being searched. Outside a search, `nameKeeps`. */
+export function yearlessFilmKeeps(name: string, release: string, year?: string, country?: string, otherNames?: string[], titleYear?: string): boolean {
+  const s = searching.getStore();
+  if (s && yearlessFilmMatch(release, s.title).ok) return true;
+  return nameKeeps(name, release, year, country, otherNames, titleYear);
+}
+
 /** What the list path knows of a title (its SearchContext), as Search Flow judges releases against it. */
 export function flowTitleOf(ctx: {
   type: string; title: string; year?: string; season?: number; episode?: number; country?: string; titleYear?: string;
@@ -310,7 +368,8 @@ function listProof(source: FlowSource, title: FlowTitle, loose: boolean, against
  * Mark every Source of a title's list sure or maybe, with why (`flow`, `flowWhy`). Every Source in it has stayed: the
  * searchers dropped what Search Flow drops (`nameKeeps`), and a result found by ID, which no name rule drops, is marked
  * too; one neither rule fits by its name is a maybe that says so. A maybe with extra proof (#286) is sure, with the
- * proof (`proof`) and why, and its name's why after it. New objects; the list's order is kept.
+ * proof (`proof`) and why, and its name's why after it, except one only a film's last search keeps (the yearless film
+ * rule, #345): it stays a maybe. New objects; the list's order is kept.
  */
 export function markSources<T extends FlowSource>(sources: T[], title: FlowTitle): Marked<T>[] {
   const verdicts = sources.map(source => ({ source, v: searchFlow(source.title, title), against: strictMatch(source.title, title).against === true }));
@@ -319,6 +378,10 @@ export function markSources<T extends FlowSource>(sources: T[], title: FlowTitle
     if (v.flow === 'sure') return { ...source, flow: v.flow, flowWhy: v.why };
     const loose = v.flow === 'maybe';
     const why = loose ? v.why : `${v.why}; the loose rule does not fit it either`;
+    if (!loose && !source.foundBy?.includes('id') && yearlessFilmMatch(source.title, title).ok) {
+      // Only the last search's yearless film rule kept it (#345): a maybe, never sure, so no extra proof is sought
+      return { ...source, flow: 'maybe' as const, flowWhy: `a yearless film name only the last search keeps; ${why}` };
+    }
     const proved = listProof(source, title, loose, against, sure);
     return proved
       ? { ...source, flow: 'sure' as const, flowWhy: `${proved.why}; by its name alone: ${why}`, proof: proved.proof }

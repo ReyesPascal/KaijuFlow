@@ -678,8 +678,13 @@ def record(run_dir, folder=casebook.FOLDER):
             _add_to_entry(os.path.join(folder, entries[i]['file']), slot['seen'], slot['ruled_out'])
             out[i] = {'seen': len(slot['seen']), 'ruled_out': len(slot['ruled_out'])}
     summary = br.read_json(os.path.join(run_dir, STORED)) or {}
+    marked = summary.get('drill')
+    if marked and 'marks' in marked and not marked.get('error'):
+        # marked again with the Casebook as it is now (#362): an entry may have learnt since what its fix accepts
+        import drill  # drill imports this module
+        marked = drill.mark(run_dir, marked.get('suspects') or [], folder)
     # a Drill-down's marks first (#272): a comeback it reopened is then not reopened again by its fix
-    for i, changed in fixing.record_drill(summary.get('drill'), folder).items():
+    for i, changed in fixing.record_drill(marked, folder).items():
         out.setdefault(i, {'seen': 0, 'ruled_out': 0})['drill'] = changed
     for i, changed in fixing.record(run_dir, summary.get('fixes') or [], folder).items():
         out.setdefault(i, {'seen': 0, 'ruled_out': 0})['fixes'] = changed

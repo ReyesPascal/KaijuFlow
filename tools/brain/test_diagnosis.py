@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import unittest
 
@@ -36,6 +37,8 @@ BLOOM = 'Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM'
 YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
 HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to play; a yearless search found the film (#287)
 GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
+BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
+GRAB_PAST = os.path.join(HERE, 'fixtures', '2026-12-01-grab-past-standin', '01-battle-through-the-heavens')  # NZBs fetched past the stand-in
 
 
 def answers(folder):
@@ -134,8 +137,8 @@ class EverySignCanMatchTest(unittest.TestCase):
                         self.assertTrue(any(diagnosis.sign_fits(m['sign'], fp) for fp in reachable), m['sign'])
 
     def test_nothing_to_play_with_the_dev_switch_on_is_where_the_search_failed(self):
-        folder = variant(self, LOG_CUT, {'outcome': 'nothing to play', 'why': 'the list was empty', 'sources': 0},
-                         keep='list')
+        why = "the list held no Source: KaijuFlow's search kept 0 Sources and its filters kept none"  # as #287's check wrote it
+        folder = variant(self, LOG_CUT, {'outcome': 'nothing to play', 'why': why, 'sources': 0}, keep='list')
         [f] = diagnosis.diagnose(folder)['failures']
         self.assertEqual((f['kind'], f['where']), ('nothing to play', 'indexer_page ok'))  # the search lines come after
         self.assertEqual({t['id'] for t in f['leads']}, signs_of('nothing to play'))
@@ -183,6 +186,8 @@ CLUE_CAPTURES = [
     ('log-cut-at-press', LOG_CUT, None, READ_ERROR, HHWEB),  # the play's own failure (no Source failed); the log goes on
     ('altmount-episode-name-unread', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
     ('pack-lacks-episode', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),  # The Wire's S0407 is episode 7, unread by AltMount
+    ('sources-counted-by-name', BY_NAME, None, SOUL_MATE, BLOOM),  # the same two Sources; that fail claims no short count
+    ('grab-past-standin', GRAB_PAST, None, LOG_CUT, None),  # every grab there went to the stand-in, DrunkenSlug's too
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
@@ -195,6 +200,15 @@ NO_ABSENT_CAPTURE_YET = [
 RECIPE_CAPTURES = [
     ('unscramble-read-error', READ_ERROR, HHWEB, DEAD_PACK, TWILIGHT),
     ('unchecked-dead-season-pack', DEAD_PACK, TWILIGHT, READ_ERROR, HHWEB),
+    ('altmount-ssee-episode-names', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
+    ('yearless-pack-of-another-show', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),
+    ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
+]
+# A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
+# capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
+RECIPE_NO_ABSENT_CAPTURE_YET = [
+    ('film-posted-yearless-as-anime', HEAVENS, None, GHOST,
+     'its one Clue, search-missed-yearless-release, has no capture that answers no yet (NO_ABSENT_CAPTURE_YET)'),
 ]
 
 
@@ -239,11 +253,56 @@ class CluesOnRealCapturesTest(unittest.TestCase):
                     ev, f = failure_of(folder, release)
                     self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], want)
 
+    def test_a_recipe_with_no_absent_capture_yet_proves_its_cause_and_cannot_tell_on_the_other(self):
+        entries = {e['id']: e for e in diagnosis.load_index()}
+        for cause, yes_folder, yes_release, other, why in RECIPE_NO_ABSENT_CAPTURE_YET:
+            lead = dict(entries[cause], sign='*', sign_rules=1)
+            for folder, release, want in ((yes_folder, yes_release, 'proved'), (other, None, "can't tell")):
+                with self.subTest(recipe=cause, capture=os.path.basename(folder)):
+                    ev, f = failure_of(folder, release)
+                    self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], want)
+            self.assertTrue(why)
+
     def test_every_recipe_that_runs_is_tried_on_two_captures(self):
         runs = sorted(e['id'] for e in diagnosis.load_index()
                       if e['confirm'] != casebook.NO_EVIDENCE and all(c['clue'] in clues.CLUES for c in e['confirm']))
-        self.assertEqual(runs, sorted(r[0] for r in RECIPE_CAPTURES))
+        self.assertEqual(runs, sorted([r[0] for r in RECIPE_CAPTURES] + [r[0] for r in RECIPE_NO_ABSENT_CAPTURE_YET]))
 
+
+
+class EntriesFrom287Test(unittest.TestCase):
+    """The three entries written up from 2026-12-01T004045Z-quick-check's Case logs (#287): Diagnosis itself offers each
+    as a lead and finds it on its own capture, and their signs catch the same cause told another way."""
+    def entry(self, name):
+        return next(e for e in diagnosis.load_index() if e['id'] == name)
+
+    def fits(self, name, fp):
+        return any(diagnosis.sign_fits(m['sign'], fp) for m in self.entry(name)['match'])
+
+    def test_diagnosis_finds_each_entry_on_its_own_capture(self):
+        for folder, name in ((WIRE_S0407, 'altmount-ssee-episode-names'), (SOUL_MATE, 'yearless-pack-of-another-show'),
+                             (HEAVENS, 'film-posted-yearless-as-anime')):
+            with self.subTest(entry=name):
+                self.assertIn(f'found: {name}', [f['says'].split(',')[0] for f in diagnosis.diagnose(folder)['failures']])
+
+    def test_an_episode_pick_failure_is_a_lead_for_both_causes_whatever_its_kind(self):
+        for kind in ('check miss', 'fail', 'fallback'):
+            fp = f'{kind} | import_wait not ok | AltMount returned no ready file for this Source'
+            for name in ('altmount-ssee-episode-names', 'yearless-pack-of-another-show'):
+                with self.subTest(kind=kind, entry=name):
+                    self.assertTrue(self.fits(name, fp))
+
+    def test_a_film_missed_by_the_search_is_a_lead_however_the_empty_list_is_told(self):
+        reason = "the list held no Source: KaijuFlow's search kept <n> Source{} and its filters kept none{}"
+        for step in ('indexer_page ok', 'none'):
+            for plural, down in (('s', ''), ('', ''), ('s', '; <indexer> did not answer its search')):
+                fp = f'nothing to play | {step} | ' + reason.format(plural, down)
+                with self.subTest(fingerprint=fp):
+                    self.assertTrue(self.fits('film-posted-yearless-as-anime', fp))
+
+    def test_ghost_in_the_shell_with_no_step_lines_gets_the_entry_as_a_lead(self):
+        [f] = diagnosis.diagnose(GHOST)['failures']
+        self.assertIn('film-posted-yearless-as-anime', [t['id'] for t in f['leads']])
 
 def stored_check(case, name='2026-11-24T070000Z-quick-check', plays=(READ_ERROR, DEAD_PACK)):
     """A runs root holding one check whose evidence/ holds copies of the captured plays, as a check stores them."""
@@ -290,8 +349,18 @@ class StoredFailuresTest(unittest.TestCase):
 
 
 def casebook_copy(case):
+    """A copy of the repo's Casebook as the tests were written for: no entry proved fixed or reopened yet (the live
+    Casebook's real proofs, from build-fix-1130 on, would move the scoreboard's counts)."""
     folder = os.path.join(tempdir(case), 'casebook')
     shutil.copytree(casebook.FOLDER, folder)
+    for name in os.listdir(folder):
+        if name.endswith('.md'):
+            path = os.path.join(folder, name)
+            text = open(path).read()
+            new = re.sub(r'(?m)^status: (proved fixed|reopened)$', 'status: fix in progress', text, count=1)
+            if new != text:
+                open(path, 'w').write(new)
+    casebook.write_index(folder)
     return folder
 
 
