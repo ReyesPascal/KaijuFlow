@@ -22,6 +22,13 @@ async function withTmdb(w, fn) {
   try { return await fn(); } finally { w.configData.searchConfig = saved; }
 }
 
+/** Run `fn` with the fake TVDB's key set (TVDB knows only the shows a scenario adds). */
+async function withTvdb(w, fn) {
+  const saved = w.configData.searchConfig;
+  w.configData.searchConfig = { ...saved, tvdbApiKey: w.tvdb.key };
+  try { return await fn(); } finally { w.configData.searchConfig = saved; }
+}
+
 const LIST_DOWNLOADS = [
   'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json',
   'https://api.github.com/repos/manami-project/anime-offline-database/releases/latest',
@@ -38,6 +45,16 @@ async function asked(w, type, id) {
   await w.list(type, id);
   return { names: w.indexer.names.slice(names).map(n => n.q), tmdb: w.tmdb.asked.slice(tmdb) };
 }
+
+/** What one stream list asked, and how long it took (ms). */
+async function timed(w, type, id) {
+  const at = Date.now();
+  const seen = await asked(w, type, id);
+  return { ...seen, ms: Date.now() - at };
+}
+
+/** The title lookup's fixed limit per source (spec #369): 2 s. A list waits no longer than it, plus the search's own time. */
+const LIMIT_MS = 2000, SEARCH_MS = 800;
 
 const scenarios = [
   {
@@ -59,6 +76,72 @@ const scenarios = [
       assert.deepEqual(film.names, ['Parasite 2019', 'Parasite'], 'the film asked by TMDB\'s name and year');
       return { anime, film };
     }),
+  },
+  {
+    // #382: TVDB held past its 2 s does not hold the list; its late answer is kept, and the show's next episode is named
+    // by it at once.
+    name: 'a source held past its 2 s leaves its facts out, and the next request uses its late answer at once',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const show = 'tt0382101';
+      w.cinemeta.addShow(show, { name: 'KaijuFlow Lookup Harbor', year: '2026', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
+      w.tvdb.addShow(show, 'KaijuFlow Lookup Harbor Lights', [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-01-0${e}` })));
+      w.tvdb.source.hold(4000);
+      let held;
+      try { held = await timed(w, 'series', `${show}:1:1`); } finally { w.tvdb.source.hold(0); }
+      assert.ok(held.ms < LIMIT_MS + SEARCH_MS, `the list took ${held.ms} ms with TVDB held 4 s`);
+      assert.equal(held.names[0], 'KaijuFlow Lookup Harbor S01E01', 'asked by Cinemeta\'s name, TVDB\'s left out');
+      await w.tvdb.source.answered();
+      await new Promise(r => setTimeout(r, 500)); // TVDB's requests after its login, answered at once
+      const next = await timed(w, 'series', `${show}:1:2`);
+      assert.ok(next.ms < SEARCH_MS, `the next list took ${next.ms} ms`);
+      assert.equal(next.names[0], 'KaijuFlow Lookup Harbor Lights S01E02', 'the next episode asked by TVDB\'s late name');
+      return { held, next };
+    })),
+  },
+  {
+    // #382: each fact from the best source that answered. A film: TMDB before Cinemeta. A show: TVDB, then TMDB, then
+    // Cinemeta. Cinemeta's names here are its own fake ones, so the name asked by says which source gave it.
+    name: 'each fact comes from the best source that answered, for a show and for a film',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      w.cinemeta.add('tt0211915', { name: 'KaijuFlow Cinemeta Amelie', year: '2002' });
+      const film = await asked(w, 'movie', 'tt0211915');
+      assert.equal(film.names[0], 'Amelie 2001', 'the film by TMDB\'s name and year');
+      // Squid Game: TVDB (a name of its own here) before TMDB and Cinemeta.
+      w.tvdb.addShow('tt10919420', 'KaijuFlow TVDB Squid Game', [{ season: 1, episode: 1, aired: '2021-09-17' }]);
+      const tvdbShow = await asked(w, 'series', 'tt10919420:1:1');
+      assert.equal(tvdbShow.names[0], 'KaijuFlow TVDB Squid Game S01E01', 'the show by TVDB\'s name');
+      // Money Heist: TVDB does not know it, so TMDB's name before Cinemeta's.
+      w.cinemeta.addShow('tt6468322', { name: 'KaijuFlow Cinemeta Heist', year: '2017', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
+      const tmdbShow = await asked(w, 'series', 'tt6468322:1:1');
+      assert.equal(tmdbShow.names[0], 'Money Heist S01E01', 'the show by TMDB\'s name, TVDB having none');
+      return { film, tvdbShow, tmdbShow };
+    })),
+  },
+  {
+    // #382: each source down in turn; the list still comes, at once, from the others (Cinemeta the backstop with no key).
+    name: 'with each source down in turn the list still comes, from the others',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const down = async (source, type, id) => {
+        source.down();
+        try { return await timed(w, type, id); } finally { source.up(); }
+      };
+      // Cinemeta down: Dragon Ball Super named by TMDB.
+      const noCinemeta = await down(w.cinemeta.source, 'series', 'tt4644488:1:1');
+      assert.equal(noCinemeta.names[0], 'Dragon Ball Super S01E01', 'named by TMDB with Cinemeta down');
+      // TMDB down: a film named by Cinemeta.
+      w.cinemeta.add('tt0382201', { name: 'KaijuFlow Lookup Lantern', year: '2026' });
+      const noTmdb = await down(w.tmdb.source, 'movie', 'tt0382201');
+      assert.equal(noTmdb.names[0], 'KaijuFlow Lookup Lantern 2026', 'named by Cinemeta with TMDB down');
+      // TVDB down: a show it knows named by Cinemeta.
+      w.cinemeta.addShow('tt0382202', { name: 'KaijuFlow Lookup Ferry', year: '2026', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
+      w.tvdb.addShow('tt0382202', 'KaijuFlow Lookup Ferry Line', [{ season: 1, episode: 1, aired: '2026-01-01' }]);
+      const noTvdb = await down(w.tvdb.source, 'series', 'tt0382202:1:1');
+      assert.equal(noTvdb.names[0], 'KaijuFlow Lookup Ferry S01E01', 'named by Cinemeta with TVDB down');
+      for (const [what, seen] of Object.entries({ noCinemeta, noTmdb, noTvdb })) {
+        assert.ok(seen.ms < LIMIT_MS, `${what}: the list took ${seen.ms} ms`);
+      }
+      return { noCinemeta, noTmdb, noTvdb };
+    })),
   },
 ];
 

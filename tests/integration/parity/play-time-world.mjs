@@ -86,6 +86,31 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
 }
 
 /**
+ * A switch on a fake title lookup source (#382), so a scenario sees the list when it is slow or down: `hold(ms)` answers
+ * each request that long after it came (0: at once), `down()` answers every request 503 until `up()`, and `answered()`
+ * resolves once no held request is left unanswered. Returns { listen, hold, down, up, answered }: the fake listens
+ * through `listen`.
+ */
+function sourceSwitch(listen) {
+  let holdMs = 0, isDown = false, held = 0;
+  let waiters = [];
+  const done = () => { held--; if (held === 0) { const w = waiters; waiters = []; w.forEach(r => r()); } };
+  return {
+    listen: handler => listen((req, res) => {
+      if (isDown) { res.writeHead(503, { 'Content-Type': 'text/plain' }); res.end('Service Unavailable'); return; }
+      if (holdMs <= 0) return handler(req, res);
+      held++;
+      res.on('close', done);
+      setTimeout(() => handler(req, res), holdMs);
+    }),
+    hold(ms) { holdMs = ms; },
+    down() { isDown = true; },
+    up() { isDown = false; },
+    answered() { return held === 0 ? Promise.resolve() : new Promise(r => waiters.push(r)); },
+  };
+}
+
+/**
  * Start KaijuFlow's real modules (from `root`/dist) with the fakes around them. Returns the world the scenarios take:
  * { kaijuflow, backend, news, indexer, second, refusing, limited, tvdb, cinemeta, tmdb, anilist, animeLists, list, config,
  * configData, stats }.
@@ -123,15 +148,20 @@ export async function createPlayTimeWorld({ root, listen }) {
     healthChecks: { ...configData.healthChecks, enabled: true },
   });
   // TVDB answers on loopback (the network is lo only); a scenario turns it on with the TVDB key (withTvdb).
-  const tvdb = await createFakeTvdb(listen);
+  // Each lookup source has its switch (sourceSwitch: `tvdb.source.hold(ms)`, `.down()`), as do Cinemeta and TMDB.
+  const tvdbSource = sourceSwitch(listen);
+  const tvdb = Object.assign(await createFakeTvdb(tvdbSource.listen), { source: tvdbSource });
   // Cinemeta on loopback too: it names the titles a scenario adds (cinemeta.add, a show cinemeta.addShow) and the 15
   // proof titles of spec #369 (their captured replies); the rest stay unnamed.
   const fixture = name => JSON.parse(fs.readFileSync(`${root}/fixtures/${name}`, 'utf8'));
-  const cinemeta = await createFakeCinemeta(listen, fixture('cinemeta/movie-tt7286456.json'), fixture('cinemeta/series-tt0804503.json'),
+  const cinemetaSource = sourceSwitch(listen);
+  const cinemeta = await createFakeCinemeta(cinemetaSource.listen, fixture('cinemeta/movie-tt7286456.json'), fixture('cinemeta/series-tt0804503.json'),
     fixture('cinemeta/proof-titles.json'));
   // TMDB, AniList and the offline anime lists (spec #369): fakes from replies captured for the 15 proof titles
   // (tests/fixtures/tmdb, anilist, anime-lists). TMDB answers only with its key, which a scenario sets (withTmdb).
-  const tmdb = await createFakeTmdb(listen, fixture('tmdb/proof-titles.json'));
+  cinemeta.source = cinemetaSource;
+  const tmdbSource = sourceSwitch(listen);
+  const tmdb = Object.assign(await createFakeTmdb(tmdbSource.listen, fixture('tmdb/proof-titles.json')), { source: tmdbSource });
   const anilist = await createFakeAnilist(listen, fixture('anilist/proof-titles.json'));
   const animeLists = await createFakeAnimeLists(listen, `${root}/fixtures/anime-lists`);
   const { default: axios } = await import(root + '/node_modules/axios/index.js');
