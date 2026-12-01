@@ -65,8 +65,9 @@ async function withSteps(w, fn) {
   } finally { console.log = saved.log; w.configData.devDiagnostics = saved.dev; }
 }
 
-/** The fake indexer's Sources for a name query (a link of its own; the list only names them). */
-const offerNamed = (w, q, titles) => w.indexer.offerByName(q, titles.map((title, i) => ({ title, link: `${w.indexer.url}/${encodeURIComponent(q)}-${i}.nzb`, size: (1 + i) * 1024 ** 3 })));
+/** The fake indexer's Sources for a name query (a link of its own; the list only names them), each a size of its own
+ *  (two Sources of one size would be proof by size, #286). */
+const offerNamed = (w, q, titles) => w.indexer.offerByName(q, titles.map((title, i) => ({ title, link: `${w.indexer.url}/${encodeURIComponent(q)}-${i}.nzb`, size: (1 + i) * 1024 ** 3 + q.length * 1024 ** 2 })));
 
 /** What one stream list asked by name, and each search line's way with its kept results ([release, flow, proof]). */
 async function searched(w, type, id) {
