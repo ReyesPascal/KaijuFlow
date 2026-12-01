@@ -213,6 +213,38 @@
       "last_seen": "2026-12-01"
     },
     {
+      "id": "first-article-body-gone-check-partial",
+      "file": "first-article-body-gone-check-partial.md",
+      "title": "A Scrambled RAR part first article whose body is gone (STAT still says present) passes the Play-time check when its first-article read stops short of that part",
+      "kind": "check miss",
+      "step": "play_check",
+      "whose": "KaijuFlow",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "check miss | unscramble ok | Unscramble found a part's first article missing (missing-article): not uploaded"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "check-passed-source",
+          "answer": "yes"
+        },
+        {
+          "clue": "articles-missing",
+          "answer": "no"
+        },
+        {
+          "clue": "unscramble-read-error",
+          "answer": "no"
+        }
+      ],
+      "occurrences": 1,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
+    },
+    {
       "id": "first-title-after-reset-swings",
       "file": "first-title-after-reset-swings.md",
       "title": "The first title after a reset swings between 9 and 14 s on an idle machine.",
@@ -625,6 +657,38 @@
       "occurrences": 4,
       "first_seen": "2026-11-20",
       "last_seen": "2026-11-21"
+    },
+    {
+      "id": "unscramble-halves-import-wait",
+      "file": "unscramble-halves-import-wait.md",
+      "title": "Unscramble uses half the 30 s prepare budget, so AltMount is given 15 s and the play stops waiting just before a successful import",
+      "kind": "check miss",
+      "step": "import_wait",
+      "whose": "KaijuFlow",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "check miss | import_wait not ok | AltMount did not finish preparing within <timing>"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "check-passed-source",
+          "answer": "yes"
+        },
+        {
+          "clue": "altmount-refused-import",
+          "answer": "no"
+        },
+        {
+          "clue": "unscramble-read-error",
+          "answer": "no"
+        }
+      ],
+      "occurrences": 1,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
     },
     {
       "id": "unscramble-not-rar5-slow",

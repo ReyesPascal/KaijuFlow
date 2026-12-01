@@ -39,6 +39,9 @@ HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to 
 GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
 BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
 GRAB_PAST = os.path.join(HERE, 'fixtures', '2026-12-01-grab-past-standin', '01-battle-through-the-heavens')  # NZBs fetched past the stand-in
+PAN = os.path.join(HERE, 'fixtures', '2026-12-01-pan-labyrinth', '01-pan-s-labyrinth')  # two check misses in one play
+FRAMESTOR = 'Pans.Labyrinth.2006.UHD.BluRay.2160p.DTS-HD.MA.7.1.HEVC.HYBRiD.REMUX-FraMeSToR'  # a first article's body gone
+FOURK4U = 'Pans.Labyrinth.2006.2160p.UHD.BluRay.Remux.HDR10.HEVC.DTS-HD.MA.5.1-4K4U'  # AltMount given 15 s, done in 15.3 s
 
 
 def answers(folder):
@@ -203,6 +206,8 @@ RECIPE_CAPTURES = [
     ('altmount-ssee-episode-names', WIRE_S0407, CTRLHD, SOUL_MATE, BLOOM),
     ('yearless-pack-of-another-show', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),
     ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
+    ('first-article-body-gone-check-partial', PAN, FRAMESTOR, PAN, FOURK4U),
+    ('unscramble-halves-import-wait', PAN, FOURK4U, READ_ERROR, HHWEB),
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).

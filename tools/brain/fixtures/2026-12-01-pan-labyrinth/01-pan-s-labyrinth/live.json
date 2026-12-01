@@ -1,0 +1,40 @@
+{
+ "t": "2026-12-01T15:05:06.667Z",
+ "clues": {
+  "articles-missing": {
+   "Pans.Labyrinth.2006.UHD.BluRay.2160p.DTS-HD.MA.7.1.HEVC.HYBRiD.REMUX-FraMeSToR": {
+    "answer": "no",
+    "facts": [
+     "STAT of all 71173 articles of 140 files (par2 left out): 0 missing (430 when asked twice), 0 other answers"
+    ]
+   },
+   "Pans.Labyrinth.2006.2160p.UHD.BluRay.Remux.HDR10.HEVC.DTS-HD.MA.5.1-4K4U": {
+    "answer": "yes",
+    "facts": [
+     "STAT of all 69048 articles of 134 files (par2 left out): 1 missing (430 when asked twice), 0 other answers",
+     "c15372129db8f6287afa1c38aa301cfe.90: 1 of the 522 articles asked missing"
+    ]
+   }
+  },
+  "segment-crc-bad": {
+   "Pans.Labyrinth.2006.UHD.BluRay.2160p.DTS-HD.MA.7.1.HEVC.HYBRiD.REMUX-FraMeSToR": {
+    "answer": "no",
+    "facts": [
+     "BODY of articles 1, 258, 515 of 83c110c85b7a10dbe552390d02f8a068.57 (515 articles), checked in memory and dropped",
+     "83c110c85b7a10dbe552390d02f8a068.57 article 1: size and CRC32 match its trailer",
+     "83c110c85b7a10dbe552390d02f8a068.57 article 258: size and CRC32 match its trailer",
+     "83c110c85b7a10dbe552390d02f8a068.57 article 515: size and CRC32 match its trailer"
+    ]
+   },
+   "Pans.Labyrinth.2006.2160p.UHD.BluRay.Remux.HDR10.HEVC.DTS-HD.MA.5.1-4K4U": {
+    "answer": "no",
+    "facts": [
+     "BODY of articles 1, 262, 522 of c15372129db8f6287afa1c38aa301cfe.71 (522 articles), checked in memory and dropped",
+     "c15372129db8f6287afa1c38aa301cfe.71 article 1: size and CRC32 match its trailer",
+     "c15372129db8f6287afa1c38aa301cfe.71 article 262: size and CRC32 match its trailer",
+     "c15372129db8f6287afa1c38aa301cfe.71 article 522: size and CRC32 match its trailer"
+    ]
+   }
+  }
+ }
+}
