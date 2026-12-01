@@ -18,6 +18,7 @@ import time
 import unittest
 
 import brainreport as br
+import brainrun
 import peaks
 import test_drill
 from test_diagnosis import casebook_copy
@@ -251,6 +252,23 @@ class ApiKeyCopyPeaksTest(unittest.TestCase):
         everything = ''.join(read(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)
         self.assertNotIn(JWT_SECRET, everything + out)
         self.assertNotIn(API_KEY, everything + out)
+
+
+    def test_a_check_whose_preflight_warns_that_altmount_cannot_be_read_says_so_as_it_starts(self):
+        cfg = dict(check_cfg(self), altmount_poll_s=0.01)
+        api_key_config(cfg['test_dir'], self.fake.url, secret=None)
+
+        class World(with_altmount(CheckWorld)):
+            def preflight(self, seen=None):  # the real preflight's AltMount step (#405), the rest as CheckWorld answers it
+                out = super().preflight(seen)
+                seen['altmount_peaks'] = brainrun.RealIO(cfg).altmount_note()
+                return out
+        world = World().setup(self.fake, cfg['test_dir'], busy={}, conns={})
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        self.assertIn("AltMount's connection peaks will not be recorded: the test folder's .env holds no JWT_SECRET", out)
+        report = read(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md'))
+        self.assertIn('| First Film | not recorded | not recorded | no |', report)
 
 
 class DrillDownPeaksTest(Fake):

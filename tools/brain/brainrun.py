@@ -209,6 +209,10 @@ class RealIO:
         read while each play runs (#379); None when KaijuFlow's config names no AltMount of its own."""
         return peaks.pool_of(self.cfg['test_dir'])
 
+    def altmount_note(self):
+        """The sentence saying why AltMount's connection peaks cannot be recorded, with its fix, or None (#405)."""
+        return peaks.preflight_note(self.cfg['test_dir'])
+
     def altmount_image(self):
         """{'image', 'id'} of AltMount's test copy as it runs (docker inspect, read-only), or None when it is not up."""
         r = subprocess.run(['docker', 'inspect', '-f', '{{.Config.Image}} {{.Image}}', ALTMOUNT_CONTAINER],
@@ -1080,6 +1084,12 @@ def preflight(cfg, io, seen=None):
         seen['machine'] = {'power': power, **io.cpu_policy(), 'cpu_probe_ms': probe}
         # (#399) TVDB switched off by testbed.py tvdb off: a warning, never a refusal (a check may play without it on purpose)
         seen['tvdb'] = io.tvdb_state()
+    # (#405) AltMount's connection peaks can be read: a warning, a refusal only for the full check, whose peaks #370 needs
+    note = io.altmount_note()
+    if note and cfg.get('full_check'):
+        problems.append(Problem(note))
+    elif note and seen is not None:
+        seen['altmount_peaks'] = note
     problems += allowance_problems(cfg, io, rep, readable)
     # 12. (#303) every switched-on indexer answers one one-result search through the stand-in; sent last, and only when
     # nothing else refused, so a refused check spends no request
@@ -1320,6 +1330,8 @@ def preflight_command(cfg, io):
         print(p)
     if seen.get('tvdb') == 'off':
         print(testbed.TVDB_OFF_SENTENCE)
+    if seen.get('altmount_peaks'):
+        print(seen['altmount_peaks'])
     if not problems:
         idle = f' and idle (1-minute load below {BUSY_LOAD:.2f})' if waits_for_idle(cfg) else ''
         machine = (f'; the machine is plugged in{idle}, HOST_IP and altmountUrl are its addresses, {NEWS_HOST} resolves outside 10.x'
@@ -1502,6 +1514,8 @@ def play_check(cfg, io, kind, steps):
         raise PreflightFailed(problems)
     if seen.get('tvdb') == 'off':
         print(testbed.TVDB_OFF_SENTENCE, flush=True)
+    if seen.get('altmount_peaks'):
+        print(seen['altmount_peaks'], flush=True)
     started = io.now()
     run_dir = br.create_run_dir(cfg['runs_root'], cfg['name'], started)
     os.makedirs(os.path.join(run_dir, 'logs'))

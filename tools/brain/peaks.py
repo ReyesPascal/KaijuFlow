@@ -34,6 +34,7 @@ METRICS_PATH = '/api/system/pool/metrics'
 LOGIN_PATH = '/api/auth/login'
 TIMEOUT_S = 5
 ALTMOUNT_DB = os.path.join('altmount-kf', 'config', 'altmount.db')  # AltMount's test copy's database, in the test folder
+TEMPLATE_DB = os.path.join('templates', 'altmount', 'altmount.db')  # the database the reset puts back (testbed._restore)
 ENV_FILE = '.env'  # the test folder's compose settings: JWT_SECRET is the one AltMount's test copy signs its logins with
 TOKEN_S = 24 * 3600  # how long a token made here says it lasts (AltMount's own: 24 h)
 
@@ -147,14 +148,15 @@ def env_value(test_dir, name):
 def find_pool(test_dir):
     """(pool, why) for the test copy in `test_dir`: pool is the AltmountPool at KaijuFlow's `altmountUrl` (as the user
     KaijuFlow made, `altmountBuiltIn`, src/backends/altmountSetup.ts; else, with an `altmountApiKey`, a SignedPool), or
-    None and `why` says what is missing, in a clause that names its fix."""
+    None and `why` says what is missing, in a clause that names its fix (None when KaijuFlow's config cannot be read or names
+    no AltMount: the preflight refuses those in its own sentences)."""
     try:
         with open(os.path.join(test_dir, 'config', 'config.json')) as f:
             cfg = json.load(f)
     except (OSError, ValueError):
-        return None, "KaijuFlow's config in the test folder cannot be read (python3 -I tools/brain/testbed.py settings shows what can be read)"
+        return None, None
     if not isinstance(cfg, dict) or not cfg.get('altmountUrl'):
-        return None, "KaijuFlow's config names no AltMount (altmountUrl): set it in KaijuFlow's settings"
+        return None, None
     own = cfg.get('altmountBuiltIn') or {}
     if own.get('username') and own.get('password'):
         return AltmountPool(cfg['altmountUrl'], own['username'], own['password']), None
@@ -166,6 +168,20 @@ def find_pool(test_dir):
         return None, (f"the test folder's {ENV_FILE} holds no JWT_SECRET, the secret AltMount's test copy signs its logins with: "
                       f"put AltMount's JWT_SECRET back in {ENV_FILE} (compose.test.yaml needs it too)")
     return SignedPool(cfg['altmountUrl'], secret, os.path.join(test_dir, ALTMOUNT_DB), cfg['altmountApiKey']), None
+
+
+def preflight_note(test_dir):
+    """The preflight's sentence when AltMount's connection peaks cannot be recorded in a check of the test copy, naming its
+    fix, or None. The preflight runs before the reset that starts AltMount's copy, so it asks no AltMount: it checks that
+    a login can be made, and for a SignedPool that the database the reset puts back holds KaijuFlow's user."""
+    pool, why = find_pool(test_dir)
+    if pool is None:
+        return why and f"AltMount's connection peaks will not be recorded: {why}."
+    if isinstance(pool, SignedPool) and not altmount_user(os.path.join(test_dir, TEMPLATE_DB), pool._api_key):
+        return ("AltMount's connection peaks will not be recorded: "
+                f"{TEMPLATE_DB.replace(os.sep, '/')}, the AltMount database the reset puts back, holds no user with KaijuFlow's "
+                "AltMount API key (altmountApiKey): set KaijuFlow's altmountApiKey to its user's API key (AltMount's web UI shows it).")
+    return None
 
 
 def pool_of(test_dir):
