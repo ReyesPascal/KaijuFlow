@@ -98,6 +98,51 @@ const scenarios = [
       return { held, next };
     })),
   },
+  {
+    // #382: each fact from the best source that answered. A film: TMDB before Cinemeta. A show: TVDB, then TMDB, then
+    // Cinemeta. Cinemeta's names here are its own fake ones, so the name asked by says which source gave it.
+    name: 'each fact comes from the best source that answered, for a show and for a film',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      w.cinemeta.add('tt0211915', { name: 'KaijuFlow Cinemeta Amelie', year: '2002' });
+      const film = await asked(w, 'movie', 'tt0211915');
+      assert.equal(film.names[0], 'Amelie 2001', 'the film by TMDB\'s name and year');
+      // Squid Game: TVDB (a name of its own here) before TMDB and Cinemeta.
+      w.tvdb.addShow('tt10919420', 'KaijuFlow TVDB Squid Game', [{ season: 1, episode: 1, aired: '2021-09-17' }]);
+      const tvdbShow = await asked(w, 'series', 'tt10919420:1:1');
+      assert.equal(tvdbShow.names[0], 'KaijuFlow TVDB Squid Game S01E01', 'the show by TVDB\'s name');
+      // Money Heist: TVDB does not know it, so TMDB's name before Cinemeta's.
+      w.cinemeta.add('tt6468322', { name: 'KaijuFlow Cinemeta Heist', year: '2017', type: 'series' });
+      const tmdbShow = await asked(w, 'series', 'tt6468322:1:1');
+      assert.equal(tmdbShow.names[0], 'Money Heist S01E01', 'the show by TMDB\'s name, TVDB having none');
+      return { film, tvdbShow, tmdbShow };
+    })),
+  },
+  {
+    // #382: each source down in turn; the list still comes, at once, from the others (Cinemeta the backstop with no key).
+    name: 'with each source down in turn the list still comes, from the others',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const down = async (source, type, id) => {
+        source.down();
+        try { return await timed(w, type, id); } finally { source.up(); }
+      };
+      // Cinemeta down: Dragon Ball Super named by TMDB.
+      const noCinemeta = await down(w.cinemeta.source, 'series', 'tt4644488:1:1');
+      assert.equal(noCinemeta.names[0], 'Dragon Ball Super S01E01', 'named by TMDB with Cinemeta down');
+      // TMDB down: a film named by Cinemeta.
+      w.cinemeta.add('tt0382201', { name: 'KaijuFlow Lookup Lantern', year: '2026' });
+      const noTmdb = await down(w.tmdb.source, 'movie', 'tt0382201');
+      assert.equal(noTmdb.names[0], 'KaijuFlow Lookup Lantern 2026', 'named by Cinemeta with TMDB down');
+      // TVDB down: a show it knows named by Cinemeta.
+      w.cinemeta.add('tt0382202', { name: 'KaijuFlow Lookup Ferry', year: '2026', type: 'series' });
+      w.tvdb.addShow('tt0382202', 'KaijuFlow Lookup Ferry Line', [{ season: 1, episode: 1, aired: '2026-01-01' }]);
+      const noTvdb = await down(w.tvdb.source, 'series', 'tt0382202:1:1');
+      assert.equal(noTvdb.names[0], 'KaijuFlow Lookup Ferry S01E01', 'named by Cinemeta with TVDB down');
+      for (const [what, seen] of Object.entries({ noCinemeta, noTmdb, noTvdb })) {
+        assert.ok(seen.ms < LIMIT_MS, `${what}: the list took ${seen.ms} ms`);
+      }
+      return { noCinemeta, noTmdb, noTvdb };
+    })),
+  },
 ];
 
 try {
