@@ -30,6 +30,7 @@ export const ALTMOUNT_DEFAULT_CONNECTIONS = 20;
 function altmountConnections(plan: number | undefined): number {
   return Math.max(1, (plan && plan > 0 ? plan : ALTMOUNT_DEFAULT_CONNECTIONS) - healthCheckConnectionCap());
 }
+
 const USERNAME = 'kaijuflow';
 
 /** True when KaijuFlow owns its AltMount (the compose file sets ALTMOUNT_BUILT_IN). */

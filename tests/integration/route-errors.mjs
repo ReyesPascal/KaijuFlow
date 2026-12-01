@@ -108,6 +108,17 @@ try {
     });
   });
 
+  await check('a request KaijuFlow can\'t read keeps its own answer: a body that isn\'t JSON gets 400, a too-large one 413, both in words', async () => {
+    await withServer({}, async ({ api }) => {
+      const broken = await api('/api/settings', { method: 'PUT', body: '{broken-json' });
+      assert.equal(broken.status, 400, JSON.stringify(broken.json));
+      assert.match(broken.json.message, /^KaijuFlow couldn't take that request: /);
+      const large = await api('/api/settings', { method: 'PUT', body: JSON.stringify({ extra: 'A'.repeat(5 * 1024 * 1024 + 100) }) });
+      assert.equal(large.status, 413, JSON.stringify(large.json));
+      assert.match(large.json.message, /^KaijuFlow couldn't take that request: /);
+    });
+  });
+
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';
 } catch (e) {
   Object.assign(report, { status: 'fail', error: String(e?.stack || e) });

@@ -40,11 +40,22 @@ function catchRejectedRoutes(): void {
 const words = (err: unknown) =>
   ((err instanceof Error ? err.message : String(err)).split('\n')[0].trim() || 'something failed').replace(/\.$/, '');
 
+/** The error's own 4xx or 5xx (a body that isn't JSON is 400, a too-large one 413), as Express's own handler keeps it;
+ *  else 500. */
+function statusOf(err: unknown): number {
+  const e = err as { status?: unknown; statusCode?: unknown } | null;
+  const s = e?.status ?? e?.statusCode;
+  return typeof s === 'number' && s >= 400 && s < 600 ? s : 500;
+}
+
 export function answerRouteErrors(app: Express): void {
   catchRejectedRoutes();
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     console.error(`❌ ${req.method} ${req.originalUrl} failed:`, err);
     if (res.headersSent) return next(err); // part of the answer went out: Express ends the connection
-    res.status(500).json({ ok: false, message: `KaijuFlow hit an error: ${words(err)}. Try again; if it happens again, KaijuFlow's log says more.` });
+    const status = statusOf(err);
+    res.status(status).json({ ok: false, message: status < 500
+      ? `KaijuFlow couldn't take that request: ${words(err)}.`
+      : `KaijuFlow hit an error: ${words(err)}. Try again; if it happens again, KaijuFlow's log says more.` });
   });
 }
