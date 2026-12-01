@@ -8,7 +8,7 @@ import { Button, StateLine } from '@/components/form';
 import { useAuth } from '@/auth/auth';
 import { SignInForm } from '@/auth/SignIn';
 import { cn } from '@/lib/utils';
-import { ProviderForm } from './ProviderForm';
+import { ProviderForm, SEARCH_TARGET } from './ProviderForm';
 import { loadAltmount, type AltmountState } from './provider';
 
 function AltmountLine() {
@@ -64,7 +64,7 @@ export function UsenetPage() {
         <MainAndRail
           main={
             <Block title="Usenet provider" note="Tested when you save; AltMount gets it too">
-              <div className="flex flex-col p-4">
+              <div className="flex flex-col p-4" data-search-target={SEARCH_TARGET.provider}>
                 <ProviderForm advanced />
               </div>
             </Block>

@@ -167,6 +167,27 @@ try {
     await am.getByText('Connected, built in').waitFor();
   });
 
+  await check('the search box finds the provider and the TLS check, and lands on each: Advanced opens for the switch', async () => {
+    const box = page.getByRole('combobox', { name: /Search pages, indexers/ });
+    const focusedTarget = () => page.evaluate(() => document.activeElement?.closest('[data-search-target]')?.getAttribute('data-search-target') ?? null);
+    await page.goto(base + '/status');
+    await heading().waitFor();
+    await page.keyboard.press('/');
+    await page.keyboard.type('verify tls');
+    await page.getByRole('option', { name: /Verify TLS certificates/ }).waitFor();
+    await page.keyboard.press('Enter');
+    await heading().filter({ hasText: 'Usenet' }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.closest('[data-search-target="usenet-verify-tls"]'));
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'switch', 'focus is on the switch itself');
+    assert.equal(await provider().getByRole('switch', { name: 'Verify TLS certificates' }).isVisible(), true, 'Advanced opened');
+    await box.click();
+    await page.keyboard.type('password');
+    await page.getByRole('option', { name: /Usenet provider/ }).click();
+    await page.waitForFunction(() => document.activeElement?.closest('[data-search-target="usenet-provider"]'));
+    assert.equal(await focusedTarget(), 'usenet-provider');
+    assert.equal(await page.evaluate(() => document.activeElement?.id && document.querySelector(`label[for="${document.activeElement.id}"]`)?.textContent), 'Server address');
+  });
+
   await check('the Usenet page has zero axe violations and no sideways scroll, light and dark, desktop and phone', async () => {
     const found = [];
     for (const [width, colorScheme] of [[1440, 'light'], [1440, 'dark'], [1280, 'light'], [390, 'light'], [390, 'dark']]) {

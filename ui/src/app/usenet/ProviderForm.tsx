@@ -5,6 +5,7 @@
 // The Usenet page (#331) also shows Advanced: "Verify TLS certificates", with its warning when off, tested and saved
 // by the same Save and test.
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ChevronRight } from 'lucide-react';
 import { Controller, useForm } from 'react-hook-form';
@@ -40,10 +41,18 @@ const BLANK: Values = {
   verifyTlsCertificates: true,
 };
 
-/** Advanced: the TLS certificate check, closed until opened. */
+/** The search box's targets on this form (usenet.search.ts). */
+export const SEARCH_TARGET = { provider: 'usenet-provider', verifyTls: 'usenet-verify-tls' } as const;
+
+/** Advanced: the TLS certificate check, closed until opened, or until the search box lands on it. */
 function Advanced({ verify, onVerify }: { verify: boolean; onVerify: (on: boolean) => void }) {
+  const location = useLocation();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if ((location.state as { searchTarget?: string } | null)?.searchTarget === SEARCH_TARGET.verifyTls) setOpen(true);
+  }, [location.key, location.state]);
   return (
-    <Collapsible.Root className="-mx-4 border-t border-border">
+    <Collapsible.Root open={open} onOpenChange={setOpen} className="-mx-4 border-t border-border">
       <Collapsible.Trigger className="group flex min-h-10 w-full cursor-pointer items-center justify-between gap-4 px-4 py-2 text-left hover:bg-raised focus-visible:-outline-offset-2">
         <span className="flex min-w-0 flex-col">
           <span className="text-[13px] font-semibold">Advanced</span>
@@ -52,12 +61,14 @@ function Advanced({ verify, onVerify }: { verify: boolean; onVerify: (on: boolea
         <ChevronRight aria-hidden size={18} className="shrink-0 transition-transform duration-200 ease-out group-data-[panel-open]:rotate-90" />
       </Collapsible.Trigger>
       <Collapsible.Panel className="flex flex-col gap-3 px-4 pt-1 pb-4">
-        <Toggle
-          label="Verify TLS certificates"
-          note={verify ? 'Checks that the server really is your provider' : "Off: the server's certificate isn't checked"}
-          checked={verify}
-          onChange={onVerify}
-        />
+        <div data-search-target={SEARCH_TARGET.verifyTls}>
+          <Toggle
+            label="Verify TLS certificates"
+            note={verify ? 'Checks that the server really is your provider' : "Off: the server's certificate isn't checked"}
+            checked={verify}
+            onChange={onVerify}
+          />
+        </div>
         {!verify && (
           <p className="m-0 text-[13px]">
             <StateLine tone="warn">
