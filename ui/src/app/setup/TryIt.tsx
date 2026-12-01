@@ -26,8 +26,8 @@ type Run = { phase: 'busy' } | { phase: 'done'; result: TryResult } | { phase: '
 /** A label and its value on one row, the label column as wide as on Status. */
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className={cn(row, 'grid grid-cols-1 items-baseline gap-x-4 gap-y-0.5 sm:grid-cols-[128px_minmax(0,1fr)]')}>
-      <dt className="text-[13px] font-semibold text-text-muted">{label}</dt>
+    <div className={cn(row, 'grid grid-cols-1 items-start gap-x-4 gap-y-0.5 sm:grid-cols-[128px_minmax(0,1fr)]')}>
+      <dt className="pt-px text-[13px] font-semibold text-text-muted">{label}</dt>
       <dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
@@ -60,7 +60,7 @@ function TryIt({ run, again }: { run: Run; again: () => void }) {
           <>
             <Line label="Top release">
               {r.top.title}
-              {r.top.indexer && <span className="text-[13px] text-text-muted"> · {r.top.indexer}</span>}
+              {r.top.indexer && <span className="text-[13px] whitespace-nowrap text-text-muted"> · {r.top.indexer}</span>}
             </Line>
             <Line label="Its check">
               <StateLine tone={r.top.healthy ? 'ok' : 'danger'}>{r.top.healthy ? 'Healthy' : 'Did not pass'}</StateLine>

@@ -22,7 +22,7 @@ const FROM: Record<'base-url' | 'browser' | 'lan', string> = {
 };
 
 function ManifestLink({ link }: { link: Link }) {
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState<string | null>(null);
   if (link.url === null) return <div className="px-4 py-3"><StateLine tone="warn">{link.why}</StateLine></div>;
   const url = link.url;
@@ -41,34 +41,38 @@ function ManifestLink({ link }: { link: Link }) {
     }
   };
   return (
-    <div className="flex flex-col gap-3 px-4 py-3">
-      <label htmlFor="manifest-link" className="text-[13px] font-semibold">
-        Manifest link
-      </label>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
+    <>
+      <div className="flex flex-col gap-3 px-4 py-3">
+        <label htmlFor="manifest-link" className="sr-only">
+          Manifest link
+        </label>
+        {/* The whole link, wrapped: a read-only box that grows to fit it, so it can be read before it is copied. */}
+        <textarea
           id="manifest-link"
           data-search-target="manifest-link"
           ref={input}
           readOnly
+          rows={1}
           value={url}
           spellCheck={false}
           onFocus={(e) => e.currentTarget.select()}
           aria-describedby="manifest-from"
-          className="h-9 min-w-0 flex-1 basis-64 rounded-sm border border-border-strong bg-surface px-3 font-mono text-[13px] text-text"
+          className="field-sizing-content min-h-9 w-full min-w-0 resize-none rounded-sm border border-border-strong bg-surface px-3 py-2 font-mono text-[13px] leading-5 break-all text-text"
         />
+        <p id="manifest-from" className="m-0 text-[13px] text-text-muted [overflow-wrap:anywhere]">
+          {FROM[link.from]}, {link.address}. Other devices on your network open KaijuFlow at this address.
+        </p>
+        <p className="m-0">In Stremio, paste the link into the add-on search box, then press Install.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-raised px-4 py-2.5">
         <Button kind="primary" onClick={copy}>
           Copy link
         </Button>
+        <p role="status" aria-live="polite" className="m-0 min-w-0 text-[14px]">
+          {copied && <StateLine tone="ok">{copied}</StateLine>}
+        </p>
       </div>
-      <p id="manifest-from" className="m-0 text-[13px] text-text-muted [overflow-wrap:anywhere]">
-        {FROM[link.from]}, {link.address}. Other devices on your network open KaijuFlow at this address.
-      </p>
-      <p className="m-0">In Stremio, paste the link into the add-on search box, then press Install.</p>
-      <p role="status" aria-live="polite" className="m-0 min-h-5 text-[13px] text-ok">
-        {copied}
-      </p>
-    </div>
+    </>
   );
 }
 
@@ -107,7 +111,7 @@ export function InstallPage() {
               <p className="m-0 text-text-muted">The manifest link appears once KaijuFlow can play: when the Usenet provider, the TMDB key and an indexer have passed.</p>
             </Locked>
           ) : (
-            <Block title="Manifest link" note="One link for every player on your network">
+            <Block title="Manifest link" note="For every player on your network">
               {link ? (
                 <ManifestLink link={link} />
               ) : (

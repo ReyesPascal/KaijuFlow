@@ -127,9 +127,9 @@ try {
 
   await check('locked with nothing connected: "Add your Usenet provider first"', async () => {
     await lockedWith('Add your Usenet provider first');
-    // The Connect rail gives the same reason by its disabled Next.
+    // The Connect rail's steps give the same reason.
     await page.goto(lanBase + '/setup/connect');
-    await page.getByText('Add your Usenet provider first. Try it and install opens', { exact: false }).waitFor();
+    await page.getByText('Locked: Add your Usenet provider first', { exact: true }).waitFor();
     assert.equal((await post('/api/setup/try', {})).status, 409, 'the server refuses Try it while locked');
   });
 
