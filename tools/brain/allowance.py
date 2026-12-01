@@ -3,7 +3,7 @@
 The limits sit in each indexer's entry of the key file, outside the repo (#302; format: tools/brain/indexers.example.json;
 written by `testbed.py indexer add`). Only the limit fields are read here, never a key.
 Counted per indexer, since its last reset:
-  - the stand-in's recorded requests: RECORD and ERROR lines of every record folder's logs/standin.log ("t=" is the epoch ms);
+  - the stand-in's recorded requests: RECORD, ERROR and LIMIT_REACHED lines of every record folder's logs/standin.log ("t=" is the epoch ms);
     an "api" request is a search, an "nzb" request is a download. HIT lines are replays and cost the indexer nothing.
     The test copies are not counted: they only talk to the stand-in.
 This counts this machine only. Nothing here talks to an indexer.
@@ -95,7 +95,8 @@ def last_reset(limit, now):
 
 
 def requests_in(log):
-    """[(slug, kind, when)] for the RECORD and ERROR lines of one stand-in log."""
+    """[(slug, kind, when)] for the RECORD, ERROR and LIMIT_REACHED lines of one stand-in log: each reached the indexer
+    (a request that hit the limit too, #322)."""
     out = []
     try:
         with open(log, errors='replace') as f:
@@ -103,9 +104,9 @@ def requests_in(log):
     except OSError:
         return out
     for line in lines:
-        m = re.match(r'(RECORD|ERROR) (\S+) (api|nzb)\b.* t=(\d+)$', line)
+        m = re.match(r'(?:(?:RECORD|ERROR) (\S+)|LIMIT_REACHED indexer=(\S+) at=\S+ status=\S+) (api|nzb)\b.* t=(\d+)$', line)
         if m:
-            out.append((norm(m.group(2)), 'search' if m.group(3) == 'api' else 'download',
+            out.append((norm(m.group(1) or m.group(2)), 'search' if m.group(3) == 'api' else 'download',
                         datetime.datetime.fromtimestamp(int(m.group(4)) / 1000, datetime.timezone.utc)))
     return out
 
