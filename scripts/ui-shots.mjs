@@ -18,7 +18,7 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
 const outAt = args.indexOf('--out');
 const out = path.resolve(outAt >= 0 ? args.splice(outAt, 2)[1] : path.join(REPO, 'ui/.shots'));
-const PATHS = args.length ? args : ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/account', '/setup/login', '/setup/connect', '/setup/try'];
+const PATHS = args.length ? args : ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/setup/login', '/setup/connect', '/setup/try', '/account'];
 const CASES = [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark'], [1280, 'light'], [1920, 'dark']];
 
 for (const need of ['dist/server.js', 'ui/dist/index.html']) {
@@ -47,7 +47,9 @@ try {
     await page.goto(world.base + '/status');
     await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
   };
-  const before = { '/setup/connect': signIn, '/results': signIn };
+  // #338: Account's password form is for a signed-in viewer; /account is shot last, after Create login.
+  // The Usenet page (#331) shows the saved provider to a signed-in viewer.
+  const before = { '/setup/connect': signIn, '/results': signIn, '/account': signIn, '/usenet': signIn };
   // A page's extra states, each shot after the page itself as `<page>-<state>-<theme>-<width>`.
   const states = {
     '/results': { draft: async (page) => {

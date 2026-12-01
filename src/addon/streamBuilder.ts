@@ -28,9 +28,9 @@ import { getSelfUrl } from '../utils/selfUrl.js';
 // The Best entry (GLOSSARY): Ultimate Fallback's tile, the Play-time check's way in (#190).
 const UF_STREAM_PATH = 'ultimate-fallback';
 
-/** The Best entry's name chip and detail text. The name is fixed by spec #183 ("KaijuFlow ▶ Best"). */
-function bestEntryDisplay(): { name: string; title: string } {
-  return { name: 'KaijuFlow ▶ Best', title: '⚬ Plays the first healthy Source of the list\n⚬ Checked when you press play' };
+/** The Play entry's name chip and detail text (GLOSSARY: Play entry; spec #323, #333). */
+function playEntryDisplay(): { name: string; title: string } {
+  return { name: 'KaijuFlow ▶ Play', title: 'Plays the first release that is checked and ready' };
 }
 
 
@@ -334,7 +334,7 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
     const ufUrl = `${getBaseUrl()}${getPathPrefix()}/${streamManifestKey}/play/stream/${UF_STREAM_PATH}?t=${ufT}`;
     // bingeGroup matches regular tiles so cross-episode auto-play can continue via UF.
     const ufBingeGroup = autoPlay.enabled && autoPlay.method === 'firstFile' ? 'usenetultimate' : undefined;
-    const ufDisplay = bestEntryDisplay();
+    const ufDisplay = playEntryDisplay();
     streams.unshift({
       name: ufDisplay.name,
       title: ufDisplay.title,

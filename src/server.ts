@@ -19,7 +19,7 @@ import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
 import { proxyFetch, testProxyConnection } from './proxy.js';
 import { fetchIndexerCaps } from './parsers/newznabClient.js';
 import { prefetchIndexerCaps } from './addon/searchOrchestrator.js';
-import { hasAnyUsers, createUser, authenticateUser, generateToken, verifyToken, getUserById, getManifests, createManifest, updateManifest, regenerateManifest, deleteManifest } from './auth/auth.js';
+import { hasAnyUsers, createUser, authenticateUser, changePassword, generateToken, verifyToken, getUserById, getManifests, createManifest, updateManifest, regenerateManifest, deleteManifest } from './auth/auth.js';
 import { createManifestRoutes } from './routes/manifests.js';
 import { requireAuth, validateManifestKey } from './auth/authMiddleware.js';
 import { requestContext } from './requestContext.js';
@@ -34,14 +34,16 @@ const _require = createRequire(import.meta.url);
 const { version: APP_VERSION } = _require('../package.json');
 
 // Route modules
-import { createAuthRoutes } from './routes/auth.js';
+import { createAuthRoutes, createPasswordRoute } from './routes/auth.js';
 import { createIndexerRoutes } from './routes/indexers.js';
 import { createIntegrationRoutes } from './routes/integrations.js';
 import { createSettingsRoutes } from './routes/settings.js';
 import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
 import { createEasynewsProxyRoutes } from './routes/easynewsProxy.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
-import { ensureBuiltInAltmount, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
+import { builtInAltmountError, ensureBuiltInAltmount, isAltmountBuiltIn, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
+import { getActiveBackend } from './backends/index.js';
+import { configData, saveConfigFile } from './config/index.js';
 import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
 import { createExternalApiRoutes } from './routes/externalApis.js';
 import { createStatsRoutes } from './routes/stats.js';
@@ -115,6 +117,9 @@ app.use('/api', createAuthRoutes({
 // --- Auth middleware for all remaining /api/* routes ---
 app.use('/api', requireAuth);
 
+// --- Change the password (protected; the Account page) ---
+app.use('/api', createPasswordRoute({ changePassword, generateToken }));
+
 // --- Manifest management (protected) ---
 app.use('/api/manifests', createManifestRoutes({
   getManifests,
@@ -174,6 +179,15 @@ app.use('/api/usenet', createUsenetProviderRoutes({
   updateProvider,
   testLogin: testUsenetLogin,
   onProviderSaved: ensureBuiltInAltmount,
+  getVerifyTlsCertificates: () => config.healthChecks?.verifyTlsCertificates !== false,
+  setVerifyTlsCertificates: on => {
+    configData.healthChecks = { providers: [], ...configData.healthChecks, verifyTlsCertificates: on };
+    saveConfigFile(configData);
+  },
+  altmount: async () => {
+    const s = await getActiveBackend().status();
+    return { builtIn: isAltmountBuiltIn(), setupError: builtInAltmountError(), ok: s.ok, httpStatus: s.httpStatus, message: s.message };
+  },
 }));
 
 app.use('/api/setup', createSetupRoutes({ getSetupState: () => getSetupState(hasAnyUsers()) }));
