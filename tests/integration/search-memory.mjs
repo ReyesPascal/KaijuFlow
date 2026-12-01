@@ -79,7 +79,7 @@ async function listAndPlay(w, episode, show = FRIEREN, season = 1) {
   }
   const queries = w.indexer.names.slice(names).map(n => n.q);
   return {
-    queries, names: namesAsked(queries), ways, answer: result,
+    queries, names: namesAsked(queries), ways, answer: result, playedLine: steps.find(s => s.step === 'played'),
     played: steps.filter(s => s.step === 'played').map(s => s.title), failed: steps.filter(s => s.step === 'play_failed').map(s => s.title),
   };
 }
@@ -271,6 +271,24 @@ const scenarios = [
       try { noKeys = await listAndPlay(w, 3, show, 2); } finally { w.configData.searchConfig = saved; }
       assert.deepEqual(noKeys.ways['memory:main:absolute'], [[counted.title, 'maybe', null]], `a counted number is no proof: ${JSON.stringify(noKeys.ways)}`);
       return { played, seen, noKeys };
+    }),
+  },
+  {
+    // Spec review a1: the check's verdict (tools/brain/quickcheck.py, right_number) judges a release named by the
+    // episode's number from the played line, which names the numbers KaijuFlow asked the episode by (dev switch on).
+    // Frieren S01E20 plays "Sousou.no.Frieren.20...", TVDB's own number 20, found by the main name counted straight through.
+    name: 'the played line names the episode\'s numbers, so the verdict can judge a release named by its number',
+    run: async w => withKeys(w, async () => {
+      const tag = 'KFSMN20', media = mediaFor(tag), title = 'Sousou.no.Frieren.20.1080p.WEB.H264-KFSMN20';
+      const link = w.backend.addSeries(tag, title, [{ season: 1, episode: 20, media }]);
+      w.indexer.offer(FRIEREN, []);
+      w.indexer.offerByName(`${MAIN} 20`, [{ tag, title, media, link, size: 3 * GB }]);
+      const seen = await listAndPlay(w, 20);
+      assertBytes(seen.answer.body, media, 'episode 20 plays its Source named by its number');
+      const absolute = (seen.playedLine?.numbers ?? []).find(n => n.numbering === 'absolute');
+      assert.deepEqual(absolute && [absolute.episode, absolute.names.includes(MAIN), absolute.counted ?? false], [20, true, false],
+        `the played line names the number counted straight through, TVDB's own: ${JSON.stringify(seen.playedLine)}`);
+      return seen;
     }),
   },
   {

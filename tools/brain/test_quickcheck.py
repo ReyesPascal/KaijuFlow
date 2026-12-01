@@ -679,6 +679,52 @@ class DrillDownJudgeTest(unittest.TestCase):
                 self.assertIn('the wrong title played', o['why'])
 
 
+class NumberedReleaseTest(unittest.TestCase):
+    """A release named as fansubs name an anime episode, by its number counted straight through or in its own cour
+    (spec #369, #384, #385): the right title when KaijuFlow's played line names that number of the episode (its
+    `numbers`, dev switch on) and it is not one counted from the seasons before (the after run, #389, spec review a1)."""
+
+    ONE_PIECE = ['series', 'tt0388629:23:24', 'One Piece S23E24', 'popular-episode', '2026-09-20']
+    FRIEREN = ['series', 'tt22248376:2:5', "Frieren: Beyond Journey's End S02E05", 'popular-episode', '2026-02-06']
+    ABSOLUTE = [{'names': ['One Piece', 'ONE PIECE'], 'episode': 1179, 'numbering': 'absolute'}]
+
+    def judge(self, title, release, numbers):
+        line = {'step': 'played', 'title': release, 'source': 'NinjaCentral', 't': '2026-12-01T10:00:05.000Z',
+                'flow': 'sure', 'proof': 'episode number', **({'numbers': numbers} if numbers is not None else {})}
+        return qc.judge(visit(title=title, steps=[line]), names=lambda: [])
+
+    def test_a_release_named_by_the_episodes_number_counted_straight_through_is_the_right_title(self):
+        for release in ('[SubsPlease] One Piece - 1179 (1080p) [A1B2C3D4].mkv', 'One.Piece.E1179.1080p.WEB.H264-KFGRP',
+                        '[Erai-raws] One Piece - Episode 1179 [1080p][Multiple Subtitle].mkv'):
+            with self.subTest(release=release):
+                o = self.judge(self.ONE_PIECE, release, self.ABSOLUTE)
+                self.assertEqual((o['outcome'], o['why']), ('played', ''))
+
+    def test_another_number_or_another_episodes_marker_is_the_wrong_title(self):
+        for release in ('[SubsPlease] One Piece - 1178 (1080p) [A1B2C3D4].mkv',  # the episode before
+                        '[KFSubs] One Piece - 1179 [S01E02] [1080p].mkv'):  # season 1's second episode, after the number
+            with self.subTest(release=release):
+                o = self.judge(self.ONE_PIECE, release, self.ABSOLUTE)
+                self.assertEqual(o['outcome'], 'fail')
+                self.assertIn('the wrong title played', o['why'])
+
+    def test_a_number_counted_from_the_seasons_before_is_no_proof(self):
+        # One Piece S23E24 counts 1178 (TVDB files absolute 590 in season 0): a release numbered so may be the episode before
+        counted = [{**self.ABSOLUTE[0], 'episode': 1178, 'counted': True}]
+        o = self.judge(self.ONE_PIECE, '[SubsPlease] One Piece - 1178 (1080p) [A1B2C3D4].mkv', counted)
+        self.assertEqual(o['outcome'], 'fail')
+
+    def test_a_release_named_by_its_own_cours_name_and_number_is_the_right_title(self):
+        own = [{'names': ['Sousou no Frieren 2nd Season'], 'episode': 5, 'numbering': 'own'}]
+        o = self.judge(self.FRIEREN, '[SubsPlease] Sousou no Frieren 2nd Season - 05 (1080p) [E5F6A7B8].mkv', own)
+        self.assertEqual((o['outcome'], o['why']), ('played', ''))
+
+    def test_without_the_numbers_a_numbered_release_is_the_wrong_title(self):
+        o = self.judge(self.ONE_PIECE, '[SubsPlease] One Piece - 1179 (1080p) [A1B2C3D4].mkv', None)  # no dev switch
+        self.assertEqual((o['outcome'], o['why']), ('fail', 'the wrong title played: [SubsPlease] One Piece - 1179 (1080p) '
+                                                           '[A1B2C3D4].mkv (the name "One Piece" is not followed by a season or episode)'))
+
+
 class ReportTest(unittest.TestCase):
     def test_a_check_with_no_fail_passes_and_says_fallbacks_were_not_tested(self):
         outcomes = [outcome('A', title_to_video=4.0), outcome('B', title_to_video=6.0), outcome('C', title_to_video=5.0),
