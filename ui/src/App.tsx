@@ -30,7 +30,6 @@ import FiltersOverlay from './components/overlays/FiltersOverlay';
 import HealthChecksOverlay from './components/overlays/HealthChecksOverlay';
 import { UltimateFallbackOverlay } from './components/overlays/UltimateFallbackOverlay';
 import { StreamDisplayOverlay } from './components/overlays/StreamDisplayOverlay';
-import { ZyclopsOverlay } from './components/overlays/ZyclopsOverlay';
 import { LogsOverlay } from './components/overlays/LogsOverlay';
 
 // Modals
@@ -87,8 +86,6 @@ function App() {
   // affected mobile WebViews under rapid back presses.
   const pwaStateRef = useRef({
     deleteConfirmation: ac.deleteConfirmation,
-    zyclopsConfirmDialog: ac.zyclopsConfirmDialog,
-    singleIpConfirmDialog: ac.singleIpConfirmDialog,
     showAddIndexer: ac.showAddIndexer,
     expandedIndexer: ac.expandedIndexer,
     selectedSyncedIndexer: ac.selectedSyncedIndexer,
@@ -97,8 +94,6 @@ function App() {
   });
   pwaStateRef.current = {
     deleteConfirmation: ac.deleteConfirmation,
-    zyclopsConfirmDialog: ac.zyclopsConfirmDialog,
-    singleIpConfirmDialog: ac.singleIpConfirmDialog,
     showAddIndexer: ac.showAddIndexer,
     expandedIndexer: ac.expandedIndexer,
     selectedSyncedIndexer: ac.selectedSyncedIndexer,
@@ -117,10 +112,6 @@ function App() {
       const s = pwaStateRef.current;
       if (s.deleteConfirmation.show) {
         ac.setDeleteConfirmation({ show: false, indexerName: '' });
-      } else if (s.zyclopsConfirmDialog.show) {
-        ac.setZyclopsConfirmDialog({ show: false, indexerName: '' });
-      } else if (s.singleIpConfirmDialog.show) {
-        ac.setSingleIpConfirmDialog({ show: false, indexerName: '' });
       } else if (s.showAddIndexer) {
         ac.setShowAddIndexer(false);
       } else if (s.expandedIndexer) {
@@ -491,30 +482,6 @@ function App() {
           setTvdbKeyStatus={ac.setTvdbKeyStatus}
           testTmdbKey={ac.testTmdbKey}
           testTvdbKey={ac.testTvdbKey}
-          includeSeasonPacks={ac.includeSeasonPacks}
-          setIncludeSeasonPacks={ac.setIncludeSeasonPacks}
-          includeMultiSeasonPacks={ac.includeMultiSeasonPacks}
-          setIncludeMultiSeasonPacks={ac.setIncludeMultiSeasonPacks}
-          seriesPackKeywords={ac.seriesPackKeywords}
-          setSeriesPackKeywords={ac.setSeriesPackKeywords}
-          seasonPackPagination={ac.seasonPackPagination}
-          setSeasonPackPagination={ac.setSeasonPackPagination}
-          seasonPackAdditionalPages={ac.seasonPackAdditionalPages}
-          setSeasonPackAdditionalPages={ac.setSeasonPackAdditionalPages}
-          seriesPackPagination={ac.seriesPackPagination}
-          setSeriesPackPagination={ac.setSeriesPackPagination}
-          seriesPackAdditionalPages={ac.seriesPackAdditionalPages}
-          setSeriesPackAdditionalPages={ac.setSeriesPackAdditionalPages}
-          urlDedup={ac.urlDedup}
-          setUrlDedup={ac.setUrlDedup}
-          absoluteEpisodeFallback={ac.absoluteEpisodeFallback}
-          setAbsoluteEpisodeFallback={ac.setAbsoluteEpisodeFallback}
-          parallelAlternateTitleSearch={ac.parallelAlternateTitleSearch}
-          setParallelAlternateTitleSearch={ac.setParallelAlternateTitleSearch}
-          aliasTitleFallback={ac.aliasTitleFallback}
-          setAliasTitleFallback={ac.setAliasTitleFallback}
-          tvdbPreferEnglishTitle={ac.tvdbPreferEnglishTitle}
-          setTvdbPreferEnglishTitle={ac.setTvdbPreferEnglishTitle}
           easynewsEnabled={ac.easynewsEnabled}
           setEasynewsEnabled={ac.setEasynewsEnabled}
           easynewsUsername={ac.easynewsUsername}
@@ -613,8 +580,6 @@ function App() {
       {ac.activeOverlay === 'cache' && (
         <CacheTTLOverlay
           onClose={() => ac.setActiveOverlay(null)}
-          cacheEmptyResults={ac.cacheEmptyResults}
-          setCacheEmptyResults={ac.setCacheEmptyResults}
           apiFetch={apiFetch}
         />
       )}
@@ -648,8 +613,6 @@ function App() {
           setMovieFilters={ac.setMovieFilters}
           tvFilters={ac.tvFilters}
           setTvFilters={ac.setTvFilters}
-          junkFilter={ac.junkFilter}
-          setJunkFilter={ac.setJunkFilter}
           apiFetch={apiFetch}
         />
       )}
@@ -730,32 +693,6 @@ function App() {
           dragOverLineGroup={ac.dragOverLineGroup}
           setDragOverLineGroup={ac.setDragOverLineGroup}
           handleElementDrop={ac.handleElementDrop}
-        />
-      )}
-
-      {/* Zyclops Overlay */}
-      {ac.activeOverlay === 'zyclops' && (
-        <ZyclopsOverlay
-          onClose={() => ac.setActiveOverlay(null)}
-          apiFetch={apiFetch}
-          config={ac.config}
-          setConfig={ac.setConfig}
-          failedLogos={ac.failedLogos}
-          setFailedLogos={ac.setFailedLogos}
-          zyclopsEndpoint={ac.zyclopsEndpoint}
-          setZyclopsEndpoint={ac.setZyclopsEndpoint}
-          zyclopsTestStatus={ac.zyclopsTestStatus}
-          setZyclopsTestStatus={ac.setZyclopsTestStatus}
-          zyclopsTestMessage={ac.zyclopsTestMessage}
-          setZyclopsTestMessage={ac.setZyclopsTestMessage}
-          zyclopsConfirmDialog={ac.zyclopsConfirmDialog}
-          setZyclopsConfirmDialog={ac.setZyclopsConfirmDialog}
-          singleIpConfirmDialog={ac.singleIpConfirmDialog}
-          setSingleIpConfirmDialog={ac.setSingleIpConfirmDialog}
-          inflightToggle={ac.zyclopsInflightToggle}
-          setInflightToggle={ac.setZyclopsInflightToggle}
-          proxyIndexers={ac.proxyIndexers}
-          setProxyIndexers={ac.setProxyIndexers}
         />
       )}
 

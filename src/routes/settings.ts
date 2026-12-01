@@ -39,7 +39,6 @@ function buildConfigResponse(config: Config) {
       maxPages: i.maxPages,
       timeoutEnabled: i.timeoutEnabled,
       timeout: i.timeout,
-      zyclops: i.zyclops,
     })),
     indexManager: config.indexManager,
     prowlarrUrl: config.prowlarrUrl,
@@ -69,7 +68,6 @@ function buildConfigResponse(config: Config) {
     proxyUrl: config.proxyUrl,
     proxyIndexers: config.proxyIndexers,
     searchConfig: config.searchConfig,
-    includeSeasonPacks: config.includeSeasonPacks,
     cardOrder: config.cardOrder,
     filters: config.filters,
     movieFilters: config.movieFilters,
@@ -79,7 +77,6 @@ function buildConfigResponse(config: Config) {
     autoPlay: config.autoPlay,
     streamDisplayConfig: config.streamDisplayConfig,
     syncedIndexers: config.syncedIndexers,
-    zyclopsEndpoint: config.zyclopsEndpoint,
   };
 }
 

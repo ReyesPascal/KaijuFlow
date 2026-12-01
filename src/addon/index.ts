@@ -27,6 +27,7 @@ import { withStepRef, logStep, timeStepSync } from '../utils/stepTiming.js';
 import { startProcessTrace } from '../utils/processTrace.js';
 import { config } from '../config/index.js';
 import { SEARCH_CACHE_TTL_SECONDS } from '../config/fixedValues.js';
+import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { clearFallbackGroups, addToFallbackGroup, clearTimeoutEntries, headStart, listAsked, isUltimateFallbackActive, clearResolvedSessions, type FallbackCandidate } from '../play/index.js';
 import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
@@ -89,22 +90,18 @@ const builder = addonBuilder(manifest);
  */
 export function buildSearchCacheKey(manifestKey: string, type: string, id: string, cfg: typeof config): string {
   const easynewsSuffix = cfg.easynewsEnabled ? ':en' : '';
-  const packsSuffix = cfg.searchConfig?.includeSeasonPacks ? ':packs' : '';
-  // Bake the alias-fallback flag into the key so toggling it invalidates
-  // any cached zero-result entry whose outcome depended on the flag's state.
-  const aliasFbSuffix = cfg.searchConfig?.aliasTitleFallback === false ? ':noaf' : '';
   if (cfg.indexManager === 'prowlarr' || cfg.indexManager === 'nzbhydra') {
     const syncedEnabled = (cfg.syncedIndexers || []).filter(i => i.enabledForSearch);
     const syncedFingerprint = syncedEnabled
       .map(i => `${i.id}:${waysOf(type === 'movie' ? 'movie' : 'tv', i.capabilities).join('+')}`)
       .join(',');
-    return `${manifestKey}:stream:${type}:${id}:${cfg.indexManager}:${syncedFingerprint}${packsSuffix}${easynewsSuffix}${aliasFbSuffix}`;
+    return `${manifestKey}:stream:${type}:${id}:${cfg.indexManager}:${syncedFingerprint}${easynewsSuffix}`;
   }
   const enabledIndexers = cfg.indexers.filter(i => i.enabled);
   const methodsFingerprint = enabledIndexers
     .map(i => `${i.name}:${waysOf(type === 'movie' ? 'movie' : 'tv', i.caps).join('+')}`)
     .join(',');
-  return `${manifestKey}:stream:${type}:${id}:${methodsFingerprint}${packsSuffix}${easynewsSuffix}${aliasFbSuffix}`;
+  return `${manifestKey}:stream:${type}:${id}:${methodsFingerprint}${easynewsSuffix}`;
 }
 
 /**
@@ -391,7 +388,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
 
       // No health check here (#191): the list goes out at once, unchecked; each
       // Source is checked when it is about to be played (Play-time check, #190).
-      // Only EasyNews and Zyclops results carry a verified mark, made afresh each time.
+      // Only EasyNews results carry a verified mark, made afresh each time.
 
       // Build streams
       // Build streams (and the list's fallback group, written once)
@@ -466,7 +463,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     };
     // Cache raw results + deprioritized packs (filters, sorts and marks reapply on cache hits).
     const cacheList = (rawResults: any[], deprioritizedPacks: any[]) => {
-      const skipEmptyCache = config.searchConfig?.cacheEmptyResults === false && rawResults.length === 0;
+      const skipEmptyCache = !SEARCH_SWITCHES.cacheEmptyResults && rawResults.length === 0;
       if (!skipEmptyCache) {
         cache.set(cacheKey, {
           rawResults,

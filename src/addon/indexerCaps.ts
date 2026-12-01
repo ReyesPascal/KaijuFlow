@@ -44,7 +44,7 @@ function keepInConfig(asked: UsenetIndexer) {
 }
 
 const defaults: CapsKeeperDeps = {
-  fetchCaps: i => fetchIndexerCaps(i.url, i.apiKey, i.name, i.zyclops),
+  fetchCaps: i => fetchIndexerCaps(i.url, i.apiKey, i.name),
   now: () => Date.now(),
 };
 

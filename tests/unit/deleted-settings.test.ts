@@ -44,13 +44,13 @@ test('the search method settings are dropped from every indexer and from the sea
   const caps = { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'tvdbid'] };
   const c: Record<string, unknown> = {
     useTextSearch: true,
-    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, includeSeasonPacks: true },
+    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'tmdb' },
     indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true, caps, ...methods }],
     syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: caps, ...methods }],
   };
   assert.equal(dropDeletedSettings(c), true);
   assert.deepEqual(c, {
-    searchConfig: { includeSeasonPacks: true },
+    searchConfig: { tmdbApiKey: 'tmdb' },
     indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true, caps }],
     syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: caps }],
   });
@@ -87,10 +87,33 @@ test('a legacy config\'s empty caps lists become unknown at load; caps marked as
 test('the priority dedup and its indexer order are dropped; the other search settings stay', () => {
   const c: Record<string, unknown> = {
     indexerPriority: ['NinjaCentral', 'DrunkenSlug'],
-    searchConfig: { indexerPriorityDedup: true, urlDedup: true },
+    searchConfig: { indexerPriorityDedup: true, tmdbApiKey: 'tmdb' },
   };
   assert.equal(dropDeletedSettings(c), true);
-  assert.deepEqual(c, { searchConfig: { urlDedup: true } });
+  assert.deepEqual(c, { searchConfig: { tmdbApiKey: 'tmdb' } });
+});
+
+// Search with nothing to set (#335): the search switches are fixed at today's defaults (the dead anime title switch
+// with them) and Zyclops is deleted, so an old config loses both; the TMDB and TVDB keys stay.
+test('the search switches and every Zyclops setting are dropped; the TMDB and TVDB keys and the indexer stay', () => {
+  const c: Record<string, unknown> = {
+    includeSeasonPacks: false,
+    zyclopsEndpoint: 'https://zyclops.example',
+    searchConfig: {
+      tmdbApiKey: 'tmdb', tvdbApiKey: 'tvdb', includeSeasonPacks: false, seasonPackPagination: false, seasonPackAdditionalPages: 3,
+      skipAnimeTitleResolve: true, urlDedup: false, junkFilter: false, cacheEmptyResults: false, absoluteEpisodeFallback: false,
+      parallelAlternateTitleSearch: true, tvdbPreferEnglishTitle: false, aliasTitleFallback: false, includeMultiSeasonPacks: false,
+      seriesPackKeywords: ['Complete'], seriesPackPagination: false, seriesPackAdditionalPages: 2,
+    },
+    indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true,
+      zyclops: { enabled: true, backbone: ['omicron'], providerHosts: 'news.example', showUnknown: true, singleIp: false, preZyclopsState: { enabled: true, proxy: true } } }],
+  };
+  assert.equal(dropDeletedSettings(c), true);
+  assert.deepEqual(c, {
+    searchConfig: { tmdbApiKey: 'tmdb', tvdbApiKey: 'tvdb' },
+    indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true }],
+  });
+  assert.equal(dropDeletedSettings(c), false, 'a second startup finds nothing to drop');
 });
 
 // Fixed values (#334): one delivery, no buffers, one User-Agent, a fixed search cache and Source memory. Their settings
@@ -103,9 +126,9 @@ test('the delivery, buffer, User-Agent, search cache and Source memory settings 
     userAgents: { indexerSearch: 'Custom/1.0', nzbDownload: 'Custom/1.0', webdavOperations: 'Custom/1.0', general: 'Custom/1.0' },
     cacheEnabled: false, cacheTTL: 60, filterDeadNzbs: false,
     healthyNzbDbMode: 'storage', healthyNzbDbTTL: 60, healthyNzbDbMaxSizeMB: 1, deadNzbDbMode: 'time', deadNzbDbTTL: 60, deadNzbDbMaxSizeMB: 1,
-    altmountUrl: 'http://altmount.example', altmountPrepareTimeout: 300, searchConfig: { cacheEmptyResults: true },
+    altmountUrl: 'http://altmount.example', altmountPrepareTimeout: 300,
   };
   assert.equal(dropDeletedSettings(c), true);
-  assert.deepEqual(c, { altmountUrl: 'http://altmount.example', altmountPrepareTimeout: 300, searchConfig: { cacheEmptyResults: true } });
+  assert.deepEqual(c, { altmountUrl: 'http://altmount.example', altmountPrepareTimeout: 300 });
   assert.equal(dropDeletedSettings(c), false, 'a second startup finds nothing to drop');
 });

@@ -47,7 +47,6 @@ export interface UsenetIndexer {
   maxPages?: number;    // Max extra pages to fetch when pagination enabled (1-10, default 3)
   timeoutEnabled?: boolean; // Enable request timeout (default true)
   timeout?: number;         // Request timeout in seconds, 0.5s steps (1-120, default 8)
-  zyclops?: ZyclopsIndexerConfig;  // Zyclops health-check proxy settings (Newznab mode only)
 }
 
 // Discovered indexer capabilities from Newznab ?t=caps endpoint
@@ -57,31 +56,11 @@ export interface IndexerCaps {
   tvSearchParams?: string[];     // e.g. ['q', 'tvdbid', 'imdbid', 'season', 'ep']; the same
 }
 
-// Zyclops health-check proxy configuration (per-indexer, Newznab mode only)
-export interface ZyclopsIndexerConfig {
-  enabled: boolean;                    // Whether to route this indexer through Zyclops
-  backbone?: string[];                 // Usenet backbone identifiers — sent as comma-separated list to Zyclops
-  providerHosts?: string;              // NNTP provider hostnames (comma-separated) — takes priority over backbone
-  showUnknown?: boolean;               // Show results with unknown health status (default false)
-  singleIp?: boolean;                  // Single IP mode — only Zyclops IP touches upstream (default true)
-  preZyclopsState?: {                  // Snapshot of settings before Zyclops was enabled — restored on disable
-    enabled: boolean;
-    proxy: boolean;
-  };
-}
-
 // Default timeout for indexer search requests (seconds). 15s balances
 // responsiveness on fast networks with headroom for slower indexers;
 // users can raise the per-indexer value (max 45s) or the top-level
 // Prowlarr/NZBHydra/EasyNews override.
 export const DEFAULT_INDEXER_TIMEOUT_SECONDS = 15;
-
-// Valid Zyclops backbone identifiers
-export const ZYCLOPS_BACKBONES = [
-  'abavia', 'base-ip', 'elbracht', 'eweka-internet-services',
-  'giganews', 'its-hosted', 'netnews', 'omicron',
-  'usenetexpress', 'uzo-reto'
-] as const;
 
 // Raw result origin discriminator.
 export type ResultOrigin = 'indexer' | 'easynews';
@@ -109,32 +88,11 @@ export interface RawResult {
   easynewsMeta?: any;
 }
 
-// Search configuration - global API keys and settings shared across all indexers
+// The title lookups' keys. The search switches that sat beside them are fixed (config/searchSwitches.ts, #335).
 export interface SearchConfig {
-  tmdbApiKey?: string;          // Required when any indexer uses TMDB search
-  tvdbApiKey?: string;          // Required when any indexer uses TVDB search
-  includeSeasonPacks?: boolean; // Include season packs in episode results (default true)
-  seasonPackPagination?: boolean; // Enable pagination for season pack searches (default true)
-  seasonPackAdditionalPages?: number;  // Additional pages for season pack searches (1-10)
-  skipAnimeTitleResolve?: boolean; // Skip TVDB/TMDB title resolution for anime (Animation+Japan) to avoid Japanese titles
-  urlDedup?: boolean;  // Remove duplicate results with identical download URLs (default true)
-  junkFilter?: boolean;  // Strip bare archive parts and NZB containers from search results (default true)
-  cacheEmptyResults?: boolean;  // Cache search responses that returned zero results (default true)
-  absoluteEpisodeFallback?: boolean;  // Series text-search: retry with absolute episode numbering (Title E31) when the SxxExx query returns zero results. UTS only. (default true)
-  parallelAlternateTitleSearch?: boolean;  // Run primary + alt-title searches in parallel from the start instead of using alts only as a zero-result fallback. UTS only. (default false)
-  tvdbPreferEnglishTitle?: boolean;  // When TVDB's canonical title is non-English, substitute the English translation for indexer text search (default true)
-  aliasTitleFallback?: boolean;  // When a UTS search returns zero results, retry once per English alias from TVDB whose normalized form is a strict substring of the canonical title and substantially shorter. UTS only. (default true)
-  includeMultiSeasonPacks?: boolean;  // Series Packs master toggle. When true (default for fresh installs, false for users upgrading from before this field existed), gates the multi-season fanout query and keyword queries.
-  seriesPackKeywords?: string[];  // Each enabled keyword fires a '<Title> <Keyword>' indexer query to catch keyword-only releases without Sxx tokens. Empty array means no keyword queries fire. Allowed values come from SERIES_PACK_KEYWORDS.
-  seriesPackPagination?: boolean;  // Enable pagination for series-pack queries (multi-season fanout + keyword queries). Independent of seasonPackPagination. (default true)
-  seriesPackAdditionalPages?: number;  // Additional pages for series-pack queries (1-10).
+  tmdbApiKey?: string;
+  tvdbApiKey?: string;
 }
-
-// Canonical chip values for seriesPackKeywords. Single source of truth shared
-// by the UI chip selector, the settings whitelist, and the fresh-install
-// migration default. Order is alphabetical (matches UI chip order).
-export const SERIES_PACK_KEYWORDS = ['All Seasons', 'Anthology', 'Boxset', 'Collection', 'Complete', 'Saga'] as const;
-export type SeriesPackKeyword = typeof SERIES_PACK_KEYWORDS[number];
 
 // Our app configuration
 export interface Config {
@@ -146,8 +104,7 @@ export interface Config {
   proxyMode?: 'disabled' | 'http';  // Proxy mode for indexer requests
   proxyUrl?: string;           // HTTP proxy URL (e.g. http://localhost:8888)
   proxyIndexers?: Record<string, boolean>;  // Per-indexer proxy toggle
-  searchConfig?: SearchConfig; // Search settings (packs, name fallbacks) and ID service configuration
-  includeSeasonPacks?: boolean; // Legacy: include season packs in episode results
+  searchConfig?: SearchConfig; // The title lookups' keys
   cardOrder?: string[];        // Dashboard card order
   filters?: FilterConfig;       // Sorting and filtering options (default/fallback)
   movieFilters?: FilterConfig;   // Movie-specific sort/filter overrides (falls back to filters)
@@ -169,7 +126,6 @@ export interface Config {
   // Accessor applies defaults — always defined at runtime.
   nzbhydraTimeoutEnabled: boolean;
   nzbhydraTimeout: number;
-  zyclopsEndpoint?: string;            // Zyclops API endpoint URL (default: https://zyclops.elfhosted.com)
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory: string;                   // Accessor default 'kaijuflow'
@@ -387,7 +343,6 @@ export interface NZBSearchResult {
     files?: string;     // Number of files
   };
   duration?: number;                   // Duration in seconds (EasyNews, or from Newznab runtime attribute)
-  zyclopsVerified?: boolean;           // True if result came through Zyclops (pre-verified healthy)
   searchExitIp?: string;               // Proxy exit IP at search time. Used by verifyProxyCircuit to detect search/grab IP mismatch. In-memory only, never persisted.
   easynewsMeta?: {      // EasyNews direct download metadata (only present for EasyNews results)
     hash: string;

@@ -78,7 +78,7 @@ const saved = { indexManager: configData.indexManager, indexers: configData.inde
 after(() => Object.assign(configData, saved));
 beforeEach(() => {
   configData.indexManager = 'newznab';
-  configData.searchConfig = { includeSeasonPacks: false, includeMultiSeasonPacks: false, aliasTitleFallback: false };
+  configData.searchConfig = {};
   configData.devDiagnostics = false;
 });
 

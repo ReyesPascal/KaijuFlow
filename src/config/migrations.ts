@@ -6,12 +6,10 @@
  *  - Legacy single-provider health check → providers array
  *  - Legacy Tor → disabled
  *  - Legacy gluetunUrl/proxyMode:'gluetun' → proxyUrl/proxyMode:'http'
- *  - searchConfig seeded on a fresh install
- *  - Single-string zyclops backbone → array
  *  - One-time filter/sort reset (v1.3.0)
  *  - Stream display age/bitrate injection
- *  - Deleted settings dropped (deletedSettingsMigration.ts), the search methods among them (#285), and the settings fixed
- *    in #334 (delivery, buffers, User-Agents, search cache, Source memory)
+ *  - Deleted settings dropped (deletedSettingsMigration.ts), the search methods (#285), the search switches and Zyclops (#335) among them,
+ *    and the settings fixed in #334 (delivery, buffers, User-Agents, search cache, Source memory)
  */
 
 import 'dotenv/config';
@@ -80,45 +78,6 @@ if ((configData as any).gluetunUrl !== undefined || configData.proxyMode === 'gl
   }
   saveConfigFile(configData);
   console.log(`✅ Migrated legacy Gluetun proxy config to generic proxy naming`);
-}
-
-// Migrate: users upgrading from before Series Packs existed default to OFF.
-// Fresh installs hit this BEFORE line-95 creates their searchConfig, so they
-// have searchConfig === undefined and skip. Upgrading users have an existing
-// searchConfig (carried over from v1.3.0 or earlier) but no
-// includeMultiSeasonPacks field; set it false so behavior doesn't change
-// silently. Fresh installs pick up the UI useState default (true) on first run.
-if (configData.searchConfig !== undefined && configData.searchConfig.includeMultiSeasonPacks === undefined) {
-  configData.searchConfig.includeMultiSeasonPacks = false;
-  saveConfigFile(configData);
-  console.log('✅ Series Packs default OFF for users upgrading from before Series Packs existed');
-}
-
-// Seed searchConfig on a fresh install (no prior searchConfig) with the Series Packs defaults (master ON, Complete
-// keyword) so headless users get the same behavior as users who open the UI. Upgrading users (with existing
-// searchConfig) hit the migration above instead and get Series Packs OFF. There is no search method to seed: every
-// indexer is asked by ID and by name at once (Kaiju Search, #285).
-if (configData.searchConfig === undefined) {
-  configData.searchConfig = {
-    includeSeasonPacks: configData.includeSeasonPacks ?? true,
-    includeMultiSeasonPacks: true,
-    seriesPackKeywords: [],
-    seriesPackPagination: true,
-    seriesPackAdditionalPages: 1,
-  };
-  saveConfigFile(configData);
-  console.log('✅ Seeded search settings (searchConfig)');
-}
-
-// Migrate single-string zyclops backbone to array
-if (configData.indexers.some(i => i.zyclops?.backbone && !Array.isArray(i.zyclops.backbone))) {
-  for (const indexer of configData.indexers) {
-    if (indexer.zyclops?.backbone && !Array.isArray(indexer.zyclops.backbone)) {
-      (indexer.zyclops as any).backbone = [indexer.zyclops.backbone];
-    }
-  }
-  saveConfigFile(configData);
-  console.log(`✅ Migrated single-string zyclops backbone to array for ${configData.indexers.length} indexer(s)`);
 }
 
 // One-time filter reset: 540p was added in this release — its absence signals pre-update filters
@@ -307,7 +266,7 @@ if (configData.streamDisplayConfig?.elements && !configData.streamDisplayConfig.
 {
   if (dropDeletedSettings(configData as unknown as Record<string, unknown>)) {
     saveConfigFile(configData);
-    console.log('✅ Removed deleted settings: the list-time health checks (#191), Auto-queue (#226), backups (#192), the search methods (#285)');
+    console.log('✅ Removed deleted settings: the list-time health checks (#191), Auto-queue (#226), backups (#192), the search methods (#285), the search switches and Zyclops (#335)');
   }
   const ignored = DELETED_ENV.filter(name => process.env[name] !== undefined && process.env[name] !== '');
   if (ignored.length > 0) {

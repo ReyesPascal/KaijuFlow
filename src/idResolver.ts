@@ -10,6 +10,7 @@
 import axios from 'axios';
 import NodeCache from 'node-cache';
 import { config } from './config/index.js';
+import { SEARCH_SWITCHES } from './config/searchSwitches.js';
 
 // Cache resolved IDs for 24 hours
 const idCache = new NodeCache({ stdTTL: 86400 });
@@ -390,10 +391,10 @@ async function findOnTvdb(
           // a non-English language and an English translation exists. Release
           // groups publish in English regardless of the show's original locale,
           // so feeding the foreign-language canonical name into Newznab text
-          // search produces zero hits. Gated by searchConfig.tvdbPreferEnglishTitle.
+          // search produces zero hits. Gated by SEARCH_SWITCHES.tvdbPreferEnglishTitle.
           // Translation 401 silently degrades to the original name; the next
           // search refreshes the token via the existing retry path.
-          const preferEnglish = config.searchConfig?.tvdbPreferEnglishTitle ?? true;
+          const preferEnglish = SEARCH_SWITCHES.tvdbPreferEnglishTitle;
           // When force-English replaces the canonical title, retain the original
           // (native-language) form so callers can search both translations in
           // parallel via parallelAlternateTitleSearch. Only set when an actual
@@ -583,7 +584,7 @@ export async function fetchTvdbRecordById(
       let nativeTitle: string | undefined;
       const originalLang: string | undefined = typeof data.originalLanguage === 'string' ? data.originalLanguage : undefined;
       const nameTranslations: string[] = Array.isArray(data.nameTranslations) ? data.nameTranslations : [];
-      const preferEnglish = config.searchConfig?.tvdbPreferEnglishTitle ?? true;
+      const preferEnglish = SEARCH_SWITCHES.tvdbPreferEnglishTitle;
       if (preferEnglish && originalLang && originalLang !== 'eng' && nameTranslations.includes('eng')) {
         const englishTitle = await fetchTvdbTranslation(tvdbId, type, 'eng', token);
         if (englishTitle && englishTitle !== title) {
@@ -774,25 +775,6 @@ export function getCachedTitleByImdb(imdbId: string): string | undefined {
  */
 export function clearTvdbToken(): void {
   idCache.del('tvdb:token');
-}
-
-/**
- * Clear cached TVDB-derived titles and translation lookups. Called when the
- * `tvdbPreferEnglishTitle` toggle flips so the next search re-resolves the
- * canonical title under the new preference instead of returning a stale
- * cache entry from the previous setting. Leaves TMDB title caches alone
- * (different namespace) and the bearer token alone.
- */
-export function clearTvdbTitleCache(): void {
-  const keys = idCache.keys();
-  let count = 0;
-  for (const k of keys) {
-    if ((k.startsWith('title:') && !k.startsWith('title:tmdb:')) || k.startsWith('tvdb:translation:') || k.startsWith('aliases:tvdb:') || k.startsWith('nativeTitle:tvdb:')) {
-      idCache.del(k);
-      count++;
-    }
-  }
-  console.log(`🔗 TVDB title cache cleared (${count} entries)`);
 }
 
 // Concurrent 401-retry sites all clear and re-fetch the token. Without dedup,

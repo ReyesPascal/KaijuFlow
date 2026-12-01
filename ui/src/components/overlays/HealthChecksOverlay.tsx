@@ -109,13 +109,6 @@ export default function HealthChecksOverlay({
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <span className="text-lg leading-none mt-0.5">🤖</span>
-                  <div>
-                    <div className="font-medium text-green-400">Zyclops</div>
-                    <div className="text-slate-400 text-xs">Verified by Zyclops. Still checked when it is played.</div>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
                   <span className="text-lg leading-none mt-0.5 w-5 text-center text-slate-500">·</span>
                   <div>
                     <div className="font-medium text-slate-300">No mark</div>
