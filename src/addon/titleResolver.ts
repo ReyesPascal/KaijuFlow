@@ -65,6 +65,10 @@ export interface ResolvedTitleInfo {
   knownNames?: string[];
   /** Air date of the targeted episode in `YYYY-MM-DD` form, when TVDB has it. Used by the alias fallback to send date-formatted queries (e.g. `Jimmy Fallon 2024.05.21`) for shows whose releases are dated rather than season/episode-numbered. */
   episodeAired?: string;
+  /** When a source of this lookup missed its limit (#382): resolves once each has answered or failed, true when one
+   *  brought facts, which are kept for the title's next request; a list asked without them is then searched again
+   *  (story 15, r2-5). */
+  lateFacts?: Promise<boolean>;
 }
 
 /** The Title lookup's limit per source (spec #369, #382): a fixed value, no setting. */
@@ -75,8 +79,8 @@ const lateAnswers = new NodeCache({ stdTTL: 86400, useClones: false });
 /** The asks still running, so a request that comes meanwhile joins one rather than asking again. */
 const running = new Map<string, { answer: Promise<unknown>; late: boolean }>();
 
-/** The sources of one title lookup that missed their limit (#382). */
-interface Missed { sources: Set<string> }
+/** The sources of one title lookup that missed their limit (#382), and each one's answer: true when it brought facts. */
+interface Missed { sources: Set<string>; answers: Promise<boolean>[] }
 
 /**
  * Ask one source for a title, waiting no later than `deadline` (ms since the epoch). A source that misses it keeps
@@ -115,6 +119,7 @@ async function askSource<T>(source: string, key: string, deadline: number, ask: 
     timer = setTimeout(() => {
       entry.late = true;
       missed?.sources.add(source);
+      missed?.answers.push(entry.answer.then(v => v !== undefined));
       console.warn(`⏱️  Title lookup: ${source} missed its ${LOOKUP_LIMIT_MS / 1000} s for ${key}; its facts are left out`);
       resolve(undefined);
     }, Math.max(0, deadline - Date.now()));
@@ -206,7 +211,7 @@ export async function resolveTitle(
   tvdbIdHint?: number,
 ): Promise<ResolvedTitleInfo> {
   const deadline = Date.now() + LOOKUP_LIMIT_MS;
-  const missed: Missed = { sources: new Set() };
+  const missed: Missed = { sources: new Set(), answers: [] };
   // When tvdbIdHint is set the request arrived via the `tvdb:` Stremio prefix.
   // Skip Cinemeta + TMDB entirely (neither is reachable without an IMDB id) and
   // drive title/episode resolution directly from TVDB. Anime detection mirrors
@@ -259,7 +264,7 @@ export async function resolveTitle(
     ]);
     if (!record) {
       console.warn(`⚠️  TVDB record not found for tvdb:${tvdbIdHint}`);
-      return { title: '', cinemetaTitle: '', isAnime: false };
+      return { title: '', cinemetaTitle: '', isAnime: false, ...lateFactsOf(missed) };
     }
     year = record.year;
     resolvedTitle = record.title;
@@ -560,5 +565,11 @@ export async function resolveTitle(
     searchAliases,
     episodeAired,
     ...(knownNames.length > 0 ? { knownNames } : {}),
+    ...lateFactsOf(missed),
   };
+}
+
+/** A lookup's `lateFacts`, when a source missed its limit. */
+function lateFactsOf(missed: Missed): Pick<ResolvedTitleInfo, 'lateFacts'> {
+  return missed.answers.length > 0 ? { lateFacts: Promise.all(missed.answers).then(got => got.some(Boolean)) } : {};
 }
