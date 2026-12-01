@@ -7,7 +7,7 @@
 // also answers those as captured: search by IMDb id, a show's or film's extended record and translations, a show's
 // episodes pages; a show a scenario adds under the same IMDb id comes first. A request the captures do not hold for a
 // captured show or film answers 500 naming it: capture it.
-// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired }]), hide(imdbId) (TVDB finds no show
+// Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired }], native?), hide(imdbId) (TVDB finds no show
 // under it, captured or added, until the returned undo), asked[], logins[] (each login's body) }. TVDB_SUBSCRIBER is a subscriber key that logs in only with its PIN (#327).
 
 const TOKEN = 'synthetic-tvdb-token';
@@ -20,11 +20,11 @@ const PAGE_SIZE = 500;
 function seriesRecord(show) {
   const aired = show.episodes.map(e => e.aired).sort();
   return {
-    id: show.id, name: show.name, slug: show.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), image: null,
-    nameTranslations: ['eng'], overviewTranslations: ['eng'], aliases: [],
+    id: show.id, name: show.native?.name ?? show.name, slug: show.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), image: null,
+    nameTranslations: show.native ? [show.native.language, 'eng'] : ['eng'], overviewTranslations: ['eng'], aliases: [],
     firstAired: aired[0] ?? '', lastAired: aired.at(-1) ?? '', nextAired: '', score: 1,
     status: { id: 1, name: 'Continuing', recordType: 'series', keepUpdated: true },
-    originalCountry: 'usa', originalLanguage: 'eng', defaultSeasonType: 1, isOrderRandomized: false,
+    originalCountry: 'usa', originalLanguage: show.native?.language ?? 'eng', defaultSeasonType: 1, isOrderRandomized: false,
     lastUpdated: '2026-11-23 00:00:00', averageRuntime: 45, episodes: null, overview: `${show.name}, a synthetic show.`, year: '2026',
   };
 }
@@ -78,6 +78,11 @@ export async function createFakeTvdb(listen, captures = {}) {
       const show = shows.get(decodeURIComponent(remote[1]));
       return json(200, { status: 'success', data: show ? [{ series: seriesRecord(show) }] : [] });
     }
+    // An added show in another language: its English name, as TVDB translates it.
+    const english = /^\/v4\/series\/(\d+)\/translations\/eng$/.exec(path);
+    if (english && byId.get(Number(english[1]))?.native) {
+      return json(200, { status: 'success', data: { name: byId.get(Number(english[1])).name, overview: null, language: 'eng', aliases: [] } });
+    }
     const eps = /^\/v4\/series\/(\d+)\/episodes\/default$/.exec(path);
     if (eps) {
       const show = byId.get(Number(eps[1]));
@@ -100,8 +105,9 @@ export async function createFakeTvdb(listen, captures = {}) {
       hidden.add(imdbId);
       return () => hidden.delete(imdbId);
     },
-    addShow(imdbId, name, episodes) {
-      const show = { id: nextId++, name, episodes };
+    /** `native` ({ name, language }): a show in another language, its TVDB name `native.name` and `name` its English one. */
+    addShow(imdbId, name, episodes, native) {
+      const show = { id: nextId++, name, episodes, ...(native ? { native } : {}) };
       shows.set(imdbId, show);
       byId.set(show.id, show);
     },
