@@ -24,6 +24,7 @@ import {
   DEFAULT_HEALTH_CHECKS,
   DEFAULT_FILTERS,
   DEFAULT_CARD_ORDER,
+  DEFAULT_ULTIMATE_FALLBACK,
   DEFAULT_INDEXER_TIMEOUT_SECONDS,
 } from '../constants';
 import { normalizeLineGroups } from '../utils/streamPreview';
@@ -111,6 +112,7 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   const [altmountUrl, setAltmountUrl] = useState('');
   const [altmountApiKey, setAltmountApiKey] = useState('');
   const [altmountCategory, setAltmountCategory] = useState('kaijuflow');
+  const [altmountPrepareTimeout, setAltmountPrepareTimeout] = useState(300);
   const [backendMessage, setBackendMessage] = useState('');
   const [indexManager, setIndexManager] = useState<'newznab' | 'prowlarr' | 'nzbhydra'>('newznab');
 
@@ -185,6 +187,9 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   const [statsSortBy, setStatsSortBy] = useState<'score' | 'successRate' | 'avgResponseTime' | 'avgResultsPerQuery' | 'totalGrabs'>('score');
   const [statsSortDir, setStatsSortDir] = useState<'asc' | 'desc'>('desc');
   const [statsExpandedIndexer, setStatsExpandedIndexer] = useState<string | null>(null);
+
+  // ─── Ultimate-Fallback ───────────────────────────────────────────────
+  const [ultimateFallback, setUltimateFallback] = useState({ ...DEFAULT_ULTIMATE_FALLBACK });
 
   // ─── Health Checks ──────────────────────────────────────────────────
   const [healthChecks, setHealthChecks] = useState<HealthChecksState>({ ...DEFAULT_HEALTH_CHECKS });
@@ -292,6 +297,14 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [healthChecks.maxTotalConnections, healthChecks.verifyTlsCertificates, saveSettings]);
 
+  // Auto-save: Ultimate-Fallback settings
+  useEffect(() => {
+    if (!initialLoadDone.current) return;
+    const timer = setTimeout(() => saveSettings({ ultimateFallback }), 500);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ultimateFallback.enabled, ultimateFallback.whenToResolve, ultimateFallback.userPickFallback, ultimateFallback.candidateCount, ultimateFallback.preferenceMode, ultimateFallback.archiveInspection, ultimateFallback.sampleCount, ultimateFallback.priorityMoviesTimeoutSeconds, ultimateFallback.priorityTvTimeoutSeconds, ultimateFallback.prioritySeasonPackTimeoutSeconds, ultimateFallback.speedMoviesTimeoutSeconds, ultimateFallback.speedTvTimeoutSeconds, ultimateFallback.speedSeasonPackTimeoutSeconds, ultimateFallback.healthCheckIndexers, saveSettings]);
+
   // Auto-save: addon enabled/disabled
   useEffect(() => {
     if (!initialLoadDone.current) return;
@@ -303,10 +316,10 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
   useEffect(() => {
     if (!initialLoadDone.current) return;
     const timer = setTimeout(() => saveSettings({
-      altmountUrl, altmountApiKey, altmountCategory, playStreamBufferMB, playPipeBufferMB, playDeliveryMethod,
+      altmountUrl, altmountApiKey, altmountCategory, altmountPrepareTimeout, playStreamBufferMB, playPipeBufferMB, playDeliveryMethod,
     }), 500);
     return () => clearTimeout(timer);
-  }, [altmountUrl, altmountApiKey, altmountCategory, playStreamBufferMB, playPipeBufferMB, playDeliveryMethod, saveSettings]);
+  }, [altmountUrl, altmountApiKey, altmountCategory, altmountPrepareTimeout, playStreamBufferMB, playPipeBufferMB, playDeliveryMethod, saveSettings]);
 
   // Auto-save: index manager type
   useEffect(() => {
@@ -527,8 +540,12 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
       }
       // The NZB database card was removed in #188.
       order = order.filter((c: string) => c !== 'nzbDatabase');
-      // The Ultimate Fallback card was removed in #332.
-      order = order.filter((c: string) => c !== 'ultimateFallback');
+      if (!order.includes('ultimateFallback')) {
+        const proxyIdx = order.indexOf('proxy');
+        order = proxyIdx !== -1
+          ? [...order.slice(0, proxyIdx + 1), 'ultimateFallback', ...order.slice(proxyIdx + 1)]
+          : [...order, 'ultimateFallback'];
+      }
       setCardOrder(order);
 
       // Load auto-play settings
@@ -690,6 +707,11 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
         ...(data.healthChecks || {})
       });
 
+      setUltimateFallback({
+        ...DEFAULT_ULTIMATE_FALLBACK,
+        ...(data.ultimateFallback || {})
+      });
+
       // Load synced indexers from config
       setSyncedIndexers(data.syncedIndexers || []);
 
@@ -706,6 +728,7 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
       setAltmountUrl(data.altmountUrl || '');
       setAltmountApiKey(data.altmountApiKey || '');
       setAltmountCategory(data.altmountCategory || 'kaijuflow');
+      setAltmountPrepareTimeout(data.altmountPrepareTimeout ?? 300);
       setPlayStreamBufferMB(data.playStreamBufferMB ?? 128);
       setPlayPipeBufferMB(data.playPipeBufferMB ?? 8);
       setPlayDeliveryMethod(data.playDeliveryMethod ?? 'proxy');
@@ -1103,6 +1126,7 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     altmountUrl, setAltmountUrl,
     altmountApiKey, setAltmountApiKey,
     altmountCategory, setAltmountCategory,
+    altmountPrepareTimeout, setAltmountPrepareTimeout,
     backendMessage,
     playStreamBufferMB, setPlayStreamBufferMB,
     playPipeBufferMB, setPlayPipeBufferMB,
@@ -1138,6 +1162,9 @@ export function useAppConfig(apiFetch: ApiFetch, _authStatus: string) {
     statsSortBy, setStatsSortBy,
     statsSortDir, setStatsSortDir,
     statsExpandedIndexer, setStatsExpandedIndexer,
+
+    // Ultimate-Fallback
+    ultimateFallback, setUltimateFallback,
 
     // Health checks
     healthChecks, setHealthChecks,

@@ -344,8 +344,10 @@ export async function ultimateFallbackFromCandidates(
 
     const pipelineStart = Date.now();
     const seconds = () => ((Date.now() - pipelineStart) / 1000).toFixed(1);
-    const activeSet: TimeoutSet = settings.waitTimes;
-    console.log(`${tag} Starting — ${list.length} candidate(s), pool size ${settings.candidateCount}, sure first then list order, wait times: (movies=${formatTimeoutSeconds(activeSet.movies)}, tv=${formatTimeoutSeconds(activeSet.tv)}, pack=${formatTimeoutSeconds(activeSet.seasonPack)})`);
+    const activeSet: TimeoutSet = settings.preferenceMode === 'priority'
+      ? { movies: settings.priorityMoviesTimeoutSeconds, tv: settings.priorityTvTimeoutSeconds, seasonPack: settings.prioritySeasonPackTimeoutSeconds }
+      : { movies: settings.speedMoviesTimeoutSeconds, tv: settings.speedTvTimeoutSeconds, seasonPack: settings.speedSeasonPackTimeoutSeconds };
+    console.log(`${tag} Starting — ${list.length} candidate(s), pool size ${settings.candidateCount}, sure first then list order, wait times: ${settings.preferenceMode} (movies=${formatTimeoutSeconds(activeSet.movies)}, tv=${formatTimeoutSeconds(activeSet.tv)}, pack=${formatTimeoutSeconds(activeSet.seasonPack)})`);
 
     // Library hits: the Sources the Backend already holds (no NZB download needed).
     const libraryTasks = list.flatMap((candidate, index) => recall(candidate, play).dead ? [] : [() =>

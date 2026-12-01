@@ -350,11 +350,10 @@ export async function createFakeAltmount(listen) {
     configure(configData) {
       Object.assign(configData, {
         indexManager: 'manual',
-        altmountUrl: base, altmountApiKey: API_KEY, altmountCategory: 'kaijuflow',
+        altmountUrl: base, altmountApiKey: API_KEY, altmountCategory: 'kaijuflow', altmountPrepareTimeout: 20,
         playDeliveryMethod: 'proxy',
+        ultimateFallback: { ...configData.ultimateFallback, enabled: false },
       });
-      // The prepare cap is env only (#332).
-      process.env.ALTMOUNT_PREPARE_TIMEOUT = '20';
     },
   };
 }

@@ -114,6 +114,7 @@ export interface Config {
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
+  altmountPrepareTimeout?: number;
   playStreamBufferMB?: number;
   playPipeBufferMB?: number;
   playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';
@@ -139,7 +140,7 @@ export interface IndexerPreset {
 export type Tab = 'dashboard' | 'install';
 
 
-export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'userAgent' | 'filters' | 'healthChecks' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
+export type OverlayType = 'indexManager' | 'streaming' | 'cache' | 'stats' | 'userAgent' | 'filters' | 'healthChecks' | 'ultimateFallback' | 'proxy' | 'logs' | 'autoPlay' | 'streamDisplay' | null;
 
 export interface LogEntry {
   timestamp: string;

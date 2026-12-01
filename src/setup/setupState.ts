@@ -1,0 +1,53 @@
+/**
+ * First-time setup's state (spec #323, #326): which parts have passed, whether Install is unlocked, and the address
+ * of the first unfinished step, so a reload or a later visit resumes there.
+ *
+ * It is read from what KaijuFlow keeps, not stored apart: the settings app saves a connection (provider, TMDB key,
+ * indexer, TVDB key) only after its test passes, so a saved one is a passed one. An install from before #326 has
+ * everything saved and no `setupFinished`, so it counts as set up.
+ */
+
+import { configData, saveConfigFile } from '../config/index.js';
+
+export type SetupPart = 'login' | 'provider' | 'tmdb' | 'indexer' | 'tvdb';
+/** The parts Install waits for, in the order Connect asks for them. */
+const REQUIRED: SetupPart[] = ['provider', 'tmdb', 'indexer'];
+
+export interface SetupState {
+  passed: Record<SetupPart, boolean>;
+  /** Required parts not passed yet, in Connect's order. */
+  needed: SetupPart[];
+  installUnlocked: boolean;
+  finished: boolean;
+  /** Where setup goes on: the first unfinished step, or Status once setup is done. */
+  next: string;
+}
+
+/** KaijuFlow's one Usenet provider: the first switched-on main provider (the built-in AltMount gets the same one). */
+export function hasMainProvider(): boolean {
+  return (configData.healthChecks?.providers ?? []).some(p => p.enabled && p.type !== 'backup' && !!p.host);
+}
+
+export function getSetupState(hasLogin: boolean): SetupState {
+  const passed: Record<SetupPart, boolean> = {
+    login: hasLogin,
+    provider: hasMainProvider(),
+    tmdb: !!configData.searchConfig?.tmdbApiKey,
+    indexer: (configData.indexers ?? []).some(i => i.enabled !== false),
+    tvdb: !!configData.searchConfig?.tvdbApiKey,
+  };
+  const needed = REQUIRED.filter(p => !passed[p]);
+  const installUnlocked = hasLogin && needed.length === 0;
+  const finished = hasLogin && configData.setupFinished !== false;
+  const next = !hasLogin ? '/setup/login'
+    : finished ? '/status'
+    : needed.length > 0 ? '/setup/connect'
+    : '/setup/try';
+  return { passed, needed, installUnlocked, finished, next };
+}
+
+/** A fresh install's login was just made: setup has begun and is not finished until its last step. */
+export function markSetupStarted(): void {
+  configData.setupFinished = false;
+  saveConfigFile(configData);
+}

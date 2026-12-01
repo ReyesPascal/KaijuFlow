@@ -106,9 +106,9 @@ export async function createPlayTimeWorld({ root, listen }) {
   Object.assign(configData, {
     indexManager: 'manual',
     indexers: [indexerEntry('Parity', indexer.url)],
-    // The owner's setup: health checks on (tools/brain/expected-settings.json); everything else default. The Play entry
-    // has no switch (#332).
+    // The owner's setup: health checks on, fallback on (tools/brain/expected-settings.json); everything else default.
     healthChecks: { ...configData.healthChecks, enabled: true },
+    ultimateFallback: { enabled: true },
   });
   // TVDB answers on loopback (the network is lo only); a scenario turns it on with the TVDB key (withTvdb).
   const tvdb = await createFakeTvdb(listen);

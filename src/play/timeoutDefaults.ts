@@ -3,7 +3,7 @@
  *
  * Default per-content wait times for Ultimate Fallback's Backend prepare
  * step, plus the helper that selects the right timeout based on content type
- * and season-pack status. One set (#332, the old Prefer Priority values); env only.
+ * and season-pack status.
  */
 
 export interface TimeoutSet {
@@ -12,7 +12,10 @@ export interface TimeoutSet {
   seasonPack: number;
 }
 
-export const UF_TIMEOUT_DEFAULTS: TimeoutSet = { movies: 30, tv: 15, seasonPack: 30 };
+export const UF_TIMEOUT_DEFAULTS = {
+  priority: { movies: 30, tv: 15, seasonPack: 30 },
+  speed:    { movies: 20, tv: 10, seasonPack: 20 },
+} satisfies Record<'priority' | 'speed', TimeoutSet>;
 
 export function selectTimeoutMs(
   set: TimeoutSet,

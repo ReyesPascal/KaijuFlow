@@ -614,12 +614,12 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         self.assertEqual([e['copies'] for e in entries], [['kaijuflow']] * 3)  # the one setup (#187); the third entry is the dev switch (#280)
         return entries[0]['settings']
 
-    def test_the_committed_file_holds_kaijuflows_head_start_on(self):
+    def test_the_committed_file_holds_kaijuflows_fallback_on_as_the_play_time_check(self):
         entry = brainrun.load_expected_settings()[1]  # #185: a fallback counts as played, so KaijuFlow plays as at home
-        self.assertEqual((entry['copies'], entry['settings']), (['kaijuflow'], {
+        self.assertEqual((entry['copies'], entry['settings']), (['kaijuflow'], {  # #190: the Play-time check's settings
+            'ultimateFallback.enabled': True, 'ultimateFallback.candidateCount': 3, 'ultimateFallback.preferenceMode': 'priority',
             'ultimateFallback.whenToResolve': 'on-results',  # the Head start (#206, "On Search"); the attempts cap is gone (#228)
-            # The Play entry has no switch, and the Sources checked at once and the wait times are env only: KaijuFlow
-            # drops them from a config (#332). No search method: Kaiju Search has nothing to set (#285).
+            # no search method: Kaiju Search asks every indexer by ID and by name, with nothing to set (#285)
         }))
 
     def test_the_committed_file_holds_the_dev_switch_on_in_kaijuflows_test_copy(self):
@@ -640,15 +640,15 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         self.assertEqual(code, 1, text)
         self.assertIn('KaijuFlow has no devDiagnostics setting, but the expected settings file', text)
 
-    def test_a_kaijuflow_copy_with_its_head_start_off_stops_with_one_sentence(self):
-        td = make_copies(self, kf_head_start=False)
-        cfg = make_cfg(td)  # then the file of the fixture folder gets the Head start entry too
+    def test_a_kaijuflow_copy_with_its_fallback_off_stops_with_one_sentence(self):
+        td = make_copies(self, kf_fallback=False)
+        cfg = make_cfg(td)  # then the file of the fixture folder gets the fallback entry too
         write_expected(td, [{'copies': ['kaijuflow'], 'settings': rules()},
-                            {'copies': ['kaijuflow'], 'settings': {'ultimateFallback.whenToResolve': 'on-results'}}])
+                            {'copies': ['kaijuflow'], 'settings': {'ultimateFallback.enabled': True}}])
         code, text = run_command(cfg, FakeWorld(cfg, allowance=PLENTY))
         self.assertEqual(code, 1, text)
         self.assertEqual([x.split(': change')[0] for x in text.splitlines() if x.strip()], [
-            f"KaijuFlow has ultimateFallback.whenToResolve set to \"on-tile-selection\", but the expected settings file ({cfg['expected_settings']}) says \"on-results\""])
+            f"KaijuFlow has ultimateFallback.enabled set to false, but the expected settings file ({cfg['expected_settings']}) says true"])
         cfg = make_cfg(make_copies(self), expected_settings=cfg['expected_settings'])  # the fixture copy as expected: on
         self.assertEqual(run_command(cfg, FakeWorld(cfg, allowance=PLENTY))[0], 0)
 

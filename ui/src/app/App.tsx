@@ -3,23 +3,36 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Shell } from '@/shell/Shell';
 import { pages, setupSteps } from '@/pages';
 import { NotFoundPage, SetupStepStub, StubPage } from '@/pages/Stub';
+import { AuthProvider } from '@/auth/auth';
+import { Home } from '@/setup/Home';
+import { CreateLoginStep } from '@/setup/CreateLogin';
+import { ConnectStep } from '@/setup/Connect';
+
+/** The setup steps built so far; the rest are stubs until their tickets. */
+const builtSteps: Record<string, () => React.JSX.Element> = {
+  '/setup/login': CreateLoginStep,
+  '/setup/connect': ConnectStep,
+};
 
 export function App() {
   return (
     <BrowserRouter>
-      <Shell>
-        <Routes>
-          <Route path="/" element={<Navigate to="/status" replace />} />
-          {pages.map((p) => (
-            <Route key={p.path} path={p.path} element={<StubPage page={p} />} />
-          ))}
-          <Route path="/setup" element={<Navigate to={setupSteps[0].path} replace />} />
-          {setupSteps.map((s) => (
-            <Route key={s.path} path={s.path} element={<SetupStepStub step={s} />} />
-          ))}
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </Shell>
+      <AuthProvider>
+        <Shell>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            {pages.map((p) => (
+              <Route key={p.path} path={p.path} element={<StubPage page={p} />} />
+            ))}
+            <Route path="/setup" element={<Navigate to={setupSteps[0].path} replace />} />
+            {setupSteps.map((s) => {
+              const Step = builtSteps[s.path];
+              return <Route key={s.path} path={s.path} element={Step ? <Step /> : <SetupStepStub step={s} />} />;
+            })}
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Shell>
+      </AuthProvider>
     </BrowserRouter>
   );
 }
