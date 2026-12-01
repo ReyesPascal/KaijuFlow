@@ -1,0 +1,80 @@
+/**
+ * The Usenet provider, entered once (#326) — /api/usenet/*, behind the login. Setup's Connect step and the Usenet page
+ * use it.
+ *   GET  /api/usenet/provider — KaijuFlow's provider as the form shows it (never the password), or null
+ *   POST /api/usenet/provider — Save and test: logs in to the provider and, only when that works, saves it for the
+ *                               Play-time check and writes it to the built-in AltMount. The result is said in words.
+ * KaijuFlow's provider is its first switched-on main provider; a save changes that one, or adds it when there is none.
+ * A save with no password keeps the saved one, so the form never needs it back.
+ */
+
+import { Router } from 'express';
+import type { UsenetProvider } from '../types.js';
+import type { LoginResult, UsenetLogin } from '../health/usenetLoginTest.js';
+
+interface UsenetProviderDeps {
+  getProviders: () => UsenetProvider[];
+  addProvider: (provider: Omit<UsenetProvider, 'id'>) => UsenetProvider;
+  updateProvider: (id: string, updates: Partial<UsenetProvider>) => UsenetProvider;
+  testLogin: (login: UsenetLogin) => Promise<LoginResult>;
+  /** After a save: the built-in AltMount gets the provider. Resolves to its error in words, or ''. */
+  onProviderSaved: () => Promise<string>;
+}
+
+/** What the form shows. */
+export interface ProviderView { host: string; port: number; useTLS: boolean; username: string; connections: number | null; hasPassword: boolean }
+
+const view = (p: UsenetProvider): ProviderView => ({
+  host: p.host, port: p.port, useTLS: p.useTLS !== false, username: p.username ?? '',
+  connections: p.connections ?? null, hasPassword: !!p.password,
+});
+
+const wholeNumber = (v: unknown, min: number, max: number): number | null => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max ? n : null;
+};
+
+export function createUsenetProviderRoutes(deps: UsenetProviderDeps): Router {
+  const router = Router();
+  const mainProvider = () => deps.getProviders().find(p => p.enabled && p.type !== 'backup' && !!p.host);
+
+  router.get('/provider', (_req, res) => {
+    const p = mainProvider();
+    res.json({ provider: p ? view(p) : null });
+  });
+
+  router.post('/provider', async (req, res) => {
+    const body = req.body ?? {};
+    const host = typeof body.host === 'string' ? body.host.trim() : '';
+    const port = wholeNumber(body.port, 1, 65535);
+    const connections = wholeNumber(body.connections, 1, 1000);
+    const username = typeof body.username === 'string' ? body.username.trim() : '';
+    const useTLS = body.useTLS !== false;
+    const refuse = (message: string) => res.status(400).json({ ok: false, message });
+    if (!host) return refuse('Enter the server address from your provider\'s welcome email.');
+    if (port === null) return refuse('The port is a number from 1 to 65535 (usually 563 with TLS, 119 without).');
+    if (connections === null) return refuse('Connections is a whole number from 1 to 1000: how many your plan allows.');
+
+    const existing = mainProvider();
+    let password = typeof body.password === 'string' ? body.password : '';
+    if (!password && existing && existing.host === host && existing.username === username) password = existing.password;
+    if (username && !password) return refuse('Enter the password for this account.');
+
+    const tested = await deps.testLogin({ host, port, useTLS, username, password });
+    if (!tested.ok) return res.status(422).json({ ok: false, message: tested.message });
+
+    const fields = { host, port, useTLS, username, password, connections };
+    const saved = existing
+      ? deps.updateProvider(existing.id, fields)
+      : deps.addProvider({ name: host, ...fields, enabled: true, type: 'pool' });
+    const altmountError = await deps.onProviderSaved();
+    res.json({
+      ok: true,
+      message: `${tested.message}, ${connections} connections allowed`,
+      ...(altmountError ? { warning: `Saved in KaijuFlow, but the built-in AltMount didn't take it: ${altmountError}` } : {}),
+      provider: view(saved),
+    });
+  });
+
+  return router;
+}

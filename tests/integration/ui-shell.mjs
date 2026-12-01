@@ -68,7 +68,7 @@ try {
     }
   });
 
-  await check('every page address loads its page on a direct load and on reload; / and /setup go to their first page', async () => {
+  await check('every page address loads its page on a direct load and on reload; / asks a signed-out viewer to sign in; /setup goes to its first step', async () => {
     const { ctx, page } = await open();
     for (const [path, title] of EVERY) {
       await page.goto(base + path);
@@ -77,9 +77,10 @@ try {
       assert.equal(await heading(page).textContent(), title, `${path} after reload`);
       assert.equal(new URL(page.url()).pathname, path);
     }
+    // `/` resumes setup or opens Status once it knows who is looking (#326, ui-setup.mjs); signed out, it asks first.
     await page.goto(base + '/');
-    await heading(page).filter({ hasText: 'Status' }).waitFor();
-    assert.equal(new URL(page.url()).pathname, '/status');
+    await heading(page).filter({ hasText: 'Sign in' }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/');
     await page.goto(base + '/setup');
     await heading(page).filter({ hasText: 'Create login' }).waitFor();
     assert.equal(new URL(page.url()).pathname, '/setup/login');

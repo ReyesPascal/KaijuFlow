@@ -16,7 +16,7 @@ import { remember, recall, keyOf, isRemembered, expireRemembered, forgetEntry, m
 
 export {
   saveCacheToDisk, evictReadyByVideoPath, recalculateTTLExpirations, clearTimeoutEntries, clearReadyCache, forgetDeadSources,
-  clearMultiEpisodeDeadEntries, clearTimeoutDeadEntries, getCacheEntries,
+  clearMultiEpisodeDeadEntries, getCacheEntries,
 } from './sourceMemory.js';
 
 /** A Source as a play prepares it. */

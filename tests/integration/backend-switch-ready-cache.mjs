@@ -44,7 +44,7 @@ try {
   const findReadyStream = (nzbUrl, title) => recall({ nzbUrl, title }).ready ?? null; // a movie: no play context
   const { createPlayStreamRoutes } = await load('routes/play');
   const app = express();
-  app.use('/stremio/:manifestKey/play', createPlayStreamRoutes({ config, handleStream, getLatestVersions: () => ({ chrome: 'synthetic' }) }));
+  app.use('/stremio/:manifestKey/play', createPlayStreamRoutes({ config, handleStream }));
   const kaijuflow = await listen(app);
   const play = async s => {
     const t = Buffer.from(JSON.stringify({ url: s.nzb, title: s.title, indexer: 'Switch', ty: 'movie' })).toString('base64url');

@@ -2,7 +2,7 @@
 // with its fakes on loopback (ui-world/world.mjs), and headless Chromium, as the viewer, changes the password on
 // /account and then signs in through the API with the old and the new one. Also: a wrong current password or two new
 // passwords that differ say so by the form and keep what was typed; a session signed in before the change is signed
-// out; signed out, the page says so; the credits TMDB's and TVDB's terms require show once, on Account only; and the
+// out; signed out, the page asks to sign in (the app's sign-in, #326) and then offers the change; the credits TMDB's and TVDB's terms require show once, on Account only; and the
 // signed-in page has zero axe violations and every control reached by Tab.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -92,7 +92,7 @@ try {
     const status = await (await fetch(base + '/api/auth/status', { headers: { Authorization: `Bearer ${user.token}` } })).json();
     assert.equal(status.status, 'login_required', 'the token from before the change no longer works');
     await other.page.reload();
-    await other.page.getByText('You are signed out').waitFor();
+    await other.page.getByRole('button', { name: 'Sign in' }).waitFor();
     await mine.page.reload();
     await mine.page.getByText(`Signed in as ${user.username}`).waitFor();
     await other.ctx.close();
@@ -134,11 +134,17 @@ try {
     await ctx.close();
   });
 
-  await check('signed out, the page says so and where to sign in; the credits still show', async () => {
+  await check('signed out, the page asks to sign in there, then offers the change; the credits show either way', async () => {
     const { ctx, page } = await open();
-    await page.getByText('You are signed out').waitFor();
+    await page.getByRole('button', { name: 'Sign in' }).waitFor();
     assert.equal(await page.getByLabel('Current password').count(), 0);
     await page.getByText(TMDB_NOTICE).waitFor();
+    await page.getByLabel('Username').fill(user.username);
+    await page.getByLabel('Password', { exact: true }).fill(user.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByText(`Signed in as ${user.username}`).waitFor();
+    await page.getByLabel('Current password').waitFor();
+    assert.equal(new URL(page.url()).pathname, '/account', 'still on Account');
     await ctx.close();
   });
 

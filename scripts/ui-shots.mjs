@@ -3,8 +3,7 @@
 // at desktop and phone width, with axe and the overflow check beside them, for reading against
 // docs/agents/ui-design-check.md. Not a pass/fail test; the browser suite (tests/integration/ui-shell.mjs) is.
 //
-// Usage: npm run ui:shots [-- --out <folder>] [-- --signed-in] [-- <path> ...]
-//   --signed-in: creates a user through the API and shoots the pages with its token (as a signed-in browser keeps it).
+// Usage: npm run ui:shots [-- --out <folder>] [-- <path> ...]
 //   Builds nothing: run `npm run build && npm run build:ui` first. Starts the real server from a throwaway copy of
 //   dist/ and ui/dist/ on its own config, with the browser suites' fakes on loopback (tests/integration/ui/world.mjs),
 //   so it never touches config/ or a test copy. Shots go to ui/.shots/ (gitignored) unless --out says otherwise.
@@ -19,9 +18,7 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
 const outAt = args.indexOf('--out');
 const out = path.resolve(outAt >= 0 ? args.splice(outAt, 2)[1] : path.join(REPO, 'ui/.shots'));
-const signedInAt = args.indexOf('--signed-in');
-const signedIn = signedInAt >= 0 && args.splice(signedInAt, 1).length > 0;
-const PATHS = args.length ? args : ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/account', '/setup/login', '/setup/connect', '/setup/try'];
+const PATHS = args.length ? args : ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/setup/login', '/setup/connect', '/setup/try', '/account'];
 const CASES = [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark'], [1280, 'light'], [1920, 'dark']];
 
 for (const need of ['dist/server.js', 'ui/dist/index.html']) {
@@ -38,27 +35,39 @@ fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(root, 'node_modules'))
 const { createUiWorld } = await import(path.join(root, 'ui-world/world.mjs'));
 
 const world = await createUiWorld({ root });
-const token = signedIn ? (await world.setupUser()).token : null;
 const browser = await chromium.launch();
 const summary = [];
 try {
   fs.mkdirSync(out, { recursive: true });
-  for (const [width, colorScheme] of CASES) {
-    const ctx = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, colorScheme, reducedMotion: 'reduce' });
-    if (token) await ctx.addInitScript((t) => localStorage.setItem('auth_token', t), token);
-    const page = await ctx.newPage();
-    for (const p of PATHS) {
+  // A page that needs a state sets it up here (#326): Connect needs a signed-in viewer, so its login is made the first
+  // time it is shot; pages are shot one at a time in PATHS order, so Create login (before it) is shot on a fresh install.
+  let login = null;
+  const signIn = async (page) => {
+    login ??= await world.setupUser();
+    await page.goto(world.base + '/status');
+    await page.evaluate((t) => localStorage.setItem('auth_token', t), login.token);
+  };
+  const before = {
+    '/setup/connect': signIn,
+    '/account': signIn, // #338: the password form is for a signed-in viewer; shot last, after Create login
+  };
+  for (const p of PATHS) {
+    for (const [width, colorScheme] of CASES) {
+      const ctx = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 }, colorScheme, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      await before[p]?.(page);
       await page.goto(world.base + p);
       await page.locator('main h1').waitFor();
       await page.evaluate(() => document.fonts.ready);
+      await page.waitForLoadState('networkidle');
       const name = `${p.slice(1).replace(/\//g, '-')}-${colorScheme}-${width}`;
       await page.screenshot({ path: path.join(out, name + '.png'), fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
       const contentX = await page.evaluate(() => document.querySelector('main')?.getBoundingClientRect().x);
       const axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id} (${v.nodes.length})`);
       summary.push({ shot: name, contentX, overflow, axe });
+      await ctx.close();
     }
-    await ctx.close();
   }
 } finally {
   await browser.close();

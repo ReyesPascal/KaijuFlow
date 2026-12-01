@@ -162,5 +162,5 @@ export const DEFAULT_FILTERS = {
   allowMultiEpisodeFiles: true,
 };
 
-export const DEFAULT_CARD_ORDER = ['streaming', 'indexManager', 'proxy', 'ultimateFallback', 'healthChecks', 'autoPlay', 'streamDisplay', 'cache', 'filters', 'userAgent', 'status', 'stats', 'power'];
+export const DEFAULT_CARD_ORDER = ['streaming', 'indexManager', 'proxy', 'ultimateFallback', 'healthChecks', 'autoPlay', 'streamDisplay', 'cache', 'filters', 'status', 'stats', 'power'];
 

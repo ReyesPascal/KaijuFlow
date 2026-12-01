@@ -23,7 +23,7 @@ import { requireHealthySource } from './playTimeCheck.js';
 import { WalkLimits, WALK_MAX_GRABS } from './walk.js';
 import { grabRelease, refusedBy } from './releaseGrab.js';
 import { encodeTileEnvelope, parseTilePayload } from './redirectHelpers.js';
-import { serveVideo, type InlineProxy } from './delivery.js';
+import { serveVideo } from './delivery.js';
 import { keepAlive } from './keepAlive.js';
 import { ProxyCircuitAbortError } from '../proxy.js';
 import { resolveBaseUrl } from '../utils/urlHelpers.js';
@@ -157,7 +157,7 @@ function isClientDisconnect(error: unknown): boolean {
 // short-circuit seeks in inline-proxy mode so they skip library check.
 // Completely outside the cache pipeline — doesn't interfere with library checks.
 
-// It holds the video, not the Delivery method: every request is served with the method as it is now (#248).
+// It holds the video only: every request is served by the one Delivery (#248, #334).
 interface CachedDelivery { streamData: StreamData; timestamp: number; played: FallbackCandidate }
 const recentDeliveries = new Map<string, CachedDelivery>();
 
@@ -414,7 +414,6 @@ function dedupKey(backend: Backend, candidate: { nzbUrl: string; title: string }
 export async function handleStream(
   req: Request,
   res: ExpressResponse,
-  proxyFn?: InlineProxy,
 ): Promise<void> {
   const backend = getActiveBackend();
   // Express returns string[] for repeated query keys (`?t=a&t=b`). Take the
@@ -577,7 +576,7 @@ export async function handleStream(
         // to a fresh candidate loop via the live videoPathExists gate above.
         if (verbose) console.log(`📦 Stream dedup hit (delivered ${Math.round((Date.now() - cached.timestamp) / 1000)}s ago)`);
         logPlayedOnce(req, cached.played, cached.streamData.videoPath);
-        await serveVideo(req, res, cached.streamData, proxyFn);
+        await serveVideo(req, res, cached.streamData);
         return;
       }
     }
@@ -630,7 +629,7 @@ export async function handleStream(
           const fromGroup = fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.candidates.find(c => c.title === streamData.sourceTitle) : undefined;
           logPlayedOnce(req, { title: streamData.sourceTitle, indexerName: fromGroup?.indexerName, flow: fromGroup?.flow, proof: fromGroup?.proof }, streamData.videoPath);
         }
-        await serveVideo(req, res, streamData, proxyFn);
+        await serveVideo(req, res, streamData);
         return;
       } catch (err) {
         // Two reasons we land here:
@@ -663,7 +662,7 @@ export async function handleStream(
     if (usable) {
       const idxTag = usable.candidateIndex !== undefined ? `#${usable.candidateIndex} ` : '';
       console.log(`👑 Ultimate-Fallback [${sessionKey}] Primary path no longer available — falling back to backup: ${idxTag}${usable.title} [${usable.indexerName}]`);
-      await serveVideo(req, res, usable, proxyFn);
+      await serveVideo(req, res, usable);
       return;
     }
     if (walkFoundNoSource) {
@@ -760,7 +759,7 @@ export async function handleStream(
       recentDeliveries.set(dedupKey(backend, candidate, play), { streamData, timestamp: Date.now(), played: candidate });
     }
     logPlayedOnce(req, candidate, streamData.videoPath);
-    await serveVideo(req, res, streamData, proxyFn);
+    await serveVideo(req, res, streamData);
   };
 
   // The first Source the first-Source switch left preparing (#192), to go back to if every later one fails.

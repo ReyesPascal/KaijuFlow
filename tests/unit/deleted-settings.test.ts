@@ -11,7 +11,7 @@ const provider = { id: 'p1', name: 'News', host: 'news.example', port: 563, useT
 
 test('the deleted settings are dropped; providers, the connection cap, TLS and the Head start choice stay', () => {
   const c: Record<string, unknown> = {
-    cacheTTL: 9000,
+    indexManager: 'newznab',
     healthChecks: {
       enabled: true, mode: 'full', archiveInspection: false, sampleCount: 7, nzbsToInspect: 6,
       inspectionMethod: 'smart', smartBatchSize: 3, smartAdditionalRuns: 1, smartMinHealthy: 1,
@@ -23,7 +23,7 @@ test('the deleted settings are dropped; providers, the connection cap, TLS and t
   };
   assert.equal(dropDeletedSettings(c), true);
   assert.deepEqual(c, {
-    cacheTTL: 9000,
+    indexManager: 'newznab',
     healthChecks: { providers: [provider], maxTotalConnections: 8, verifyTlsCertificates: true },
     ultimateFallback: { whenToResolve: 'on-results' },
     syncedIndexers: [{ name: 'Ninja', enabledForSearch: true }],
@@ -31,9 +31,9 @@ test('the deleted settings are dropped; providers, the connection cap, TLS and t
 });
 
 test('a config without them is left as it is', () => {
-  const c: Record<string, unknown> = { cacheTTL: 9000, healthChecks: { providers: [provider] }, ultimateFallback: { whenToResolve: 'on-results' } };
+  const c: Record<string, unknown> = { indexManager: 'newznab', healthChecks: { providers: [provider] }, ultimateFallback: { whenToResolve: 'on-results' } };
   assert.equal(dropDeletedSettings(c), false);
-  assert.deepEqual(c, { cacheTTL: 9000, healthChecks: { providers: [provider] }, ultimateFallback: { whenToResolve: 'on-results' } });
+  assert.deepEqual(c, { indexManager: 'newznab', healthChecks: { providers: [provider] }, ultimateFallback: { whenToResolve: 'on-results' } });
   assert.equal(dropDeletedSettings({}), false);
 });
 
@@ -114,6 +114,22 @@ test('the search switches and every Zyclops setting are dropped; the TMDB and TV
     indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true }],
   });
   assert.equal(dropDeletedSettings(c), false, 'a second startup finds nothing to drop');
+});
+
+// Fixed values (#334): one delivery, no buffers, one User-Agent, a fixed search cache and Source memory. Their settings
+// go from an old config, under their play* names and the nzbdav* names before #200, and so does streamingMode (#200).
+test('the delivery, buffer, User-Agent, search cache and Source memory settings are dropped; the rest stays', () => {
+  const c: Record<string, unknown> = {
+    playDeliveryMethod: 'direct', playStreamBufferMB: 64, playPipeBufferMB: 4, playCacheTimeouts: false,
+    streamingMode: 'nzbdav', nzbdavProxyEnabled: false, nzbdavStreamingMethod: 'pipe', nzbdavStreamBufferMB: 64, nzbdavPipeBufferMB: 4,
+    nzbdavCacheTimeouts: false,
+    userAgents: { indexerSearch: 'Custom/1.0', nzbDownload: 'Custom/1.0', webdavOperations: 'Custom/1.0', general: 'Custom/1.0' },
+    cacheEnabled: false, cacheTTL: 60, filterDeadNzbs: false,
+    healthyNzbDbMode: 'storage', healthyNzbDbTTL: 60, healthyNzbDbMaxSizeMB: 1, deadNzbDbMode: 'time', deadNzbDbTTL: 60, deadNzbDbMaxSizeMB: 1,
+    altmountUrl: 'http://altmount.example',
+  };
+  assert.equal(dropDeletedSettings(c), true);
+  assert.deepEqual(c, { altmountUrl: 'http://altmount.example' });
 });
 
 // The old Ultimate Fallback group (#332): the Play entry, the Head start and walking on are just how KaijuFlow plays.

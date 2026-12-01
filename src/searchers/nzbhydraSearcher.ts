@@ -19,7 +19,7 @@ import { stripDiacritics, tagSeasonPack, runSeriesPackQueries, buildSeriesPackPa
 import { slog, withSubBuffer } from '../parsers/searchLogger.js';
 import { config } from '../config/index.js';
 import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { userAgent } from '../userAgent.js';
 import { timeIndexerPage } from '../utils/stepTiming.js';
 
 export class NzbhydraSearcher {
@@ -556,14 +556,14 @@ export class NzbhydraSearcher {
   private async doSearch(params: Record<string, string>, paginationOverride?: { enabled: boolean; additionalPages: number }): Promise<(NZBSearchResult & { indexerName: string })[]> {
     try {
       const url = `${this.url}/api`;
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
       // Log full request details (mask API key)
       const logParams = { ...params, apikey: '***' };
       slog(`📤 NZBHydra request: ${url}`);
       slog(`   Params: ${JSON.stringify(logParams)}`);
 
-      const headers: Record<string, string> = { 'User-Agent': userAgent };
+      const headers: Record<string, string> = { 'User-Agent': ua };
       if (this.authHeader) headers['Authorization'] = this.authHeader;
 
       const response = await timeIndexerPage('NZBHydra', 1, () => axios.get(url, {

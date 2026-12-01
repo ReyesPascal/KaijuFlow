@@ -9,7 +9,7 @@ npm run build && npm run build:ui
 systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 bash -c "npm run ui:shots"
 ```
 
-- Shots of every page at 1440 and 390 in light and dark, plus 1280 light and 1920 dark, land in `ui/.shots/` (gitignored), named `<page>-<theme>-<width>.png`, with `summary.json` (content x, overflow, axe per shot). `npm run ui:shots -- /indexers /usenet` shoots only those pages; `-- --out <folder>` writes elsewhere. `-- --signed-in` creates a user through the API and shoots signed in (the token where the app keeps it).
+- Shots of every page at 1440 and 390 in light and dark, plus 1280 light and 1920 dark, land in `ui/.shots/` (gitignored), named `<page>-<theme>-<width>.png`, with `summary.json` (content x, overflow, axe per shot). `npm run ui:shots -- /indexers /usenet` shoots only those pages; `-- --out <folder>` writes elsewhere.
 - The script starts the real server from a throwaway copy of `dist/` and `ui/dist/` with the browser suite's fakes on loopback (`tests/integration/ui/world.mjs`), so it never touches `config/`, the test folder or a test copy. A page that needs a state (a failing indexer, setup half done) sets it up through the world's fakes or the API in the page's own shot step.
 - It needs Playwright's Chromium: `npx playwright install chromium-headless-shell` once.
 
