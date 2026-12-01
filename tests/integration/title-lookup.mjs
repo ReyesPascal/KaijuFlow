@@ -47,11 +47,11 @@ const scenarios = [
     name: 'the stream lists of an anime episode and a foreign film are asked by the names the fakes hold',
     run: async w => withTmdb(w, async () => {
       assert.deepEqual([...w.animeLists.asked].sort(), [...LIST_DOWNLOADS].sort(), 'every offline list came from the fake lists');
-      // Frieren S01E05: Cinemeta names it. (The lists hold its Kitsu title, "Sousou no Frieren", but KaijuFlow does not
-      // find it there: Fribb's real list keeps IMDb ids in a list now, which animeDatabase.ts does not index.)
+      // Frieren S01E05: the lists' Kitsu title, "Sousou no Frieren", names it, Cinemeta's name after it (#398).
       const anime = await asked(w, 'series', 'tt22248376:1:5');
-      assert.deepEqual(anime.names, ['Frieren Beyond Journeys End S01E05', 'Frieren Beyond Journeys End S01', 'Frieren Beyond Journeys End E05'],
-        'the anime episode asked by Cinemeta\'s name');
+      assert.deepEqual(anime.names, ['Sousou no Frieren S01E05', 'Frieren Beyond Journeys End S01E05', 'Sousou no Frieren S01', 'Sousou no Frieren E05',
+        'Frieren Beyond Journeys End S01E05', 'Frieren Beyond Journeys End S01', 'Frieren Beyond Journeys End E05'],
+        'the anime episode asked by its Kitsu title, then Cinemeta\'s name');
       // Parasite (Korean film): TMDB names it.
       const film = await asked(w, 'movie', 'tt6751668');
       assert.ok(film.tmdb.includes('GET /3/find/tt6751668?external_source=imdb_id'), JSON.stringify(film.tmdb));
@@ -67,9 +67,9 @@ const scenarios = [
     name: 'an anime asked by its IMDb id or its Kitsu id is found in Fribb\'s list',
     run: async w => {
       const byImdb = await asked(w, 'series', 'tt22248376:1:3');
-      assert.ok(byImdb.names.length > 0 && byImdb.names.every(n => n.startsWith('Sousou no Frieren')), JSON.stringify(byImdb.names));
+      assert.equal(byImdb.names[0], 'Sousou no Frieren S01E03', 'asked first by the Kitsu title Fribb\'s entry leads to');
       const byKitsu = await asked(w, 'series', 'kitsu:46474:5');
-      assert.ok(byKitsu.names.length > 0 && byKitsu.names.every(n => n.startsWith('Sousou no Frieren')), JSON.stringify(byKitsu.names));
+      assert.ok(byKitsu.names.some(n => n.startsWith('Sousou no Frieren')), JSON.stringify(byKitsu.names));
       return { byImdb, byKitsu };
     },
   },
