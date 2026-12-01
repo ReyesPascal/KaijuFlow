@@ -92,8 +92,9 @@ const scenarios = [
       assert.deepEqual([...w.animeLists.asked].sort(), [...LIST_DOWNLOADS].sort(), 'every offline list came from the fake lists');
       // Frieren S01E05: the lists' Kitsu title, "Sousou no Frieren", names it, Cinemeta's name after it (#398).
       const anime = await asked(w, 'series', 'tt22248376:1:5');
-      assert.deepEqual(anime.names, ['Sousou no Frieren S01E05', 'Frieren Beyond Journeys End S01E05', 'Sousou no Frieren S01', 'Sousou no Frieren E05',
-        'Frieren Beyond Journeys End S01E05', 'Frieren Beyond Journeys End S01', 'Frieren Beyond Journeys End E05'],
+      // Each name also by the episode counted straight through from the first search (#384).
+      assert.deepEqual(anime.names, ['Sousou no Frieren S01E05', 'Frieren Beyond Journeys End S01E05', 'Sousou no Frieren 05', 'Frieren Beyond Journeys End 05',
+        'Sousou no Frieren S01', 'Frieren Beyond Journeys End S01E05', 'Frieren Beyond Journeys End S01'],
         'the anime episode asked by its Kitsu title, then Cinemeta\'s name');
       // Parasite (Korean film): TMDB names it.
       const film = await asked(w, 'movie', 'tt6751668');
@@ -199,11 +200,13 @@ const scenarios = [
     name: 'a long-running anime episode is asked by its absolute number in the first search',
     run: async w => {
       offerNamed(w, 'One Piece S23E24', ['One.Piece.S23E24.1080p.WEB.H264-KFAbs']);
+      const fansub = '[KFSubs] One Piece - 1178 (1080p) [C3D4E5F6].mkv';
+      offerNamed(w, 'One Piece 1178', [fansub]);
       const seen = await searched(w, 'series', 'tt0388629:23:24');
       assert.ok(seen.names.includes('One Piece S23E24'), JSON.stringify(seen.names));
       assert.ok(seen.names.includes('One Piece 1178'), `asked by its absolute number: ${JSON.stringify(seen.names)}`);
       assert.ok(!seen.names.some(n => /\bE1178\b/.test(n)), 'no zero-result fallback for anime');
-      assert.ok(seen.ways['name:main:absolute'], `the absolute way has its search line: ${JSON.stringify(Object.keys(seen.ways))}`);
+      assert.deepEqual(seen.ways['name:main:absolute'], [[fansub, 'sure', 'episode number']], `found by the main name counted straight through: ${JSON.stringify(seen.ways)}`);
       return seen;
     },
   },
