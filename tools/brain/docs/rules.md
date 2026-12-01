@@ -163,10 +163,10 @@ A fix is proved by `brainrun.py drill` on that one title, live, once the fix is 
 
 ### Live Clues only read
 
-Live Clues read Usenet over one read-only connection (STAT, BODY checked in memory) and save nothing but their answers.
+Live Clues read Usenet over one read-only connection (STAT, BODY checked in memory) and may search an indexer through the stand-in, on its own empty store and counted against the allowance, and save nothing but their answers.
 
-- **Why:** #279's standing go covers "any live read-only Clues" (#284).
-- **Enforced by:** `nntp.Usenet`, `clues.py`.
+- **Why:** "yes to all 3" (owner, 2026-11-30), to extending this rule to the indexer searches of the Clue `search-missed-yearless-release` (#320, Case log `nothing-to-play-indexer-page-1ee0d82c`); #279's standing go covers "any live read-only Clues" (#284).
+- **Enforced by:** `nntp.Usenet`, `clues.py`; the searches by `diagnosis.live_searches` and `brainrun.StandinSearch` (#320).
 
 ### What AltMount streams changes only on evidence
 
