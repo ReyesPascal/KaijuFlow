@@ -1956,10 +1956,13 @@ export const playTimeScenarios = [
         const order = `(news server, ms after the first drop: ${JSON.stringify({ retryDrop: to - drops[0].at, asks: nextAsks.map(a => [a.kind, a.asked - drops[0].at, a.closed === undefined ? 'answered' : `cut ${a.closed - drops[0].at}`]) })})`;
         const cut = nextAsks.filter(a => a.closed !== undefined);
         assert.ok(cut.length > 0, `the next Source's check was under way when the retry began: the stop closed its connection under its asks ${order}`);
-        const stopped = Math.min(...cut.map(a => a.closed));
-        assert.ok(stopped <= to, `the checks stopped before the retry read ${order}`);
-        assert.deepEqual(nextAsks.filter(a => a.asked >= stopped && a.asked <= to).map(a => a.id), [], `its check asks nothing while the retry reads ${order}`);
-        assert.ok(nextAsks.some(a => a.asked > to), 'its check runs again after the retry');
+        // By the news server's own order of events (`seq`), not its clock: the retry's drop and the check's next asks can
+        // fall in the same millisecond (#354).
+        const stopped = Math.min(...cut.map(a => a.closedSeq));
+        const retryDropped = drops[1].seq;
+        assert.ok(stopped < retryDropped, `the checks stopped before the retry read ${order}`);
+        assert.deepEqual(nextAsks.filter(a => a.seq > stopped && a.seq < retryDropped).map(a => a.id), [], `its check asks nothing while the retry reads ${order}`);
+        assert.ok(nextAsks.some(a => a.seq > retryDropped), 'its check runs again after the retry');
         assert.equal(w.backend.grabs.filter(g => g.tag === 'retrybad-next').length, 1, 'its check runs again, the Source is not grabbed again');
         // The tools read KaijuFlow only through step lines (#239): the stopped check writes no verdict, only its run
         // after the retry does.
