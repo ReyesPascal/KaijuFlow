@@ -3,11 +3,12 @@ queries asked, read from a check folder as recorded (fixtures/2026-12-01-title-s
 and after runs) and written by a check's ending.
     python3 -I -m unittest discover -s tools/brain -p 'test_searches.py'
 """
+import contextlib
+import io
 import json
 import os
 import unittest
 
-import brainrun
 import indexer_standin
 import searches
 from test_quickcheck import DRAWN, CheckWorld, check_cfg, run_check
@@ -109,6 +110,37 @@ class CheckEndingTest(unittest.TestCase):
         self.assertEqual(visit['queries'], [{'indexer': 'NinjaCentral', 'query': 'imdbid=tt0000001', 'pages': 1,
                                              'answered': 2, 'way': 'id:imdb'}])
         self.assertEqual(len(DRAWN), report.count('Sure Sources: 1 (NinjaCentral 1)'))  # every title, read from raw.json
+
+
+class CommandTest(unittest.TestCase):
+    """`searches.py <folder>`: the section for a folder from before #420, whose report has none; --json for the summaries."""
+
+    def run_main(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = searches.main(list(argv))
+        return code, out.getvalue()
+
+    def test_prints_each_folder_s_section(self):
+        code, out = self.run_main(AFTER, BEFORE)
+        self.assertEqual(code, 0)
+        self.assertIn(f'# {os.path.basename(AFTER)}', out)
+        self.assertIn('Sure Sources: 168 (NinjaCentral 104, DrunkenSlug 64)', out)
+        self.assertIn('| NinjaCentral | q=Your Name. 2017 | 2 | 128 | name:main |', out)
+
+    def test_json_gives_each_title_its_counts_and_queries(self):
+        code, out = self.run_main('--json', AFTER)
+        self.assertEqual(code, 0)
+        [title] = json.loads(out)[os.path.basename(AFTER)]
+        self.assertEqual((title['label'], title['sure'], title['maybe']), ('Your Name.', 168, 18))
+        self.assertEqual(title['sure_sources']['NinjaCentral'], {'sure': 104, 'maybe': 14})
+        self.assertIn({'indexer': 'DrunkenSlug', 'query': 'q=Twoje imie. 2016', 'pages': 1, 'answered': 0,
+                       'way': 'name "Twoje imie."'}, title['queries'])
+
+    def test_a_folder_that_is_not_a_check_is_refused_in_one_sentence(self):
+        code, out = self.run_main(FIXTURES)
+        self.assertEqual(code, 2)
+        self.assertIn('is not a check folder', out)
 
 
 if __name__ == '__main__':

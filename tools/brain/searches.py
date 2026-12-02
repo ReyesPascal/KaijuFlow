@@ -15,7 +15,13 @@ a season pack `name`, and another name whose origin no line gives is `name "<nam
 A check's ending stores both in raw.json (`sure_sources`, `queries`); `read_check` reads a check folder as recorded, and
 for a folder written before #420 works them out from its evidence folders (search lines, stored answers) and its
 stand-in log.
+
+  python3 -I tools/brain/searches.py <check folder> [...] [--json]
+
+prints the section for check folders (one from before #420 too, whose report.md has none); --json gives each title's
+`label`, `sure`, `maybe`, `sure_sources` and `queries`, keyed by folder name, for the before/after summaries.
 """
+import argparse
 import glob
 import json
 import os
@@ -314,3 +320,34 @@ def report_lines(check):
     for v in check.get('visits') or []:
         out += [f"### {v.get('label')}", '', sure_line(v.get('sure_sources')), ''] + query_lines(v.get('queries')) + ['']
     return out
+
+
+def title_json(v):
+    """One visit as --json gives it: its label, its sure and maybe totals (None when not known), per indexer, and queries."""
+    counts = v.get('sure_sources')
+    total = (lambda field: sum(n[field] for n in counts.values())) if counts is not None else (lambda field: None)
+    return {'label': v.get('label'), 'id': v.get('id'), 'sure': total('sure'), 'maybe': total('maybe'),
+            'sure_sources': counts, 'queries': v.get('queries') or []}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Each title's distinct sure Sources and the queries it asked, in check folders.")
+    ap.add_argument('folders', nargs='+', help='check folders (~/kaijuflow-notes/brain-runs/<folder>)')
+    ap.add_argument('--json', action='store_true', help='JSON keyed by folder name, for the before/after summaries')
+    args = ap.parse_args(argv)
+    checks = {}
+    for folder in args.folders:
+        if not os.path.exists(os.path.join(folder, 'raw.json')):
+            print(f'{folder} is not a check folder: it has no raw.json.')
+            return 2
+        checks[os.path.basename(os.path.normpath(folder))] = read_check(folder)
+    if args.json:
+        print(json.dumps({name: [title_json(v) for v in c['visits']] for name, c in checks.items()}, indent=1, ensure_ascii=False))
+    else:
+        for name, c in checks.items():
+            print('\n'.join([f'# {name}', ''] + report_lines(c)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
