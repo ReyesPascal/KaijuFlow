@@ -78,7 +78,7 @@ class CheckPageTest(unittest.TestCase):
 
     def test_the_totals_are_the_reports_and_no_run_words_are_on_it(self):
         html = self.page(check_folder(self.root, '2026-11-24T122253Z-quick-check'))
-        for words in ('1.38 s', 'median of 4 plays with the right video', 'Fallbacks not tested this time',
+        for words in ('1.38 s', 'median of 4 plays with the right video', 'Regenerations not tested this time',
                       '5 titles', 'Quick check'):
             self.assertIn(words, html)
         for retired_word in ('Recording', 'Round', 'baseline', 'previous run', 'warm'):

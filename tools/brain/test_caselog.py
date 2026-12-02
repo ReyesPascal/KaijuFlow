@@ -19,7 +19,7 @@ import caselog
 import clues
 import diagnosis
 import drill
-from test_diagnosis import DEAD_PACK, INDEXER_DOWN, READ_ERROR, SIC, TWO_REFUSALS, casebook_copy, stored_check
+from test_diagnosis import DEAD_PACK, INDEXER_DOWN, READ_ERROR, SIC, TWO_REFUSALS, casebook_copy, stored_check, variant
 from test_evidence import run_failed_check
 from test_quickcheck import read
 from test_settings import tempdir
@@ -95,6 +95,21 @@ class OpensACaseLogTest(unittest.TestCase):
         again = diagnosis.after_check(later, os.path.dirname(later), cases=cases)  # the same check once more: no new occurrence
         self.assertEqual(len(logs(cases)[log['id']]['occurrences']), 2)
         self.assertEqual(again['cases'][0]['occurrences'], 2)
+
+
+class OldNamesTest(unittest.TestCase):
+    def test_a_case_log_fingerprinted_as_a_fallback_before_443_is_joined_by_the_same_regeneration(self):
+        regenerated = variant(self, READ_ERROR, {'outcome': 'played', 'why': '', 'regenerations': 1})
+        _, _, cases, _ = after(self, (regenerated,))
+        [(cid, log)] = logs(cases).items()
+        self.assertTrue(log['fingerprint'].startswith('regeneration | '), log['fingerprint'])
+        caselog.save(os.path.join(cases, cid), dict(log, fingerprint='fallback' + log['fingerprint'][len('regeneration'):]))
+
+        after(self, (regenerated,), cases=cases)
+
+        [(again, log)] = logs(cases).items()
+        self.assertEqual(again, cid)
+        self.assertEqual([o['n'] for o in log['occurrences']], [1, 2])
 
 
 class NewMaskingRulesTest(unittest.TestCase):

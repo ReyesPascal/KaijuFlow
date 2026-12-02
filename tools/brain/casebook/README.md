@@ -16,13 +16,13 @@ An entry starts with front matter between two `---` lines, then the seven sectio
 ---
 id: unscramble-read-error
 title: Unscramble could not read a Scrambled RAR set, so the scrambled original went up and AltMount refused it.
-kind: fallback
+kind: regeneration
 step: unscramble
 whose: KaijuFlow
 status: fixed awaiting proof
 match:
   - rules: 1
-    sign: "fallback | import_wait not ok | *all files failed validation*"
+    sign: "regeneration | import_wait not ok | *all files failed validation*"
 confirm:
   - clue: unscramble-read-error
     answer: yes
@@ -49,14 +49,14 @@ The fields, all ten, in this order (and `accepts`, the one that may be left out,
 |---|---|
 | `id` | The file name without `.md`: lower-case words joined by `-`. |
 | `title` | One plain sentence naming the cause. |
-| `kind` | What the check saw: `fail`, `fallback`, `check miss`, `slow play`, `wrong title`, `nothing to play`. |
+| `kind` | What the check saw: `fail`, `regeneration` (`fallback` before #443), `check miss`, `slow play`, `wrong title`, `nothing to play`. |
 | `step` | The step where the play first went wrong (the cause's step, which can come before the step where it failed): a step-line name ([formats](../docs/formats.md#step-lines-kf-step)), `search` (spec #279) or the old list-time check's `health_batch`. |
 | `whose` | Who can fix it: `KaijuFlow`, `AltMount`, `indexer`, `Usenet`, `test-only` (it only happens in a test: a replayed Recording, the test machine's state), or `unknown` (only while the entry is `open`). A cause that isn't KaijuFlow's gets a workaround, no ticket; a proved KaijuFlow cause whose entry is `open`, `reopened` or `proved fixed` (a comeback) files its fix ticket by itself after the check (#288). |
 | `status` | `open`, `fix in progress`, `fixed awaiting proof` (the fix is merged, no Drill-down has played it yet), `proved fixed`, `reopened`. `proved fixed` and `reopened` claim proof: they need a `confirm` recipe whose every Clue is in the Clue library (`tools/brain/clues.py`). |
 | `match` | The signs Diagnosis looks a failure up by, each with `rules` (the masking rules' version it is written against) and `sign`, a fingerprint pattern `<kind> \| <step> ok\|not ok \| <reason>`: the kind, the last step line and whether it was ok (a failed Source's first prepare step that was not ok; the list's own lines, the play's events and Kaiju Search's `search` lines are no step; a slow play's is the played Source's last step line, `first_byte ok`, and its reason `most time in <step>`: the played Source's step that took the most time, rules 2; a sign `*` there for a cause outside those steps, the list or the machine), and the `play_failed` reason with its variable parts masked. `*` stands for anything (a whole part, or inside the reason). A match only orders the leads. |
 | `confirm` | The confirming test: a recipe of Clues, each a `clue` name with the `answer` (`yes` or `no`) that proves the cause on this failure's own evidence. Until a Clue is built the recipe names the Clue it will need. An old cause whose evidence is gone says `none (no evidence kept)`. |
 | `fix` | The ticket and PR, the workaround for a cause that isn't KaijuFlow's, or `none yet`. |
-| `accepts` | Optional. `nothing to play`: the fix ticket's acceptance counts a Drill-down that ends with nothing to play as a pass (#362). The [Drill-down](../docs/formats.md#drill-down) then marks the entry `proved fixed` when its play's only failure is nothing to play, every Source KaijuFlow looked at failed its check: no Source failed after its check (no failed AltMount import), no fallback, no check miss, no slow play (indexers down is no pass: nothing was searched). Any other failure still reopens it. Give it only when the fix ticket's acceptance says so. |
+| `accepts` | Optional. `nothing to play`: the fix ticket's acceptance counts a Drill-down that ends with nothing to play as a pass (#362). The [Drill-down](../docs/formats.md#drill-down) then marks the entry `proved fixed` when its play's only failure is nothing to play, every Source KaijuFlow looked at failed its check: no Source failed after its check (no failed AltMount import), no Regeneration, no check miss, no slow play (indexers down is no pass: nothing was searched). Any other failure still reopens it. Give it only when the fix ticket's acceptance says so. |
 | `seen` | Every occurrence: `check` (the run or check folder, or what is left of it), `title`, `play` (which press, or the evidence folder Diagnosis proved it in; optional), `date` (`YYYY-MM-DD`), `rules` (the masking rules' version Diagnosis matched it with; optional, absent on the converted ones). The index counts them and gives the first and last date. Diagnosis adds an occurrence only when the entry's confirming test passed on that failure (`diagnosis.py record`, [formats](../docs/formats.md#diagnosis)). |
 
 Values are plain text, or a JSON string in double quotes when they hold a `#`, a `: `, or start with a sign YAML reads otherwise (`"`, `[`, `-`, `*` and the like); the check names the line that needs quotes. The front matter is a small subset of YAML: `field: value`, and lists under `field:` whose items are a value (`  - value`) or `key: value` pairs (`  - key: value`, then `    key: value`).
@@ -71,4 +71,4 @@ Lines that look like a cause and are not; the sweep's notes for Diagnosis (draft
 - **"First segment has no data" is not a sign.** AltMount prints this WARN for dozens of files at the start of every run (for example `MWin1vsbfNbX4YaMqVvQmrzikUi8qcM9.7z.003`, par2 files) for sets that play. #219's findings named it as a sign; the real cause was [unscramble-read-error](unscramble-read-error.md) (E2).
 - **"Skipping RAR archive group with missing volume(s)" with `first_file=<hash>.10`** means AltMount got a number-named set out of order. KaijuFlow's `unscramble` step for the same title tells which: `read-error` ([unscramble-read-error](unscramble-read-error.md)), `timeout` ([unscramble-timeout-shared-connections](unscramble-timeout-shared-connections.md)), or a RAR4 set ([scrambled-rar4-set](scrambled-rar4-set.md)) (E3).
 - **"Retrying inconclusive fast-fail STATs ... context deadline exceeded"** shows in most runs of AltMount's log with no failed play beside it (E4).
-- **A fallback hides a check miss.** [unscramble-read-error](unscramble-read-error.md) and [no-extension-file-passed](no-extension-file-passed.md) are both Sources the check passed and AltMount refused; a run's count shows them only as fallbacks, or, for the second, not at all (E5).
+- **A Regeneration hides a check miss.** [unscramble-read-error](unscramble-read-error.md) and [no-extension-file-passed](no-extension-file-passed.md) are both Sources the check passed and AltMount refused; a run's count shows them only as Regenerations, or, for the second, not at all (E5).

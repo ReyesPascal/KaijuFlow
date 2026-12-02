@@ -16,13 +16,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ENTRY = """---
 id: unscramble-read-error
 title: Unscramble could not read the set, so the scrambled original went up and AltMount refused it.
-kind: fallback
+kind: regeneration
 step: unscramble
 whose: KaijuFlow
 status: fixed awaiting proof
 match:
   - rules: 1
-    sign: "fallback | import_wait not ok | *all files failed validation*"
+    sign: "regeneration | import_wait not ok | *all files failed validation*"
 confirm:
   - clue: unscramble-read-error
     answer: yes
@@ -42,7 +42,7 @@ seen:
 
 ## What the viewer saw
 
-A fallback: video from the next Source, 2 to 8 s late.
+A Regeneration: video from the next Source, 2 to 8 s late.
 
 ## Signs
 
@@ -93,8 +93,8 @@ class IndexTest(unittest.TestCase):
             'id': 'unscramble-read-error',
             'file': 'unscramble-read-error.md',
             'title': 'Unscramble could not read the set, so the scrambled original went up and AltMount refused it.',
-            'kind': 'fallback', 'step': 'unscramble', 'whose': 'KaijuFlow', 'status': 'fixed awaiting proof',
-            'match': [{'rules': 1, 'sign': 'fallback | import_wait not ok | *all files failed validation*'}],
+            'kind': 'regeneration', 'step': 'unscramble', 'whose': 'KaijuFlow', 'status': 'fixed awaiting proof',
+            'match': [{'rules': 1, 'sign': 'regeneration | import_wait not ok | *all files failed validation*'}],
             'confirm': [{'clue': 'unscramble-read-error', 'answer': 'yes'},
                         {'clue': 'altmount-missing-volumes', 'answer': 'yes'}],
             'occurrences': 2, 'first_seen': '2026-11-23', 'last_seen': '2026-11-23',
@@ -147,7 +147,7 @@ BROKEN = {
     'an unknown field': (ENTRY.replace('fix: ', 'ticket: "#245"\nfix: '),
                          'unscramble-read-error.md: the fields must be id, title, kind, step, whose, status, match, '
                          'confirm, fix, seen in that order (accepts may follow fix) (unknown ticket)'),
-    'fields out of order': (ENTRY.replace('kind: fallback\nstep: unscramble\n', 'step: unscramble\nkind: fallback\n'),
+    'fields out of order': (ENTRY.replace('kind: regeneration\nstep: unscramble\n', 'step: unscramble\nkind: regeneration\n'),
                             'unscramble-read-error.md: the fields must be id, title, kind, step, whose, status, match, '
                             'confirm, fix, seen in that order (accepts may follow fix)'),
     'accepts before fix': (ENTRY.replace('fix: ', 'accepts: nothing to play\nfix: '),
@@ -166,13 +166,13 @@ BROKEN = {
                                'indexer, Usenet, test-only, unknown'),
     'whose unknown on a fixed entry': (ENTRY.replace('whose: KaijuFlow', 'whose: unknown'),
                                        'unscramble-read-error.md: whose unknown is only for an open entry'),
-    'a kind outside the list': (ENTRY.replace('kind: fallback', 'kind: crash'),
-                                "unscramble-read-error.md: kind 'crash' is not one of: fail, fallback, check miss, "
+    'a kind outside the list': (ENTRY.replace('kind: regeneration', 'kind: crash'),
+                                "unscramble-read-error.md: kind 'crash' is not one of: fail, regeneration, check miss, "
                                 'slow play, wrong title, nothing to play'),
     'a step that is no step line': (ENTRY.replace('step: unscramble', 'step: unpack'),
                                     "unscramble-read-error.md: step 'unpack' is not one of: " + ', '.join(casebook.STEPS)),
-    'a sign without three parts': (ENTRY.replace('fallback | import_wait not ok | ', 'fallback | '),
-                                   "unscramble-read-error.md: sign 'fallback | *all files failed validation*' must be "
+    'a sign without three parts': (ENTRY.replace('regeneration | import_wait not ok | ', 'regeneration | '),
+                                   "unscramble-read-error.md: sign 'regeneration | *all files failed validation*' must be "
                                    '`<kind> | <step> ok|not ok | <reason>`'),
     'a sign whose step says neither ok nor not ok': (ENTRY.replace('import_wait not ok', 'import_wait failed'),
                                                      "unscramble-read-error.md: sign step 'import_wait failed' must be "
@@ -197,7 +197,7 @@ BROKEN = {
                            'unscramble-read-error.md: the sections must be What the viewer saw, Signs, Cause, How it was '
                            'proved, Ruled out, Fix, History in that order (found: What the viewer saw, Signs, Cause, '
                            'How it was proved, Fix, History)'),
-    'an empty section': (ENTRY.replace('A fallback: video from the next Source, 2 to 8 s late.\n', ''),
+    'an empty section': (ENTRY.replace('A Regeneration: video from the next Source, 2 to 8 s late.\n', ''),
                          "unscramble-read-error.md: section 'What the viewer saw' is empty"),
     'text before the first section': (ENTRY.replace('---\n\n## What', '---\n\nSome words.\n\n## What'),
                                       'unscramble-read-error.md: text before the first section'),
@@ -215,7 +215,7 @@ class FormatTest(unittest.TestCase):
                 self.assertEqual(casebook.problems(folder, clues=set()), [problem])
 
     def test_the_index_command_refuses_a_casebook_with_a_broken_entry(self):
-        folder = casebook_with({'unscramble-read-error.md': ENTRY.replace('kind: fallback', 'kind: crash')}, index=False)
+        folder = casebook_with({'unscramble-read-error.md': ENTRY.replace('kind: regeneration', 'kind: crash')}, index=False)
         self.addCleanup(shutil.rmtree, folder, True)
         with self.assertRaises(casebook.FormatError):
             casebook.write_index(folder)

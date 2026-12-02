@@ -32,8 +32,33 @@ CAUSES = [('indexer_limit', 'Indexer limit'), ('backend_rejection', 'Backend rej
 SEARCH_STEPS = ('indexer_page', 'health_batch')
 # The stream list's own lines (#249): the whole request with a trace of the process (`list`), then its parts. They carry
 # `ref` like the search-side lines and are kept by it.
-LIST_STEPS = ('list', 'list_filter', 'list_sort', 'list_build', 'fallback_group', 'head_start')
-REF_STEPS = SEARCH_STEPS + LIST_STEPS
+LIST_STEPS = ('list', 'list_filter', 'list_sort', 'list_build', 'regeneration_group', 'head_start')
+# Upstream's fallback is Regeneration since #443 (GLOSSARY: Regeneration). A record from before it keeps the old words:
+# the step line `fallback_group`, the kind `fallback` (Diagnosis, evidence.json's kept_because, a Case log's
+# fingerprint) and an outcome's count `fallbacks`. The tools read them as the new ones.
+OLD_NAMES = {'fallback_group': 'regeneration_group', 'fallback': 'regeneration'}
+REF_STEPS = SEARCH_STEPS + LIST_STEPS + tuple(k for k, v in OLD_NAMES.items() if v in LIST_STEPS)
+
+
+def current_name(name):
+    """A step or kind name as the tools name it now: an old name (OLD_NAMES) read as its new one."""
+    return OLD_NAMES.get(name, name)
+
+
+def step_name(s):
+    """A step line's step, an old name read as its new one (OLD_NAMES)."""
+    return current_name(s.get('step'))
+
+
+def current_fingerprint(fingerprint):
+    """A fingerprint (`<kind> | <where> | <reason>`) with an old kind read as its new one (OLD_NAMES)."""
+    kind, sep, rest = (fingerprint or '').partition(' | ')
+    return current_name(kind) + sep + rest if sep else fingerprint
+
+
+def judged_regenerations(outcome):
+    """How many Regenerations a judged play had (`regenerations`; `fallbacks` in a check from before #443)."""
+    return outcome.get('regenerations', outcome.get('fallbacks')) or 0
 PLAY_CHECK = 'play_check'  # one line per Source the Play-time check checked (#190): Best checks several, a list entry one
 
 COLUMN_HELP = {
@@ -59,11 +84,11 @@ COLUMN_HELP = {
                 'indexer took when it was recorded; indexers are asked at the same time, so the slowest one counts). '
                 '"-" means no stand-in log line was matched to the visit; 0 means the replay wait was off.',
     "Side's own work": 'Search minus Indexers: what the side itself added to the list time (health checks, merging, its own requests).',
-    'Top pick plays': 'titles whose top pick played, out of the titles in the round: on the first try or after a fallback. A '
+    'Top pick plays': 'titles whose top pick played, out of the titles in the round: on the first try or after a Regeneration. A '
                       'top pick that failed only because a request was not recorded is left out of both numbers (see Not recorded).',
-    'Fallback': 'titles where video arrived only after the top pick\'s own import failed (the side fell back to another Source '
-                'or to a file it already held). They count as played (#185), with the seconds the fallback took in their '
-                'title to video.',
+    'Regeneration': 'titles where video arrived only after the top pick\'s own import failed (the side came back on another '
+                    'Source or on a file it already held). They count as played (#185), with the seconds the Regeneration '
+                    'took in their title to video.',
     'Indexer limit': 'failures caused by an indexer saying its limit was reached (such a run is stopped, so this '
                      'should stay 0 in a finished run).',
     'Backend rejection': 'failures where the Backend (AltMount) refused or could not import the NZB, or took the import '
@@ -79,19 +104,19 @@ COLUMN_HELP = {
             'did not play it is the size the side states in its list, marked "listed": the indexer\'s figure for the post, '
             'not the measured size of the file (KaijuFlow counts it in GB of 1024 x 1024 x 1024 bytes).',
     'Sources': 'how many Sources the side listed (KaijuFlow\'s Best entry is none, #190).',
-    'Result': '"plays" when the top pick delivered video on the first try; "played after N fallbacks, S s extra" when video '
+    'Result': '"plays" when the top pick delivered video on the first try; "played after N Regenerations, S s extra" when video '
               'arrived only after N imports failed, the top pick\'s own among them, and S seconds is what those imports took; '
               'otherwise the failure kind and a short note.',
 }
 SHARED_COLS = ['Side', 'Run', 'Search', 'Indexers', "Side's own work", 'NZB fetch', 'Import', 'First byte']
 EXTRA_COLS = ['Side', 'Run', 'Indexer wait', 'Health checks', 'Unscramble', 'Backend probe']
-FAIL_COLS = ['Side', 'Run', 'Top pick plays', 'Fallback'] + [c for _, c in CAUSES]
+FAIL_COLS = ['Side', 'Run', 'Top pick plays', 'Regeneration'] + [c for _, c in CAUSES]
 TITLE_COLS = ['Title', 'Side', 'Run', 'Top pick', 'Size', 'Sources', 'Search', 'First byte', 'Result']
 # A run on a tagged title list (#167) shows each title's list and its title to video too; a run without tags shows neither.
 LIST_COLUMN_HELP = {
     'List': 'the title list the title is on: easy (popular, well kept) or hard (older releases, takedown-prone shows, less '
             'popular titles).',
-    'Title to video': 'seconds from asking for the title until video arrived: Search plus First byte, a fallback\'s seconds '
+    'Title to video': 'seconds from asking for the title until video arrived: Search plus First byte, a Regeneration\'s seconds '
                       'included. "-" for a fail: no video.',
 }
 TAGGED_TITLE_COLS = ['Title', 'List', 'Side', 'Run', 'Top pick', 'Size', 'Sources', 'Search', 'First byte', 'Title to video',
@@ -441,7 +466,7 @@ def top_pick(v):
 
     name: the release name where KaijuFlow's step lines give it (`read_play`), otherwise the text the side showed for the
     Source in its list. size: bytes of the file as the Backend served it, only when the top pick played (a failed play serves
-    the failure video, and a fallback another file, whose size says nothing about the Source). listed: the size the list
+    the failure video, and a Regeneration another file, whose size says nothing about the Source). listed: the size the list
     text states, or None. KaijuFlow, upstream and AltMount direct all write it after a disk sign ("... 💾 95.01
     GB 🔊 DTS-HD MA ...", "... 💾 4.05 GB 🌐 ninja"); common.play_stream reads it from the whole text (`listed_size`), and a record made before that is read
     from the 140 characters of text it kept.
@@ -452,7 +477,7 @@ def top_pick(v):
     first = tries[0]
     text = str(first.get('title') or '')
     return {'name': v.get('played_source') or text or None,
-            'size': first.get('size') if first.get('plays') and first.get('size') and not fallbacks(v) else None,
+            'size': first.get('size') if first.get('plays') and first.get('size') and not regenerations(v) else None,
             'listed': first.get('listed_size') or common.listed_size(text)}
 
 
@@ -475,50 +500,51 @@ def pick_imports(v):
     return mine if mine or v.get('played_source') else imports[:1]
 
 
-def fallbacks(v):
-    """How many imports failed in a visit that served video only after its top pick's own import failed (a fallback, such as
-    KaijuFlow's Play entry); 0 for a first-try play and for a visit that served no video."""
+def regenerations(v):
+    """How many imports failed in a visit that served video only after its top pick's own import failed (a Regeneration,
+    such as KaijuFlow's Play entry's); 0 for a first-try play and for a visit that served no video."""
     if not v.get('ok') or not any(i.get('ok') is False for i in pick_imports(v)):
         return 0
     return sum(1 for i in v.get('imports') or [] if i.get('ok') is False)
 
 
-def fallback_s(v):
-    """The seconds a fallback added to its visit's title to video (#185): what the visit's failed imports took, added up.
-    None for a visit that is no fallback, or when a failed import's time is not known."""
-    secs = [i.get('seconds') for i in v.get('imports') or [] if i.get('ok') is False] if fallbacks(v) else [None]
+def regeneration_s(v):
+    """The seconds a Regeneration added to its visit's title to video (#185): what the visit's failed imports took, added
+    up. None for a visit that is no Regeneration, or when a failed import's time is not known."""
+    secs = [i.get('seconds') for i in v.get('imports') or [] if i.get('ok') is False] if regenerations(v) else [None]
     return None if any(s is None for s in secs) else round(sum(secs), 3)
 
 
-def fallback_count(visits, side, lst=None):
-    """How many of one side's plays fell back, every round of one list (or every title) together (spec #183)."""
-    return sum(1 for v in visits if v['side'] == side and lst in (None, v.get('list')) and fallbacks(v))
+def regeneration_count(visits, side, lst=None):
+    """How many of one side's plays regenerated, every round of one list (or every title) together (spec #183)."""
+    return sum(1 for v in visits if v['side'] == side and lst in (None, v.get('list')) and regenerations(v))
 
 
-def fallback_total_s(visits, side, lst=None):
-    """The seconds one side's fallbacks added, every round of one list (or every title) together (owner, 2026-11-20, #187):
-    fallback_s of each fallback, added up; 0 when nothing fell back. None when one fallback's extra seconds are not known:
-    unknown, never counted as 0."""
-    secs = [fallback_s(v) for v in visits if v['side'] == side and lst in (None, v.get('list')) and fallbacks(v)]
+def regeneration_total_s(visits, side, lst=None):
+    """The seconds one side's Regenerations added, every round of one list (or every title) together (owner, 2026-11-20,
+    #187): regeneration_s of each Regeneration, added up; 0 when nothing regenerated. None when one Regeneration's extra
+    seconds are not known: unknown, never counted as 0."""
+    secs = [regeneration_s(v) for v in visits if v['side'] == side and lst in (None, v.get('list')) and regenerations(v)]
     return None if any(s is None for s in secs) else round(sum(secs), 3)
 
 
-def fallback_text(v):
-    """'played after 1 fallback, 2.50 s extra': a fallback as the report and `check` name it (the extra seconds left out
-    when they are not known)."""
-    n, extra = fallbacks(v), fallback_s(v)
-    return f"played after {n} fallback{'' if n == 1 else 's'}" + ('' if extra is None else f', {extra:.2f} s extra')
+def regeneration_text(v):
+    """'played after 1 Regeneration, 2.50 s extra': a Regeneration as the report and `check` name it (the extra seconds
+    left out when they are not known)."""
+    n, extra = regenerations(v), regeneration_s(v)
+    return f"played after {plural(n, 'Regeneration')}" + ('' if extra is None else f', {extra:.2f} s extra')
 
 
 def plays(v):
-    """Whether a visit's play gave video, on the first try or after a fallback. A fallback counts as played
+    """Whether a visit's play gave video, on the first try or after a Regeneration. A Regeneration counts as played
     (#185). Since #190 a round plays the Best entry: video from the first healthy Source counts as played, and a Source
-    AltMount refused before it is a fallback; fallbacks() and fallback_s() say how many and how slow (rules.md)."""
+    AltMount refused before it is a Regeneration; regenerations() and regeneration_s() say how many and how slow
+    (rules.md)."""
     return bool(v.get('ok'))
 
 
 def title_to_video(v):
-    """Seconds from asking for the title until video arrived (#167): the list time plus the start time, a fallback's seconds
+    """Seconds from asking for the title until video arrived (#167): the list time plus the start time, a Regeneration's seconds
     included. None for a fail (no video: GLOSSARY.md, "a fail has no title-to-video time") and without both times."""
     if not plays(v) or v.get('list_s') is None or v.get('start_s') is None:
         return None
@@ -924,7 +950,7 @@ def side_time(visits, side, phase, what, lst=None):
 def side_fails(visits, side, phase=None, rnd=None, lst=None):
     """How many of one side's counted top picks failed (#167): every round, one phase or one round; every title, or the
     titles of one list. A fail is a top pick that gave no video: the failure video, a refusal or an error (video after a
-    fallback is played, #185). Each visit counts on its own, so a cold fail stays a fail when the warm play after it works."""
+    Regeneration is played, #185). Each visit counts on its own, so a cold fail stays a fail when the warm play after it works."""
     played, counted = _plays(visits, side, phase, rnd, lst)
     return counted - played
 
@@ -1045,8 +1071,8 @@ def tagged(visits):
 
 LISTS = common.LISTS
 LIST_SECTION = '## Fails and title to video per list'
-LIST_HELP = ('Fails = plays whose top pick gave no video: the failure video, a refusal or an error. Video after a fallback '
-             '("played after N fallbacks") is played, not a fail, and its extra seconds are in its title to video (#185). '
+LIST_HELP = ('Fails = plays whose top pick gave no video: the failure video, a refusal or an error. Video after a Regeneration '
+             '("played after N Regenerations") is played, not a fail, and its extra seconds are in its title to video (#185). '
              '"1 title failed · 2 of 20 plays" names the titles with a failed '
              'play and the failed plays out of the plays of the list in the phase, then each round. A warm play that works '
              'after a cold fail is a warm play; the cold fail stays a fail. Title to video = seconds from asking for the title '
@@ -1113,7 +1139,7 @@ def render_report(run, changes, opening=None):
             causes = [classify_failure(v) for v in vs]
             counted = _counted(vs)
             fail.append([SIDE_NAMES[s], lab, f"{sum(1 for v in counted if plays(v))} of {len(counted)}",
-                         sum(1 for v in vs if fallbacks(v))] + [sum(1 for c in causes if c == k) for k, _ in CAUSES])
+                         sum(1 for v in vs if regenerations(v))] + [sum(1 for c in causes if c == k) for k, _ in CAUSES])
     lines += ['## Steps every side shares', ''] + _table(SHARED_COLS, shared) + [''] + _defs(SHARED_COLS) + ['']
     lines += ['## Extras (steps only some sides have)', ''] + _table(EXTRA_COLS, extra) + [''] + _defs(EXTRA_COLS[2:]) + ['']
     lines += list_section(run)
@@ -1127,7 +1153,7 @@ def render_report(run, changes, opening=None):
                         continue
                     m = visit_metrics(v)
                     cause = classify_failure(v)
-                    res = (fallback_text(v) if fallbacks(v) else 'plays') if plays(v) else failed_result(v, cause)
+                    res = (regeneration_text(v) if regenerations(v) else 'plays') if plays(v) else failed_result(v, cause)
                     if lists:
                         rows.append([t, v.get('list') or '-', SIDE_NAMES[s], _run_label(phase, rnd)] + _pick_cells(top_pick(v))
                                     + [v.get('sources', '-'), _cell(m['search_s']), _cell(m['start_s']),
@@ -1147,7 +1173,7 @@ def render_report(run, changes, opening=None):
 # Each figure: (column, help, read from a visit). Milliseconds unless the column says otherwise.
 def _step_field(name, field='ms'):
     def read(v):
-        mine = [s for s in v.get('steps', []) if s.get('step') == name and s.get('ref') == v.get('id')]
+        mine = [s for s in v.get('steps', []) if step_name(s) == name and s.get('ref') == v.get('id')]
         return mine[0].get(field) if mine else None
     return read
 
@@ -1164,9 +1190,9 @@ LIST_WORK = [
     ('Filters', 'dead marks and the user\'s filters (`list_filter`), the sort left out.', _step_field('list_filter')),
     ('Sort', 'the sort (`list_sort`).', _step_field('list_sort')),
     ('Build', 'building the Streams (`list_build`), the group write included.', _step_field('list_build')),
-    ('Group write', 'writing the list\'s fallback group, which saves every group held to disk (`fallback_group`).',
-     _step_field('fallback_group')),
-    ('Groups held', 'how many fallback groups that write saved.', _step_field('fallback_group', 'groups')),
+    ('Group write', 'writing the list\'s Regeneration group, which saves every group held to disk (`regeneration_group`; '
+                    '`fallback_group` before #443).', _step_field('regeneration_group')),
+    ('Groups held', 'how many Regeneration groups that write saved.', _step_field('regeneration_group', 'groups')),
     ('Head start', 'starting the Head start, the part that runs before the answer (`head_start`).', _step_field('head_start')),
     ('CPU', 'KaijuFlow\'s process CPU time during the request, its other work at the same time included (`list` line).',
      _step_field('list', 'cpu_ms')),
