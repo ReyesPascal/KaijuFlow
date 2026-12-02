@@ -161,6 +161,42 @@
       "last_seen": "2026-11-15"
     },
     {
+      "id": "damaged-post-past-check-sample",
+      "file": "damaged-post-past-check-sample.md",
+      "title": "A checked Source was damaged on Usenet in places the play-time check's 3-article sample did not reach, and AltMount's fast-fail check refused it.",
+      "kind": "check miss",
+      "step": "play_check",
+      "whose": "Usenet",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "check miss | import_wait not ok | AltMount could not process the Source: {\"error\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"details\":\"\",\"message\":\"fast-fail segment check failed: no regular files were successfully processed (all files failed v"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "check-passed-source",
+          "answer": "yes"
+        },
+        {
+          "clue": "played-source-unchecked",
+          "answer": "no"
+        },
+        {
+          "clue": "altmount-fast-fail-refused",
+          "answer": "yes"
+        },
+        {
+          "clue": "articles-missing",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
+    },
+    {
       "id": "eeaao-slow-start",
       "file": "eeaao-slow-start.md",
       "title": "Everything Everywhere All at Once starts slowly, with no fallback, and nobody knows why.",

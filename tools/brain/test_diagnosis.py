@@ -212,6 +212,7 @@ RECIPE_CAPTURES = [
     ('yearless-pack-of-another-show', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),
     ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
     ('native-name-keeps-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),
+    ('damaged-post-past-check-sample', PANS_CHECK, FRAMESTOR_7Z, DEAD_PACK, TWILIGHT),
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
@@ -232,6 +233,12 @@ class SameNameRefusalTest(unittest.TestCase):
         f = next(f for f in diagnosis.failures(ev) if f['release'] == FRAMESTOR_7Z)
         self.assertEqual(diagnosis.fingerprint(f, ev, diagnosis.load_rules()), diagnosis.fingerprint(
             *reversed(failure_of(PANS_CHECK, FRAMESTOR_7Z)), diagnosis.load_rules()))
+
+    def test_the_entrys_recipe_proves_the_cause_on_the_drill_down_too(self):
+        lead = dict(next(e for e in diagnosis.load_index() if e['id'] == 'damaged-post-past-check-sample'),
+                    sign='*', sign_rules=1)
+        ev, f = failure_of(PANS_DRILL, FRAMESTOR_7Z)
+        self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], 'proved')
 
     def test_its_failed_sources_entry_says_import(self):
         ev = evidence.read(PANS_DRILL)
