@@ -24,7 +24,7 @@ import nntp
 import yenc
 from test_evidence import CHECK, FailedPlayWorld
 from test_quickcheck import DRAWN, CheckWorld, check_cfg, read, run_check
-from test_diagnosis import (BLOOM, CTRLHD, DEAD_PACK, GHOST, HEAVENS, HHWEB, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
+from test_diagnosis import (BLOOM, CTRLHD, DEAD_PACK, GHOST, HEAVENS, HHWEB, IMPORT_STALL, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
                             WIRE_S0407, casebook_copy)
 from test_search_ping import WRONG_KEY, captured, free_port
 from test_settings import SECRET, make_copies, put_limits, tempdir
@@ -258,6 +258,45 @@ class EpisodeNameUnreadTest(unittest.TestCase):
         got = self.ask(listed='"[Show \\"Pilot\\" \\xff S0407.mkv]"')
         self.assertEqual(got['answer'], 'yes', got['facts'])
         self.assertTrue(got['facts'][1].startswith('Show "Pilot" \xff S0407.mkv names'), got['facts'])
+
+
+class ImportStalledOnStatsTest(unittest.TestCase):
+    """altmount-import-stalled-on-stats on The Closer's capture (fixtures/2026-12-02-import-stall/): the play regenerated
+    because KaijuFlow gave up on the 4.96 GB NTb import at 15 s while AltMount's fast-fail STATs waited on the provider;
+    AltMount finished it 2.3 s later. Its lines changed to the edge cases the captures do not hold."""
+    NTB = 'The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb'
+    STALL = ('Retrying inconclusive fast-fail STATs', 'Fast-fail release probe proceeding with unverified stragglers')
+
+    def ask(self, release=None, drop=()):
+        ev = evidence.read(IMPORT_STALL)
+        ev.am_lines = [line for line in ev.am_lines if not any(d in line for d in drop)]
+        return clues.run('altmount-import-stalled-on-stats', ev, {'release': release, 'kind': 'regeneration'})
+
+    def test_the_regenerations_timed_out_source_is_found_and_its_stall_and_late_end_given(self):
+        got = self.ask()
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        text = '\n'.join(got['facts'])
+        self.assertIn(self.NTB, text)
+        self.assertIn('context deadline exceeded', text)
+        self.assertIn('unverified stragglers', text)
+        self.assertIn('2.3 s after KaijuFlow gave up', text)
+        self.assertIn('queued 17.3 s', text)
+
+    def test_a_failure_naming_the_source_is_asked_about_it(self):
+        self.assertEqual(self.ask(release=self.NTB)['answer'], 'yes')
+
+    def test_a_slow_import_with_no_stat_stall_answers_no(self):
+        got = self.ask(drop=self.STALL)
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn('no fast-fail STAT', '\n'.join(got['facts']))
+
+    def test_an_import_with_no_end_in_the_log_cannot_tell(self):
+        got = self.ask(drop=('msg="Successfully processed queue item" component=importer-service queue_id=6',))
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+
+    def test_a_source_whose_import_did_not_time_out_cannot_tell(self):
+        got = self.ask(release='The.Closer.2005.S04E04.1080p.AMZN.Webrip.DDP5.1.x265.Vialle')
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
 
 
 class PackLacksEpisodeTest(unittest.TestCase):

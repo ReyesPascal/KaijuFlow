@@ -442,6 +442,73 @@ def altmount_refused_import(evidence, failure):
     return YES, facts + item['reasons']
 
 
+STAT_STALL = ('msg="Retrying inconclusive fast-fail STATs"', 'msg="Fast-fail release probe proceeding with unverified stragglers"')
+IMPORT_ENDS = ('Successfully processed queue item', 'Processing failed', 'Item failed')
+PROCESSING = 'msg="Processing file"'
+
+
+def _gave_up_on(evidence, failure):
+    """The Sources whose import KaijuFlow gave up on (a failed import_wait), each with its last such line: the failure's
+    own Source, or for a failure that names none (a Regeneration) every one of the play's."""
+    failed = [s for s in evidence.steps if s.get('step') == 'import_wait' and not s.get('ok') and s.get('title')]
+    if failure.get('release'):
+        failed = [s for s in failed if s['title'] == failure['release']]
+    return list({s['title']: s for s in failed}.items())
+
+
+def _stalled(evidence, release, gave_up):
+    """(answer, facts) for one Source KaijuFlow gave up on at its import_wait line `gave_up`."""
+    end_t = br.parse_ts(gave_up['t'])
+    start_t = end_t - datetime.timedelta(milliseconds=(gave_up.get('ms') or 0) + 1000)
+    lines = evidence.am_lines
+    queued = [i for i, line in enumerate(lines) if QUEUED in line and release + '.nzb' in line
+              and _ts(line) is not None and start_t <= _ts(line) <= end_t]
+    if not queued:
+        return CANT, [step_text(gave_up), f"AltMount's log has no queue line for {release} before KaijuFlow gave up"]
+    at = queued[-1]
+    qid = QUEUE_ID.search(lines[at]).group(1)
+    stall, end, probing = [], None, True
+    for line in lines[at + 1:]:
+        q, msg = QUEUE_ID.search(line), (MSG.search(line) or [None, ''])[1]
+        if q and q.group(1) == qid and msg in IMPORT_ENDS:
+            end = line
+            break
+        if QUEUED in line or (PROCESSING in line and release + '.nzb' in line):
+            probing = False  # its probe is over, or another item's STATs may follow: none after this are its own
+        if probing and any(m in line for m in STAT_STALL):
+            stall.append(line)
+    facts = [step_text(gave_up), lines[at]]
+    if end is None:
+        return CANT, facts + [f"AltMount's log has no end for queue item {qid}"]
+    if 'Successfully processed queue item' not in end:
+        e = ERROR_FIELD.search(end)
+        return NO, facts + [end, 'AltMount refused the import' + (f': {e.group(1)}' if e else '')]
+    late = (_ts(end) - end_t).total_seconds()
+    took = (_ts(end) - _ts(lines[at])).total_seconds()
+    if late <= 0:
+        return NO, facts + [end, f'AltMount finished {-late:.1f} s before KaijuFlow gave up: not a slow import']
+    if not stall:
+        return NO, facts + [end, f'queued {took:.1f} s in all, {late:.1f} s after KaijuFlow gave up, with no fast-fail '
+                                 "STAT retry or unverified straggler in its probe: slow for another reason"]
+    return YES, facts + stall[:2] + [end, f'AltMount finished {late:.1f} s after KaijuFlow gave up (queued {took:.1f} s '
+                                          f'in all); its fast-fail STATs waited on the provider ({len(stall)} line'
+                                          f"{'s' if len(stall) != 1 else ''})"]
+
+
+@clue('altmount-import-stalled-on-stats', "Did AltMount's import of a Source KaijuFlow gave up on (its import_wait "
+      'timed out) stall in its fast-fail STATs, the provider slow to answer, and finish after KaijuFlow gave up?')
+def altmount_import_stalled_on_stats(evidence, failure):
+    sources = _gave_up_on(evidence, failure)
+    if not sources:
+        who = failure.get('release') or 'the play'
+        return CANT, [f'no failed import_wait line for {who}: KaijuFlow gave up on no import']
+    answers = [(release, *_stalled(evidence, release, line)) for release, line in sources]
+    for want in (YES, NO):
+        hit = next((a for a in answers if a[1] == want), None)
+        if hit:
+            return want, hit[2]
+    return CANT, answers[-1][2]
+
 NO_EPISODE = 'msg="No media file in Stremio release matched the requested episode"'
 # slog quotes a value only when it holds a space, = or " (then with Go's escapes): `available_files=[a.mkv]` for one file
 WANTED = re.compile(r'\bseason=(\d+) episode=(\d+) available_files=("(?:[^"\\]|\\.)*"|\[[^\]]*\])')
