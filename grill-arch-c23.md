@@ -90,3 +90,48 @@ Side notes from the session (not decisions): a Casebook status for an entry whos
 46. **Walk becomes Hunt** (owner: "I really don't like walk", then yes): Pulse Hunt's progress down the list, and a clicked entry's carrying on; "a hunt", "the hunt", "hunts on". The code (`walk.ts`) follows in the rename ticket.
 
 **Confirmed done** (owner: "Yes", 2026-12-02): the glossary, ADR notes, tickets and the pull request go ahead.
+
+## Handoff: the go-ahead work, not started (2026-12-02)
+
+The owner said "Yes" to all of it, then asked for a fresh session because this one's context was too big. Nothing below is done yet; GLOSSARY.md has only round 2's Way, round 4's Close miss, Escape and seek. Do it in this worktree (`~/code/KF-wt-grill-arch-c23`, branch `grill-arch-c23`), commit and push as you go.
+
+**The final word map** (later answers replace earlier ones; read answers 21–46 above for the definitions):
+
+| Old | New | Answer |
+|---|---|---|
+| Way | Ingredient | 25 |
+| Soup | Cake | 22c |
+| Dash | Pinch | 22b |
+| Glazed | Wrong flavor | 23 |
+| Champion, Championed | Trophied | 28 |
+| Star Baker | Showstopper | 28 |
+| Close miss | Lucky break (rule: 30, 33) | 26 |
+| the full ask, 1 title in 20 | Blind bake (one random slot per block of 20: 34) | 27b |
+| the check's judge | Nigella | 18 |
+| Play (the noun only; the verb "plays" stays) | Showing; Slow play → Slow showing, Next-episode play → Next-episode showing, Play context → Showing context, Nothing to play → Nothing to show | 40 |
+| Play entry ("KaijuFlow ▶ Play") | Pulse Hunt (description "KaijuFlow plays the first Source with a pulse") | 42 |
+| Play-time check | Health check (definition: 36) | 41 |
+| Play route | Cinema Street (the address stays `/play/`) | 44 |
+| Walk | Hunt ("a hunt", "the hunt", "hunts on") | 46 |
+| Platter | Player (Escape's entry says Platter: fix it) | 43 |
+| skip in the video | seek (done) | 38 |
+
+Kept: Recipe, Cookbook, Bake-off, Challenge, Cook, Hollywood, Money Maker, Soggy Bottom, Search Flow (its own grilling after #425, answer 45).
+
+Counted in GLOSSARY.md before starting: way 23, walk 21, soup 12, champion(ed) 11, Play-time check 6, Play entry 5, dash 5, glazed 4, plus the noun "play" in many entries (sweep by hand: the verb stays). "way" is also plain English: rename only the term.
+
+**Steps:**
+1. GLOSSARY.md: rename and rewrite per the map; new entries Pulse Hunt, Hunt, Showing, Health check, Cinema Street, Ingredient, Cake, Pinch, Trophied, Showstopper, Wrong flavor, Lucky break, Blind bake, Nigella, Player; each old word on its entry's _Avoid_ line; Hollywood's entry per answer 12 and ADR 0015 (part of KaijuFlow, a development command).
+2. ADR 0012 (cooking words): a dated note at the end listing the renames (ADRs keep their words). ADR 0015: its words updated (way, dash, soup, close miss, glazed → the new ones).
+3. Tickets (`docs/agents/issue-tracker.md` for the gh calls; `/srule`-free, all new words):
+   - File "One rule for what the list keeps" (round 1, answers 1–7) under spec #425, blocking #428, #391 and #427; red tests in answer 6.
+   - Rewrite #427: Hollywood a dev command in KaijuFlow (12), its score store first (20), catches up the 45 folders (14, 15), Nigella marks wrong flavors (18), lucky-break rule (30, 33), blocked by #428 (16).
+   - Add to #428: the season search as its own ingredient (9) and step lines naming each request's ingredient and pinch, the title's cake, each Source's Release (11); close #436 into it.
+   - File "The search record reads KaijuFlow's step lines": deletes `way_of`, `soup_of` and the tools' Release rule (8, 11, 14).
+   - Update #429 and #430: lucky break (26, 30), blind bake drawn as one random slot per block of 20 (31, 34), the check's recipe-list health check (33).
+   - File the auto-play fix (35), red test first.
+   - File the rename ticket for code, tools, docs and the button (Pulse Hunt is the change viewers see; `walk.ts`, `playTimeCheck.ts`, step-line names, "soup" in 4 brain-tool files).
+   - Update spec #425's order (16: list-rule ticket → #428 → #427 and the record ticket → #429, #430), pointing to ADR 0015 and this file.
+4. Open the pull request for this branch (`mattpocock-skills:pr` for the body), watch it with `tools/brain/prwatch.py`.
+
+Queued separately in `~/kaijuflow-notes/NEXT_SESSION.md`: grilling Q39 (ranking Sources by health) next, and Q45 (Search Flow) after #425 merges.
