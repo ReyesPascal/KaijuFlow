@@ -101,10 +101,26 @@ test('the built output is checked too: a bundle carrying upstream\'s name fails'
   assert.match(r.out, /ui\/dist\/assets\/a\.js:1/);
 });
 
-test('a compiled migration keeps its source\'s allowance, and no other compiled file gets it', () => {
+test('no built file is allowed: the old-name migration is gone (#444), so its compiled copy is refused too', () => {
   const old = 'export const OLD_PLAY_KEY = "ultimateFallback";\n';
-  assert.equal(guard({ 'dist/config/upstreamNames.js': old }, true).status, 0);
-  const r = guard({ 'dist/play/ultimateFallback.js': old }, true);
+  const r = guard({ 'dist/config/upstreamNames.js': old, 'dist/play/ultimateFallback.js': old }, true);
   assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /dist\/config\/upstreamNames\.js:1: upstream's play feature/);
   assert.match(r.out, /dist\/play\/ultimateFallback\.js: upstream's play feature in the file's name/);
+});
+
+test('a name split over two lines is refused, a comment\'s continuation marker included (#444: src/play/types.ts:2 slipped past)', () => {
+  for (const [name, body] of [
+    ['src/a.ts', '/**\n * shared by the caches and Ultimate\n * Fallback.\n */\n'],
+    ['src/b.ts', '// the Usenet\n// Ultimate addon\n'],
+    ['tools/c.py', '# upstream\'s Ultimate\n#   Fallback\n'],
+    ['docs/d.md', 'a paragraph about Usenet\nUltimate, wrapped\n'],
+    ['docs/e.md', 'buy me\na coffee\n'],
+  ]) {
+    const r = guard({ [name]: body });
+    assert.equal(r.status, 1, `${name}: ${r.out}`);
+    assert.match(r.out, new RegExp(`${name.replace('.', '\\.')}:\\d`), name);
+  }
+  // Two lines that only end and begin with the letters stay allowed.
+  assert.equal(guard({ 'docs/f.md': 'the ultimate\nanswer\nfallback is fine\n' }).status, 0);
 });

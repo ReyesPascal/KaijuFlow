@@ -1,6 +1,5 @@
 /**
- * Stream handling types shared by the stream handler, the caches and
- * Regeneration.
+ * Stream handling types shared by the stream handler, the caches and Regeneration.
  */
 
 import type { PlayContext } from './playContext.js';
