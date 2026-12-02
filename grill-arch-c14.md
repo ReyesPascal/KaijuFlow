@@ -57,6 +57,16 @@ Found before asking: #448 is merged into `title-lookup-369` (bfb8ec7) with ADR 0
 
 Q13 a blind bake asks every ingredient of the main indexers only; Q14 ADR 0014 note and the Backup indexer entry say answer 5; Q15 which ticket carries which answer; Q16 the tickets and the PR.
 
+### Round 2 (answered 2026-12-02)
+
+13. **A blind bake asks every ingredient of the main indexers only** (owner: yes): the backups keep their rule (asked only when the list would keep no sure Source, then every ingredient); a lucky break is judged on the main indexers, as #448 already does for checks.
+14. **ADR 0014 and the Backup indexer entry say answer 5** (owner: yes): a dated note on ADR 0014, the GLOSSARY entry changed, after merging `title-lookup-369` (#448's files) into this branch.
+15. **Which ticket carries which answer** (owner: yes): candidate 4 (title made once; answers 9, 11; the cake's place), candidate 1 (ingredients as values, today's search as data; answers 2, 3's name, 7), #428 every change in behaviour (answers 3, 4, 5, 6, 9, 10, 13).
+16. **File it** (owner: yes; shared understanding confirmed): two tickets under #425 (candidate 4 blocked by #449, candidate 1 by candidate 4, both blocking #428), the answers on #428, the order on #425, a comment on #448, a PR for this branch.
+
 ## Open
 
-Round 2.
+None. The go-ahead work is below.
+
+## Go-ahead work (2026-12-02)
+
