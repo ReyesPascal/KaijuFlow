@@ -27,16 +27,17 @@ const OLD_SERVICE = {
 
 try {
   fs.writeFileSync(configFile, JSON.stringify({ indexManager: 'newznab', indexers: [], ...OLD_SERVICE }, null, 2));
+  // Every request KaijuFlow makes, once the world has sent its fakes' ones to loopback (axios runs the interceptor added
+  // last first, so this one, added before the world's, sees the rewritten address).
+  const { default: axios } = await import(root + '/node_modules/axios/index.js');
+  const outside = [];
+  axios.interceptors.request.use(cfg => { if (cfg.url && !/^https?:\/\/127\.0\.0\.1[:/]/.test(cfg.url)) outside.push(cfg.url); return cfg; });
   // KaijuFlow's start: the config is loaded (and its migrations run) when the world loads KaijuFlow's modules.
   const startLines = [];
   const saved = { log: console.log, warn: console.warn };
   console.log = console.warn = (...a) => { startLines.push(a.map(String).join(' ')); };
   let w;
   try { w = await createPlayTimeWorld({ root, listen }); } finally { Object.assign(console, saved); }
-  // Every request KaijuFlow makes, after the world sent its fakes' ones to loopback.
-  const { default: axios } = await import(root + '/node_modules/axios/index.js');
-  const outside = [];
-  axios.interceptors.request.use(cfg => { if (cfg.url && !/^https?:\/\/127\.0\.0\.1[:/]/.test(cfg.url)) outside.push(cfg.url); return cfg; });
 
   const dropped = startLines.filter(l => /dropped/i.test(l) && /ADR 0013/.test(l));
   assert.equal(dropped.length, 1, `one start line names the dropped fields:\n${startLines.join('\n')}`);
