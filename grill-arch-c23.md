@@ -42,7 +42,7 @@ Order agreed with the owner: candidate 2 is the foundation; candidate 3 is grill
 
 ### Round 4: past check folders
 
-14. **Past folders are caught up by Hollywood** (owner: "yes, genius"): Hollywood re-runs KaijuFlow on the 45 of 75 check folders that stored their indexers' answers (all 30 before/after titles of #369 among them); the other 30 keep their reports and are not used by Hollywood or the record; the record's guessing (`way_of`, `soup_of`) is deleted.
+14. **Past folders are caught up by Hollywood** (owner: yes): Hollywood re-runs KaijuFlow on the 45 of 75 check folders that stored their indexers' answers (all 30 before/after titles of #369 among them); the other 30 keep their reports and are not used by Hollywood or the record; the record's guessing (`way_of`, `soup_of`) is deleted.
 - **Asked: KaijuFlow rewritten in Python?** Not now (my answer, the owner did not pursue it): about 3–4 weeks (KaijuFlow is 23,900 lines, 54 % still upstream's untouched lines; 38 of 39 integration test files test it over HTTP and would stay), with #425 and #370 paused; answers 11–12 already end the copies, so a rewrite buys little. If ever, after #425, as its own spec.
 
 ### Still open (asked 2026-12-02; the owner left before answering; my recommendation for each is yes)
