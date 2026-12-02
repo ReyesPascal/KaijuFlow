@@ -156,3 +156,10 @@ Started from Q39 with `/mattpocock-skills:grill-with-docs`. Facts: `~/kaijuflow-
 - **Q39.7 Most likely not dead goes first; quick breaks ties** (owner: "the one that they think is going to be the most likely to not be dead should be the first, right? That's the whole point of this app"). Replaces the recommended single expected-seconds score.
 - **Q39.8 Ranking applies to Pulse Hunt and its Head start** (owner: "Yeah, I agree"); a clicked entry that fails hunts on in list order. The owner asked what a click does to the Head start and what a failed click shows: answered from the code in round 3.
 - **Q39.9 Inside a resolution band, nothing outranks likely dead** (owner: "if it's likely dead, then nothing outranks that. Just because it's got a different codec or something that's popular or better").
+
+### Round 3
+
+Answered from the code first: a click on an entry does not stop the Head start (only another title's list request does, `playEntry.ts:215`); a clicked entry that fails hunts on down the list from it and, when that runs out, the Player shows the failure video, the viewer is not sent back to the list; back at the list the Head start does not start over (`headStart` keeps the title's session).
+
+- **Q39.10 A failed click plays Pulse Hunt's ready Source next when it is in the clicked entry's resolution band**, else hunts on down the list (owner: "definitely a ready source if it's the same resolution band, if it's already healthy, and it also starts the fastest … let's not make it complicated. Just B").
+- **Q39.11 A click leaves the Head start running** (owner: "yeah, I think it should keep going, but when do we decide when it stops going"): answered in round 4.
