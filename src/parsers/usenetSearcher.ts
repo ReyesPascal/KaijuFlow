@@ -16,7 +16,8 @@ import { getAxiosProxyConfig, probeSearchExitIp } from '../proxy.js';
 import { parseNewznabXmlWithMeta, NewznabErrorReply } from './newznabClient.js';
 import { stripDiacritics, tagSeasonPack, normalizeTitle, extractTitleFromRelease, runSeriesPackQueries, buildSeriesPackPaginationMaxPages, buildSeasonPackPaginationMaxPages, extractSeasonTokens } from './titleMatching.js';
 import { slog, withSubBuffer } from './searchLogger.js';
-import { timeIndexerPage } from '../utils/stepTiming.js';
+import { timeIndexerPage, logStep } from '../utils/stepTiming.js';
+import { inLatinLetters } from '../anime/otherNames.js';
 import { noteApiLimits } from '../indexers/usage.js';
 
 // Return the proxy exit IP only when pre- and post-request probes agree.
@@ -111,6 +112,12 @@ export class UsenetSearcher {
   }
 
   async search(query: string, category?: string, paginationOverride?: { enabled: boolean; maxPages: number }): Promise<NZBSearchResult[]> {
+    // Every name query leaves for the indexer here, and only in Latin letters (rules.md "Names are searched in Latin
+    // letters only"): one with another script's letter is dropped, with a step line naming it.
+    if (!inLatinLetters(query)) {
+      logStep({ step: 'search', ms: 0, source: this.indexer.name, never_asked: query, why: 'not in Latin letters' });
+      return [];
+    }
     try {
       const effectiveUrl = this.indexer.url;
 

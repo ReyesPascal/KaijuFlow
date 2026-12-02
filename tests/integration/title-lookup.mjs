@@ -583,6 +583,27 @@ const scenarios = [
     }),
   },
   {
+    // Rules.md "Names are searched in Latin letters only", its guard: a name in another script that reaches the list
+    // from any place (here Cinemeta names the show in Hangul, beside TVDB's English name, so it is an other name asked
+    // once the main name finds nothing) never leaves for an indexer; one step line names each query dropped.
+    name: 'a non-Latin name in the list from any place sends no query',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0477001', native = '주간 수영';
+      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-04-0${e}` }));
+      w.cinemeta.addShow(show, { name: native, year: '2026', episodes });
+      w.tvdb.addShow(show, 'KaijuFlow Weekly Swim', episodes);
+      const names = w.indexer.names.length;
+      const { search } = await withSearchLines(w, () => w.list('series', `${show}:1:2`));
+      const asked = w.indexer.names.slice(names).map(n => n.q);
+      const other = search.find(l => l.other_names)?.other_names ?? [];
+      assert.ok(other.some(n => n.name === native && n.ask === 'asked'), `the Hangul name is in the list, to be asked: ${JSON.stringify(other)}`);
+      assert.deepEqual(asked.filter(q => /\p{Script=Hangul}/u.test(q)), [], `no Hangul query: ${JSON.stringify(asked)}`);
+      const dropped = search.filter(l => l.never_asked).map(l => l.never_asked);
+      assert.ok(dropped.length > 0 && dropped.every(q => q.startsWith(native)), `each dropped query named: ${JSON.stringify(dropped)}`);
+      return { asked, dropped };
+    }),
+  },
+  {
     // #413 (diagnosis): a show whose name is 1-3 letters (QI) asked counted straight through when nothing else was
     // found. The searcher strips the E-tag before the name rule, so a release named only that tag reaches the rule as an
     // empty name, which the 3-character tolerance accepts ("qi".startsWith("")). The right release must be the only one.
