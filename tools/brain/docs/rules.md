@@ -268,6 +268,20 @@ Kaiju Search asks an indexer by names in Latin letters only, never by a native-s
 - **Why:** "Usenet posts are almost always in Latin letters, #409 showed native names match junk, and #412 garbles Hangul queries" (owner, 2026-12-01, #369); then, when TVDB's native name was found still asked on a miss: "make some safeguard to make sure that it never reverts or this never comes up again, especially since you said it finds junk" (owner, 2026-12-02, grilling `~/kaijuflow-notes/grill-latin-only.md`).
 - **Enforced by:** the guard in `UsenetSearcher.search`, where every name query leaves for an indexer (`tests/unit/latin-only-guard.test.ts`), and `tests/integration/title-lookup.mjs`: "a non-Latin name in the list from any place sends no query", "a show TVDB names in another script is never asked by that name, which is only proof", "a show is never asked by its native name, and keeps no release named only the episode tag".
 
+### Code review is Matt Pocock's
+
+A code review runs `/mattpocock-skills:code-review` (its two agents on Opus high unless the owner names another model or effort), never the built-in `/code-review`, and notes and briefs name every skill in full.
+
+- **Why:** "For number 1, let's not go that far. Let's just say that the S rule, is that it always uses map pocock skills code review and not the built-in one." and "For number 1, use it on high, Opus high, unless I specify otherwise." (owner, 2026-12-02, the retro of #394: the handoff note said "the `code-review` skill", so the session started the built-in one).
+- **Enforced by:** no tool; by hand.
+
+### A flaky test's fix goes to main at once
+
+A fix to a flaky test goes to main in its own small PR as soon as it is found, holding the test fix only and never a spec's own code, and integration branches take it from main.
+
+- **Why:** "I guess that's good as long as it doesn't break the spec." (owner, 2026-12-02, the retro of #394: `parity-play-time-check`'s millisecond tie failed #473's `discovery-stream` twice while its fix, 016d483, waited about 8 hours on `title-lookup-369`).
+- **Enforced by:** no tool; by hand.
+
 ## The tracker and git
 
 ### Ticket first, order in the tracker
@@ -385,3 +399,10 @@ Every research note, with its brief and its downloaded sources, is kept in the n
 
 - **Why:** "Do you not have any of the research we did for the other stuff?"; "Let's make a S rule that all research is stored somewhere" (owner, 2026-12-01: research for recipes was about to redo Diagnosis research kept in another of four places).
 - **Enforced by:** by hand until #421 builds its check.
+
+### Finished agents' panes close at the handoff
+
+A finished agent's pane, its report saved, stays open until the session hands off, and the handoff closes the finished agents' panes.
+
+- **Why:** "it was okay that they closed, because sometimes I don't ever know whether if a pane can be closed or not, and I always have to ask, and it has to figure it out. But it was closing so fast that I didn't have a chance to read it" and "yeah, I guess we can go with A for now. I can always change that in the future." (owner, 2026-12-02, the retro of #394).
+- **Enforced by:** no tool; by hand.
