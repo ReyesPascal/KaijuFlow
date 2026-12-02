@@ -109,3 +109,27 @@ Owner: "to all. to all. Yes! all."
 
 22. **How long Try it waits**: a showing has no time limit of KaijuFlow's. Try it uses the one number there is, the Slow showing's 60 s: past it the page says it is still waiting for the video, and a video that then arrives passes, named slow. No new number. Recommended: yes.
 23. **Try it's showing is seen as any other**: the Status page shows it, Search memory learns from it, and its step lines are a showing's, marked as Try it's. Recommended: yes.
+
+### Round 5, answered (2026-12-02)
+
+Owner: "22, yes, but we should pick something that we know will always say that it's gonna work, right? Or at least 99% sure, and not something disturbing, either. 23, yes."
+
+22. **How long Try it waits** (owner: yes): the Slow showing's 60 s; past it the page says it is still waiting; a video that then arrives passes, named slow. No new number.
+23. **Try it's showing is seen as any other** (owner: yes): Status page, Search memory, step lines marked as Try it's.
+
+Facts for the title (read from the 75 check folders in `~/kaijuflow-notes/brain-runs`, the Health check step lines of films, the owner's provider and indexers only; a title checked in several runs or drill-downs counts each check):
+
+| Film | Sources in its list | Health checks | Passed |
+|---|---|---|---|
+| The Matrix (1999), Try it's title today | not in any check | | top Source taken down on 2026-12-01 (#391) |
+| The Super Mario Bros. Movie (2023) | 302 | 15 | 15 |
+| Inside Out 2 (2024) | 323 | 3 | 3 |
+| John Wick: Chapter 4 (2023) | 296 | 15 | 15 |
+| Pan's Labyrinth (2006) | 148 | 58 | 26 |
+| A Minecraft Movie (2025) | 171 | 14 | 1 |
+
+Most popular films pass about half their checks or better. With Try it hunting up to 30 grabs, a list of hundreds of Sources passing half the time fails only when 30 in a row are dead, so what matters most is a list that is long on every indexer, and then a family title.
+
+## Round 6
+
+24. **Try it's title becomes The Super Mario Bros. Movie (2023)**: 302 Sources, every one of 15 Health checks passed, family-friendly; The Matrix (1999) is R-rated and its top Source was the one taken down. Recommended: yes; written into #391.
