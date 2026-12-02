@@ -92,8 +92,8 @@ function tvSequel(m: Media): number | undefined {
 }
 
 /**
- * The AniList entry of an anime's season: the show (`show`, e.g. its IMDb id) matched by TMDB's original title, year and
- * format (`TV` for a show, `MOVIE` for a film), then `hops` TV sequels on (0 the first season, or the film). Null when
+ * The AniList entry of an anime's season: the show (`show`, e.g. its IMDb id) matched by TMDB's original title, year
+ * (±1; with no year, no match: story 21) and format (`TV` for a show, `MOVIE` for a film), then `hops` TV sequels on (0 the first season, or the film). Null when
  * there is no match, more than one, or no single TV sequel where one is needed. A failure to reach AniList throws, and
  * nothing is kept.
  */
@@ -109,7 +109,7 @@ export async function anilistSeason(show: string, original: string, year: string
     const found: Media[] = data?.Page?.media ?? [];
     const want = nativeKey(original), y = year ? parseInt(year, 10) : undefined;
     const matches = found.filter(m => m.title?.native && nativeKey(m.title.native) === want && m.format === format
-      && (y === undefined || (yearOf(m) !== undefined && Math.abs(yearOf(m)! - y) <= 1)));
+      && y !== undefined && yearOf(m) !== undefined && Math.abs(yearOf(m)! - y) <= 1);
     if (matches.length !== 1) {
       console.log(`🎌 AniList: ${matches.length === 0 ? 'no match' : `${matches.length} matches`} for "${original}" (${format}${year ? `, ${year}` : ''}); left out`);
       keep(show, null);
