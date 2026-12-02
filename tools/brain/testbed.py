@@ -54,7 +54,6 @@ CACHE_FILES = ("healthy-nzbs.json", "dead-nzbs.json")
 # The plays the Play entry remembers (its sessions, kept 2 h across restarts): a cold reset removes
 # them, or a cold round would replay a Source the reset AltMount no longer holds (#190).
 SESSIONS_FILE = "play-sessions.json"
-OLD_SESSIONS_FILE = "uf-sessions.json"  # its name before #340; KaijuFlow moves it to SESSIONS_FILE at start
 
 
 def compose_cmd(test_dir, verb, *services):
@@ -119,7 +118,6 @@ def _restore(test_dir, side):
             shutil.copyfile(os.path.join(tpl, name), os.path.join(conf, name))
         _rm(os.path.join(conf, "stats.json"))
         _rm(os.path.join(conf, SESSIONS_FILE))
-        _rm(os.path.join(conf, OLD_SESSIONS_FILE))
 
 
 def reset(test_dir, sides=None, runner=_run, wait=wait_ready, log=None):

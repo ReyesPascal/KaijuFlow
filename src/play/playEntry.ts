@@ -24,7 +24,6 @@ import { sourceFailure, isSourceFailure } from '../backends/types.js';
 import { selectTimeoutMs, formatTimeoutSeconds, type TimeoutSet } from './timeoutDefaults.js';
 import type { FallbackCandidate, ReleaseSource, StreamData } from './types.js';
 import type { PlayConfig } from '../types.js';
-import { renameOldSessionsFile } from '../config/upstreamNames.js';
 import { formatBytes } from '../parsers/metadataParsers.js';
 import { checkSource, isHealthy, enabledHealthCheckProviders } from './playTimeCheck.js';
 import { Walk, WALK_MAX_GRABS, type WalkDecision, type WalkEvent } from './walk.js';
@@ -131,7 +130,6 @@ function saveSessionsToDisk(): void {
   try { fs.writeFileSync(PLAY_SESSIONS_FILE, JSON.stringify(data, null, 2)); } catch {}
 }
 
-renameOldSessionsFile(path.dirname(PLAY_SESSIONS_FILE), path.basename(PLAY_SESSIONS_FILE));
 loadSessionsFromDisk();
 
 /** Get the session promise for a session key (used by stream handler lobby). */
