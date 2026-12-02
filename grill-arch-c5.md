@@ -48,3 +48,17 @@ GLOSSARY Hunt now says: one showing, one hunt (answer 2); a failed click's order
 10. **Try it writes no dead marks**: it skips Sources already marked dead but marks none, because a half-set-up provider can make good Sources look missing. Recommended: yes.
 11. **Order**: #449, then #391 (Try it, the Hunt's first new caller), then #452 (the rename), then candidate 5 (the click and Pulse Hunt's fall-through), then Q39's click rules as Hunt rules. Recommended: yes.
 12. **An Escape ends a click's hunt** as another title's list ends Pulse Hunt's: its unfinished grabs and checks stop, and a prepare already under way finishes (ready next time). Recommended: yes.
+
+### Round 2, the owner's answers (2026-12-02)
+
+Owner: "For number 8, I think try is supposed to be deleted somewhere. It just hasn't happened yet, I guess. 9, like I said about try it, I think it's deleted, or is going to be, and scheduled to be somewhere in these repo. 10, refer to my other answers. ... Well, I think I answered this somewhere else."
+
+Looked up: no ticket, note, grilling file or commit deletes Try it. The record says the opposite: grill-arch-c23 answer 7, "Try it stays, and only as setup's check" (owner: "if you say so. But that's the only thing it should be doing. It shouldn't be anywhere else in our code or playing system"); #391 is open and blocked by #449, whose red tests include Try it. Q8–Q10 wait on a new question 13 (keep or delete Try it).
+For 11: only part is settled elsewhere: #369 → #449 first (c23 answer 6; c14 answer 1: #369 → #449 → candidate 4 → candidate 1 → #428 → #427). Where #452 and candidate 5 go is not. Asked again narrower as 14.
+For 12: nothing settles it; GLOSSARY Escape says only that an Escape neither started nor failed and no check counts it. Asked again as 15.
+
+## Round 3
+
+13. **Try it: keep or delete?** The record (c23 answer 7) keeps it as setup's check. Recommended: keep it, as recorded; if deleted, its own ticket deletes the code, setup's step and #391, and #449 loses a caller.
+14. **Where candidate 5 goes**: after #449 (settled) and after #452 (the rename), then Q39's click rules as Hunt rules. Recommended: yes.
+15. **An Escape ends a click's hunt**: unfinished grabs and checks stop; a prepare under way finishes. Recommended: yes.
