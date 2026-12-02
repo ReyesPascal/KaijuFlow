@@ -381,9 +381,16 @@ At a stopping point the session updates "Next command", pushes the note and runs
 
 ### Alerts and questions
 
-A question goes through AskUserQuestion plus `kf-ask "<question>"`, cleared with `kf-ask clear` once answered, and the voice alert `~/.local/bin/kf-alert "<what to type next>"` is raised only when a long run or build stops for the owner, never for a question in a conversation the owner is having.
+A question goes through AskUserQuestion (in a grilling, the chat: [A grilling asks in chat](#a-grilling-asks-in-chat)) plus `kf-ask "<question>"`, cleared with `kf-ask clear` once answered, and the voice alert `~/.local/bin/kf-alert "<what to type next>"` is raised only when a long run or build stops for the owner, never for a question in a conversation the owner is having.
 
 - **Why:** "Sending me alerts for the voice about Wayfinder questions", then "No voice when I'm here" (owner, 2026-12-02, during the Wayfinder's grilling); before that, the owner may be away from the screen (#183: a blocked pane is answered, otherwise `kf-alert`).
+- **Enforced by:** no tool; by hand.
+
+### A grilling asks in chat
+
+Every grilling puts its questions in the chat, never in AskUserQuestion's boxes, so the owner answers them all in one voice-to-text message.
+
+- **Why:** "I want to talk here in one long voice to text"; "12, yes. Every grilling questions in chat." (owner, 2026-12-02, the Wayfinder's grilling).
 - **Enforced by:** no tool; by hand.
 
 ### An owner's answer is written as given
