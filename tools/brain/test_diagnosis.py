@@ -224,6 +224,13 @@ NO_ABSENT_CAPTURE_YET = [
      "the runs hold two plays with nothing to play; Ghost in the Shell's yearless search read 100 of 2358 hits, so it "
      "can't tell (owner's pick, 2026-11-30), and no answer of 100 hits or fewer exists yet"),
 ]
+# A Clue built before its cause was ever seen, so no capture proves it yet (#477, built at the owner's word): (name, two
+# captures where it can only say can't tell, why). It moves to a list above once a play shows it.
+NO_CAPTURE_YET = [
+    ('posted-under-native-name', (HEAVENS, GHOST),
+     'no play posted under its native name has been seen; these two plays with nothing to play were searched live '
+     'before the Clue was built'),
+]
 # Every confirming recipe that runs (all its Clues built), the same way.
 RECIPE_CAPTURES = [
     ('unscramble-read-error', READ_ERROR, HHWEB, DEAD_PACK, TWILIGHT),
@@ -239,6 +246,12 @@ RECIPE_CAPTURES = [
 RECIPE_NO_ABSENT_CAPTURE_YET = [
     ('film-posted-yearless-as-anime', HEAVENS, None, GHOST,
      'its one Clue, search-missed-yearless-release, has no capture that answers no yet (NO_ABSENT_CAPTURE_YET)'),
+]
+
+
+# A confirming recipe whose Clue is in NO_CAPTURE_YET: (cause, two captures where it can only say can't tell, why).
+RECIPE_NO_CAPTURE_YET = [
+    ('posted-under-native-name', (HEAVENS, GHOST), 'its one Clue, posted-under-native-name, has no capture yet (NO_CAPTURE_YET)'),
 ]
 
 
@@ -269,10 +282,18 @@ class CluesOnRealCapturesTest(unittest.TestCase):
                     self.assertEqual(got['answer'], want, got['facts'])
             self.assertTrue(why)
 
+    def test_a_clue_with_no_capture_yet_cannot_tell_on_two(self):
+        for name, folders, why in NO_CAPTURE_YET:
+            for folder in folders:
+                with self.subTest(clue=name, capture=os.path.basename(folder)):
+                    got = clues.run(name, *failure_of(folder, None))
+                    self.assertEqual(got['answer'], "can't tell", got['facts'])
+            self.assertTrue(why)
+
     def test_every_clue_in_the_library_is_tried_on_two_captures(self):
         from test_clues import TRIED_HERE  # the Clues test_clues.py tries on two captures (#284)
         self.assertEqual(sorted(clues.CLUES), sorted([c[0] for c in CLUE_CAPTURES] + list(TRIED_HERE)
-                                                     + [c[0] for c in NO_ABSENT_CAPTURE_YET]))
+                                                     + [c[0] for c in NO_ABSENT_CAPTURE_YET] + [c[0] for c in NO_CAPTURE_YET]))
 
     def test_every_recipe_that_runs_proves_its_cause_present_and_rules_it_out_absent(self):
         entries = {e['id']: e for e in diagnosis.load_index()}
@@ -293,10 +314,21 @@ class CluesOnRealCapturesTest(unittest.TestCase):
                     self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], want)
             self.assertTrue(why)
 
+    def test_a_recipe_with_no_capture_yet_cannot_tell_on_two(self):
+        entries = {e['id']: e for e in diagnosis.load_index()}
+        for cause, folders, why in RECIPE_NO_CAPTURE_YET:
+            lead = dict(entries[cause], sign='*', sign_rules=1)
+            for folder in folders:
+                with self.subTest(recipe=cause, capture=os.path.basename(folder)):
+                    ev, f = failure_of(folder, None)
+                    self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], "can't tell")
+            self.assertTrue(why)
+
     def test_every_recipe_that_runs_is_tried_on_two_captures(self):
         runs = sorted(e['id'] for e in diagnosis.load_index()
                       if e['confirm'] != casebook.NO_EVIDENCE and all(c['clue'] in clues.CLUES for c in e['confirm']))
-        self.assertEqual(runs, sorted([r[0] for r in RECIPE_CAPTURES] + [r[0] for r in RECIPE_NO_ABSENT_CAPTURE_YET]))
+        self.assertEqual(runs, sorted([r[0] for r in RECIPE_CAPTURES] + [r[0] for r in RECIPE_NO_ABSENT_CAPTURE_YET]
+                                      + [r[0] for r in RECIPE_NO_CAPTURE_YET]))
 
 
 

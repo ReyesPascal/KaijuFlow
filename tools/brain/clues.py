@@ -1185,3 +1185,113 @@ def search_missed_yearless_release(evidence, failure, search):
     if trouble or partial:
         return CANT, facts + partial + trouble
     return NO, facts + ['no hit is a release of the film the play\'s answers did not hold']
+
+
+def native_names(evidence):
+    """The native-script names the title lookup knew for the play's title (rules.md "Names are searched in Latin letters
+    only": never asked), as KaijuFlow's search line tagged them (`other_names`, from `native`); None when the play wrote
+    no such line (its dev switch off, or a KaijuFlow before #369's fix-up 3)."""
+    said = [s.get('other_names') for s in evidence.steps if s.get('step') == 'search' and 'other_names' in s]
+    if not said:
+        return None
+    return list(dict.fromkeys(n['name'] for names in said for n in names or [] if n.get('from') == 'native' and n.get('name')))
+
+
+def native_release_of(release, native, label):
+    """Whether the release `release`, posted under the native name, is the play's episode by Nigella's rules: the
+    native name whole in its name (composed, case aside), followed by its season and episode marker (a year may stand
+    between), the label's (`S01E02`) or a pack of its season; (ok, why)."""
+    import quickcheck  # the judge's own reading of a release's markers (it imports this module)
+    m = quickcheck.EPISODE_LABEL.match(label or '')
+    if not m:
+        return False, 'not an episode'
+    fold = lambda s: unicodedata.normalize('NFC', s).casefold()  # noqa: E731
+    at = re.search(r'(?<!\w)' + re.escape(fold(native)) + r'(?!\w)', re.sub(r'[._]', ' ', fold(release)))
+    if not at:
+        return False, 'not the native name'
+    after = quickcheck.words(re.sub(r'[._]', ' ', fold(release))[at.end():])
+    after = after[1:] if after and re.fullmatch(r'(19|20)\d\d', after[0]) else after  # a year may stand between
+    if not after or not re.fullmatch(r's\d{1,3}(e\d{1,4})*|\d{1,2}x\d{2,3}', after[0]):
+        return False, 'the native name not followed by a season or episode'
+    season, episode = int(m.group(2)), int(m.group(3))
+    episodes, seasons = quickcheck._markers(after)
+    if (season, episode) in episodes or (not episodes and season in seasons):
+        return True, ''
+    return False, 'another episode or no episode marker'
+
+
+@live_search_clue('posted-under-native-name',
+                  'Did a search by the native name, which KaijuFlow never asks by, find a release of the right episode '
+                  "that the play's own searches did not?")
+def posted_under_native_name(evidence, failure, search):
+    """One `t=search&q=<native name>` (composed, NFC; no category, up to SEARCH_LIMIT results) of each indexer the
+    play's own searches asked, for each native-script name the title lookup knew (#477, the Latin-only grilling of
+    2026-12-02). Yes when a hit is the play's episode (native_release_of) that none of the play's kept answers holds;
+    no when the title has no native name, or no such hit is in answers read whole; can't tell when an indexer answered
+    with an error or its limit, when an answer was read only in part and held none, or when the play wrote no line of
+    its other names. An episode's play only: a film's matching is another question."""
+    if failure.get('release') or failure.get('kind') != NOTHING:
+        return CANT, [f"the failure is a {failure.get('kind')}, not a play with nothing to play"]
+    meta = evidence.meta
+    kind, label = (meta.get('title') or [None, None, None])[0], (meta.get('title') or [None, None, ''])[2]
+    if kind != 'series':
+        return CANT, [f'{label} is not an episode: only an episode is asked about']
+    natives = native_names(evidence)
+    if natives is None:
+        return CANT, ["the play's search wrote no line of the title's other names, so its native names are not known"]
+    if not natives:
+        return NO, ['the title lookup knew no native-script name for it, so it cannot be posted under one']
+    own = play_searches(evidence)
+    slugs = list(dict.fromkeys(slug for slug, _, _ in own))
+    if not slugs:
+        return CANT, ['the play sent the stand-in no search, so no indexer is known to ask']
+    kept, unkept = set(), []
+    for slug, params, status in own:
+        body = kept_answer(evidence, slug, params)
+        if body is None and status == 200:
+            unkept.append(slug)
+        elif body is not None:
+            kept |= {(slug, h['title']) for h in hits(body)}
+    facts = [f"searched {', '.join(slugs)} by {', '.join(natives)} (composed; no category, up to {SEARCH_LIMIT} hits)"]
+    found, trouble, partial, other = [], [], [], {}
+    import indexer_standin  # the stand-in's own reading of a limit and an error answer
+    for native in natives:
+        q = unicodedata.normalize('NFC', native)
+        for slug in slugs:
+            got = search(slug, {'t': 'search', 'q': q, 'extended': '1', 'limit': str(SEARCH_LIMIT)})
+            if got is None:
+                trouble.append(f'{slug} did not answer')
+                continue
+            status, body = got
+            if indexer_standin.is_limit(status, body):
+                trouble.append(f'{slug} says its limit is reached ({status})')
+                continue
+            if status != 200 or indexer_standin.has_error(body):
+                trouble.append(f'{slug} answered {status} with an error')
+                continue
+            items, total = hits(body), TOTAL.search(body)
+            mine = 0
+            for h in items:
+                ok, why = native_release_of(h['title'], q, label)
+                if not ok:
+                    other[why] = other.get(why, 0) + 1
+                    continue
+                mine += 1
+                if (slug, h['title']) not in kept and (slug, h) not in found:
+                    found.append((slug, h))
+            if total and int(total.group(1)) > len(items):
+                partial.append(f'{slug}: {len(items)} of its {int(total.group(1))} hits for {q} were read, so a missed '
+                               'release may be among the rest')
+            facts.append(f'{slug}: {len(items)} hits for {q}, {mine} of them {label}')
+    if other:
+        facts.append('not counted: ' + ', '.join(f'{n} {why}' for why, n in sorted(other.items(), key=lambda x: -x[1])))
+    shown = [f"{slug}: {h['title']} (category {', '.join(h['categories']) or 'not given'}; {_gb(h['size'])})"
+             for slug, h in found[:HITS_SHOWN]]
+    if found and not [s for s in unkept if s in {x for x, _ in found}]:
+        return YES, facts + [f"{len(found)} release name{'' if len(found) == 1 else 's'} of {label} posted under its "
+                             "native name that the play's answers did not hold"] + shown
+    if found:
+        return CANT, facts + shown + [f"the play's answer from {s} was not kept, so it may hold them" for s in unkept[:3]]
+    if trouble or partial:
+        return CANT, facts + partial + trouble
+    return NO, facts + [f'no hit is {label} posted under its native name']
