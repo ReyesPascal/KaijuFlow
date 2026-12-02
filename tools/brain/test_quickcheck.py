@@ -751,16 +751,32 @@ class NumberedReleaseTest(unittest.TestCase):
                                'Novia De Alquiler', 'Okarishimasu', 'Pacar Sewaan', "I'd like to Borrow a Girlfriend",
                                'Kanokari'], 'episode': 41, 'numbering': 'absolute', 'counted': True}]
 
+    RENT_WAY = 'name:anilist:absolute "Kanojo, Okarishimasu"'
+
+    def judge_rent(self, release, ways):
+        """The Rent-a-Girlfriend visit, `ways` what each way of searching found ({way: [release names]})."""
+        line = {'step': 'played', 'title': release, 'source': 'NinjaCentral', 't': '2026-12-02T14:14:43.250Z',
+                'flow': 'maybe', 'numbers': self.RENT_NUMBERS}
+        v = visit(title=self.RENT_A_GIRLFRIEND, steps=[line])
+        v['ways'] = {way: [[n, None, 'NinjaCentral'] for n in found] for way, found in ways.items()}
+        return qc.judge(v, names=lambda: [])
+
     def test_a_first_seasons_episode_named_by_its_own_number_is_the_right_title_though_counted(self):
-        # Nothing was counted before a first season's episode, so its number is the episode's own (#464)
-        o = self.judge(self.RENT_A_GIRLFRIEND, '[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]', self.RENT_NUMBERS)
+        # Nothing was counted before a first season's episode, so its number is the episode's own (#464), after a name
+        # KaijuFlow searched under that found the release
+        release = '[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]'
+        o = self.judge_rent(release, {self.RENT_WAY: [release], 'name:main:season': ['Rent.a.Girlfriend.S01.German.AC3.ML.1080p.Web.x265-FuN']})
         self.assertEqual((o['outcome'], o['why']), ('played', ''))
 
-    def test_a_first_seasons_episode_named_by_another_number_or_another_name_is_the_wrong_title(self):
-        for release in ('[SubsPlease] Kanojo, Okarishimasu - 40 (1080p) [0A1B2C3D]',  # the episode before
-                        '[SubsPlease] Kanojo mo Kanojo - 41 (1080p) [0A1B2C3D]'):  # a name not the title's
+    def test_a_first_seasons_counted_number_after_a_name_not_searched_under_is_the_wrong_title(self):
+        for release, ways in (
+                ('[SubsPlease] Kanojo, Okarishimasu - 40 (1080p) [0A1B2C3D]', None),  # the episode before
+                # "Kanojo" is one of KaijuFlow's names for Search Flow's proof, never searched under
+                ('[SubsPlease] Kanojo mo Kanojo - 41 (1080p) [0A1B2C3D]', None),
+                # the right name and number, but no search under that name found it
+                ('[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]', {'name:main:season': []})):
             with self.subTest(release=release):
-                o = self.judge(self.RENT_A_GIRLFRIEND, release, self.RENT_NUMBERS)
+                o = self.judge_rent(release, ways if ways is not None else {self.RENT_WAY: [release]})
                 self.assertEqual(o['outcome'], 'fail')
 
     def test_a_release_named_by_its_own_cours_name_and_number_is_the_right_title(self):
