@@ -226,6 +226,10 @@ function isTextSearchMatchSingle(expectedTitle: string, releaseTitle: string, ye
 
   // Exact match after normalization (with or without edition terms)
   if (normExpected === normExtracted || normExpected === normStripped) return true;
+  // A release whose name is empty to this rule (only its episode tag once the absolute filter strips it, or only tags,
+  // edition words or another script) is no name cut short, though the tolerance below would keep it for every name of
+  // 1-3 characters ("qi".startsWith("")): it fits a name exactly or not at all (#413).
+  if (normStripped === '') return false;
 
   // Check if the only difference is a country code suffix.
   // Accept if the country code matches the show's actual country, reject if it doesn't.
