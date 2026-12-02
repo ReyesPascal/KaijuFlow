@@ -12,11 +12,15 @@ import { slog } from './searchLogger.js';
 
 // --- Title normalization ---
 
-/** Strip diacritics/accents, apostrophes, and punctuation that doesn't appear in release names */
+/** Strip accents from Latin letters ("Pokémon" → "Pokemon", as releases spell them), apostrophes, and punctuation that
+ *  doesn't appear in release names. Only Latin letters lose their marks: in another script the mark is part of the
+ *  letter (Cyrillic й and ё, Greek tonos). What is left goes back composed (NFC), as typed: a Hangul or kana name is not
+ *  split into its letters (#412). */
 export function stripDiacritics(str: string): string {
   return str
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/(?<=\p{Script=Latin}\p{M}*)[\u0300-\u036f]/gu, '')
+    .normalize('NFC')
     .replace(/['']/g, '')
     .replace(/[;:!?~]/g, ' ')
     .replace(/\s+/g, ' ')

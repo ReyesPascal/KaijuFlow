@@ -518,13 +518,57 @@ const scenarios = [
       w.tvdb.addShow(show, 'KaijuFlow Weekly Stage', episodes, { name: '주간 무대', language: 'kor' });
       const bare = { title: 'E02', link: w.indexer.nzbLink('KFBare-2'), size: 700 * 1024 ** 2 };
       const other = { title: '다른 쇼 E02 1080p WEB-DL', link: w.indexer.nzbLink('KFOther-2'), size: 1300 * 1024 ** 2 };
-      // KaijuFlow sends the name decomposed (stripDiacritics' NFD splits Hangul into its letters): offered in both forms.
+      // Offered composed, as KaijuFlow sends it (#412), and decomposed, so this rule is tested whichever form goes out.
       for (const q of ['주간 무대 E02', '주간 무대 E02'.normalize('NFD')]) w.indexer.offerByName(q, [bare, other]);
       const names = w.indexer.names.length;
       const streams = await w.list('series', `${show}:1:2`);
       const asked = w.indexer.names.slice(names).map(n => n.q.normalize('NFC'));
       assert.ok(asked.includes('주간 무대 E02'), `asked by the native name counted straight through: ${JSON.stringify(asked)}`);
       assert.deepEqual(streams.map(s => s.behaviorHints?.filename ?? s.title ?? s.name), [], 'no Source named only the episode tag or another show');
+      return { asked };
+    }),
+  },
+  {
+    // #412: a native name goes to the indexer composed (NFC), as the viewer would type it. Decomposed into jamo,
+    // DrunkenSlug drops the name and searches the episode tag alone (quick check 2026-12-01T150139Z: "주간 아이돌 E118"
+    // as jamo answered 351 E118 releases of other shows, and its "E118" Bleach pack failed in AltMount).
+    name: 'a show asked by its native name sends the name composed, not split into letters',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0412001';
+      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-03-0${e}` }));
+      w.cinemeta.addShow(show, { name: 'KaijuFlow Weekly Chorus', year: '2026', episodes });
+      w.tvdb.addShow(show, 'KaijuFlow Weekly Chorus', episodes, { name: '주간 합창', language: 'kor' });
+      // The fake indexer answers only the composed query, as a real one matching Hangul text would.
+      w.indexer.offerByName('주간 합창 E02', []);
+      const names = w.indexer.names.length;
+      await w.list('series', `${show}:1:2`);
+      const raw = w.indexer.names.slice(names).map(n => n.q).filter(q => q.includes('E02') && !/Chorus/.test(q));
+      assert.ok(raw.length > 0, `asked by the native name: ${JSON.stringify(w.indexer.names.slice(names).map(n => n.q))}`);
+      assert.deepEqual(raw.filter(q => q !== q.normalize('NFC')).map(q => [q, q.length]), [], 'every native-name query is composed (NFC)');
+      assert.ok(raw.includes('주간 합창 E02'), `asked by the composed name: ${JSON.stringify(raw)}`);
+      return { raw };
+    }),
+  },
+  {
+    // #412: marks come off Latin letters only, as releases spell them ("Papírový dům" is asked "Papirovy dum"). In
+    // another script the mark is part of the letter: Cyrillic й and ё are letters of their own (not и and е), and Greek
+    // keeps its tonos, so a native name in Cyrillic or Greek goes to the indexer as written.
+    name: 'a show asked by its native name in Cyrillic or Greek keeps the marks of its letters',
+    run: async w => withTvdb(w, async () => {
+      const asked = {};
+      for (const [show, name, native, language] of [
+        ['tt0412002', 'KaijuFlow Hedgehog Yard', 'Мой ёжик', 'rus'],
+        ['tt0412003', 'KaijuFlow Alpha Team', 'Άλφα Ομάδα', 'ell'],
+      ]) {
+        const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-03-0${e}` }));
+        w.cinemeta.addShow(show, { name, year: '2026', episodes });
+        w.tvdb.addShow(show, name, episodes, { name: native, language });
+        const names = w.indexer.names.length;
+        await w.list('series', `${show}:1:2`);
+        asked[native] = w.indexer.names.slice(names).map(n => n.q).filter(q => !q.startsWith(name));
+        assert.ok(asked[native].length > 0, `asked by the native name: ${JSON.stringify(w.indexer.names.slice(names).map(n => n.q))}`);
+        assert.deepEqual(asked[native].filter(q => !q.startsWith(`${native} `)), [], `asked by "${native}" as written`);
+      }
       return { asked };
     }),
   },
