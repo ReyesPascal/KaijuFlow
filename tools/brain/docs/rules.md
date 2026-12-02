@@ -420,3 +420,10 @@ A finished agent's pane, its report saved, stays open until the session hands of
 
 - **Why:** "it was okay that they closed, because sometimes I don't ever know whether if a pane can be closed or not, and I always have to ask, and it has to figure it out. But it was closing so fast that I didn't have a chance to read it" and "yeah, I guess we can go with A for now. I can always change that in the future." (owner, 2026-12-02, the retro of #394).
 - **Enforced by:** no tool; by hand.
+
+### The Wayfinder runs on Opus high
+
+A session that runs `/mattpocock-skills:wayfinder` runs on Opus 5.5 at high effort (`--model opus --effort high`), whichever session or tool starts it.
+
+- **Why:** "Well, then we should just default do Wayfinder Opus 5.5 on high. Always do Wayfinder on that. thats a srule" (owner, 2026-12-02, after weighing Opus max and Fable medium for the road to a usable beta).
+- **Enforced by:** no tool; by hand.
