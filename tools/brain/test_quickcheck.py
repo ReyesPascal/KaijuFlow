@@ -535,9 +535,16 @@ class RealCheckTest(unittest.TestCase):
             self.assertEqual((rows['DrunkenSlug']['only_it'], rows['NinjaCentral']['only_it']), (drunkenslug, 0), far)
 
     def test_without_search_lines_the_plays_column_is_not_known(self):
+        # #416: the dev switch on (its lines say `"dev": true`), and no search line read: the searches had not ended
         check = real_check(lambda steps: [s for s in steps if s['step'] != 'search'])
         rows = qc.indexer_rows(check, self.outcomes(check))
         self.assertEqual([r['only_it'] for r in rows], [None, None])
+        report = qc.render_report(check, self.outcomes(check))
+        self.assertIn('| 0 of 5 | not known (no search lines: the search had not ended when its lines were read) |', report)
+        self.assertNotIn('dev switch', report)
+
+    def test_without_a_dev_line_the_plays_column_blames_the_dev_switch(self):
+        check = real_check(lambda steps: [{k: v for k, v in s.items() if k != 'dev'} for s in steps if s['step'] != 'search'])
         self.assertIn('| 0 of 5 | not known (no search lines: the dev switch was off) |', qc.render_report(check, self.outcomes(check)))
 
 
@@ -605,8 +612,14 @@ class FoundByTest(unittest.TestCase):
             self.assertEqual(got, rows, far)
 
     def test_without_search_lines_found_by_is_not_known(self):
+        # #416 (Jujutsu Kaisen's after run of #389): the dev switch on, the searches not ended when the log was read
         check = real_check(lambda steps: [s for s in steps if s['step'] != 'search'])
         self.assertEqual(qc.way_rows(check, self.outcomes(check)), [])
+        self.assertIn('## Found by\n\nNot known (no search lines: the search had not ended when its lines were read).\n',
+                      qc.render_report(check, self.outcomes(check)))
+
+    def test_without_a_dev_line_found_by_blames_the_dev_switch(self):
+        check = real_check(lambda steps: [{k: v for k, v in s.items() if k != 'dev'} for s in steps if s['step'] != 'search'])
         self.assertIn('## Found by\n\nNot known (no search lines: the dev switch was off).\n',
                       qc.render_report(check, self.outcomes(check)))
 
@@ -853,6 +866,10 @@ class CheckWorld:
         self.refuse_draw, self.other_names, self.marker_on_stop = refuse_draw, other_names or {}, None
         # a press whose played line Docker stores only after the visit ends, a press with no played line (#295)
         self.late_played, self.no_played, self.stored_at = set(), set(), {}
+        # #416: the dev switch on (every step line says `"dev": true`); a title whose search ends that many seconds after
+        # its played line (None: not before the check reads the log), as Jujutsu Kaisen's did in #389's after run; a
+        # title whose list came from KaijuFlow's cache (no search, so no search line)
+        self.dev, self.late_search, self.cached = False, {}, set()
 
     def takes(self, s):
         self.clock += datetime.timedelta(seconds=s)
@@ -972,14 +989,24 @@ class CheckWorld:
             f.write(f'RECORD ninjacentral api extended=1&imdbid={vid}&t=movie -> 200 1000 bytes from=172.18.0.3 t={ms}\n'
                     f'RECORD ninjacentral nzb 6b8caa20c9ff -> 200 2000 bytes from=172.18.0.3 t={ms}\n')
         for line in ({'step': 'indexer_page', 'source': 'NinjaCentral', 'ok': True, 'page': 1, 'ms': 300},
-                     {'step': 'list', 'ok': True, 'cache': 'miss', 'ms': 2000},
-                     {'step': 'search', 'source': 'NinjaCentral', 'ok': True, 'way': 'id:imdb',
-                      'results': [{'release': release, 'flow': 'sure'}] if isinstance(release, str) else []}):
-            self.log.append(f'{t_list} [KF-STEP] ' + json.dumps({'ms': 0, **line, 'ref': vid, 't': t_list}))
+                     {'step': 'list', 'ok': True, 'cache': 'hit' if vid in self.cached else 'miss', 'ms': 2000}):
+            self.log.append(f'{t_list} [KF-STEP] ' + json.dumps({'ms': 0, **line, 'ref': vid, 't': t_list, **self.dev_field()}))
+
+        def search_line(when):  # written once the search ends: at the list, or `late_search` seconds after the press
+            line = f'{br.iso(when)} [KF-STEP] ' + json.dumps({
+                'step': 'search', 'ms': 0, 'source': 'NinjaCentral', 'ok': True, 'way': 'id:imdb', 'ref': vid, 't': br.iso(when),
+                'results': [{'release': release, 'flow': 'sure'}] if isinstance(release, str) else [], **self.dev_field()})
+            self.stored_at[line] = when
+            self.log.append(line)
+        if vid not in self.cached and vid not in self.late_search:
+            search_line(self.clock)
 
         def press(stream):
             self.takes(3.0)
             t = br.iso(self.clock)
+            if vid in self.late_search and vid not in self.cached:
+                late = self.late_search[vid]
+                search_line(self.clock + datetime.timedelta(seconds=late if late is not None else 3600))
             if release == 'limit':
                 self.log.append(f'{t} Failed to download NZB from ninjacentral: 429 Too Many Requests')
                 return {'plays': False, 'first_byte_s': 3.0, 'note': 'failure video'}
@@ -998,6 +1025,9 @@ class CheckWorld:
             self.log.append(line)
             return {'plays': True, 'first_byte_s': 3.0, 'note': None}
         return brainrun.check_visit_answer(got, press, pause_s, self.sleep)
+
+    def dev_field(self):
+        return {'dev': True} if self.dev else {}
 
     def logs(self, container, since):
         if container not in testbed.TEST_CONTAINERS:
@@ -1094,6 +1124,43 @@ class QuickCheckRunTest(unittest.TestCase):
         waits = [c[1] for c in world.calls if c[0] == 'sleep' and c[1] != 5]
         self.assertAlmostEqual(sum(waits), brainrun.PLAYED_WAIT_S)  # the wait is bounded, then the log is read as it is
         self.assertEqual([c[1] for c in world.calls if c[0] == 'visit'], [t[1] for t in DRAWN])  # the check goes on
+
+    def test_search_lines_written_after_the_played_line_are_still_read(self):
+        # #416 (Jujutsu Kaisen S03E03, #389's after run): the list went out before the slower indexer answered, and the
+        # search ended, and wrote its lines, 4 s after the played line; the check waits for them, so found-by is known
+        cfg, world = check_cfg(self), CheckWorld()
+        world.dev, world.late_search['tt0000004:1:2'] = True, 4.0
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        folder = os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check')
+        raw = json.loads(read(os.path.join(folder, 'raw.json')))
+        self.assertEqual(raw['visits'][3]['ways'], {'id:imdb': [['New.Show.S01E02.1080p.WEB', None, 'NinjaCentral']]})
+        waits = sum(c[1] for c in world.calls if c[0] == 'sleep' and c[1] != 5)
+        self.assertTrue(4.0 <= waits < 4.5, waits)  # read as soon as the lines are there
+        self.assertIn('| id:imdb | 5 | 5 |', read(os.path.join(folder, 'report.md')))
+
+    def test_a_search_that_does_not_end_is_waited_for_a_bounded_time_and_reported_so(self):
+        cfg, world = check_cfg(self), CheckWorld()
+        world.dev = True
+        world.late_search.update({t[1]: None for t in DRAWN})
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        waits = [c[1] for c in world.calls if c[0] == 'sleep' and c[1] != 5]
+        self.assertAlmostEqual(sum(waits), 5 * brainrun.SEARCH_WAIT_S)  # each visit waits, at most SEARCH_WAIT_S
+        report = read(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md'))
+        self.assertIn('## Found by\n\nNot known (no search lines: the search had not ended when its lines were read).', report)
+
+    def test_no_wait_for_search_lines_with_the_dev_switch_off_or_a_cached_list(self):
+        cfg, world = check_cfg(self), CheckWorld()
+        world.late_search.update({t[1]: None for t in DRAWN})  # the switch off: no search line ever comes
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual([c for c in world.calls if c[0] == 'sleep'], [('sleep', 5)] * 5)
+        cfg, world = check_cfg(self), CheckWorld()
+        world.dev, world.cached = True, {t[1] for t in DRAWN}  # a cached list searches nothing
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual([c for c in world.calls if c[0] == 'sleep'], [('sleep', 5)] * 5)
 
     def test_the_first_limit_reached_stops_the_check_with_no_verdict(self):
         world = CheckWorld()

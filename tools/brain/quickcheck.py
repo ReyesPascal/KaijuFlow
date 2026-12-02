@@ -535,7 +535,7 @@ def found_by_way(steps, vid, since):
     """{way: [[release name, size, indexer]]} each way of searching found for one visit (#380), from KaijuFlow's `search`
     lines (the dev switch's, one per indexer and way: `id:imdb`, `name:main:season` and so on, KaijuFlow's FoundBy in
     src/addon/kaijuSearch.ts; `id` and `name` on a line from before #380), from `since` on. Only what Search Flow kept: a
-    dropped result was not found for the list. {} when there are no search lines (the dev switch off)."""
+    dropped result was not found for the list. {} when there are no search lines (no_search_lines says why)."""
     lo, out = br.parse_ts(since), {}
     for s in steps:
         if s.get('step') != 'search' or s.get('ref') != vid or not s.get('way'):
@@ -591,11 +591,21 @@ def way_rows(check, outcomes):
 WAY_HEADS = ('Way', 'Plays it found', 'Plays only it found')
 
 
+def no_search_lines(visits):
+    """Why a check's visits hold no search line (#416). KaijuFlow writes them only with the dev switch on, and only once
+    a title's whole search has ended, which can be after its `played` line when the list went out before a slower
+    indexer had answered (#301). With the switch on (a step line says `"dev": true`) the search had not ended when the
+    check read the log; with no such line, the switch was off."""
+    if any(s.get('dev') is True for v in visits for s in v.get('steps') or []):
+        return 'no search lines: the search had not ended when its lines were read'
+    return 'no search lines: the dev switch was off'
+
+
 def way_lines(check, outcomes):
-    """The report's table of way_rows, or why it is not known."""
+    """The report's table of way_rows, or why it is not known (no_search_lines)."""
     rows = way_rows(check, outcomes)
     if not rows:
-        return ['Not known (no search lines: the dev switch was off).']
+        return [f'Not known ({no_search_lines(judged(check))}).']
     out = ['| ' + ' | '.join(WAY_HEADS) + ' |', '|' + '---|' * len(WAY_HEADS)]
     return out + [f"| {r['way']} | {r['found']} | {r['only_it']} |" for r in rows]
 
@@ -623,13 +633,14 @@ def indexer_rows(check, outcomes):
     `list` line names it in `not_waited_for`; for a check from before #301, those sent before this indexer's last page
     came, or with no page of it at all), and `only_it`: the plays from a Release
     only this indexer's search found (indexers_with: the Release rule, name and size), None when the check has no
-    search lines. `outcomes` are judge's, in judged(check)'s order."""
+    search lines, `unknown_why` then saying why (no_search_lines). `outcomes` are judge's, in judged(check)'s order."""
     visits = judged(check)
     steps = [s for v in visits for s in v.get('steps') or []]
     names = _indexer_names(steps)
     slugs = [allowance.norm(i) for i in check.get('indexers') or []] or list(names)
     requests = check.get('requests') or {}
     known = any(v.get('found') for v in visits)
+    unknown_why = None if known else no_search_lines(visits)
     only = {}
     for v, o in zip(visits, outcomes):
         if o['outcome'] != PLAYED or not o.get('release'):
@@ -658,7 +669,8 @@ def indexer_rows(check, outcomes):
                      'downloads': (requests.get(slug) or {}).get('download', 0),
                      'typical_s': round(statistics.median(ms) / 1000, 2) if ms else None,
                      'slowest_s': round(max(ms) / 1000, 2) if ms else None, 'not_answered': len(pages) - len(ms),
-                     'lists': lists, 'without': without, 'only_it': only.get(slug, 0) if known else None})
+                     'lists': lists, 'without': without, 'only_it': only.get(slug, 0) if known else None,
+                     'unknown_why': unknown_why})
     return rows
 
 
@@ -670,7 +682,8 @@ def indexer_cells(row):
     missed = f", {row['not_answered']} not answered" if row['not_answered'] else ''
     answer = (f"{row['typical_s']:.2f} s typical, {row['slowest_s']:.2f} s slowest" if row['typical_s'] is not None
               else 'none answered') + missed
-    only = 'not known (no search lines: the dev switch was off)' if row['only_it'] is None else str(row['only_it'])
+    why = row.get('unknown_why') or 'no search lines: the dev switch was off'
+    only = f'not known ({why})' if row['only_it'] is None else str(row['only_it'])
     return [row['indexer'], str(row['searches']), str(row['downloads']), answer, f"{row['without']} of {row['lists']}", only]
 
 
