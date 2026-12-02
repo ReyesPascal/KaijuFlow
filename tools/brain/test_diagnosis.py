@@ -40,6 +40,10 @@ GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a y
 BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
 GRAB_PAST = os.path.join(HERE, 'fixtures', '2026-12-01-grab-past-standin', '01-battle-through-the-heavens')  # NZBs fetched past the stand-in
 WEEKLY_IDOL = os.path.join(HERE, 'fixtures', '2026-12-01-native-name', '04-weekly-idol-s01e118')  # a Hangul name kept a bare E118
+SAME_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-same-name-refusal')
+PANS_DRILL = os.path.join(SAME_NAME, '01-pan-s-labyrinth-drill')  # a blocked post hid a same-named post AltMount refused
+PANS_CHECK = os.path.join(SAME_NAME, '01-pan-s-labyrinth-check')  # the same 7z post refused at AltMount's fast-fail check
+FRAMESTOR_7Z = 'Pans.Labyrinth.2006.UHD.BluRay.2160p.DTS-HD.MA.7.1.DV.HEVC.HYBRID.REMUX-FraMeSToR'
 
 
 def answers(folder):
@@ -215,6 +219,25 @@ RECIPE_NO_ABSENT_CAPTURE_YET = [
     ('film-posted-yearless-as-anime', HEAVENS, None, GHOST,
      'its one Clue, search-missed-yearless-release, has no capture that answers no yet (NO_ABSENT_CAPTURE_YET)'),
 ]
+
+
+class SameNameRefusalTest(unittest.TestCase):
+    """Several Sources can share one release name: a refusal by AltMount of one is a failure even when another of the
+    same name failed its Play-time check first (Case log check-miss-import-wait-ba6c483f)."""
+
+    def test_a_refused_source_is_a_failure_after_a_blocked_source_of_the_same_name(self):
+        ev = evidence.read(PANS_DRILL)
+        got = [(f['kind'], f['release']) for f in diagnosis.failures(ev)]
+        self.assertIn(('check miss', FRAMESTOR_7Z), got)
+        f = next(f for f in diagnosis.failures(ev) if f['release'] == FRAMESTOR_7Z)
+        self.assertEqual(diagnosis.fingerprint(f, ev, diagnosis.load_rules()), diagnosis.fingerprint(
+            *reversed(failure_of(PANS_CHECK, FRAMESTOR_7Z)), diagnosis.load_rules()))
+
+    def test_its_failed_sources_entry_says_import(self):
+        ev = evidence.read(PANS_DRILL)
+        entry = next(f for f in ev.meta['failed_sources'] if f['release'] == FRAMESTOR_7Z)
+        self.assertEqual(entry['failed'], 'import')
+        self.assertEqual(entry['nzb'], f'nzbs/{FRAMESTOR_7Z}.nzb')  # the NZB the saver kept for the name stays
 
 
 def failure_of(folder, release):

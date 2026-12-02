@@ -299,3 +299,21 @@ class RealPartsTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FailedSourcesOfOneNameTest(unittest.TestCase):
+    """Several Sources share a release name: one blocked by its Play-time check, then another of the name refused by
+    AltMount, is a Source that failed after its check (Case log check-miss-import-wait-ba6c483f)."""
+    NAME = 'Pans.Labyrinth.2006.UHD.BluRay.2160p.DTS-HD.MA.7.1.DV.HEVC.HYBRID.REMUX-FraMeSToR'
+
+    def test_a_later_refusal_of_the_name_wins_over_a_blocked_check(self):
+        steps = [{'step': 'play_check', 'ok': False, 'title': self.NAME, 'status': 'blocked'},
+                 {'step': 'play_check', 'ok': True, 'title': self.NAME, 'status': 'verified'},
+                 {'step': 'import_wait', 'ok': False, 'title': self.NAME},
+                 {'step': 'play_failed', 'ok': False, 'title': self.NAME}]
+        self.assertEqual(evidence.failed_sources(steps), [{'release': self.NAME, 'failed': 'import', 'status': None}])
+
+    def test_a_blocked_check_after_a_refusal_changes_nothing(self):
+        steps = [{'step': 'import_wait', 'ok': False, 'title': self.NAME},
+                 {'step': 'play_check', 'ok': False, 'title': self.NAME, 'status': 'blocked'}]
+        self.assertEqual(evidence.failed_sources(steps), [{'release': self.NAME, 'failed': 'import', 'status': None}])

@@ -68,17 +68,37 @@ def play_steps(kf_text, vid, since):
 
 
 def failed_sources(steps):
-    """The Sources that failed in a play, each once, in the order they first failed: a Play-time check that did not pass
-    ('check', its status), a Source AltMount refused or that failed after its check ('play' from `play_failed`, or
-    'import' from a failed `import_wait` in builds without it)."""
-    out, seen = [], set()
+    """The Sources that failed in a play, each name once, in the order they first failed: a Play-time check that did not
+    pass ('check', its status), a Source AltMount refused or that failed after its check ('play' from `play_failed`, or
+    'import' from a failed `import_wait` in builds without it). Several Sources can share a name, so a name first
+    blocked by its check that later failed after a check (another post of it) says the later failure: that one is a
+    failure, the block is the check working (Case log check-miss-import-wait-ba6c483f)."""
+    out, at = [], {}
     for s in steps:
         if s.get('ok') or not s.get('title'):
             continue
         how = {'play_check': 'check', 'play_failed': 'play', 'import_wait': 'import'}.get(s.get('step'))
-        if how and s['title'] not in seen:
-            seen.add(s['title'])
+        if not how:
+            continue
+        had = at.get(s['title'])
+        if had is None:
+            at[s['title']] = len(out)
             out.append({'release': s['title'], 'failed': how, 'status': s.get('status') if how == 'check' else None})
+        elif out[had]['failed'] == 'check' and how != 'check':
+            out[had].update(failed=how, status=None)
+    return out
+
+
+def _failed_after_check(kept, steps):
+    """The saved `failed_sources` with a name its check blocked that later failed after a check said as that failure
+    (failed_sources), each entry's kept NZB unchanged: folders saved before the fix keep the block."""
+    now = {f['release']: f for f in failed_sources(steps)}
+    out = []
+    for f in kept:
+        late = now.get(f.get('release'))
+        if f.get('failed') == 'check' and late and late['failed'] != 'check':
+            f = dict(f, failed=late['failed'], status=None)
+        out.append(f)
     return out
 
 
@@ -247,6 +267,8 @@ class Saved:
             raise FormatUnknown(f"{folder}: evidence format {self.meta.get('format')!r}, this reader knows {FORMAT}")
         with open(os.path.join(folder, 'steps.jsonl')) as f:
             self.steps = [json.loads(line) for line in f if line.strip()]
+        if self.meta.get('failed_sources'):
+            self.meta['failed_sources'] = _failed_after_check(self.meta['failed_sources'], self.steps)
         self.kf_lines = self._lines('kaijuflow-test.log')
         self.am_lines = self._lines('altmount-kf-test.log')
         try:
