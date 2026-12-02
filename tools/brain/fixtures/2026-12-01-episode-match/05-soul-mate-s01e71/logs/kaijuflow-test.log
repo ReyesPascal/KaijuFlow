@@ -1,33 +1,33 @@
 2026-12-01T00:41:53.018077547Z   [ZOAKuQ9pO9Q5DA0v2] → Blocked: Archive header unreadable
 2026-12-01T00:41:53.018085214Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":614,"ok":false,"t":"2026-12-01T00:41:53.018Z","ref":"tt0306414:4:7","title":"The Wire (2002) S04E07 (1080p AMZN WEB-DL H265 SDR DDP 5.1 English - HONE)","status":"blocked","dev":true}
-2026-12-01T00:41:53.018087860Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #23 not healthy (Archive header unreadable) — The Wire (2002) S04E07 (1080p AMZN WEB-DL H265 SDR DDP 5.1 English - HONE)
-2026-12-01T00:41:53.019114112Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T00:41:53.019126101Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   23 checked · 3 healthy · 21 dead · 0 skipped · 23 grabbed · 32.6s
-2026-12-01T00:41:53.019129407Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
-2026-12-01T00:41:53.019131958Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T00:41:53.019135085Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #1 The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.DV.HDR.A [NinjaCentral] → dead
-2026-12-01T00:41:53.019140314Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #2 The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R [NinjaCentral] → dead
-2026-12-01T00:41:53.019142836Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #3 The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.AV1-R&H [NinjaCentral] → dead
-2026-12-01T00:41:53.019146281Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #4 [MKV] The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R [NinjaCentral] → dead
-2026-12-01T00:41:53.019156149Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #5 [MKV] The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.AV1-R and H [NinjaCentral] → dead
-2026-12-01T00:41:53.019159473Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #6 The.Wire.S04.BluRay.1080p.DTS-HD.MA.5.1.AVC.REMUX-FraMeSToR [NinjaCentral] → dead
-2026-12-01T00:41:53.019169508Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #7 The.Wire.S04E07.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-NOGRP [NinjaCentral] → dead
-2026-12-01T00:41:53.019176189Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #8 The.Wire.S04E07.1080p.BluRay.H264-GERUDO-FTP [NinjaCentral] → dead
-2026-12-01T00:41:53.019183445Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #9 The.Wire.S04E07.1080p.BluRay.H264-GERUDO [NinjaCentral] → dead
-2026-12-01T00:41:53.019203230Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #10 The Wire (2002) (79126) - S04E07 - Unto Others - [Bluray-108 [NinjaCentral] → dead
-2026-12-01T00:41:53.019210229Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #11 The.Wire.S04E07.Unto.Others.BluRay.1080p.10Bit.Dts-HDMa5.1.H [NinjaCentral] → dead
-2026-12-01T00:41:53.019214920Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #12 The Wire S04 1080p BluRay DD5.1 x2644-CtrlHD multi sub [NinjaCentral] → dead
-2026-12-01T00:41:53.019217839Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #13 [MKV] The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD [NinjaCentral] → prepare-failed
-2026-12-01T00:41:53.019220645Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #14 The.Wire.S04E07.1080p.BluRay.x264-ROVERS [NinjaCentral] → dead
-2026-12-01T00:41:53.019232658Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #15 The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON [NinjaCentral] → dead
-2026-12-01T00:41:53.019241817Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #16 The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON [NinjaCentral] → dead
-2026-12-01T00:41:53.019257833Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #17 [MP4 · 3.04 GB] The.Wire.S04.1080p.BluRay.AV1-XILEF [NinjaCentral] → primary
-2026-12-01T00:41:53.019263766Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #18 The.Wire.2002.S04E07.Unto.Others.1080p.BluRay.x265.Silence [NinjaCentral] → dead
-2026-12-01T00:41:53.019270745Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #19 The.Wire.S04E07.1080p.Bluray.x265-HiQVE [NinjaCentral] → dead
-2026-12-01T00:41:53.019275638Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #20 The.Wire.S04E07.1080p.Bluray.x265-HiQVE [NinjaCentral] → dead
-2026-12-01T00:41:53.019285599Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #21 The.Wire.S04E07.1080p.BluRay.x265-RARBG [NinjaCentral] → dead
-2026-12-01T00:41:53.019290683Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #22 [MKV] The Wire S04E07 Unto Others 1080p AMZN WEB-DL DDP5 1 H 264-K [NinjaCentral] → standby
-2026-12-01T00:41:53.019301227Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #23 The Wire (2002) S04E07 (1080p AMZN WEB-DL H265 SDR DDP 5.1 E [NinjaCentral] → dead
+2026-12-01T00:41:53.018087860Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ❌ #23 not healthy (Archive header unreadable) — The Wire (2002) S04E07 (1080p AMZN WEB-DL H265 SDR DDP 5.1 English - HONE)
+2026-12-01T00:41:53.019114112Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T00:41:53.019126101Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   23 checked · 3 healthy · 21 dead · 0 skipped · 23 grabbed · 32.6s
+2026-12-01T00:41:53.019129407Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
+2026-12-01T00:41:53.019131958Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T00:41:53.019135085Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #1 The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.DV.HDR.A [NinjaCentral] → dead
+2026-12-01T00:41:53.019140314Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #2 The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R [NinjaCentral] → dead
+2026-12-01T00:41:53.019142836Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #3 The.Wire.S04.2160p.Upscale.UHD.BluRay.DTS-HD.MA.5.1.AV1-R&H [NinjaCentral] → dead
+2026-12-01T00:41:53.019146281Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #4 [MKV] The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.DV.HDR.AV1-R [NinjaCentral] → dead
+2026-12-01T00:41:53.019156149Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #5 [MKV] The.Wire.S04.2160p.Upscale.BluRay.DTS-HD.MA.5.1.AV1-R and H [NinjaCentral] → dead
+2026-12-01T00:41:53.019159473Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #6 The.Wire.S04.BluRay.1080p.DTS-HD.MA.5.1.AVC.REMUX-FraMeSToR [NinjaCentral] → dead
+2026-12-01T00:41:53.019169508Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #7 The.Wire.S04E07.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-NOGRP [NinjaCentral] → dead
+2026-12-01T00:41:53.019176189Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #8 The.Wire.S04E07.1080p.BluRay.H264-GERUDO-FTP [NinjaCentral] → dead
+2026-12-01T00:41:53.019183445Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #9 The.Wire.S04E07.1080p.BluRay.H264-GERUDO [NinjaCentral] → dead
+2026-12-01T00:41:53.019203230Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #10 The Wire (2002) (79126) - S04E07 - Unto Others - [Bluray-108 [NinjaCentral] → dead
+2026-12-01T00:41:53.019210229Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #11 The.Wire.S04E07.Unto.Others.BluRay.1080p.10Bit.Dts-HDMa5.1.H [NinjaCentral] → dead
+2026-12-01T00:41:53.019214920Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #12 The Wire S04 1080p BluRay DD5.1 x2644-CtrlHD multi sub [NinjaCentral] → dead
+2026-12-01T00:41:53.019217839Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #13 [MKV] The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD [NinjaCentral] → prepare-failed
+2026-12-01T00:41:53.019220645Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #14 The.Wire.S04E07.1080p.BluRay.x264-ROVERS [NinjaCentral] → dead
+2026-12-01T00:41:53.019232658Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #15 The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON [NinjaCentral] → dead
+2026-12-01T00:41:53.019241817Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #16 The.Wire.S04E07.German.DL.1080p.BluRay.x264-iNTENTiON [NinjaCentral] → dead
+2026-12-01T00:41:53.019257833Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #17 [MP4 · 3.04 GB] The.Wire.S04.1080p.BluRay.AV1-XILEF [NinjaCentral] → primary
+2026-12-01T00:41:53.019263766Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #18 The.Wire.2002.S04E07.Unto.Others.1080p.BluRay.x265.Silence [NinjaCentral] → dead
+2026-12-01T00:41:53.019270745Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #19 The.Wire.S04E07.1080p.Bluray.x265-HiQVE [NinjaCentral] → dead
+2026-12-01T00:41:53.019275638Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #20 The.Wire.S04E07.1080p.Bluray.x265-HiQVE [NinjaCentral] → dead
+2026-12-01T00:41:53.019285599Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #21 The.Wire.S04E07.1080p.BluRay.x265-RARBG [NinjaCentral] → dead
+2026-12-01T00:41:53.019290683Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #22 [MKV] The Wire S04E07 Unto Others 1080p AMZN WEB-DL DDP5 1 H 264-K [NinjaCentral] → standby
+2026-12-01T00:41:53.019301227Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0306414:4:7]   #23 The Wire (2002) S04E07 (1080p AMZN WEB-DL H265 SDR DDP 5.1 E [NinjaCentral] → dead
 2026-12-01T00:41:53.217997853Z 
 2026-12-01T00:41:53.218024276Z 
 2026-12-01T00:41:53.218026370Z ╔══════════════════════════════════════════════════════════════════════
@@ -85,19 +85,19 @@
 2026-12-01T00:41:55.880140206Z [KF-STEP] {"step":"fallback_group","ms":1,"ok":true,"t":"2026-12-01T00:41:55.880Z","ref":"tt0476078:1:71","candidates":2,"groups":4,"dev":true}
 2026-12-01T00:41:55.880147061Z 🔄 Created fallback group a0ee9317-ae9 with 2 candidates
 2026-12-01T00:41:55.884443870Z [KF-STEP] {"step":"list_build","ms":4,"ok":true,"t":"2026-12-01T00:41:55.882Z","ref":"tt0476078:1:71","streams":3,"dev":true}
-2026-12-01T00:41:55.884459364Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Head start: checking Best's Sources before a press (more to come from a slower indexer)
-2026-12-01T00:41:55.884461511Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Starting — 2 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-12-01T00:41:55.884459364Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Head start: checking Best's Sources before a press (more to come from a slower indexer)
+2026-12-01T00:41:55.884461511Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Starting — 2 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
 2026-12-01T00:41:55.884463507Z [KF-STEP] {"step":"head_start","ms":0,"ok":true,"t":"2026-12-01T00:41:55.883Z","ref":"tt0476078:1:71","dev":true}
-2026-12-01T00:41:55.884465158Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #1]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T00:41:55.884466564Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #2]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:55.884465158Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #1]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T00:41:55.884466564Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #2]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T00:41:55.885600132Z [KF-STEP] {"step":"list","ms":2667,"ok":true,"t":"2026-12-01T00:41:55.885Z","ref":"tt0476078:1:71","cache":"miss","streams":3,"not_waited_for":["DrunkenSlug"],"cpu_ms":295,"gc_ms":4,"gc_n":3,"loop_max_ms":13,"loop_p99_ms":1,"elu":0.21,"heap_mb":236,"dev":true}
 2026-12-01T00:41:56.564192432Z [KF-STEP] {"step":"indexer_page","source":"DrunkenSlug","ms":1390,"ok":true,"t":"2026-12-01T00:41:56.563Z","ref":"tt0476078:1:71","page":1,"dev":true}
-2026-12-01T00:41:56.687656556Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #1]   ✅ NZB downloaded (888966 bytes)
+2026-12-01T00:41:56.687656556Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #1]   ✅ NZB downloaded (888966 bytes)
 2026-12-01T00:41:56.736830043Z   [health-check] NZB contains password metadata
 2026-12-01T00:41:56.738855503Z   [I7YLT84FYwruKBDLTJ82dVhX4] 46 files (0 video, 40 archive)
 2026-12-01T00:41:56.738880297Z   [I7YLT84FYwruKBDLTJ82dVhX4] Checking archive: I7YLT84FYwruKBDLTJ82dVhX4htAwQ9b.7z.001
 2026-12-01T00:41:56.738888057Z   [I7YLT84FYwruKBDLTJ82dVhX4] 🔍 Inspecting archive header...
-2026-12-01T00:41:56.741935885Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #2]   ✅ NZB downloaded (870883 bytes)
+2026-12-01T00:41:56.741935885Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #2]   ✅ NZB downloaded (870883 bytes)
 2026-12-01T00:41:56.784759547Z   [health-check] NZB contains password metadata
 2026-12-01T00:41:56.786186617Z   [9jqZww61pQz9tbPciYW6fuWuM] 8 files (0 video, 3 archive)
 2026-12-01T00:41:56.786197303Z   [9jqZww61pQz9tbPciYW6fuWuM] Checking archive: 9jqZww61pQz9tbPciYW6fuWuMtgtzlXY.7z.001
@@ -404,18 +404,18 @@
 2026-12-01T00:41:59.774731588Z   [I7YLT84FYwruKBDLTJ82dVhX4] Result: 3/3 found (Newshosting (3/3))
 2026-12-01T00:41:59.774771843Z   [I7YLT84FYwruKBDLTJ82dVhX4] → Verified: stored archive
 2026-12-01T00:41:59.774904472Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":3086,"ok":true,"t":"2026-12-01T00:41:59.774Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","status":"verified_stored","dev":true}
-2026-12-01T00:41:59.775038422Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] 🚀 Submitting #1 Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] to the Backend
-2026-12-01T00:41:59.775091707Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #1] 🆕 Starting new stream preparation: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
-2026-12-01T00:41:59.775247003Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #1]   💾 Using cached NZB from health check (888966 bytes)
+2026-12-01T00:41:59.775038422Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] 🚀 Submitting #1 Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] to the Backend
+2026-12-01T00:41:59.775091707Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #1] 🆕 Starting new stream preparation: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
+2026-12-01T00:41:59.775247003Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #1]   💾 Using cached NZB from health check (888966 bytes)
 2026-12-01T00:41:59.776249566Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":1,"ok":true,"t":"2026-12-01T00:41:59.776Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","dev":true}
 2026-12-01T00:41:59.777641863Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":1,"ok":true,"t":"2026-12-01T00:41:59.777Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","wait_ms":0,"result":"not-scrambled","parts":0,"dev":true}
-2026-12-01T00:41:59.780516774Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #1]   📤 Sending Source to AltMount (waits up to 30s)
-2026-12-01T00:42:00.893010438Z 🎟️ /stream hit: kind=UF filename=ultimate-fallback q=[t] ua=Python-urllib/3.14
+2026-12-01T00:41:59.780516774Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #1]   📤 Sending Source to AltMount (waits up to 30s)
+2026-12-01T00:42:00.893010438Z 🎟️ /stream hit: kind=UF filename=play-entry q=[t] ua=Python-urllib/3.14
 2026-12-01T00:42:00.893095023Z   📊 Streaming : 3 requests, 0 disconnects in last 30s
-2026-12-01T00:42:00.893264002Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Best pressed: a play now, no newer list request stops it
+2026-12-01T00:42:00.893264002Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Best pressed: a play now, no newer list request stops it
 2026-12-01T00:42:01.118358958Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":1338,"ok":false,"t":"2026-12-01T00:42:01.118Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","includes_upload":true,"dev":true}
-2026-12-01T00:42:01.118380594Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #1] ❌ Failed: AltMount returned no ready file for this Source
-2026-12-01T00:42:01.118383268Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Prepare failed for #1 Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
+2026-12-01T00:42:01.118380594Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #1] ❌ Failed: AltMount returned no ready file for this Source
+2026-12-01T00:42:01.118383268Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Prepare failed for #1 Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
 2026-12-01T00:42:01.118676729Z [KF-STEP] {"step":"play_failed","source":"NinjaCentral","ms":0,"ok":false,"t":"2026-12-01T00:42:01.118Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","reason":"AltMount returned no ready file for this Source","dev":true}
 2026-12-01T00:42:01.238651360Z   [7z] Tail fetched: 25/8573 segs, 17623066B decoded. nextHeaderOffset=6143907796, nextHeaderSize=38. endData first16=1706f12796346e010981ad00070b0100
 2026-12-01T00:42:01.238675796Z   [7z] Decoding lzma1 metadata (429 packed → 2338 unpacked, from tail buffer)...
@@ -427,24 +427,24 @@
 2026-12-01T00:42:01.277854838Z   [9jqZww61pQz9tbPciYW6fuWuM] Result: 3/3 found (Newshosting (3/3))
 2026-12-01T00:42:01.277916868Z   [9jqZww61pQz9tbPciYW6fuWuM] → Verified: stored archive
 2026-12-01T00:42:01.277927212Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":4535,"ok":true,"t":"2026-12-01T00:42:01.277Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","status":"verified_stored","dev":true}
-2026-12-01T00:42:01.277941529Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] 🚀 Submitting #2 Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] to the Backend
-2026-12-01T00:42:01.277949577Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #2] 🆕 Starting new stream preparation: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
-2026-12-01T00:42:01.278149081Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #2]   💾 Using cached NZB from health check (870883 bytes)
+2026-12-01T00:42:01.277941529Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] 🚀 Submitting #2 Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] to the Backend
+2026-12-01T00:42:01.277949577Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #2] 🆕 Starting new stream preparation: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
+2026-12-01T00:42:01.278149081Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #2]   💾 Using cached NZB from health check (870883 bytes)
 2026-12-01T00:42:01.279271686Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":1,"ok":true,"t":"2026-12-01T00:42:01.278Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","dev":true}
 2026-12-01T00:42:01.280076067Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":0,"ok":true,"t":"2026-12-01T00:42:01.279Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","wait_ms":0,"result":"not-scrambled","parts":0,"dev":true}
-2026-12-01T00:42:01.282696430Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #2]   📤 Sending Source to AltMount (waits up to 30s)
+2026-12-01T00:42:01.282696430Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #2]   📤 Sending Source to AltMount (waits up to 30s)
 2026-12-01T00:42:01.292853140Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":10,"ok":false,"t":"2026-12-01T00:42:01.292Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","includes_upload":true,"dev":true}
-2026-12-01T00:42:01.292878268Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #2] ❌ Failed: AltMount returned no ready file for this Source
-2026-12-01T00:42:01.292893414Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Prepare failed for #2 Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
+2026-12-01T00:42:01.292878268Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [prepare #2] ❌ Failed: AltMount returned no ready file for this Source
+2026-12-01T00:42:01.292893414Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Prepare failed for #2 Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
 2026-12-01T00:42:01.292993891Z [KF-STEP] {"step":"play_failed","source":"NinjaCentral","ms":0,"ok":false,"t":"2026-12-01T00:42:01.292Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","reason":"AltMount returned no ready file for this Source","dev":true}
-2026-12-01T00:42:01.294124728Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Exhausted all 2 candidates
-2026-12-01T00:42:01.294145754Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Pipeline ended without resolution (5.4s)
-2026-12-01T00:42:01.295336719Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T00:42:01.295362120Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   2 checked · 2 healthy · 2 dead · 0 skipped · 2 grabbed · 5.4s
-2026-12-01T00:42:01.295380470Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
-2026-12-01T00:42:01.295387114Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T00:42:01.295395536Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   #1 [MKV] Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] → prepare-failed
-2026-12-01T00:42:01.295401390Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   #2 [MKV] Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] → prepare-failed
-2026-12-01T00:42:01.295983755Z 👑 Lobby: session ended without resolution — falling through to single attempt
-2026-12-01T00:42:01.296280652Z 👑 UF tile: Best's Walk found no Source to play (sk=c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71) — serving failure video
+2026-12-01T00:42:01.294124728Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Exhausted all 2 candidates
+2026-12-01T00:42:01.294145754Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Pipeline ended without resolution (5.4s)
+2026-12-01T00:42:01.295336719Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T00:42:01.295362120Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   2 checked · 2 healthy · 2 dead · 0 skipped · 2 grabbed · 5.4s
+2026-12-01T00:42:01.295380470Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
+2026-12-01T00:42:01.295387114Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T00:42:01.295395536Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   #1 [MKV] Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] → prepare-failed
+2026-12-01T00:42:01.295401390Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   #2 [MKV] Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] → prepare-failed
+2026-12-01T00:42:01.295983755Z ▶️ Lobby: session ended without resolution — falling through to single attempt
+2026-12-01T00:42:01.296280652Z ▶️ UF tile: Best's Walk found no Source to play (sk=c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71) — serving failure video
 2026-12-01T00:41:53.018026020Z   [ZOAKuQ9pO9Q5DA0v2] ⚠️ Archive inspection failed (Newshosting): Article not found: 430 No Such Article

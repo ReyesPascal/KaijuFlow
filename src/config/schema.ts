@@ -8,24 +8,21 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { UsenetIndexer, UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer, StreamDisplayConfig, FilterConfig } from '../types.js';
+import type { UsenetIndexer, UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer, FilterConfig } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
+import type { EntryStyle } from './entryStyle.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const CONFIG_FILE = path.join(__dirname, '..', '..', 'config', 'config.json');
-export const ZYCLOPS_DEFAULT_ENDPOINT = process.env.ZYCLOPS_ENDPOINT || 'https://zyclops.elfhosted.com';
 
 export interface ConfigData {
-  addonEnabled?: boolean;
   /**
    * The dev switch (#280, spec #279): off by default, on in the test copies only (tools/brain/expected-settings.json).
    * Every diagnostic line and field goes behind it; with it off, KaijuFlow logs exactly what a release logs.
    */
   devDiagnostics?: boolean;
   indexers: UsenetIndexer[];
-  cacheEnabled: boolean;
-  cacheTTL: number;
   indexManager: 'newznab' | 'prowlarr' | 'nzbhydra';
   prowlarrUrl?: string;
   prowlarrApiKey?: string;
@@ -37,22 +34,24 @@ export interface ConfigData {
   nzbhydraPassword?: string;
   nzbhydraTimeoutEnabled?: boolean;
   nzbhydraTimeout?: number;
-  playCacheTimeouts?: boolean;
-  playStreamBufferMB?: number;
-  playPipeBufferMB?: number;
-  playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
-  /** Seconds AltMount may take to prepare a Source. */
-  altmountPrepareTimeout?: number;
-  healthyNzbDbMode?: 'time' | 'storage';
-  healthyNzbDbTTL?: number;
-  healthyNzbDbMaxSizeMB?: number;
-  filterDeadNzbs?: boolean;
-  deadNzbDbMode?: 'time' | 'storage';
-  deadNzbDbTTL?: number;
-  deadNzbDbMaxSizeMB?: number;
+  /**
+   * The built-in AltMount's login KaijuFlow made on first start (#325, ADR 0011), the id of the provider it wrote
+   * there and a digest of what it wrote (AltMount never returns a provider's password). Never sent to the UI.
+   */
+  altmountBuiltIn?: { username: string; password: string; providerId?: string; providerSig?: string };
+  /**
+   * First-time setup (#326): false from the moment a fresh install's login is made until setup ends (#328). An install
+   * from before #326 never has it, so it counts as set up.
+   */
+  setupFinished?: boolean;
+  /**
+   * The address other devices reach KaijuFlow at, saved on the Install page when it couldn't tell (opened at localhost
+   * in a container with no BASE_URL; owner, 2026-12-01). It counts as BASE_URL does; BASE_URL wins when both are set.
+   */
+  baseUrl?: string;
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
   easynewsPassword?: string;
@@ -62,25 +61,14 @@ export interface ConfigData {
   easynewsTimeout?: number;
   easynewsMode?: 'ddl' | 'nzb';
   easynewsHealthCheck?: boolean;
-  zyclopsEndpoint?: string;
   proxyMode?: 'disabled' | 'http';
   proxyUrl?: string;
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
-  includeSeasonPacks?: boolean;
-  cardOrder?: string[];
-  userAgents?: {
-    indexerSearch?: string;
-    nzbDownload?: string;
-    webdavOperations?: string;
-    general?: string;
-  };
   syncedIndexers?: SyncedIndexer[];
   autoPlay?: AutoPlayConfig;
-  streamDisplayConfig?: StreamDisplayConfig;
+  entryStyle?: EntryStyle;
   filters?: FilterConfig;
-  movieFilters?: FilterConfig;
-  tvFilters?: FilterConfig;
   // The list-time check settings (enabled, mode, sample count, Smart/Fixed, hideBlocked,
   // maxConnections, healthCheckIndexers) were deleted in #191; an old config loses them at startup.
   healthChecks?: {
@@ -94,20 +82,10 @@ export interface ConfigData {
     maxTotalConnections?: number;
     verifyTlsCertificates?: boolean;
   };
-  ultimateFallback?: {
-    enabled: boolean;
+  // The old group's other settings (main switch, presets, preference mode, wait times, Sources checked at once,
+  // articles to sample, archive switch) were deleted in #332; an old config loses them at startup.
+  play?: {
     whenToResolve?: 'on-results' | 'on-tile-selection';
-    userPickFallback?: 'uf-lobby' | 'failure-video' | 'fallback-chain';  // 'failure-video' (old configs) is read as 'fallback-chain'
-    candidateCount?: number;
-    preferenceMode?: 'priority' | 'speed';
-    archiveInspection?: boolean;
-    sampleCount?: 3 | 7;
-    priorityMoviesTimeoutSeconds?: number;
-    priorityTvTimeoutSeconds?: number;
-    prioritySeasonPackTimeoutSeconds?: number;
-    speedMoviesTimeoutSeconds?: number;
-    speedTvTimeoutSeconds?: number;
-    speedSeasonPackTimeoutSeconds?: number;
     healthCheckIndexers?: Record<string, boolean>;
   };
 
@@ -133,8 +111,6 @@ function loadConfigFile(): ConfigData {
   // Default config
   return {
     indexers: [],
-    cacheEnabled: true,
-    cacheTTL: 9000,
     indexManager: 'newznab',
   };
 }
@@ -153,6 +129,22 @@ export function saveConfigFile(data: ConfigData): void {
     try { fs.unlinkSync(tmpFile); } catch { /* best-effort cleanup */ }
     console.error('Error saving config file:', error);
     throw new Error('Failed to save configuration');
+  }
+}
+
+/**
+ * Make a change to configData that ends in saveConfigFile all or nothing: when anything in it throws (the write to a
+ * read-only or full config folder), configData is put back, in place, as it was before, so a save the caller is told
+ * failed is never left live until a restart (the review round of spec #323, second review #8's class).
+ */
+export function changeConfig<T>(change: () => T): T {
+  const before = structuredClone(configData);
+  try {
+    return change();
+  } catch (error) {
+    for (const k of Object.keys(configData)) delete (configData as unknown as Record<string, unknown>)[k];
+    Object.assign(configData, before);
+    throw error;
   }
 }
 
@@ -196,23 +188,18 @@ if (!fs.existsSync(CONFIG_FILE)) {
 // Log active environment variable overrides at startup
 const ENV_OVERRIDES: readonly string[] = [
   'INDEX_MANAGER',
-  'PLAY_DELIVERY_METHOD',
-  'PLAY_STREAM_BUFFER_MB', 'STREAM_BUFFER_MB', 'PLAY_PIPE_BUFFER_MB', 'PLAY_STREAM_MAX_RECONNECTS', 'STREAM_MAX_RECONNECTS', 'PLAY_MAX_SELF_REDIRECTS',
+  'KAIJUFLOW_USER_AGENT',
+  'PLAY_STREAM_MAX_RECONNECTS', 'STREAM_MAX_RECONNECTS', 'PLAY_MAX_SELF_REDIRECTS',
   'SEARCH_TIMEOUT',
   'PROWLARR_URL', 'PROWLARR_API_KEY',
   'NZBHYDRA_URL', 'NZBHYDRA_API_KEY', 'NZBHYDRA_USERNAME', 'NZBHYDRA_PASSWORD',
   'EASYNEWS_ENABLED', 'EASYNEWS_USERNAME', 'EASYNEWS_PASSWORD',
   'PROXY_MODE', 'PROXY_URL',
-  'INCLUDE_TIMEOUTS_AS_DEAD_NZBS', 'FILTER_DEAD_NZBS',
-  'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES', 'URL_DEDUP', 'ABSOLUTE_EPISODE_FALLBACK', 'PARALLEL_ALTERNATE_TITLE_SEARCH',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',
-  'ZYCLOPS_ENDPOINT',
-  'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_CANDIDATE_COUNT', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
-  'ULTIMATE_FALLBACK_SAMPLE_COUNT',
-  'ULTIMATE_FALLBACK_WHEN_TO_RESOLVE', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK',
-  'ULTIMATE_FALLBACK_PRIORITY_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_TV_TIMEOUT', 'ULTIMATE_FALLBACK_PRIORITY_SEASON_PACK_TIMEOUT',
-  'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT',
+  'PLAY_CANDIDATE_COUNT', 'PLAY_WHEN_TO_RESOLVE',
+  'PLAY_MOVIES_TIMEOUT', 'PLAY_TV_TIMEOUT', 'PLAY_SEASON_PACK_TIMEOUT',
+  'ALTMOUNT_PREPARE_TIMEOUT',
 ] as const;
 const active = ENV_OVERRIDES.filter(name => process.env[name] !== undefined && process.env[name] !== '');
 if (active.length > 0) {

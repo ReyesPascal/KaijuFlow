@@ -465,9 +465,9 @@
 2026-11-23T19:12:15.002914458Z     30. 📦 The.Witcher.S01.1080p.Web-DL.x264-OFT [NinjaCentral]
 2026-11-23T19:12:15.002916005Z    ... and 56 more
 2026-11-23T19:12:15.070777295Z 🔄 Created fallback group d765ce46-4aa with 86 candidates
-2026-11-23T19:12:15.227823176Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] Head start: checking Best's Sources before a press
-2026-11-23T19:12:15.227864873Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] Starting — 86 candidate(s), pool size 3, list order, wait times: priority (movies=30s, tv=15s, pack=30s)
-2026-11-23T19:12:15.232765538Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] No library hits in pool — launching grab chain + health checks + Backend prepare
+2026-11-23T19:12:15.227823176Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] Head start: checking Best's Sources before a press
+2026-11-23T19:12:15.227864873Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] Starting — 86 candidate(s), pool size 3, list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-11-23T19:12:15.232765538Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] No library hits in pool — launching grab chain + health checks + Backend prepare
 2026-11-23T19:12:16.236409334Z   [health-check] NZB contains password metadata
 2026-11-23T19:12:16.239524057Z   [28sOVLcvbQOhXviegEX8So5zQ] 54 files (0 video, 54 archive)
 2026-11-23T19:12:16.239577197Z   [28sOVLcvbQOhXviegEX8So5zQ] Checking archive: 28sOVLcvbQOhXviegEX8So5zQ1aN47vK.7z.001
@@ -484,21 +484,21 @@
 2026-11-23T19:12:17.293097544Z   [7a870da9cbcc480a075cde6a2] Checking 3 segments across 1 provider(s)
 2026-11-23T19:12:17.295330592Z   [31d9d1ed623242d8db809aa98] → Blocked: Archive header unreadable
 2026-11-23T19:12:17.295342474Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":1048,"ok":false,"t":"2026-11-23T19:12:17.295Z","ref":"tt5180504:1:1","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.H.265-CRYBABIES","status":"blocked"}
-2026-11-23T19:12:17.295392755Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ #3 not healthy (Archive header unreadable) — The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.H.265-CRYBABIES
+2026-11-23T19:12:17.295392755Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ #3 not healthy (Archive header unreadable) — The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.H.265-CRYBABIES
 2026-11-23T19:12:17.377641254Z   [7a870da9cbcc480a075cde6a2] Result: 3/3 found (Newshosting (3/3))
 2026-11-23T19:12:17.377699773Z   [7a870da9cbcc480a075cde6a2] → Verified: stored archive
 2026-11-23T19:12:17.377704648Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":1048,"ok":true,"t":"2026-11-23T19:12:17.377Z","ref":"tt5180504:1:1","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB","status":"verified_stored"}
-2026-11-23T19:12:17.377710294Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #1 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB [NinjaCentral] to the Backend
-2026-11-23T19:12:17.377713805Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1] 🆕 Starting new stream preparation: The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB
-2026-11-23T19:12:17.377887209Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   💾 Using cached NZB from health check (1258534 bytes)
+2026-11-23T19:12:17.377710294Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #1 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB [NinjaCentral] to the Backend
+2026-11-23T19:12:17.377713805Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1] 🆕 Starting new stream preparation: The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB
+2026-11-23T19:12:17.377887209Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   💾 Using cached NZB from health check (1258534 bytes)
 2026-11-23T19:12:17.379410371Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":2,"ok":true,"t":"2026-11-23T19:12:17.379Z","ref":"tt5180504:1:1","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB"}
 2026-11-23T19:12:18.355121323Z   [health-check] NZB contains password metadata
 2026-11-23T19:12:18.358423249Z   [77xqi1dTncaRE1vJZc492U] 113 files (0 video, 98 archive)
 2026-11-23T19:12:18.358445234Z   [77xqi1dTncaRE1vJZc492U] Checking archive: 77xqi1dTncaRE1vJZc492U.7z.001
 2026-11-23T19:12:18.358447843Z   [77xqi1dTncaRE1vJZc492U] 🔍 Inspecting archive header...
 2026-11-23T19:12:19.503441766Z   [77xqi1dTncaRE1vJZc492U] [7z] Fetching end metadata (10062 segments across all parts)...
-2026-11-23T19:12:20.286525224Z 🎟️ /stream hit: kind=UF filename=ultimate-fallback q=[t] ua=Python-urllib/3.14
-2026-11-23T19:12:20.286799225Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] Best pressed: a play now, no newer list request stops it
+2026-11-23T19:12:20.286525224Z 🎟️ /stream hit: kind=UF filename=play-entry q=[t] ua=Python-urllib/3.14
+2026-11-23T19:12:20.286799225Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] Best pressed: a play now, no newer list request stops it
 2026-11-23T19:12:20.354970212Z   [7z] Tail fetched: 25/11712 segs, 17525492B decoded. nextHeaderOffset=8373058222, nextHeaderSize=38. endData first16=1706f1c2b912f3010980ec00070b0100
 2026-11-23T19:12:20.355031345Z   [7z] Decoding lzma1 metadata (236 packed → 1766 unpacked, from tail buffer)...
 2026-11-23T19:12:20.356477791Z   [28sOVLcvbQOhXviegEX8So5zQ] [7z] End metadata: 4 files, encrypted=false
@@ -510,14 +510,14 @@
 2026-11-23T19:12:24.621045134Z   [28sOVLcvbQOhXviegEX8So5zQ] → Verified: stored archive
 2026-11-23T19:12:24.621058754Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":8488,"ok":true,"t":"2026-11-23T19:12:24.620Z","ref":"tt5180504:1:1","title":"The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB","status":"verified_stored"}
 2026-11-23T19:12:26.150495236Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":8769,"ok":true,"t":"2026-11-23T19:12:26.150Z","ref":"tt5180504:1:1","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB","wait_ms":0,"result":"read-error","parts":74}
-2026-11-23T19:12:26.150577793Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   🧩 Unscramble skipped (read-error, 74 parts, 8769 ms): uploading the original NZB
-2026-11-23T19:12:26.154513893Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   📤 Sending Source to AltMount (waits up to 7s)
+2026-11-23T19:12:26.150577793Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   🧩 Unscramble skipped (read-error, 74 parts, 8769 ms): uploading the original NZB
+2026-11-23T19:12:26.154513893Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1]   📤 Sending Source to AltMount (waits up to 7s)
 2026-11-23T19:12:29.254869096Z   [7z] Tail fetched: 25/10062 segs, 17357508B decoded. nextHeaderOffset=7170161264, nextHeaderSize=52. endData first16=1706f180f95fab010980f000070b0100
 2026-11-23T19:12:29.255918513Z   [77xqi1dTncaRE1vJZc492U] [7z] End metadata: 0 files, encrypted=true
 2026-11-23T19:12:29.255943208Z   [77xqi1dTncaRE1vJZc492U] Archive: 7z, encrypted=true, compression=compressed, 0 files
 2026-11-23T19:12:29.255948578Z   [77xqi1dTncaRE1vJZc492U] → Blocked: Encrypted archive (password in NZB)
 2026-11-23T19:12:29.256046991Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":10977,"ok":false,"t":"2026-11-23T19:12:29.255Z","ref":"tt5180504:1:1","title":"The Witcher - S01E01 - The End's Beginning WEBDL-2160p","status":"blocked"}
-2026-11-23T19:12:29.256057382Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ #4 not healthy (Encrypted archive (password in NZB)) — The Witcher - S01E01 - The End's Beginning WEBDL-2160p
+2026-11-23T19:12:29.256057382Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ #4 not healthy (Encrypted archive (password in NZB)) — The Witcher - S01E01 - The End's Beginning WEBDL-2160p
 2026-11-23T19:12:29.892459259Z   [The.Witcher.S01E01.2160p.] 9 files (1 video, 0 archive) [MKV]
 2026-11-23T19:12:29.893040999Z   [The.Witcher.S01E01.2160p.] Checking video: 3YuT.mkv
 2026-11-23T19:12:29.893066501Z   [The.Witcher.S01E01.2160p.] Checking 3 segments across 1 provider(s)
@@ -525,23 +525,23 @@
 2026-11-23T19:12:29.947770462Z   [The.Witcher.S01E01.2160p.] → Verified
 2026-11-23T19:12:29.947783812Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":94,"ok":true,"t":"2026-11-23T19:12:29.947Z","ref":"tt5180504:1:1","title":"The.Witcher.S01E01.2160p.NF.WEB-DL.DDPA5.1.HDR.DV.HEVC-SiC-AsRequested","status":"verified"}
 2026-11-23T19:12:30.256095744Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":4101,"ok":false,"t":"2026-11-23T19:12:30.255Z","ref":"tt5180504:1:1","title":"The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB","includes_upload":true}
-2026-11-23T19:12:30.257169020Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1] ❌ Failed: AltMount could not process the Source: {"error":{"code":"INTERNAL_SERVER_ERROR","details":"","message":"no files were successfully processed (all files failed validation)"},"success":false}
-2026-11-23T19:12:30.257238687Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Prepare failed for #1 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB
-2026-11-23T19:12:30.257548698Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #2 The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB [NinjaCentral] to the Backend
-2026-11-23T19:12:30.257574102Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2] 🆕 Starting new stream preparation: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
-2026-11-23T19:12:30.257758692Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   💾 Using cached NZB from health check (1097598 bytes)
+2026-11-23T19:12:30.257169020Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #1] ❌ Failed: AltMount could not process the Source: {"error":{"code":"INTERNAL_SERVER_ERROR","details":"","message":"no files were successfully processed (all files failed validation)"},"success":false}
+2026-11-23T19:12:30.257238687Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ❌ Prepare failed for #1 The.Witcher.S01E01.The.Ends.Beginning.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HEVC-HHWEB
+2026-11-23T19:12:30.257548698Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 🚀 Submitting #2 The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB [NinjaCentral] to the Backend
+2026-11-23T19:12:30.257574102Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2] 🆕 Starting new stream preparation: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
+2026-11-23T19:12:30.257758692Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   💾 Using cached NZB from health check (1097598 bytes)
 2026-11-23T19:12:30.259832029Z [KF-STEP] {"step":"nzb_fetch","source":"NinjaCentral","ms":2,"ok":true,"t":"2026-11-23T19:12:30.259Z","ref":"tt5180504:1:1","title":"The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB"}
 2026-11-23T19:12:30.261063287Z [KF-STEP] {"step":"unscramble","source":"NinjaCentral","ms":1,"ok":true,"t":"2026-11-23T19:12:30.260Z","ref":"tt5180504:1:1","title":"The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB","wait_ms":0,"result":"not-scrambled","parts":0}
-2026-11-23T19:12:30.264855701Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   📤 Sending Source to AltMount (waits up to 15s)
+2026-11-23T19:12:30.264855701Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   📤 Sending Source to AltMount (waits up to 15s)
 2026-11-23T19:12:31.467408433Z [KF-STEP] {"step":"import_wait","source":"NinjaCentral","ms":1203,"ok":true,"t":"2026-11-23T19:12:31.467Z","ref":"tt5180504:1:1","title":"The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB","includes_upload":true,"job":"11"}
-2026-11-23T19:12:31.467460798Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   ✅ AltMount prepared the Source (streamable)
+2026-11-23T19:12:31.467460798Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2]   ✅ AltMount prepared the Source (streamable)
 2026-11-23T19:12:31.475066385Z [KF-STEP] {"step":"first_byte","source":"NinjaCentral","ms":7,"ok":true,"t":"2026-11-23T19:12:31.474Z","ref":"tt5180504:1:1","title":"The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB","job":"11"}
-2026-11-23T19:12:31.475715487Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2] ✅ Stream ready: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
-2026-11-23T19:12:31.475730569Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ✅ Resolved in 16.2s — The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB [NinjaCentral]
-2026-11-23T19:12:31.475985092Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 📦 Container locked: MKV (from primary #2, videoPath: /complete/kaijuflow/The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB.mkv)
-2026-11-23T19:12:31.476017220Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 📦 No more grabs: only the Source being played is prepared — draining; free library hits still captured
-2026-11-23T19:12:31.483055838Z 👑 Lobby: serving Ultimate-Fallback result for c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1
-2026-11-23T19:12:31.483075729Z 👑 Best plays: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
+2026-11-23T19:12:31.475715487Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] [prepare #2] ✅ Stream ready: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
+2026-11-23T19:12:31.475730569Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] ✅ Resolved in 16.2s — The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB [NinjaCentral]
+2026-11-23T19:12:31.475985092Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 📦 Container locked: MKV (from primary #2, videoPath: /complete/kaijuflow/The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB.mkv)
+2026-11-23T19:12:31.476017220Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1] 📦 No more grabs: only the Source being played is prepared — draining; free library hits still captured
+2026-11-23T19:12:31.483055838Z ▶️ Lobby: serving Play entry result for c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt5180504:1:1
+2026-11-23T19:12:31.483075729Z ▶️ Best plays: The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB
 2026-11-23T19:12:31.483080668Z   📡 Dual-Stage Proxy 302 streaming: /complete/kaijuflow/The Witcher S01E01 The Ends Beginning 2160p NF WEB-DL DD 5 1 Atmos DoVi HDR H 265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB/The_Witcher_S01E01_The_Ends_Beginning_2160p_NF_WEB-DL_DD_5_1_Atmos_DoVi_HDR_H_265-playWEB.mkv (7.8 GB)
 2026-11-23T19:12:31.496705997Z   📊 Streaming : 7 requests, 0 disconnects in last 30s
 2026-11-23T19:12:17.295291068Z   [31d9d1ed623242d8db809aa98] ⚠️ Archive inspection failed (Newshosting): Article not found: 430 No Such Article

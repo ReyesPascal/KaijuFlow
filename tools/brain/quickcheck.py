@@ -21,7 +21,11 @@ import diagnosis  # noqa: E402
 import drill  # noqa: E402
 import fixing  # noqa: E402
 import fullcheck  # noqa: E402  (it imports this module too; each uses the other only in its functions)
+import peaks  # noqa: E402
 import pool  # noqa: E402
+import searches  # noqa: E402
+import searchrecord  # noqa: E402
+import testbed  # noqa: E402
 
 QUICK_KINDS = {'popular-film': 2, 'rare-film': 1, 'popular-episode': 1, 'rare-episode': 1}  # the 5 titles' kinds (draw.KINDS)
 SLOW_PLAY_S = 60  # video later than this after the press is a slow play (GLOSSARY "Slow play")
@@ -435,6 +439,85 @@ def indexers_with(visit, release):
             if any(same_release(release, mine, n, size) for mine in sizes for n, size in rels)}
 
 
+# --------------------------------------------------------------------------- what each way of searching is worth (#380)
+
+def found_by_way(steps, vid, since):
+    """{way: [[release name, size, indexer]]} each way of searching found for one visit (#380), from KaijuFlow's `search`
+    lines (the dev switch's, one per indexer and way: `id:imdb`, `name:main:season` and so on, KaijuFlow's FoundBy in
+    src/addon/kaijuSearch.ts; `id` and `name` on a line from before #380), from `since` on. Only what Search Flow kept: a
+    dropped result was not found for the list. {} when there are no search lines (the dev switch off)."""
+    lo, out = br.parse_ts(since), {}
+    for s in steps:
+        if s.get('step') != 'search' or s.get('ref') != vid or not s.get('way'):
+            continue
+        try:
+            if br.parse_ts(s['t']) < lo:
+                continue
+        except (KeyError, TypeError, ValueError):
+            continue
+        found = out.setdefault(s['way'], [])
+        found += [entry for entry in ([r['release'], r.get('size'), s.get('source')] for r in s.get('results') or []
+                                      if r.get('release') and r.get('flow') != 'dropped') if entry not in found]
+    return {way: found for way, found in out.items() if found}
+
+
+def ways_with(visit, release):
+    """The ways of searching that found the Release played from `release` in this visit (its `ways`), by the Release
+    rule (same_release: the name and a size within 1 %), the played Source's size taken from what the ways found on the
+    indexer it played from (its `played` line's `source`), as indexers_with does. Without sizes (lines from before spec
+    #298's review), by the name alone."""
+    ways = visit.get('ways') or {}
+    if not any(size for found in ways.values() for _, size, _ in found):
+        return {w for w, found in ways.items() if any(release_key(n) == release_key(release) for n, _, _ in found)}
+    by = next((s.get('source') for s in visit.get('steps') or [] if s.get('step') == 'played'), None)
+    sizes = {size for found in ways.values() for n, size, src in found
+             if size and (by is None or src == by) and release_key(n) == release_key(release)}
+    return {w for w, found in ways.items() if any(same_release(release, mine, n, size) for mine in sizes for n, size, _ in found)}
+
+
+def way_rows(check, outcomes):
+    """One row per way of searching a check's search lines name (#380; spec #369, "Found-by gets finer"): `found`, the
+    plays from a Release that way found, and `only_it`, those only it found, which the after run reads to choose what
+    stays. ID ways first, then names, each in name order. [] when the check has no search lines. `outcomes` are judge's,
+    in judged(check)'s order."""
+    visits = judged(check)
+    found, only = {}, {}
+    for v in visits:
+        for way in v.get('ways') or {}:
+            found.setdefault(way, 0)
+    for v, o in zip(visits, outcomes):
+        if o['outcome'] != PLAYED or not o.get('release'):
+            continue
+        had = ways_with(v, o['release'])
+        for way in had:
+            found[way] = found.get(way, 0) + 1
+        if len(had) == 1:
+            way = next(iter(had))
+            only[way] = only.get(way, 0) + 1
+    order = sorted(found, key=lambda w: (not w.startswith('id'), w))
+    return [{'way': w, 'found': found[w], 'only_it': only.get(w, 0)} for w in order]
+
+
+WAY_HEADS = ('Way', 'Plays it found', 'Plays only it found')
+
+
+def way_lines(check, outcomes):
+    """The report's table of way_rows, or why it is not known, and unread_line."""
+    rows = way_rows(check, outcomes)
+    if not rows:
+        return ['Not known (no search lines: the dev switch was off).'] + unread_line(check)
+    out = ['| ' + ' | '.join(WAY_HEADS) + ' |', '|' + '---|' * len(WAY_HEADS)]
+    return out + [f"| {r['way']} | {r['found']} | {r['only_it']} |" for r in rows] + unread_line(check)
+
+
+def unread_line(check):
+    """The report's warning that found-by misses what some step lines said (#419): KaijuFlow's step lines in the judged
+    visits that could not be read (`unread_steps`, brainreport.read_step_lines), as a paragraph of its own; [] when
+    every one was read (or a check from before #419, which did not count them)."""
+    n = sum(v.get('unread_steps') or 0 for v in judged(check))
+    return ['', f"found-by incomplete: {br.plural(n, 'step line')} could not be read."] if n else []
+
+
 def requests_by_indexer(requests):
     """{slug: {'search': n, 'download': n}} from the stand-in's requests ([(slug, kind, when)], allowance.requests_in)."""
     out = {}
@@ -510,9 +593,9 @@ def indexer_cells(row):
 
 
 def indexer_lines(check, outcomes):
-    """The report's table of indexer_rows."""
+    """The report's table of indexer_rows, and unread_line."""
     out = ['| ' + ' | '.join(INDEXER_HEADS) + ' |', '|' + '---|' * len(INDEXER_HEADS)]
-    return out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)]
+    return out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)] + unread_line(check)
 
 
 def requests_of(run_dir):
@@ -662,9 +745,16 @@ def render_report(check, outcomes):
     play, the typical title to video, the allowed words offered (#286), and a ticket text for each fail and check miss.
     Totals only: no title by title, no comparison with an earlier check."""
     lines = [f"# {check_name(check)} {check['started']}", '', headline(check, outcomes), '']
+    if check.get('tvdb') == 'off':  # #399: a check may play without TVDB on purpose (testbed.py tvdb off)
+        lines += ['TVDB was off for this check (testbed.py tvdb off): its plays looked titles up without TVDB; '
+                  f'`{testbed.TVDB_ON}` puts the key back.', '']
+    if check.get('named_by') == 'cinemeta' and check.get('titles'):  # #401: a Drill-down of an episode TMDB does not know
+        lines += [f"Cinemeta named this title ({check['titles'][0][2]}): TMDB does not know the episode as a Stremio viewer "
+                  'numbers it.', '']
     if verdict(check, outcomes) is None and not outcomes:
         if check.get('kind') == drill.KIND:
-            lines += drill.report_lines(check.get('drill'), check.get('drill_error'))
+            lines += drill.report_lines(check.get('drill'), check.get('drill_error')) + ['']
+        lines += searchrecord.report_lines(check)
         return '\n'.join(lines) + '\n'
     fails = [o for o in outcomes if o['outcome'] == FAIL]
     if fails:
@@ -692,10 +782,14 @@ def render_report(check, outcomes):
     if check.get('kind') == fullcheck.FULL_CHECK:
         lines += [''] + fullcheck.report_lines(check, outcomes)
     lines += ['', '## Indexers', ''] + indexer_lines(check, outcomes)
+    lines += ['', '## Found by', ''] + way_lines(check, outcomes)
+    lines += [''] + peaks.report_lines(peaks.check_peaks(check))
+    lines += [''] + searchrecord.report_lines(check)
     lines += ['', '## Allowed words offered', ''] + (allowed_word_lines(outcomes) or ['None.'])
     lines += [''] + diagnosis.report_section(check.get('diagnosis'), check.get('diagnosis_error'))
     if check.get('kind') == drill.KIND:
         lines += [''] + drill.report_lines(check.get('drill'), check.get('drill_error'))
+    lines += [''] + searches.report_lines(check)  # each title's sure Sources and queries (#420)
     tickets = ticket_texts(check, outcomes)
     if tickets:
         lines += ['', '## Tickets to file', '']

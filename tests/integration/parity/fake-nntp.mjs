@@ -109,6 +109,34 @@ export function scrambledRarSet({ base, parts, startAt = 10, width = 2, seed = 7
 }
 
 /**
+ * A Scrambled RAR set captured on Brain (`xml`: an NZB from tests/fixtures/nzbs, scrubbed by scrub.py there), made
+ * servable for one scenario (#403): its message ids get `tag` in front, so two scenarios never share an article; a
+ * kf-tag meta names it for the fake Backends; each number-named part gets a real RAR5 volume number (shuffled with
+ * `seed`: the capture keeps no article) and a stored video's file header in its first article; every other article
+ * is filler. Returns what scrambledRarSet returns: { nzb, articles, parts: [{ name, volume, firstId }] }.
+ */
+export function capturedScrambledSet(xml, { tag, seed = 7 }) {
+  const nzb = xml
+    .replace(/(<segment\b[^>]*>)([^<]+@fixture)(<\/segment>)/g, `$1${tag}-$2$3`)
+    .replace(/(<nzb\b[^>]*>)/, `$1<head><meta type="kf-tag">${xmlEscape(tag)}</meta></head>`);
+  const files = [...nzb.matchAll(/<file\b[^>]*\bsubject="([^"]*)"[^>]*>([\s\S]*?)<\/file>/g)].map(m => {
+    const subject = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    const segs = [...m[2].matchAll(/<segment\b[^>]*\bnumber="(\d+)"[^>]*>([^<]+)<\/segment>/g)]
+      .map(s => ({ n: Number(s[1]), id: s[2].trim() })).sort((a, b) => a.n - b.n);
+    return { name: /"([^"]+)"/.exec(subject)?.[1] ?? subject, ids: segs.map(s => s.id) };
+  });
+  const numbered = files.filter(f => /^.+\.\d{2,3}$/.test(f.name));
+  const volumes = shuffled([...numbered.keys()], seed);
+  const articles = new Map();
+  for (const f of files) for (const id of f.ids) articles.set(id, Buffer.alloc(200, 0x41));
+  const parts = numbered.map((f, i) => {
+    articles.set(f.ids[0], rar5VideoFirstArticle(volumes[i]));
+    return { name: f.name, volume: volumes[i], firstId: f.ids[0] };
+  });
+  return { nzb, articles, parts };
+}
+
+/**
  * Start a fake news server and make it KaijuFlow's only health-check provider
  * (Parity harnesses). `config` is KaijuFlow's config accessor (for defaults).
  */
@@ -121,9 +149,10 @@ export async function useFakeNews(configData, config) {
 /**
  * Start a fake news server. `articles`: Map<messageId, Buffer> (a missing id
  * answers 430). `delayMs` slows every BODY reply; `slow(prefix, ms)` slows every
- * reply for ids starting with prefix. Records `reads` (message ids whose bodies
- * were asked for), `stats` (ids asked for with STAT), `asks` ({ id, asked,
- * answered, closed } times in ms, per BODY or STAT; `closed`: when the asking
+ * reply for ids starting with prefix, or holds them (`Infinity`) until released. Records `reads` (message ids whose bodies
+ * were asked for), `stats` (ids asked for with STAT), `asks` ({ id, kind, conn,
+ * asked, answered, closed }: `kind` 'BODY' or 'STAT', `conn` the asking connection's index in `connections`, the rest
+ * times in ms, per BODY or STAT; `closed`: when the asking
  * connection closed before the answer went out), `drops` ({ id, at } of BODY
  * asks answered by closing the connection, see `drop`), `connections`
  * ({ opened, closed, held, asked } per connection: `held`, its greeting held
@@ -132,15 +161,17 @@ export async function useFakeNews(configData, config) {
  */
 export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) {
   const state = { reads: [], stats: [], asks: [], drops: [], connections: [], open: 0, peak: 0 };
-  const slowed = new Map(); // id prefix -> ms
+  const slowed = new Map(); // id prefix -> ms (Infinity: held, see `slow`)
+  let held = []; // { id, reply } of asks held until their prefix is slowed less
   const dropped = new Map(); // id prefix -> BODY asks left to drop
+  const bodies = new Map(); // id prefix -> what every BODY ask is answered with instead (see `body`)
   let toHold = 0; // connections left whose greeting is held back
   const sockets = new Set();
   const server = net.createServer(sock => {
     state.open++; state.peak = Math.max(state.peak, state.open);
     sockets.add(sock);
     const conn = { opened: Date.now(), closed: undefined, held: toHold > 0, asked: 0 };
-    state.connections.push(conn);
+    const connIndex = state.connections.push(conn) - 1;
     let counted = true;
     const mine = []; // this connection's asks
     const gone = () => {
@@ -175,19 +206,23 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
           }
           conn.asked++;
           if (isBody) state.reads.push(id); else state.stats.push(id);
-          const ask = { id, asked: Date.now(), answered: null };
+          const ask = { id, kind: isBody ? 'BODY' : 'STAT', conn: connIndex, asked: Date.now(), answered: null };
           state.asks.push(ask);
           mine.push(ask);
           const reply = () => {
             ask.answered = Date.now();
             if (sock.destroyed) return;
+            const instead = isBody ? [...bodies].find(([prefix]) => id.startsWith(prefix))?.[1] : undefined;
+            if (instead === 'no data') { sock.write(`222 0 <${id}>\r\n.\r\n`); return; }
+            if (instead !== undefined) { sock.write(`${instead}\r\n`); return; }
             const data = articles.get(id);
             if (!data) { sock.write('430 no such article\r\n'); return; }
             if (!isBody) { sock.write(`223 0 <${id}>\r\n`); return; }
             sock.write(Buffer.from(`222 0 <${id}>\r\n` + yencLines(data, id).join('\r\n') + '\r\n.\r\n', 'latin1'));
           };
           const wait = Math.max(isBody ? delayMs : 0, ...[...slowed].filter(([prefix]) => id.startsWith(prefix)).map(([, ms]) => ms));
-          if (wait > 0) setTimeout(reply, wait); else reply();
+          if (wait === Infinity) held.push({ id, reply });
+          else if (wait > 0) setTimeout(reply, wait); else reply();
         } else sock.write('500 what\r\n');
       }
     });
@@ -200,12 +235,28 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
     state,
     /** Served articles; scenarios add their sets here. */
     articles,
-    /** Answer every BODY and STAT for ids starting with `prefix` after `ms` (0 = no extra wait). */
-    slow(prefix, ms) { if (ms > 0) slowed.set(prefix, ms); else slowed.delete(prefix); },
+    /**
+     * Answer every BODY and STAT for ids starting with `prefix` after `ms` (0 = no extra wait). `Infinity` holds them
+     * unanswered until the prefix is slowed less (`slow(prefix, 0)`), which answers the held ones at once: a test
+     * orders the answers by events instead of a wait that a loaded machine can outrun (#354).
+     */
+    slow(prefix, ms) {
+      if (ms > 0) slowed.set(prefix, ms); else slowed.delete(prefix);
+      if (ms === Infinity) return;
+      const release = held.filter(h => h.id.startsWith(prefix));
+      held = held.filter(h => !h.id.startsWith(prefix));
+      for (const h of release) h.reply();
+    },
     /** Hold back the greeting of the next `times` connections (0 = hold none): each stays open and silent until KaijuFlow closes it. */
     hold(times) { toHold = times; },
     /** Close the connection, unanswered, on the next `times` BODY asks for ids starting with `prefix` (0 = stop dropping). */
     drop(prefix, times = Infinity) { if (times > 0) dropped.set(prefix, times); else dropped.delete(prefix); },
+    /**
+     * Answer every BODY ask for ids starting with `prefix` with `answer` instead (#403): a reply line such as
+     * '430 no such article' or '403 internal fault', or 'no data' (222 and an empty body); undefined serves them again.
+     * STAT still answers by whether the article is there, as a news server whose index and spool disagree does.
+     */
+    body(prefix, answer) { if (answer === undefined) bodies.delete(prefix); else bodies.set(prefix, answer); },
     /**
      * A KaijuFlow health-check provider pointing at this server.
      * @param {string} [name]

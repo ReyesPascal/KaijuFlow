@@ -1,28 +1,28 @@
 #!/bin/bash
 # ============================================================================
-# Usenet Ultimate - Localhost One-Click Install (macOS / Linux)
+# KaijuFlow - Localhost One-Click Install (macOS / Linux)
 # ============================================================================
 #
-# Sets up Usenet Ultimate + NzbDAV on a single machine, bound to localhost
+# Sets up KaijuFlow + NzbDAV on a single machine, bound to localhost
 # only. This is the "Scenario 1" setup from INSTALLATION.md, automated.
 #
 # For LAN or VPS deployments you need HTTPS (Stremio rejects plain-HTTP addon
 # URLs for any non-localhost host) - follow INSTALLATION.md instead.
 #
 # Usage:
-#   ./auto-installers/auto-install-localhost-Mac-Linux.sh            # installs into ./usenet-ultimate
+#   ./auto-installers/auto-install-localhost-Mac-Linux.sh            # installs into ./kaijuflow
 #   ./auto-installers/auto-install-localhost-Mac-Linux.sh /path/dir  # installs into a chosen directory
 #
 # The project directory is created relative to the directory you RUN the
 # script from (your current working directory), not where this script lives.
-# Running it from the repo root drops ./usenet-ultimate inside the repo. cd
+# Running it from the repo root drops ./kaijuflow inside the repo. cd
 # elsewhere first, or pass an absolute path, if you don't want that.
 # ============================================================================
 
 set -euo pipefail
 
-PROJECT_DIR="${1:-usenet-ultimate}"
-UU_IMAGE="ghcr.io/dsmart33/usenet-ultimate:latest"
+PROJECT_DIR="${1:-kaijuflow}"
+UU_IMAGE="ghcr.io/reyespascal/kaijuflow:latest"
 NZBDAV_IMAGE="ghcr.io/nzbdav-dev/nzbdav:latest"
 WATCHTOWER_IMAGE="nickfedor/watchtower:latest"
 
@@ -92,9 +92,9 @@ fi
 
 cat > "$COMPOSE_FILE" <<EOF
 services:
-  usenet-ultimate:
+  kaijuflow:
     image: $UU_IMAGE
-    container_name: usenet-ultimate
+    container_name: kaijuflow
     ports:
       - "127.0.0.1:${UI_PORT}:1337"
     volumes:
@@ -137,11 +137,11 @@ $DC up -d
 
 # --- 5. Done -----------------------------------------------------------------
 echo
-ok "Usenet Ultimate is starting."
+ok "KaijuFlow is starting."
 echo
 echo "  Open:           http://localhost:${UI_PORT}"
 echo "  NzbDAV UI:      http://localhost:${NZBDAV_PORT}  (for its API key + WebDAV creds)"
-echo "  Logs:           cd $PROJECT_DIR && $DC logs -f usenet-ultimate"
+echo "  Logs:           cd $PROJECT_DIR && $DC logs -f kaijuflow"
 echo "  Stop:           cd $PROJECT_DIR && $DC down"
 echo
 echo "Next: create your admin account in the browser, then follow the"

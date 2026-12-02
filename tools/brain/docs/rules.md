@@ -100,7 +100,7 @@ Every check draws new titles from TMDB by kind, never by hand and never from a f
 
 ### How a title is played
 
-A quick check plays 5 titles (2 popular films, 1 rare or older film, 1 popular episode, 1 rare or older episode), each by asking for its list, waiting the fixed 5 s Browse pause, pressing Best once and waiting at most 300 s for video, and title to video leaves the pause out.
+A quick check plays 5 titles (2 popular films, 1 rare or older film, 1 popular episode, 1 rare or older episode), each by asking for its list, waiting the fixed 5 s Browse pause, pressing the Play entry once and waiting at most 300 s for video, and title to video leaves the pause out.
 
 - **Why:** ADR 0010: "one cold play per title"; the pause stands for a viewer reading the page (owner, 2026-11-20, #205: "yes to all").
 - **Enforced by:** `quickcheck.QUICK_KINDS`, `PLAY_TIMEOUT_S`; `brainrun.BROWSE_PAUSE_S`, `check_visit_answer` (`test_quickcheck.py`).
@@ -121,7 +121,7 @@ Between its plays a full check opens 2 other titles' lists and leaves them, find
 
 ### What is a fail
 
-A title fails when no video came while some Source passed, was tried or was left unchecked, when no list or no Best entry came, when the video is the wrong title or episode or its release is not named, or in a full check when it froze or broke on the skip, and a new allowed word joins the match only once a release a check played shows it, through review, in both copies of the rule and the shared table.
+A title fails when no video came while some Source passed, was tried or was left unchecked, when no list or no Play entry came, when the video is the wrong title or episode or its release is not named, or in a full check when it froze or broke on the skip, and a new allowed word joins the match only once a release a check played shows it, through review, in both copies of the rule and the shared table.
 
 - **Why:** "a fail is a fail" (owner, 2026-11-24); a wrong title tests KaijuFlow's name search, Kaiju Search (ADR 0010, #285).
 - **Enforced by:** `quickcheck.judge`, `right_title`, `FILM_TAGS`, `SHOW_TAGS`, `odd_word`, `freeze_text`, `clues.release_of` (a maybe film, #359) (`test_quickcheck.py`, `test_fullcheck.py`, the shared table `tests/fixtures/release-names/table.tsv`); allowed words by review.
@@ -186,9 +186,9 @@ A command of the replayed Recording, archived by #273, runs only when the owner 
 
 ### The test commands
 
-Briefs and merge checks run `npm run check` (CI's command) and then `npm run test:integration`, one suite at a time while working and the full run before DONE.
+Briefs and merge checks run `npm run check` (CI's command), then `npm run test:integration` and `npm run test:a4`, one suite at a time while working and the full run before DONE.
 
-- **Why:** plain `tsc` skips the test files; CI runs `npm run check`.
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): fix323-core's change broke two A4 cases that only PR #343's CI caught, since no brief named `test:a4`; plain `tsc` skips the test files; CI runs `npm run check`.
 - **Enforced by:** CI (`npm run check` in `.github/workflows/ci.yml`).
 
 ### The test runners' conditions
@@ -240,6 +240,27 @@ Output uses the GLOSSARY's terms, and a contradiction of an ADR is said out loud
 - **Why:** [domain.md](../../../docs/agents/domain.md), the domain-docs skill's rule.
 - **Enforced by:** no tool; by hand.
 
+### Owner-only tuning stays out of the release UI
+
+A setting only the owner tunes for checks (the wait times and the like) lives in dev, as an env or config value used with the dev switch, and the release UI shows only what a stranger installing KaijuFlow has a reason to change.
+
+- **Why:** "I think what we want right now for the beta version is to make sure that just everything plays correctly, regardless of time" ... "Maybe just different things for the dev option, but prioritize playing no fails" (owner, 2026-11-30, settings UI grilling).
+- **Enforced by:** no tool; by hand.
+
+### A builder's DONE is pushed and checked
+
+A building agent's report ends with one line `DONE <branch> <sha>` naming a pushed commit that passed the brief's test commands, its branch carries no mutation-testing commits, and it never force-pushes.
+
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): fix323-ui wrote its report with placeholders while its tests still ran, which woke the lead's watcher; it pushed b238085 before `npm run check`, which the byte guard failed; and it left WIP and MUTATION commits, then force-pushed its branch to fold them.
+- **Enforced by:** `~/.local/bin/kf-wait-agent` (waits for the DONE or BLOCKED line), `guard.py` (refuses a force push; `test_guard.py`); the rest by hand.
+
+### Long agents keep a progress file
+
+Every review or build brief has the agent keep `<name>-progress.md` beside its report from its first step, updated after each part, so an agent cut off by the usage limit resumes from it.
+
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the usage limit cut off #323's second review, and its parts were saved only because the lead asked mid-run for progress files.
+- **Enforced by:** no tool; by hand.
+
 ## The tracker and git
 
 ### Ticket first, order in the tracker
@@ -265,17 +286,17 @@ Before a behaviour change goes into a ticket or to the owner, it is checked in t
 
 ### Every pushed PR is watched, and plan PRs merge on green
 
-Right after a push `prwatch.py <n>` runs in the background, and on GREEN a PR the plan names is merged at once (`gh pr merge <n> --merge`) and the owner told in one line, on RED fixed or reported.
+Right after a push `prwatch.py <n>` runs in the background on the pushed commit (`--sha <commit>`, or run from a checkout of the PR's branch, #392), and on GREEN a PR the plan names is merged at once (`gh pr merge <n> --merge`) and the owner told in one line, on RED fixed or reported.
 
 - **Why:** "make sure it knows when things are ready to merge i had to ask" (owner, 2026-11-23); "dont even wait for me to say go to merge just do it if green and part of plan" (owner, 2026-11-20).
 - **Enforced by:** `prwatch.py` (`test_prwatch.py`).
 
 ### Merging into an integration branch
 
-A build merges each ticket's branch into its integration branch (one draft PR to main closing all its tickets) in a merge worktree with `git merge --no-ff`, runs `npm run check:brain` under the suite lock (`kf-suite-lock`), pushes after every merge and comments "merged into `<branch>` at <sha>" on the ticket.
+A build merges each ticket's branch into its integration branch (one draft PR to main closing all its tickets) in a merge worktree with `git merge --no-ff`, runs `revcheck.py` against every earlier ticket merge and `npm run check` under the suite lock (`kf-suite-lock`), pushes after every merge, comments "merged into `<branch>` at <sha>" on the ticket and watches the draft PR with `prwatch.py`, whose RED stops further merges until it is fixed.
 
-- **Why:** saving as it goes lets a stopped session resume from the branch, the ticket comments and the note (#279).
-- **Enforced by:** no tool; by hand.
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the draft PR's CI tests the branch merged with main and went red at 04:04 on main's new tests, but nobody watched it until the lead's own merge of main about two hours later; `check:brain` does not compile; twice a builder's squash undid a merged ticket (#326 undid #332, #336 deleted #329). Saving as it goes lets a stopped session resume from the branch, the ticket comments and the note (#279).
+- **Enforced by:** `revcheck.py` (`test_revcheck.py`), `prwatch.py` (`test_prwatch.py`); the order by hand.
 
 ### Close when done
 
@@ -325,10 +346,10 @@ A session starts with the steps of [resume.md](../../../docs/agents/resume.md) a
 
 ### The handoff note holds state only
 
-`~/kaijuflow-notes/NEXT_SESSION.md` is the one state note, replaced not appended, holding only the current state (no rules, no issue lists), and pushed straight to the notes repo's `main` after every check and merge, stopped checks too.
+`~/kaijuflow-notes/NEXT_SESSION.md` is the one state note, replaced not appended, holding only the current state (no rules) and pushed straight to the notes repo's `main` after every check and merge, stopped checks too, and every session that leads a spec or a side job keeps its own lines there until its work is complete (what is left issue by issue, where each piece is saved by branch and sha, progress file or patch, and the exact resume steps), committing and pushing all its work, or saving it as a patch in the notes repo, before a pause or a closed pane.
 
-- **Why:** #117; a note pushed after every merge lets a stopped session resume (#279); rules kept in the note went stale beside this file (spec #298 story 45).
-- **Enforced by:** `unreported.py` (checks the note misses); `kf-next` refuses a note not pushed.
+- **Why:** "save everything I need to save to resume everything in the handoff note for each new session until they done"; "YES SRULE UNTIL THEY COMPLETE" (owner, 2026-12-02: a pause until the allowance reset found a fix commit never pushed (#416) and a builder's edits uncommitted (#354)). Earlier: #117; a note pushed after every merge lets a stopped session resume (#279); rules kept in the note went stale beside this file (spec #298 story 45).
+- **Enforced by:** `unreported.py` (checks the note misses); `kf-next` refuses a note not pushed; each session's lines and saved work by hand.
 
 ### Fresh sessions at stopping points
 
@@ -343,3 +364,17 @@ Every stop-and-ask raises `~/.local/bin/kf-alert "<what to type next>"`, and a q
 
 - **Why:** the owner may be away from the screen (#183: a blocked pane is answered, otherwise `kf-alert`).
 - **Enforced by:** no tool; by hand.
+
+### An owner's answer is written as given
+
+With more than one question open, a bare "yes" or "no" is asked about before anything is written, and an owner's decision in the tracker quotes the owner's words.
+
+- **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the lead took a "yes" as the answer to the other open question and posted owner confirmations on #338 and #323 the owner had not given.
+- **Enforced by:** no tool; by hand.
+
+### Research has one home
+
+Every research note, with its brief and its downloaded sources, is kept in the notes repo's `research/` folder and listed in that folder's index, never in the KaijuFlow repo or another notes folder.
+
+- **Why:** "Do you not have any of the research we did for the other stuff?"; "Let's make a S rule that all research is stored somewhere" (owner, 2026-12-01: research for recipes was about to redo Diagnosis research kept in another of four places).
+- **Enforced by:** by hand until #421 builds its check.

@@ -29,8 +29,11 @@ npm-debug.log*
 # Runtime data
 /config/
 
-# Local test reports and bundles written by tests/*/run-ci.sh and scripts/prepare-a4-hook.sh
+# Local test reports written by tests/*/run-ci.sh
 /integration-results-*.json
 /a4-*results.json
-/ui/.a4-hook.cjs
 __pycache__/
+
+# TypeScript incremental build info
+*.tsbuildinfo
+ui/.shots/

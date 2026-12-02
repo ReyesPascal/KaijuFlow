@@ -53,18 +53,18 @@
 2026-12-01T04:30:18.730743064Z [KF-STEP] {"step":"fallback_group","ms":3,"ok":true,"t":"2026-12-01T04:30:18.730Z","ref":"tt0476078:1:71","candidates":2,"groups":6,"dev":true}
 2026-12-01T04:30:18.730776410Z 🔄 Created fallback group 5a2dd9f5-0c9 with 2 candidates
 2026-12-01T04:30:18.737460678Z [KF-STEP] {"step":"list_build","ms":12,"ok":true,"t":"2026-12-01T04:30:18.737Z","ref":"tt0476078:1:71","streams":3,"dev":true}
-2026-12-01T04:30:18.738308447Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Head start: checking Best's Sources before a press (more to come from a slower indexer)
-2026-12-01T04:30:18.740442052Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Starting — 2 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-12-01T04:30:18.738308447Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Head start: checking Best's Sources before a press (more to come from a slower indexer)
+2026-12-01T04:30:18.740442052Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Starting — 2 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
 2026-12-01T04:30:18.741119423Z [KF-STEP] {"step":"head_start","ms":3,"ok":true,"t":"2026-12-01T04:30:18.740Z","ref":"tt0476078:1:71","dev":true}
-2026-12-01T04:30:18.746084449Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #1]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
-2026-12-01T04:30:18.746619726Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #2]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T04:30:18.746084449Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #1]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
+2026-12-01T04:30:18.746619726Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #2]   📥 Downloading NZB from indexer: http://host.docker.internal:1340/ninjacentral/nzb/aHR0cHM6Ly9uaW5qYWNlbnRyYWwuY2...
 2026-12-01T04:30:18.761455266Z [KF-STEP] {"step":"list","ms":4708,"ok":true,"t":"2026-12-01T04:30:18.761Z","ref":"tt0476078:1:71","cache":"miss","streams":3,"not_waited_for":["DrunkenSlug"],"cpu_ms":675,"gc_ms":7,"gc_n":3,"loop_max_ms":62,"loop_p99_ms":1,"elu":0.09,"heap_mb":263,"dev":true}
-2026-12-01T04:30:19.593937030Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #1]   ✅ NZB downloaded (888966 bytes)
+2026-12-01T04:30:19.593937030Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #1]   ✅ NZB downloaded (888966 bytes)
 2026-12-01T04:30:19.735830897Z   [health-check] NZB contains password metadata
 2026-12-01T04:30:19.744966599Z   [I7YLT84FYwruKBDLTJ82dVhX4] 46 files (0 video, 40 archive)
 2026-12-01T04:30:19.745144474Z   [I7YLT84FYwruKBDLTJ82dVhX4] Checking archive: I7YLT84FYwruKBDLTJ82dVhX4htAwQ9b.7z.001
 2026-12-01T04:30:19.745236262Z   [I7YLT84FYwruKBDLTJ82dVhX4] 🔍 Inspecting archive header...
-2026-12-01T04:30:19.757644076Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #2]   ✅ NZB downloaded (870883 bytes)
+2026-12-01T04:30:19.757644076Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] [grab #2]   ✅ NZB downloaded (870883 bytes)
 2026-12-01T04:30:19.976554519Z   [health-check] NZB contains password metadata
 2026-12-01T04:30:19.980707667Z   [9jqZww61pQz9tbPciYW6fuWuM] 8 files (0 video, 3 archive)
 2026-12-01T04:30:19.981172865Z   [9jqZww61pQz9tbPciYW6fuWuM] Checking archive: 9jqZww61pQz9tbPciYW6fuWuMtgtzlXY.7z.001
@@ -372,7 +372,7 @@
 2026-12-01T04:30:23.467818498Z   [9jqZww61pQz9tbPciYW6fuWuM]   files: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM, Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM/Soul.Mate.S01E01.The.Gravity.of.Fate.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM.mkv, Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM/Soul.Mate.S01E02.Can.We.Save.Our.Souls.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM.mkv
 2026-12-01T04:30:23.469125176Z   [9jqZww61pQz9tbPciYW6fuWuM] → Blocked: No file of the pack is S01E71: its files name S01E01 to S01E08
 2026-12-01T04:30:23.469312862Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":3711,"ok":false,"t":"2026-12-01T04:30:23.469Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","status":"blocked","dev":true}
-2026-12-01T04:30:23.469559884Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ #2 not healthy (No file of the pack is S01E71: its files name S01E01 to S01E08) — Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
+2026-12-01T04:30:23.469559884Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ #2 not healthy (No file of the pack is S01E71: its files name S01E01 to S01E08) — Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
 2026-12-01T04:30:23.499633019Z   [7z] Tail fetched: 25/8594 segs, 17213454B decoded. nextHeaderOffset=6143907784, nextHeaderSize=38. endData first16=1706f12796346e010981a100070b0100
 2026-12-01T04:30:23.499814064Z   [7z] Decoding lzma1 metadata (417 packed → 2338 unpacked, from tail buffer)...
 2026-12-01T04:30:23.509774344Z   [I7YLT84FYwruKBDLTJ82dVhX4] [7z] End metadata: 9 files, encrypted=false
@@ -380,25 +380,25 @@
 2026-12-01T04:30:23.510234516Z   [I7YLT84FYwruKBDLTJ82dVhX4]   files: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM, Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM/Soul.Mate.S01E01.The.Gravity.of.Fate.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM.mkv, Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM/Soul.Mate.S01E02.Can.We.Save.Our.Souls.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM.mkv
 2026-12-01T04:30:23.510502498Z   [I7YLT84FYwruKBDLTJ82dVhX4] → Blocked: No file of the pack is S01E71: its files name S01E01 to S01E08
 2026-12-01T04:30:23.510620198Z [KF-STEP] {"step":"play_check","source":"NinjaCentral","ms":3916,"ok":false,"t":"2026-12-01T04:30:23.510Z","ref":"tt0476078:1:71","title":"Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM","status":"blocked","dev":true}
-2026-12-01T04:30:23.510644960Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ #1 not healthy (No file of the pack is S01E71: its files name S01E01 to S01E08) — Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
-2026-12-01T04:30:23.511418938Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Exhausted all 2 candidates
-2026-12-01T04:30:23.516438279Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Pipeline ended without resolution (4.8s)
-2026-12-01T04:30:23.516469780Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T04:30:23.516477276Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   2 checked · 0 healthy · 2 dead · 0 skipped · 2 grabbed · 4.8s
-2026-12-01T04:30:23.516481071Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
-2026-12-01T04:30:23.516484832Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T04:30:23.516489689Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   #1 [MKV] Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] → dead
-2026-12-01T04:30:23.516493226Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   #2 [MKV] Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] → dead
-2026-12-01T04:30:23.748534982Z 🎟️ /stream hit: kind=UF filename=ultimate-fallback q=[t] ua=Python-urllib/3.14
+2026-12-01T04:30:23.510644960Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ #1 not healthy (No file of the pack is S01E71: its files name S01E01 to S01E08) — Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM
+2026-12-01T04:30:23.511418938Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Exhausted all 2 candidates
+2026-12-01T04:30:23.516438279Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Pipeline ended without resolution (4.8s)
+2026-12-01T04:30:23.516469780Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T04:30:23.516477276Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   2 checked · 0 healthy · 2 dead · 0 skipped · 2 grabbed · 4.8s
+2026-12-01T04:30:23.516481071Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
+2026-12-01T04:30:23.516484832Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T04:30:23.516489689Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   #1 [MKV] Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] → dead
+2026-12-01T04:30:23.516493226Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   #2 [MKV] Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM [NinjaCentral] → dead
+2026-12-01T04:30:23.748534982Z 🎟️ /stream hit: kind=UF filename=play-entry q=[t] ua=Python-urllib/3.14
 2026-12-01T04:30:23.751492119Z 🔄 Fallback group loaded: 2 candidates
-2026-12-01T04:30:23.751891204Z 👑 UF fired on tile click [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]
-2026-12-01T04:30:23.752057487Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Starting — 2 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
-2026-12-01T04:30:23.752382916Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Best pressed: a play now, no newer list request stops it
-2026-12-01T04:30:23.753073847Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Exhausted all 2 candidates
-2026-12-01T04:30:23.753132105Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Pipeline ended without resolution (0.0s)
-2026-12-01T04:30:23.753214896Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T04:30:23.753241399Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   0 checked · 0 healthy · 0 dead · 0 skipped · 0 grabbed · 0.0s
-2026-12-01T04:30:23.753248781Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
-2026-12-01T04:30:23.753270577Z 👑 Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-2026-12-01T04:30:23.753675281Z 👑 Lobby: session ended without resolution — falling through to single attempt
-2026-12-01T04:30:23.753764798Z 👑 UF tile: Best's Walk found no Source to play (sk=c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71) — serving failure video
+2026-12-01T04:30:23.751891204Z ▶️ UF fired on tile click [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]
+2026-12-01T04:30:23.752057487Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Starting — 2 candidate(s), pool size 3, sure first then list order, wait times: priority (movies=30s, tv=15s, pack=30s)
+2026-12-01T04:30:23.752382916Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Best pressed: a play now, no newer list request stops it
+2026-12-01T04:30:23.753073847Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ Exhausted all 2 candidates
+2026-12-01T04:30:23.753132105Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Pipeline ended without resolution (0.0s)
+2026-12-01T04:30:23.753214896Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T04:30:23.753241399Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   0 checked · 0 healthy · 0 dead · 0 skipped · 0 grabbed · 0.0s
+2026-12-01T04:30:23.753248781Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71]   ⚙️  pool: 3 · list order · only the Source played is prepared · at most 30 grabs
+2026-12-01T04:30:23.753270577Z ▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+2026-12-01T04:30:23.753675281Z ▶️ Lobby: session ended without resolution — falling through to single attempt
+2026-12-01T04:30:23.753764798Z ▶️ UF tile: Best's Walk found no Source to play (sk=c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71) — serving failure video

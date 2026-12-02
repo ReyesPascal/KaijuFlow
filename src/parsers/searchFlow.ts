@@ -6,7 +6,7 @@
  * - The strict rule, ported from the quick check's right-title rule (`tools/brain/quickcheck.py`, `right_title`,
  *   #278), only sorts, never removes: a Source that passes it is **sure**, one only the loose rule keeps is **maybe**.
  *   Results found by ID (which no name rule drops) are marked the same way.
- * - Best's Walk tries sure Sources before maybe ones (`sureFirst`, run by `ultimateFallbackFromCandidates`).
+ * - the Play entry's Walk tries sure Sources before maybe ones (`sureFirst`, run by `playEntryFromCandidates`).
  *
  * The two copies of the strict rule (this one and the quick check's) are tested on one shared table of real release
  * names, `tests/fixtures/release-names/table.tsv`, so they cannot drift: change both or neither.
@@ -329,7 +329,10 @@ export type FlowProof = 'id' | 'nzb video' | 'runtime' | 'size' | 'other name';
 
 /** A Source of a title's list as Search Flow marks it: its release name, and what Kaiju Search knows of it: the ways
  *  that found it, its size (bytes) and its own runtime (seconds, the indexer's). */
-export interface FlowSource { title: string; foundBy?: ('id' | 'name')[]; size?: number; duration?: number }
+export interface FlowSource { title: string; foundBy?: readonly string[]; size?: number; duration?: number }
+
+/** Whether an ID search found the Source (a way `id:<kind>`, Kaiju Search's FoundBy, #380; `id` before it). */
+const foundById = (source: FlowSource): boolean => !!source.foundBy?.some(w => w.startsWith('id'));
 
 /** A runtime fits the title's within a minute or 2 %, whichever is more (a release's own runtime is the cut's). */
 const runtimeFits = (own: number, title: number) => Math.abs(own - title) <= Math.max(60, title * 0.02);
@@ -353,7 +356,7 @@ function fitsKnownName(release: string, title: FlowTitle): string | undefined {
  * or episode (`against`) has none but another name.
  */
 function listProof(source: FlowSource, title: FlowTitle, loose: boolean, against: boolean, sure: FlowSource[]): { proof: FlowProof; why: string } | undefined {
-  if (!against && loose && source.foundBy?.includes('id')) return { proof: 'id', why: 'the ID search returned it too' };
+  if (!against && loose && foundById(source)) return { proof: 'id', why: 'the ID search returned it too' };
   if (!against && loose && source.duration && title.runtime && runtimeFits(source.duration, title.runtime)) {
     return { proof: 'runtime', why: `its runtime fits (${minutes(source.duration)} min, the title's ${minutes(title.runtime)} min)` };
   }
@@ -378,7 +381,7 @@ export function markSources<T extends FlowSource>(sources: T[], title: FlowTitle
     if (v.flow === 'sure') return { ...source, flow: v.flow, flowWhy: v.why };
     const loose = v.flow === 'maybe';
     const why = loose ? v.why : `${v.why}; the loose rule does not fit it either`;
-    if (!loose && !source.foundBy?.includes('id') && yearlessFilmMatch(source.title, title).ok) {
+    if (!loose && !foundById(source) && yearlessFilmMatch(source.title, title).ok) {
       // Only the last search's yearless film rule kept it (#345): a maybe, never sure, so no extra proof is sought
       return { ...source, flow: 'maybe' as const, flowWhy: `a yearless film name only the last search keeps; ${why}` };
     }
@@ -402,7 +405,7 @@ export function videoProof<T extends { title: string; flow?: FlowMark['flow']; f
   return { ...source, flow: 'sure', proof: 'nzb video', flowWhy: `${why}; by its name alone: ${source.flowWhy ?? ''}` };
 }
 
-/** Best's Walk order: the sure Sources first, then the maybe ones, each in list order. A Source with no mark (a list
+/** The Play entry's Walk order: the sure Sources first, then the maybe ones, each in list order. A Source with no mark (a list
  *  from before Search Flow) counts as sure, so an old list keeps its order. */
 export function sureFirst<T extends { flow?: FlowMark['flow'] }>(sources: T[]): T[] {
   return [...sources.filter(s => s.flow !== 'maybe'), ...sources.filter(s => s.flow === 'maybe')];

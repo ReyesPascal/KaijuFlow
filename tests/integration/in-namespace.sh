@@ -18,9 +18,22 @@ cp -a "$A4_ROOT/node_modules" "$A4_RUN_DIR/work/node_modules"
 cp "$A4_ROOT"/tests/integration/*.mjs "$A4_RUN_DIR/work/"
 # Shared Parity helpers live in a subfolder so they are not run as scenarios.
 cp -a "$A4_ROOT/tests/integration/parity" "$A4_RUN_DIR/work/parity"
-# Real archives some scenarios post to the fake news server.
-mkdir -p "$A4_RUN_DIR/work/fixtures" && cp -a "$A4_ROOT/tests/fixtures/archives" "$A4_RUN_DIR/work/fixtures/archives" && cp -a "$A4_ROOT/tests/fixtures/cinemeta" "$A4_RUN_DIR/work/fixtures/cinemeta"
+# Real archives some scenarios post to the fake news server, and NZBs captured on Brain (scrubbed) some offer (#403).
+mkdir -p "$A4_RUN_DIR/work/fixtures" && cp -a "$A4_ROOT/tests/fixtures/archives" "$A4_RUN_DIR/work/fixtures/archives" && cp -a "$A4_ROOT/tests/fixtures/cinemeta" "$A4_RUN_DIR/work/fixtures/cinemeta" && cp -a "$A4_ROOT/tests/fixtures/nzbs" "$A4_RUN_DIR/work/fixtures/nzbs"
 mkdir -p "$A4_RUN_DIR/work/ui/public" && cp "$A4_ROOT/ui/public/nzb_failure_video.mp4" "$A4_RUN_DIR/work/ui/public/"  # the failure video the app serves
+# The settings app's browser suites (ui-*.mjs, #324): the built UI the server serves, their world (ui-world/), and the
+# Chromium Playwright runs, copied from the caller's Playwright browsers folder (PLAYWRIGHT_SRC) since nobody cannot read /home.
+[[ -d "$A4_ROOT/ui/dist" ]] && cp -a "$A4_ROOT/ui/dist" "$A4_RUN_DIR/work/ui/dist"
+cp -a "$A4_ROOT/tests/integration/ui" "$A4_RUN_DIR/work/ui-world"
+wants_browser=0
+for only in ${INTEGRATION_ONLY:-ui-}; do [[ "$(basename "$only")" == ui-* ]] && wants_browser=1; done
+if [[ "$wants_browser" -eq 1 ]]; then
+  shell_rev="$(node -e 'const b=require(process.argv[1]).browsers.find(b=>b.name==="chromium-headless-shell");console.log(b.revision)' "$A4_ROOT/node_modules/playwright-core/browsers.json")"
+  [[ -d "${PLAYWRIGHT_SRC:-}/chromium_headless_shell-$shell_rev" ]] || {
+    echo "PLAYWRIGHT-BROWSER-MISSING: no chromium_headless_shell-$shell_rev in ${PLAYWRIGHT_SRC:-(unset)}; run npx playwright install chromium-headless-shell"; exit 31; }
+  mkdir -p "$A4_RUN_DIR/browsers" && cp -a "$PLAYWRIGHT_SRC/chromium_headless_shell-$shell_rev" "$A4_RUN_DIR/browsers/"
+  chown -R nobody:nogroup "$A4_RUN_DIR/browsers"
+fi
 # The brain tools' reader of KaijuFlow's step lines, so a scenario checks what a run reads (brainreport.read_play).
 mkdir -p "$A4_RUN_DIR/work/brain" && cp "$A4_ROOT/tools/brain/brainreport.py" "$A4_ROOT/tools/brain/common.py" "$A4_RUN_DIR/work/brain/"
 mkdir -p "$A4_RUN_DIR/work/config"
@@ -69,7 +82,7 @@ for scenario in "${scenarios[@]}"; do
   rm -rf "$A4_RUN_DIR/work/config"; mkdir -p "$A4_RUN_DIR/work/config"; chown nobody:nogroup "$A4_RUN_DIR/work/config"
   rc=0
   with_memory_cap "$name" runuser -u nobody -- env -i PATH="$PATH" HOME="$A4_RUN_DIR/home" TMPDIR="$A4_RUN_DIR/tmp" \
-    NODE_ENV=test A4_APP_ROOT="$A4_RUN_DIR/work" INTEGRATION_RESULTS="$A4_RUN_DIR/results-$name.json" \
+    NODE_ENV=test A4_APP_ROOT="$A4_RUN_DIR/work" INTEGRATION_RESULTS="$A4_RUN_DIR/results-$name.json" PLAYWRIGHT_BROWSERS_PATH="$A4_RUN_DIR/browsers" \
     timeout 120 node "$scenario" || rc=$?
   if [[ "$rc" -eq 137 || "$rc" -eq 143 ]]; then
     echo "INTEGRATION MEMORY $name killed: over the $SCENARIO_MEMORY_MAX memory cap; look for a runaway buffer or assertion diff"

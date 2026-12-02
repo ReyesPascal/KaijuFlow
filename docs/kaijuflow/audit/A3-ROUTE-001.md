@@ -129,7 +129,7 @@ All rows are pinned to original source line numbers. Exact persistence targets a
 ## Coverage and open questions
 
 - **Completed here:** all 12 explicit `src/routes/*.ts` modules plus server direct routes were enumerated, route prefixes/guards reviewed against mount order, key UI-hook/overlay call sites pinned, Stage 0 source/lockfile provenance checked, and a bounded Codex auth-chain review compared against direct source.
-- **Not established:** a full AST-resolved UI action/callback → handler graph across the entire frontend; SDK-generated dynamic routes; complete nested function, store and outbound client side effects; all redirect/Range cases; behavior of Smart vs Fixed, NNTP providers, archivers, or Ultimate Fallback under live or synthetic requests.
+- **Not established:** a full AST-resolved UI action/callback → handler graph across the entire frontend; SDK-generated dynamic routes; complete nested function, store and outbound client side effects; all redirect/Range cases; behavior of Smart vs Fixed, NNTP providers, archivers, or the Play entry under live or synthetic requests.
 - **Next:** TypeScript compiler API extraction of `ui/src` control callbacks and `src/addon` dynamic dispatch; trace `updateSettings`, manifest-key storage and stream cache to disk; add synthetic protocols for destructive Stremio GET, SSE auth and NzbDAV Range. Separate artifact inspection and REA work remain outside the agent source-snapshot boundary.
 
 **Evidence discipline:** code observation is not runtime proof. No A4 test, live NzbDAV benchmark, direct NNTP engine implementation, PR merge or Brain production modification occurred.

@@ -48,6 +48,42 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(len(steps), 10)
         self.assertEqual(steps[0]['step'], 'indexer_page')
 
+    def test_a_step_line_docker_split_is_read_whole(self):
+        # #419: the before run's NinjaCentral name:main line (16,851 characters), split by `docker logs --timestamps` at
+        # 16 KiB with Docker's timestamp inside the JSON (fixtures/2026-12-01-split-step-line)
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-01-split-step-line',
+                            'kaijuflow-test.log')
+        with open(path) as f:
+            steps = br.parse_step_lines(f.read())
+        self.assertEqual([(s['step'], s['source'], s['way'], len(s['results'])) for s in steps],
+                         [('search', 'NinjaCentral', 'name:main', 122)])
+        self.assertNotIn('13:38:06.573201074Z', json.dumps(steps))  # Docker's timestamp is gone from the result it split
+
+    def test_a_step_line_with_a_next_line_character_in_a_name_is_read_whole(self):
+        # #419: the before run's DrunkenSlug `name` line for Solo Leveling S02E03, a release name double-encoded with
+        # U+0085 (next line) in it; str.splitlines() cut the line there (fixtures/2026-12-01-split-step-line)
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-01-split-step-line',
+                            'next-line-character.log')
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+        self.assertIn('\x85', text)
+        steps, unread = br.read_step_lines(text)
+        self.assertEqual([(s['step'], s['source'], s['way'], len(s['results'])) for s in steps],
+                         [('search', 'DrunkenSlug', 'name', 103)])
+        self.assertEqual(unread, 0)
+
+    def test_a_step_line_split_twice_is_read_whole_and_one_that_cannot_be_is_counted(self):
+        body = json.dumps({'step': 'search', 'ref': 'tt1', 'results': [{'release': 'R' * 40, 'why': 'x'}] * 600})
+        cut = '\n'.join(body[i:i + 16384] for i in range(0, len(body), 16384)).split('\n')
+        self.assertEqual(len(cut), 3)
+        split = '2026-12-01T13:38:06.573201074Z [KF-STEP] ' + '2026-12-01T13:38:06.573201074Z '.join(cut)
+        text = '\n'.join([split, '2026-12-01T13:38:07.000000000Z [KF-STEP] {"step":"played"',
+                          '2026-12-01T13:38:08.000000000Z [KF-STEP] {"step":"list"}'])
+        steps, unread = br.read_step_lines(text)
+        self.assertEqual([(s['step'], len(s.get('results', []))) for s in steps], [('search', 600), ('list', 0)])
+        self.assertEqual(unread, 1)
+        self.assertEqual(br.parse_step_lines(text), steps)
+
     def test_altmount_imports(self):
         imps = br.altmount_imports(AM_LOG)
         self.assertEqual([i['ok'] for i in imps], [True, False])
@@ -295,7 +331,6 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn('AltMount-addon', text)
         self.assertIn('Cold 1', text)
         self.assertIn('Warm 2', text)
-        self.assertNotIn('Ultimate Fallback', text)
 
     def test_every_column_defined(self):
         text = br.render_report(runs_fixture(), [])
@@ -382,7 +417,7 @@ class TopPickTest(unittest.TestCase):
         self.assertEqual((row['Top pick'], row['Size']), (self.FGT, '85.4 GB'))  # 85436578297 bytes
 
     def test_a_side_without_a_release_name_shows_the_text_of_its_list_entry(self):
-        row, = self.rows(baseline_picks(), Title='Inception', Side='Usenet Ultimate', Run='Cold 1')
+        row, = self.rows(baseline_picks(), Title='Inception', Side='Upstream', Run='Cold 1')
         self.assertEqual(row['Top pick'], '✅ 4K BluRay REMUX 🎬 Inception (2010) 🗣️ English ⚙️ hevc 💾 95.01 GB 🔊 DTS-HD MA 🏴‍☠️ FGT '
                                           '🗂️ NinjaCentral 📅 4.2y 📡 Newshosting (3/3) 📊 91.9 Mb')
         self.assertEqual(row['Size'], '85.4 GB')
@@ -396,7 +431,7 @@ class TopPickTest(unittest.TestCase):
         row, = self.rows(baseline_picks(), Title='Inception', Side='KaijuFlow', Run='Cold 2')
         self.assertEqual((row['Top pick'], row['Size']), (self.FGT, '95.01 GB listed'))
         self.assertNotEqual(row['Result'], 'plays')
-        row, = self.rows(baseline_picks(), Title='Game of Thrones S02E03', Side='Usenet Ultimate', Run='Cold 1')
+        row, = self.rows(baseline_picks(), Title='Game of Thrones S02E03', Side='Upstream', Run='Cold 1')
         self.assertEqual(row['Size'], '27.71 GB listed')
         row, = self.rows(baseline_picks(), Title='The Matrix', Side='KaijuFlow, one page per indexer', Run='Cold 2')
         self.assertEqual((row['Top pick'], row['Size']), ('The.Matrix.1999.4K.Remastered.Multi.Complete.UHD.BluRay-MAMA', '73.07 GB listed'))
@@ -424,7 +459,7 @@ class TopPickTest(unittest.TestCase):
     def test_a_bar_in_a_name_cannot_break_the_table(self):
         run = baseline_picks()
         run['visits'][1]['tries'][0]['title'] = 'A | B 💾 1.5 GB'
-        row, = self.rows(run, Title='Inception', Side='Usenet Ultimate', Run='Cold 1')
+        row, = self.rows(run, Title='Inception', Side='Upstream', Run='Cold 1')
         self.assertEqual((row['Top pick'], row['Result']), ('A / B 💾 1.5 GB', 'plays'))
 
     # ---- a top pick that changed since the last run is listed under "What changed since the last run"
@@ -471,7 +506,7 @@ class TopPickTest(unittest.TestCase):
             "Top pick changed: AltMount direct, The Matrix (Warm 1, Warm 2): "
             'AltMount 🇩🇪 4K - Matrix (1999) [2160p][Deu] Matrix.1999.GERMAN.DL.DV.HDR.2160p.WEB.H265-SunDry 💾 24.01 GB 🌐 ninja, 21.2 GB '
             '-> no top pick',
-            'Top pick changed: Usenet Ultimate, Game of Thrones S02E03 (Cold 1, Cold 2): 4K BluRay 🎬 Game of Thrones S02E03 🗣️ English '
+            'Top pick changed: Upstream, Game of Thrones S02E03 (Cold 1, Cold 2): 4K BluRay 🎬 Game of Thrones S02E03 🗣️ English '
             f'⚙️ hevc 💾 27.71 GB 🏴‍☠️ BRIENNE 🗂️ NinjaCentral 📅 5.4y 📊 76.3 Mbps, 27.71 GB listed -> {text}, 8.0 GB'])
 
     def test_a_title_or_a_side_that_only_one_run_has_is_not_a_changed_top_pick(self):
@@ -550,7 +585,7 @@ class FirstTryTest(unittest.TestCase):
         self.assertEqual([(v['phase'], v['round'], v['title']) for v in visits if br.fallbacks(v)],  # every round, one title
                          [(p, r, 'Chernobyl S01E02') for p, r in br.RUN_ORDER])
         self.assertEqual({v['side'] for v in visits if br.fallbacks(v)}, {'altmount-addon'})
-        # KaijuFlow and Usenet Ultimate queue their next Sources too; a failed one of those is no fallback
+        # KaijuFlow and upstream queue their next Sources too; a failed one of those is no fallback
         self.assertEqual(br.side_plays(visits, 'kaijuflow'), (39, 40))
         self.assertEqual(br.side_plays(visits, 'uu'), (38, 40))
 
@@ -941,7 +976,7 @@ def best_visit(name, **extra):
 
 class BestPressFixtureTest(unittest.TestCase):
     """A Best press after its Head start (#206), from KaijuFlow's own log: captured from the Play-time check Parity suite
-    (tests/integration/parity/play-time-scenarios.mjs, best-press-log-lines-the-brain-tools-read) on step-lines-242, real
+    (tests/integration/parity/play-time-scenarios.mjs, play-entry-press-log-lines-the-brain-tools-read) on step-lines-242, real
     KaijuFlow with fakes for indexer, news server and AltMount. The first Source is dead, the second plays, the third is
     healthy and never prepared (#192)."""
     DEAD, OK, OTHER = (f'KaijuFlow.PlayTime.{t}.2026.2160p.WEB-DL.H265-GRP' for t in ('log-dead', 'log-ok', 'log-backup'))
@@ -1034,7 +1069,7 @@ class HeadStartRefusalFixtureTest(unittest.TestCase):
 
 class FailedPressFixtureTest(unittest.TestCase):
     """A failed press of Best, from KaijuFlow's own log: captured from the same Parity suite
-    (failed-best-press-log-lines-the-brain-tools-read). Its one Source is checked healthy, AltMount answers 400 at the
+    (failed-play-entry-press-log-lines-the-brain-tools-read). Its one Source is checked healthy, AltMount answers 400 at the
     first byte, and the press shows the failure video."""
     TOP = 'KaijuFlow.PlayTime.fbf-400.2026.2160p.WEB-DL.H265-GRP'
 

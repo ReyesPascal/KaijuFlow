@@ -6,6 +6,7 @@
  */
 
 import { config } from '../config/index.js';
+import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { UsenetSearcher } from '../parsers/usenetSearcher.js';
 import { withBuffer, flushBuffer, withSubBuffer, slog, type LogEntry } from '../parsers/searchLogger.js';
 import { trackQuery } from '../statsTracker.js';
@@ -14,7 +15,7 @@ import { ProwlarrSearcher } from '../searchers/prowlarrSearcher.js';
 import { NzbhydraSearcher } from '../searchers/nzbhydraSearcher.js';
 import { EasynewsSearcher } from '../searchers/easynewsSearcher.js';
 import { UsenetIndexer, type IndexerCaps } from '../types.js';
-import { waysOf, idWaysOf, foundBy, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay } from './kaijuSearch.js';
+import { waysOf, idWaysOf, foundBy, foundByName, nameWay, idWay, withNames, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type NameFrom } from './kaijuSearch.js';
 import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
@@ -25,6 +26,14 @@ function applySearchTimeoutOverride(indexer: UsenetIndexer): UsenetIndexer {
   return config.searchTimeoutOverride !== undefined
     ? { ...indexer, timeoutEnabled: true, timeout: config.searchTimeoutOverride }
     : indexer;
+}
+
+/** One Newznab indexer's pass, kept as its last search (statsTracker), which Status and the Indexers page read: failed,
+ *  with the reason, when none of its requests was answered and one got an error (`UsenetSearcher.failure`), such as a
+ *  reset key's error reply; a pass that only timed out is not a failure. */
+function trackPass(name: string, searcher: UsenetSearcher, responseTime: number, found: number): void {
+  const failure = searcher.failure();
+  trackQuery(name, !failure, responseTime, found, failure);
 }
 
 export interface SearchContext {
@@ -43,6 +52,9 @@ export interface SearchContext {
   /** Cumulative episode count across prior aired seasons from TVDB. Tier-2 source when canonical isn't set. */
   tvdbPriorSeasonsCount?: number;
   additionalTitles?: string[];
+  /** Where each other name (`additionalTitles`, `searchAliases`) came from (the title lookup's): what found a Source
+   *  names it (#380, Kaiju Search's FoundBy). A name not in it counts as the main name's. */
+  nameOrigins?: Record<string, NameFrom>;
   isAnime: boolean;
   titleYear?: string;
   /** English aliases from TVDB whose normalized form is a strict substring of the canonical title and substantially shorter. Used as a zero-result UTS fallback for shows whose release groups publish under a shortened name. */
@@ -70,12 +82,12 @@ export interface SearchContext {
 export function indexManagerSearch(ctx: SearchContext, onAnswer?: OnAnswer): Promise<any[]> {
   const title = flowTitleOf(ctx);
   const dev = devSwitchOn();
-  return withFlowTitle(title, async () => {
+  return withFlowTitle(title, () => withNames(ctx, async () => {
     const asked: AskedIndexer[] = [];
     const results = await askIndexManager(ctx, asked, onAnswer);
     if (dev) logSearchLines(searchLog(ctx), asked, markSources(results, title), droppedBy(), managerName());
     return results;
-  }, dev);
+  }), dev);
 }
 
 /**
@@ -378,7 +390,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                 ? resolvedIds.get(method) ?? null
                 : null;
 
-              const way = method === 'text' ? 'name' : 'id';
+              const way = method === 'text' ? nameWay(title, type === 'movie' ? undefined : 'season') : idWay(method as Exclude<SearchWay, 'text'>);
               if (type === 'movie') {
                 tasks.push(withSubBuffer(`movie ${method} search`, () => searcher.searchMovie(imdbId, title, year, country, externalId || undefined, method, additionalTitles, titleYear)).then(r => foundBy(r, way)));
               } else if (type === 'series' && season !== undefined && episode !== undefined) {
@@ -388,9 +400,9 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
               if (method === 'text' && isAnime && additionalTitles?.length) {
                 for (const altTitle of additionalTitles) {
                   if (type === 'movie') {
-                    tasks.push(withSubBuffer(`movie text search [alt: "${altTitle}"]`, () => searcher.searchMovie(imdbId, altTitle, year, country, undefined, 'text', additionalTitles, titleYear)));
+                    tasks.push(withSubBuffer(`movie text search [alt: "${altTitle}"]`, () => searcher.searchMovie(imdbId, altTitle, year, country, undefined, 'text', additionalTitles, titleYear)).then(r => foundByName(r, altTitle)));
                   } else if (type === 'series' && season !== undefined && episode !== undefined) {
-                    tasks.push(withSubBuffer(`TV text search [alt: "${altTitle}"]`, () => searcher.searchTVShow(imdbId, altTitle, season, episode, episodesInSeason, year, country, undefined, 'text', additionalTitles, titleYear, { includePacks: false })));
+                    tasks.push(withSubBuffer(`TV text search [alt: "${altTitle}"]`, () => searcher.searchTVShow(imdbId, altTitle, season, episode, episodesInSeason, year, country, undefined, 'text', additionalTitles, titleYear, { includePacks: false })).then(r => foundByName(r, altTitle, 'season')));
                   }
                 }
               }
@@ -398,13 +410,13 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
 
             if (type === 'series' && season !== undefined) {
               // Mirror the gates inside searchTVShowPacks so the sub-buffer header doesn't print when no pack feature will run.
-              const includeMultiSeasonPacks = config.searchConfig?.includeMultiSeasonPacks ?? true;
-              const includeSeasonPacks = config.searchConfig?.includeSeasonPacks ?? config.includeSeasonPacks;
+              const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
+              const includeSeasonPacks = SEARCH_SWITCHES.includeSeasonPacks;
               const anyPackFeatureEnabled =
                 (includeMultiSeasonPacks && (season > 1 || !!episodesInSeason))
-                || (!!includeSeasonPacks && !!episodesInSeason);
+                || (includeSeasonPacks && !!episodesInSeason);
               if (anyPackFeatureEnabled) {
-                tasks.push(withSubBuffer('Pack queries', () => searcher.searchTVShowPacks(title, season, episodesInSeason, year, country, additionalTitles, titleYear)));
+                tasks.push(withSubBuffer('Pack queries', () => searcher.searchTVShowPacks(title, season, episodesInSeason, year, country, additionalTitles, titleYear)).then(r => foundByName(r, title, 'season')));
               }
             }
 
@@ -412,7 +424,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
 
             if (searcher.timedOut) timedOutIndexers.add(indexer.name);
             const responseTime = Date.now() - startTime;
-            trackQuery(indexer.name, true, responseTime, allMethodResults.length);
+            trackPass(indexer.name, searcher, responseTime, allMethodResults.length);
 
             return allMethodResults.map(r => ({ ...r, indexerName: indexer.name }));
           } catch (error) {
@@ -431,7 +443,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     // instead of waiting for a zero-result fallback. UTS-only by intent;
     // anime is excluded because its inner loop above already runs Kitsu +
     // Cinemeta in parallel via the per-indexer text path.
-    const parallelAltEnabled = config.searchConfig?.parallelAlternateTitleSearch === true
+    const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch
       && !!additionalTitles?.length
       && !isAnime;
     if (parallelAltEnabled && enabledIndexers.length > 0) {
@@ -447,13 +459,13 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
             try {
               let altResults: any[] = [];
               if (type === 'movie') {
-                altResults = await searcher.searchMovie(imdbId, altTitle, year, country, undefined, 'text', undefined, titleYear);
+                altResults = foundByName(await searcher.searchMovie(imdbId, altTitle, year, country, undefined, 'text', undefined, titleYear), altTitle);
               } else if (type === 'series' && season !== undefined && episode !== undefined) {
-                altResults = await searcher.searchTVShow(imdbId, altTitle, season, episode, episodesInSeason, year, country, undefined, 'text', undefined, titleYear);
+                altResults = foundByName(await searcher.searchTVShow(imdbId, altTitle, season, episode, episodesInSeason, year, country, undefined, 'text', undefined, titleYear), altTitle, 'season');
               }
               if (searcher.timedOut) timedOutIndexers.add(indexer.name);
               const responseTime = Date.now() - startTime;
-              trackQuery(indexer.name, true, responseTime, altResults.length);
+              trackPass(indexer.name, searcher, responseTime, altResults.length);
               return altResults.map(r => ({ ...r, indexerName: indexer.name }));
             } catch (error) {
               if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -494,7 +506,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     if (
       results.length === 0
       && !isAnime
-      && config.searchConfig?.aliasTitleFallback !== false
+      && SEARCH_SWITCHES.aliasTitleFallback
       && !!searchAliases?.length
     ) {
       const retryIndexers = enabledIndexers.filter(i => !timedOutIndexers.has(i.name));
@@ -516,16 +528,16 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                 try {
                   let fbResults: any[] = [];
                   if (type === 'movie') {
-                    fbResults = await searcher.searchMovie(imdbId, alias, year, country, undefined, 'text', undefined, titleYear);
+                    fbResults = foundByName(await searcher.searchMovie(imdbId, alias, year, country, undefined, 'text', undefined, titleYear), alias);
                   } else if (type === 'series' && season !== undefined && episode !== undefined) {
                     const tvOptions = useDateScheme
                       ? { numberingScheme: 'date' as const, airedDate: episodeAired }
                       : undefined;
-                    fbResults = await searcher.searchTVShow(imdbId, alias, season, episode, episodesInSeason, year, country, undefined, 'text', undefined, titleYear, tvOptions);
+                    fbResults = foundByName(await searcher.searchTVShow(imdbId, alias, season, episode, episodesInSeason, year, country, undefined, 'text', undefined, titleYear, tvOptions), alias, useDateScheme ? 'date' : 'season');
                   }
                   if (searcher.timedOut) timedOutIndexers.add(indexer.name);
                   const responseTime = Date.now() - startTime;
-                  trackQuery(indexer.name, true, responseTime, fbResults.length);
+                  trackPass(indexer.name, searcher, responseTime, fbResults.length);
                   return fbResults.map(r => ({ ...r, indexerName: indexer.name }));
                 } catch (error) {
                   if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -560,7 +572,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
       && type === 'series'
       && season !== undefined
       && episode !== undefined
-      && config.searchConfig?.absoluteEpisodeFallback !== false
+      && SEARCH_SWITCHES.absoluteEpisodeFallback
     ) {
       const retryIndexers = enabledIndexers.filter(i => !timedOutIndexers.has(i.name));
       if (retryIndexers.length === 0 && enabledIndexers.length > 0) {
@@ -596,14 +608,14 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                   // Pass additionalTitles only for primary pass — alt passes filter
                   // strictly against the alt to avoid loose cross-title matches.
                   const altsForFilter = t === title ? additionalTitles : undefined;
-                  const fbResults = await searcher.searchTVShow(
+                  const fbResults = foundByName(await searcher.searchTVShow(
                     imdbId, t, season, episode, episodesInSeason, year, country,
                     undefined, 'text', altsForFilter, titleYear,
                     { numberingScheme: 'absolute', absoluteEp }
-                  );
+                  ), t, 'absolute');
                   if (searcher.timedOut) timedOutIndexers.add(indexer.name);
                   const responseTime = Date.now() - startTime;
-                  trackQuery(indexer.name, true, responseTime, fbResults.length);
+                  trackPass(indexer.name, searcher, responseTime, fbResults.length);
                   return fbResults.map(result => ({ ...result, indexerName: indexer.name }));
                 } catch (error) {
                   if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -643,13 +655,13 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
               try {
                 let r: any[] = [];
                 if (type === 'movie') {
-                  r = await searcher.searchMovie(imdbId, altTitle, year, country, undefined, 'text', undefined, titleYear);
+                  r = foundByName(await searcher.searchMovie(imdbId, altTitle, year, country, undefined, 'text', undefined, titleYear), altTitle);
                 } else if (type === 'series' && season !== undefined && episode !== undefined) {
-                  r = await searcher.searchTVShow(imdbId, altTitle, season, episode, episodesInSeason, year, country, undefined, 'text', undefined, titleYear);
+                  r = foundByName(await searcher.searchTVShow(imdbId, altTitle, season, episode, episodesInSeason, year, country, undefined, 'text', undefined, titleYear), altTitle, 'season');
                 }
                 if (searcher.timedOut) timedOutIndexers.add(indexer.name);
                 const responseTime = Date.now() - startTime;
-                trackQuery(indexer.name, true, responseTime, r.length);
+                trackPass(indexer.name, searcher, responseTime, r.length);
                 return r.map(result => ({ ...result, indexerName: indexer.name }));
               } catch (error) {
                 if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -676,7 +688,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
           && type === 'series'
           && season !== undefined
           && episode !== undefined
-          && config.searchConfig?.absoluteEpisodeFallback !== false
+          && SEARCH_SWITCHES.absoluteEpisodeFallback
         ) {
           // Same three-tier source chain as the primary-title block above. The
           // values are imdbId-scoped on titleResolve so alt-title iterations
@@ -699,14 +711,14 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
                   const startTime = Date.now();
                   const searcher = new UsenetSearcher(applySearchTimeoutOverride(indexer));
                   try {
-                    const fbResults = await searcher.searchTVShow(
+                    const fbResults = foundByName(await searcher.searchTVShow(
                       imdbId, altTitle, season, episode, episodesInSeason, year, country,
                       undefined, 'text', undefined, titleYear,
                       { numberingScheme: 'absolute', absoluteEp }
-                    );
+                    ), altTitle, 'absolute');
                     if (searcher.timedOut) timedOutIndexers.add(indexer.name);
                     const responseTime = Date.now() - startTime;
-                    trackQuery(indexer.name, true, responseTime, fbResults.length);
+                    trackPass(indexer.name, searcher, responseTime, fbResults.length);
                     return fbResults.map(result => ({ ...result, indexerName: indexer.name }));
                   } catch (error) {
                     if (searcher.timedOut) timedOutIndexers.add(indexer.name);
@@ -745,8 +757,8 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
           try {
             const r = await searcher.searchMovieYearless(title, year, country, additionalTitles, titleYear);
             if (searcher.timedOut) timedOutIndexers.add(indexer.name);
-            trackQuery(indexer.name, true, Date.now() - startTime, r.length);
-            return foundBy(r, 'name').map(result => ({ ...result, indexerName: indexer.name }));
+            trackPass(indexer.name, searcher, Date.now() - startTime, r.length);
+            return foundByName(r, title).map(result => ({ ...result, indexerName: indexer.name }));
           } catch (error) {
             if (searcher.timedOut) timedOutIndexers.add(indexer.name);
             trackQuery(indexer.name, false, Date.now() - startTime, 0, error instanceof Error ? error.message : 'Unknown error');
@@ -777,11 +789,11 @@ export function easynewsSearch(ctx: SearchContext): Promise<any[]> {
   if (!config.easynewsEnabled || !config.easynewsUsername || !config.easynewsPassword) return Promise.resolve([]);
   const title = flowTitleOf(ctx);
   const dev = devSwitchOn();
-  return withFlowTitle(title, () => withSearchIndexer('EasyNews', async () => {
+  return withFlowTitle(title, () => withNames(ctx, () => withSearchIndexer('EasyNews', async () => {
     const results = await askEasynews(ctx);
     if (dev) logSearchLines(searchLog(ctx), [{ source: 'EasyNews', ids: [] }], markSources(results, title), droppedBy(), 'EasyNews');
     return results;
-  }), dev);
+  })), dev);
 }
 
 async function askEasynews(ctx: SearchContext): Promise<any[]> {

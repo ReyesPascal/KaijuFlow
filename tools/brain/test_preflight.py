@@ -16,7 +16,7 @@ import unittest
 from unittest import mock
 
 import brainrun
-from test_settings import HOST_IP, SECRET, make_copies, rules, tempdir
+from test_settings import HOST_IP, SECRET, make_copies, put_altmount_users, rules, tempdir
 
 COMMIT = 'a' * 40
 OLDER = 'b' * 40
@@ -100,6 +100,13 @@ class FakeWorld(brainrun.RealIO):
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tests', 'fixtures', 'indexer-answers',
                        'ninjacentral-search-girlfriends-s04e04.xml'), 'rb') as _f:
     SEARCH_ANSWER = _f.read()  # a real indexer's search answer
+
+
+def rewrite(path, change):
+    with open(path) as f:
+        text = f.read()
+    with open(path, 'w') as f:
+        f.write(change(text))
 
 
 def answer(addresses):
@@ -208,6 +215,37 @@ class PreflightTest(unittest.TestCase):
                       "10.x and the indexer allowance holds the check's requests, and every indexer answered its search", text)
         self.assertIn('CPU probe: 950 ms (governor powersave, energy preference performance).', text)
 
+    def test_a_copy_reaching_altmount_with_an_api_key_records_its_peaks_without_a_warning(self):
+        code, text = run_command(self.cfg, self.world())  # the fixture: altmountApiKey, no altmountBuiltIn (#405)
+        self.assertEqual(code, 0, text)
+        self.assertNotIn('connection peaks', text)
+
+    def test_an_altmount_that_cannot_be_read_is_a_warning_naming_its_fix(self):
+        for name, spoil, fix in (
+                ('no JWT_SECRET', lambda: rewrite(os.path.join(self.td, '.env'), lambda t: re.sub(r'(?m)^JWT_SECRET=.*\n', '', t)),
+                 "the test folder's .env holds no JWT_SECRET, the secret AltMount's test copy signs its logins with: put AltMount's "
+                 'JWT_SECRET back in .env'),
+                ('no user', lambda: put_altmount_users(self.td, [('someone-else', 'another-key')]),
+                 'templates/altmount/altmount.db, the AltMount database the reset puts back, holds no user with KaijuFlow\'s '
+                 "AltMount API key (altmountApiKey): set KaijuFlow's altmountApiKey to its user's API key")):
+            with self.subTest(name):
+                self.td = make_copies(self)
+                self.cfg = make_cfg(self.td)
+                spoil()
+                code, text = run_command(self.cfg, self.world())
+                self.assertEqual(code, 0, text)  # a warning: the check may go
+                self.assertIn("AltMount's connection peaks will not be recorded: " + fix, text)
+                self.assertIn('Setup is right', text)
+                self.assertNotIn(SECRET, text)
+                seen = {}
+                self.assertEqual(brainrun.preflight(self.cfg, self.world(), seen), [])
+                self.assertIn(fix, seen['altmount_peaks'])
+
+    def test_an_altmount_that_cannot_be_read_stops_a_full_check(self):
+        self.cfg['full_check'] = True
+        put_altmount_users(self.td, [('someone-else', 'another-key')])
+        self.assert_stops(self.world(), "AltMount's connection peaks will not be recorded", "set KaijuFlow's altmountApiKey")
+
     def test_a_machine_on_battery_stops_a_check(self):
         self.assert_stops(self.world(power='battery'), 'The machine runs on battery', 'plug it in')
 
@@ -215,7 +253,8 @@ class PreflightTest(unittest.TestCase):
         world, seen = self.world(probe=1234), {}
         self.assertEqual(brainrun.preflight(self.cfg, world, seen), [])
         self.assertEqual(seen, {'load': 0.3, 'machine': {'power': 'ac', 'governor': 'powersave', 'energy_preference': 'performance',
-                                                         'cpu_probe_ms': 1234}})
+                                                         'cpu_probe_ms': 1234},
+                                'tvdb': 'none'})  # the fixture's KaijuFlow has no TVDB key (#399)
         self.assertEqual(world.asked, ['load', 'probe'])
 
     def test_a_cpu_policy_that_cannot_be_read_is_left_out_of_the_machine(self):
@@ -606,20 +645,19 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         self.assertIn('altmountApiKey', self.refused({'expected': [{'copies': ['kaijuflow'], 'settings': {'altmountApiKey': SECRET}}]}))
         self.assertNotIn(SECRET, why)
 
-    # ---- the committed file: the standard rules the owner defined in issue #109 on 2026-11-13
-    DROP = r'\bCOMPLETE[. _-](UHD[. _-])?BLU-?RAY\b|\bBDMV\b|\b(UHD|BD)[. _-]?ISO\b|\bBD(25|50|66|100)\b'
+    # ---- the committed file: KaijuFlow's default Results settings (#336; the #109 rules of 2026-11-13 went with it)
 
     def committed(self):
         entries = brainrun.load_expected_settings()
         self.assertEqual([e['copies'] for e in entries], [['kaijuflow']] * 3)  # the one setup (#187); the third entry is the dev switch (#280)
         return entries[0]['settings']
 
-    def test_the_committed_file_holds_kaijuflows_fallback_on_as_the_play_time_check(self):
+    def test_the_committed_file_holds_kaijuflows_head_start_on(self):
         entry = brainrun.load_expected_settings()[1]  # #185: a fallback counts as played, so KaijuFlow plays as at home
-        self.assertEqual((entry['copies'], entry['settings']), (['kaijuflow'], {  # #190: the Play-time check's settings
-            'ultimateFallback.enabled': True, 'ultimateFallback.candidateCount': 3, 'ultimateFallback.preferenceMode': 'priority',
-            'ultimateFallback.whenToResolve': 'on-results',  # the Head start (#206, "On Search"); the attempts cap is gone (#228)
-            # no search method: Kaiju Search asks every indexer by ID and by name, with nothing to set (#285)
+        self.assertEqual((entry['copies'], entry['settings']), (['kaijuflow'], {
+            'play.whenToResolve': 'on-results',  # the Head start (#206, "On Search"); the attempts cap is gone (#228)
+            # The Play entry has no switch, and the Sources checked at once and the wait times are env only: KaijuFlow
+            # drops them from a config (#332). No search method: Kaiju Search has nothing to set (#285).
         }))
 
     def test_the_committed_file_holds_the_dev_switch_on_in_kaijuflows_test_copy(self):
@@ -640,29 +678,26 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         self.assertEqual(code, 1, text)
         self.assertIn('KaijuFlow has no devDiagnostics setting, but the expected settings file', text)
 
-    def test_a_kaijuflow_copy_with_its_fallback_off_stops_with_one_sentence(self):
-        td = make_copies(self, kf_fallback=False)
-        cfg = make_cfg(td)  # then the file of the fixture folder gets the fallback entry too
+    def test_a_kaijuflow_copy_with_its_head_start_off_stops_with_one_sentence(self):
+        td = make_copies(self, kf_head_start=False)
+        cfg = make_cfg(td)  # then the file of the fixture folder gets the Head start entry too
         write_expected(td, [{'copies': ['kaijuflow'], 'settings': rules()},
-                            {'copies': ['kaijuflow'], 'settings': {'ultimateFallback.enabled': True}}])
+                            {'copies': ['kaijuflow'], 'settings': {'play.whenToResolve': 'on-results'}}])
         code, text = run_command(cfg, FakeWorld(cfg, allowance=PLENTY))
         self.assertEqual(code, 1, text)
         self.assertEqual([x.split(': change')[0] for x in text.splitlines() if x.strip()], [
-            f"KaijuFlow has ultimateFallback.enabled set to false, but the expected settings file ({cfg['expected_settings']}) says true"])
+            f"KaijuFlow has play.whenToResolve set to \"on-tile-selection\", but the expected settings file ({cfg['expected_settings']}) says \"on-results\""])
         cfg = make_cfg(make_copies(self), expected_settings=cfg['expected_settings'])  # the fixture copy as expected: on
         self.assertEqual(run_command(cfg, FakeWorld(cfg, allowance=PLENTY))[0], 0)
 
-    def test_the_committed_file_holds_the_standard_rules_for_kaijuflow(self):
-        rules_ = self.committed()
-        self.assertEqual(sorted(rules_), ['movieFilters', 'tvFilters'])
-        films, episodes = rules_['movieFilters'], rules_['tvFilters']
-        self.assertEqual((films['maxFileSize'], episodes['maxFileSize']), (32212254720, 10737418240))  # 30 GB and 10 GB
-        for section in (films, episodes):
-            self.assertEqual(section['rules'], {'rankedRegexPatterns': [dict(
-                section['rules']['rankedRegexPatterns'][0], name='No disc images', pattern=self.DROP, flags='i', mode='drop', enabled=True)]})
-            self.assertEqual(section['sortOrder'][:5], ['regexScore', 'quality', 'videoTag', 'seScore', 'size'])  # KaijuFlow's default order
-            self.assertEqual(section['resolutionPriority'][0], '4k')
-        self.assertEqual(dict(films, maxFileSize=0), dict(episodes, maxFileSize=0))  # the size cap is the only difference
+    def test_the_committed_file_holds_kaijuflows_default_results_settings_and_no_old_filter_rules(self):
+        # #336: one set of Results settings at KaijuFlow's defaults; the size caps and the drop rule "No disc images" of
+        # #109 are gone (KaijuFlow drops disc images itself, with no setting: the owner's decision)
+        self.assertEqual(self.committed(), {'filters': {
+            'sortOrder': ['quality', 'videoTag', 'size', 'visualTag', 'audioTag'], 'enabledPriorities': {'resolution': {}}}})
+        expected = json.dumps(brainrun.load_expected_settings())
+        for gone in ('movieFilters', 'tvFilters', 'maxFileSize', 'rankedRegexPatterns', 'No disc images'):
+            self.assertNotIn(gone, expected)
 
     def test_the_committed_file_holds_no_host_address_login_or_key(self):
         with open(brainrun.EXPECTED_SETTINGS_FILE) as f:
@@ -677,7 +712,7 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         cfg = make_cfg(make_copies(self, kf_rules={}), expected_settings=None)
         code, text = run_command(cfg, FakeWorld(cfg, allowance=PLENTY))
         self.assertEqual(code, 1, text)
-        self.assertIn('KaijuFlow has no movieFilters setting, but the expected settings file (tools/brain/expected-settings.json) has one', text)
+        self.assertIn('KaijuFlow has no filters setting, but the expected settings file (tools/brain/expected-settings.json) has one', text)
 
 class DocsOnlyCommitTest(unittest.TestCase):
     """Ticket #113: the image is compared with the code that goes into it, asked of the real git in a small repository."""

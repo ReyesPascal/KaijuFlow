@@ -26,7 +26,9 @@ import NodeCache from 'node-cache';
 import { withStepRef, logStep, timeStepSync } from '../utils/stepTiming.js';
 import { startProcessTrace } from '../utils/processTrace.js';
 import { config } from '../config/index.js';
-import { clearFallbackGroups, addToFallbackGroup, clearTimeoutEntries, headStart, listAsked, isUltimateFallbackActive, clearResolvedSessions, type FallbackCandidate } from '../play/index.js';
+import { SEARCH_CACHE_TTL_SECONDS } from '../config/fixedValues.js';
+import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
+import { clearFallbackGroups, addToFallbackGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, type FallbackCandidate } from '../play/index.js';
 import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
 import { kaijuSearch, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
@@ -55,21 +57,24 @@ const cache = new NodeCache({ stdTTL: 0 });
 type LateRaw = { rawResults: any[]; deprioritizedPacks: any[] };
 const pendingLate = new Map<string, Promise<LateRaw | undefined>>();
 
-export function clearSearchCache(): void {
+/** Forget every saved search (and what hangs on them); returns how many searches were saved. */
+export function clearSearchCache(): number {
+  const searches = cache.keys().length;
   cache.flushAll();
   pendingLate.clear();
   clearFallbackGroups();
   clearTimeoutEntries();
   clearResolvedSessions();
+  return searches;
 }
 
 // Define addon manifest - tells Stremio what we support
 const manifest = {
-  id: 'com.usenetultimate.addon',
+  id: 'com.kaijuflow.addon',
   version: APP_VERSION,
-  name: 'Usenet Ultimate',
-  description: 'Search Usenet indexers and EasyNews for media content. Supports Newznab, Prowlarr, and NZBHydra with NZB health checking, quality-based sorting, and direct streaming via AltMount or EasyNews.',
-  logo: '/pwa-512x512.png',
+  name: 'KaijuFlow',
+  description: 'Your own Usenet streams: KaijuFlow searches your indexers, checks each release before it plays, and streams it through AltMount. "KaijuFlow \u25B6\uFE0E Play" plays the first release that is checked and ready.',
+  logo: '/icon-512.png',
   resources: ['stream'],           // We only provide streams
   types: ['movie', 'series'],      // Support movies and TV shows
   catalogs: [],                    // No catalogs (don't show in discover)
@@ -88,22 +93,18 @@ const builder = addonBuilder(manifest);
  */
 export function buildSearchCacheKey(manifestKey: string, type: string, id: string, cfg: typeof config): string {
   const easynewsSuffix = cfg.easynewsEnabled ? ':en' : '';
-  const packsSuffix = cfg.searchConfig?.includeSeasonPacks ? ':packs' : '';
-  // Bake the alias-fallback flag into the key so toggling it invalidates
-  // any cached zero-result entry whose outcome depended on the flag's state.
-  const aliasFbSuffix = cfg.searchConfig?.aliasTitleFallback === false ? ':noaf' : '';
   if (cfg.indexManager === 'prowlarr' || cfg.indexManager === 'nzbhydra') {
     const syncedEnabled = (cfg.syncedIndexers || []).filter(i => i.enabledForSearch);
     const syncedFingerprint = syncedEnabled
       .map(i => `${i.id}:${waysOf(type === 'movie' ? 'movie' : 'tv', i.capabilities).join('+')}`)
       .join(',');
-    return `${manifestKey}:stream:${type}:${id}:${cfg.indexManager}:${syncedFingerprint}${packsSuffix}${easynewsSuffix}${aliasFbSuffix}`;
+    return `${manifestKey}:stream:${type}:${id}:${cfg.indexManager}:${syncedFingerprint}${easynewsSuffix}`;
   }
   const enabledIndexers = cfg.indexers.filter(i => i.enabled);
   const methodsFingerprint = enabledIndexers
     .map(i => `${i.name}:${waysOf(type === 'movie' ? 'movie' : 'tv', i.caps).join('+')}`)
     .join(',');
-  return `${manifestKey}:stream:${type}:${id}:${methodsFingerprint}${packsSuffix}${easynewsSuffix}${aliasFbSuffix}`;
+  return `${manifestKey}:stream:${type}:${id}:${methodsFingerprint}${easynewsSuffix}`;
 }
 
 /**
@@ -182,6 +183,7 @@ async function resolveTitleAndBuildSearchCtx(args: {
     absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber,
     tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount,
     additionalTitles: titleInfo.additionalTitles,
+    nameOrigins: titleInfo.nameOrigins,
     isAnime: titleInfo.isAnime,
     titleYear: titleInfo.titleYear,
     searchAliases: titleInfo.searchAliases,
@@ -215,12 +217,6 @@ builder.defineStreamHandler(({ type, id }) => withStepRef(id, async () => {
 
 async function streamList(type: string, id: string, listLine: ListLine): Promise<{ streams: any[] }> {
   try {
-    // Check if addon is disabled
-    if (!config.addonEnabled) {
-      console.log('⏸️  Addon is disabled — returning no streams');
-      return { streams: [] };
-    }
-
     // Parse the ID: check for anime ID prefixes first, then tvdb:, then IMDB
     const animeId = parseAnimeId(id);
     let imdbId: string;
@@ -306,12 +302,11 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     const requestManifestKey = requestContext.getStore()?.manifestKey || '';
     const cacheKey = buildSearchCacheKey(requestManifestKey, type, id, config);
 
-    // Best's session for this title. Another title's unfinished Walk ends here, before this list's search (#244).
+    // The Play entry's session for this title. Another title's unfinished Walk ends here, before this list's search (#244).
     listAsked(sessionKeyOf(requestManifestKey, type, imdbId, season, episode));
 
     // === SHARED: Filter dead NZBs from raw results ===
     const filterDeadFromRaw = (results: any[], play: PlayContext, quiet = false) => {
-      if (!config.filterDeadNzbs) return results;
       const SELF_URL = getSelfUrl(); // must match the EasyNews NZB URLs the play side marks dead
       const manifestKey = requestContext.getStore()?.manifestKey || '';
       const isDead = (nzbUrl: string, title: string, sources?: ReleaseSource[]) => recall({ nzbUrl, title, sources }, play).dead !== undefined;
@@ -338,13 +333,13 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       return filtered;
     };
 
-    // === SHARED: the Head start (#206): Best's check and prepare begin when the list is asked for ===
-    // On-tile-selection turns it off: UF waits for a press of Best (the lobby in streamHandler.ts).
-    const headStartOn = () => isUltimateFallbackActive() && !!config.ultimateFallback && config.ultimateFallback.whenToResolve !== 'on-tile-selection';
+    // === SHARED: the Head start (#206): the Play entry's check and prepare begin when the list is asked for ===
+    // On-tile-selection turns it off: the Play entry's Walk waits for its press (the lobby in streamHandler.ts).
+    const headStartOn = () => isPlayEntryActive() && !!config.play && config.play.whenToResolve !== 'on-tile-selection';
     // `more`: the whole list's candidates, when a slower indexer is still to answer (#301).
     const startHeadStart = (fallbackCandidates: any[] | undefined, play: PlayContext, more?: Promise<FallbackCandidate[]>) => {
-      // Head start (#206): the list goes out now; Best's check and prepare begin in the background.
-      if (headStartOn()) timeStepSync({ step: 'head_start' }, () => headStart(play, fallbackCandidates ?? [], config.ultimateFallback!, more));
+      // Head start (#206): the list goes out now; the Play entry's check and prepare begin in the background.
+      if (headStartOn()) timeStepSync({ step: 'head_start' }, () => headStart(play, fallbackCandidates ?? [], config.play!, more));
     };
 
     // === SHARED: Process from raw results → streams (filter, sort, build) ===
@@ -357,7 +352,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // A list's raw results as the list holds them, dead marks and the user's filters and sort applied, without the
     // list's step lines or logs.
     const keptOf = (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta, play: PlayContext): any[] =>
-      applyUserFilters(filterDeadFromRaw(rawResults, play, true), type, titleMeta.now, titleMeta.runtime, filterDeadFromRaw(deprioritizedPacks, play, true), { quiet: true });
+      applyUserFilters(filterDeadFromRaw(rawResults, play, true), filterDeadFromRaw(deprioritizedPacks, play, true), { quiet: true });
     // The Walk's candidates of a list's raw results, with no fallback group made (#301: the late Sources).
     const candidatesFromRaw = (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta, play: PlayContext): FallbackCandidate[] =>
       candidatesOf(keptOf(rawResults, deprioritizedPacks, titleMeta, play));
@@ -385,13 +380,13 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       const filteredDeprioritizedPacks = filterDeadFromRaw(deprioritizedPacks, play);
 
       // Apply current user filter/sort preferences (deprioritized packs appended after sort)
-      allResults = applyUserFilters(allResults, type, titleMeta.now, titleMeta.runtime, filteredDeprioritizedPacks, { timings });
+      allResults = applyUserFilters(allResults, filteredDeprioritizedPacks, { timings });
       logStep({ step: 'list_filter', ms: performance.now() - filterStart - timings.sortMs, results: rawResults.length + deprioritizedPacks.length, kept: allResults.length });
       logStep({ step: 'list_sort', ms: timings.sortMs });
 
       // No health check here (#191): the list goes out at once, unchecked; each
       // Source is checked when it is about to be played (Play-time check, #190).
-      // Only EasyNews and Zyclops results carry a verified mark, made afresh each time.
+      // Only EasyNews results carry a verified mark, made afresh each time.
 
       // Build streams
       // Build streams (and the list's fallback group, written once)
@@ -406,8 +401,8 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       return { streams, fallbackCandidates, fallbackGroupId, play };
     };
 
-    // Check cache first (cacheTTL of 0 means disabled)
-    if (config.cacheEnabled && config.cacheTTL > 0) {
+    // Check cache first (always on, a fixed time: #334)
+    {
       const cached = cache.get<{ rawResults: any[]; deprioritizedPacks: any[]; _meta: { type: string; season?: number; episode?: number; episodesInSeason?: number; episodeAired?: string; runtime?: number; flow?: FlowTitle } }>(cacheKey);
       if (cached) {
         console.log(`💾 Cache hit for ${type} ${imdbId}`);
@@ -446,7 +441,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     const flowTitle = flowTitleOf(searchCtx);
     const titleMeta = (now: number): TitleMeta => ({ episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, now, runtime: titleInfo.runtime, flow: flowTitle });
     // An answer of Kaiju Search as the list holds it (and caches it): every Source tagged with its origin, deduped,
-    // pre-filtered (content-dependent) and marked by Search Flow (#282: Best's Walk tries the sure ones first).
+    // pre-filtered (content-dependent) and marked by Search Flow (#282: The Play entry's Walk tries the sure ones first).
     const rawOf = (answer: KaijuAnswer, logged: boolean) => {
       // Tag indexer/easynews results with origin so downstream code can route correctly.
       // (Searchers don't currently emit origin natively; we tag at orchestrator level.)
@@ -466,14 +461,14 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     };
     // Cache raw results + deprioritized packs (filters, sorts and marks reapply on cache hits).
     const cacheList = (rawResults: any[], deprioritizedPacks: any[]) => {
-      const skipEmptyCache = config.searchConfig?.cacheEmptyResults === false && rawResults.length === 0;
-      if (config.cacheEnabled && config.cacheTTL > 0 && !skipEmptyCache) {
+      const skipEmptyCache = !SEARCH_SWITCHES.cacheEmptyResults && rawResults.length === 0;
+      if (!skipEmptyCache) {
         cache.set(cacheKey, {
           rawResults,
           deprioritizedPacks,
           _meta: { type, season, episode, episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, runtime: titleInfo.runtime, flow: flowTitle },
-        }, config.cacheTTL);
-      } else if (skipEmptyCache && config.cacheEnabled && config.cacheTTL > 0) {
+        }, SEARCH_CACHE_TTL_SECONDS);
+      } else {
         console.log(`⏭️  Skipping cache write — 0 results for ${type} ${imdbId}`);
       }
     };
@@ -521,6 +516,27 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     console.error('❌ Stream handler error:', error);
     return { streams: [] };
   }
+}
+
+/**
+ * A title's Sources as its list ranks them, top first (setup's Try it, #328): the list's own search, dedup and pre-filter,
+ * Search Flow marks and the viewer's Results filters and sort, waiting for every indexer. It builds no list, keeps
+ * nothing in the search cache and starts no Head start: only the top Source's Play-time check follows, by the caller.
+ */
+export async function findSources(type: 'movie' | 'series', imdbId: string): Promise<{ title?: string; year?: string; sources: FallbackCandidate[] }> {
+  const { titleInfo, searchCtx } = await resolveTitleAndBuildSearchCtx({
+    type, imdbId, season: undefined, episode: undefined, animeId: null, animeResolved: null,
+  });
+  const flowTitle = flowTitleOf(searchCtx);
+  const first = await kaijuSearch(searchCtx);
+  const answer = first.late ? await first.late : first;
+  const all = [
+    ...answer.indexer.map(r => (r.origin ? r : { ...r, origin: 'indexer' })),
+    ...answer.easynews.map(r => (r.origin ? r : { ...r, origin: 'easynews' })),
+  ];
+  const deduped = deduplicateAndPreFilter(all, titleInfo.hasRemake, titleInfo.episodeName, titleInfo.year, titleInfo.titleYear);
+  const kept = applyUserFilters(markSources(deduped.results, flowTitle), markSources(deduped.deprioritizedPacks, flowTitle), { quiet: true });
+  return { title: titleInfo.title, year: titleInfo.year, sources: candidatesOf(kept) };
 }
 
 export { manifest as addonManifest };

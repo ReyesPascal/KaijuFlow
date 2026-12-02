@@ -1,17 +1,46 @@
+# KaijuFlow with its built-in AltMount (ADR 0011): `docker compose up -d`, then open http://<this machine>:1337.
+# KaijuFlow sets AltMount up by itself on first start (its user and key, its Stremio integration, your Usenet provider
+# once you enter it in KaijuFlow); you never open AltMount's own UI. AltMount is not published to your network: only
+# KaijuFlow reaches it, on this file's own network.
+# Settings live in ./config (KaijuFlow) and ./altmount (AltMount); keep both folders when you upgrade.
+name: kaijuflow
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
 services:
-  usenet-ultimate:
+  kaijuflow:
     build: .
-    image: usenet-ultimate:latest
-    container_name: usenet-ultimate
-    ports:
-      - "1337:1337"
-    volumes:
-      - ./config:/app/config
+    image: kaijuflow:latest
+    ports: ["${KAIJUFLOW_PORT:-1337}:1337"]
+    volumes: ["./config:/app/config"]
     environment:
-      - PORT=1337
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      PORT: "1337"
+      ALTMOUNT_BUILT_IN: "true"
+      ALTMOUNT_URL: http://altmount:8080
+    depends_on:
+      altmount: { condition: service_healthy }
     restart: unless-stopped
+    logging: *logging
+
+  # AltMount's official image, pinned to the version KaijuFlow is tested with (moving it is KaijuFlow's job).
+  altmount:
+    image: ghcr.io/kipsilabs/altmount:v0.4.0
+    # AltMount refuses to start without JWT_SECRET: one is made on first start and kept in ./altmount.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        f=/config/.kaijuflow-jwt-secret;
+        [ -s "$$f" ] || (umask 077; head -c 48 /dev/urandom | base64 | tr -d '\n' > "$$f");
+        JWT_SECRET="$$(cat "$$f")"; export JWT_SECRET; exec /init
+    environment:
+      PORT: "8080"
+      PUID: "1000"
+      PGID: "1000"
+      # AltMount v0.4.0 crashes on start without it (an insecure CORS setup); its value does not matter here.
+      COOKIE_DOMAIN: localhost
+    volumes: ["./altmount:/config"]
+    restart: unless-stopped
+    logging: *logging

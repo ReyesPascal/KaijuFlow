@@ -3,7 +3,7 @@
 // on what the player receives and on the fake Backend's recorded requests.
 import assert from 'node:assert/strict';
 import { assertBytes } from './bytes.mjs';
-import { scrambledRarSet } from './fake-nntp.mjs';
+import { scrambledRarSet, rar5VideoFirstArticle } from './fake-nntp.mjs';
 
 const mediaFor = tag => Buffer.from(`KaijuFlow parity bytes for ${tag}: 0123456789abcdefghijklmnopqrstuvwxyz`);
 
@@ -291,9 +291,10 @@ const failureScenarios = [
       assert.ok(news, 'harness must start the fake news server (useFakeNews)');
       const media = mediaFor('cantfinish');
       const title = 'KaijuFlow.Parity.CantFinish.2026.2160p.WEB-DL.H265';
-      const set = scrambledRarSet({ base: '7d2e9c4b1a6f', parts: 8, startAt: 10, tag: 'cantfinish' });
-      const missing = set.parts[2].firstId;
-      for (const [id, bytes] of set.articles) if (id !== missing) news.articles.set(id, bytes);
+      // Two parts claim volume 1 (duplicate-volume): Unscramble can't put the set in order, so the original goes up
+      // and the Backend decides (ADR 0005). A missing first article no longer does (#403: Unscramble refuses the set).
+      const set = scrambledRarSet({ base: '7d2e9c4b1a6f', parts: 8, startAt: 10, tag: 'cantfinish', firstArticle: v => rar5VideoFirstArticle(v === 2 ? 1 : v) });
+      for (const [id, bytes] of set.articles) news.articles.set(id, bytes);
       const nzb = backend.addScrambled('cantfinish', title, media, set);
       // A fake with AltMount's RAR volume rules must reject this set, like real v0.4.0 on 1338.
       const backendRejects = Boolean(backend.rarVolumeCheck);

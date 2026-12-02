@@ -16,11 +16,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import common  # noqa: E402
 
-# A run plays KaijuFlow, and with --one-page its one-page side (#185). Usenet Ultimate and AltMount direct are the sides of
+# A run plays KaijuFlow, and with --one-page its one-page side (#185). Upstream and AltMount direct are the sides of
 # the runs before #185, named here only so an earlier or archived run still reads as it was (#187).
 SIDE_NAMES = {
     'kaijuflow': 'KaijuFlow',
-    'uu': 'Usenet Ultimate',
+    'uu': 'Upstream',
     'altmount-addon': "AltMount direct",
     'kaijuflow-1page': 'KaijuFlow, one page per indexer',
 }
@@ -137,16 +137,35 @@ def iso(d):
     return d.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.') + '%03dZ' % (d.microsecond // 1000)
 
 
-def parse_step_lines(text):
-    out = []
-    for line in text.splitlines():
+# Docker's own timestamp (RFC 3339, nanoseconds) and a space, as `docker logs --timestamps` puts it in a line it split
+DOCKER_TS_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z ')
+
+
+def read_step_lines(text):
+    """KaijuFlow's step lines in a log (`[KF-STEP] ` and a JSON object) and how many could not be read (#419). Docker
+    stores a line over 16 KiB in parts, and `docker logs --timestamps` puts its timestamp before each part, inside the
+    JSON: a line that does not read is read again with those timestamps taken out. One that still does not read is
+    counted, never silently dropped; the biggest search lines are the ones Docker splits. Lines end at a newline only:
+    str.splitlines() also ends one at U+0085 and U+2028, which a release name can hold and JSON leaves as it is."""
+    out, unread = [], 0
+    for line in text.split('\n'):
         if '[KF-STEP] ' not in line:
             continue
-        try:
-            out.append(json.loads(line.split('[KF-STEP] ', 1)[1]))
-        except ValueError:
-            continue
-    return out
+        body = line.split('[KF-STEP] ', 1)[1]
+        for attempt in (body, DOCKER_TS_RE.sub('', body)):
+            try:
+                out.append(json.loads(attempt))
+                break
+            except ValueError:
+                continue
+        else:
+            unread += 1
+    return out, unread
+
+
+def parse_step_lines(text):
+    """The step lines read_step_lines reads, without the count of those it could not."""
+    return read_step_lines(text)[0]
 
 
 def _lines(text):
@@ -423,7 +442,7 @@ def top_pick(v):
     name: the release name where KaijuFlow's step lines give it (`read_play`), otherwise the text the side showed for the
     Source in its list. size: bytes of the file as the Backend served it, only when the top pick played (a failed play serves
     the failure video, and a fallback another file, whose size says nothing about the Source). listed: the size the list
-    text states, or None. KaijuFlow, Usenet Ultimate and AltMount direct all write it after a disk sign ("... 💾 95.01
+    text states, or None. KaijuFlow, upstream and AltMount direct all write it after a disk sign ("... 💾 95.01
     GB 🔊 DTS-HD MA ...", "... 💾 4.05 GB 🌐 ninja"); common.play_stream reads it from the whole text (`listed_size`), and a record made before that is read
     from the 140 characters of text it kept.
     """
@@ -448,7 +467,7 @@ def _release(name):
 def pick_imports(v):
     """The imports of a visit's top pick: those whose release name is in the top pick's name (KaijuFlow's own log) or in the
     text its list showed. When none is, the visit's first import, unless KaijuFlow's log names the top pick: KaijuFlow and
-    Usenet Ultimate also queue the next Sources of the list, so another import of theirs is not the top pick's."""
+    upstream also queue the next Sources of the list, so another import of theirs is not the top pick's."""
     imports = v.get('imports') or []
     tries = v.get('tries') or []
     names = [_norm(x) for x in (v.get('played_source'), tries[0].get('title') if tries else None) if x]
@@ -458,7 +477,7 @@ def pick_imports(v):
 
 def fallbacks(v):
     """How many imports failed in a visit that served video only after its top pick's own import failed (a fallback, such as
-    KaijuFlow's Ultimate Fallback); 0 for a first-try play and for a visit that served no video."""
+    KaijuFlow's Play entry); 0 for a first-try play and for a visit that served no video."""
     if not v.get('ok') or not any(i.get('ok') is False for i in pick_imports(v)):
         return 0
     return sum(1 for i in v.get('imports') or [] if i.get('ok') is False)
@@ -647,7 +666,7 @@ def classify_failure(v):
 
 SECRET_WORDS = {'key', 'keys', 'apikey', 'secret', 'secrets', 'pass', 'passwd', 'password', 'passwords', 'token', 'tokens',
                 'jwt', 'login', 'logins', 'user', 'username', 'auth', 'authorization', 'cookie', 'cookies',
-                'credential', 'credentials'}
+                'credential', 'credentials', 'pin', 'pins'}  # pin: the TVDB PIN of a subscriber key (#327)
 
 
 def is_secret_name(name):

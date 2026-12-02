@@ -99,7 +99,7 @@ async function fakeIndexer(byName: string[], byId: string[]) {
   return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}/api`, close: () => server.close() };
 }
 
-test('a list from an indexer asked by name and by ID keeps every loose match, marks each sure or maybe with why, and Best tries sure first', async () => {
+test('a list from an indexer asked by name and by ID keeps every loose match, marks each sure or maybe with why, and the Play entry tries sure first', async () => {
   // Release names of Joker (2019) from the store's recordings, and two of other films an answer may hold.
   const geneMige = 'Joker 2019 1080p BluRay x264-GeneMige';
   const nlSubs = 'Joker 1080p WEB-DL DD5.1 H264 (2019) NL Subs'; // the obscure one: the year after the video tags
@@ -117,7 +117,7 @@ test('a list from an indexer asked by name and by ID keeps every loose match, ma
     ];
     // The list path's steps: dedup, Search Flow's marks, the user's filters and sort.
     const pre = deduplicateAndPreFilter(found);
-    const list = applyUserFilters(markSources(pre.results, flowTitleOf(ctx)), 'movie', Date.now(), undefined, pre.deprioritizedPacks, { quiet: true });
+    const list = applyUserFilters(markSources(pre.results, flowTitleOf(ctx)), pre.deprioritizedPacks, { quiet: true });
     assert.deepEqual(new Map(list.map(s => [s.title, [s.flow, s.flowWhy]])), new Map([
       [nlSubs, ['maybe', 'the name "Joker" is not followed by a year (2019 wanted)']],
       [geneMige, ['sure', 'the name and year fit']],
@@ -144,10 +144,10 @@ function source(r: Row, more: Record<string, unknown> = {}) {
 
 test('a maybe the ID search returned too is sure; the same release found by name alone stays a maybe', () => {
   const joker = row('Joker 1080p WEB-DL DD5.1 H264 (2019) NL Subs', 'Joker');
-  const [both] = markSources([source(joker, { foundBy: ['id', 'name'] })], titleOf(joker));
+  const [both] = markSources([source(joker, { foundBy: ['id:imdb', 'name:main'] })], titleOf(joker));
   assert.deepEqual([both.flow, both.proof, both.flowWhy],
     ['sure', 'id', 'the ID search returned it too; by its name alone: the name "Joker" is not followed by a year (2019 wanted)']);
-  const [named] = markSources([source(joker, { foundBy: ['name'] })], titleOf(joker));
+  const [named] = markSources([source(joker, { foundBy: ['name:main'] })], titleOf(joker));
   assert.deepEqual([named.flow, named.proof], ['maybe', undefined]);
 });
 
@@ -185,7 +185,7 @@ test('a maybe the size of a sure Source in the list (the same upload under anoth
 
 test('extra proof never makes sure a release whose name says another year, season or episode', () => {
   const ep9 = row('Pushing.Daisies.S01E09.Corpsicle.EAC3.5.1.1080p.Bluray.x265-iVy.part01.rar', 'Pushing Daisies S01E08');
-  const [m] = markSources([source(ep9, { foundBy: ['id', 'name'] })], titleOf(ep9));
+  const [m] = markSources([source(ep9, { foundBy: ['id:imdb', 'name:main:season'] })], titleOf(ep9));
   assert.deepEqual([m.flow, m.flowWhy], ['maybe', 'it is S01E09, not S01E08']);
 });
 

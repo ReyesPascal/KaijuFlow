@@ -1,6 +1,6 @@
 /**
  * Keep-alive (#248): the self-redirects that keep a player waiting within the time it allows.
- * One rule for the time left, whatever the entry played (a press of Best or a list entry):
+ * One rule for the time left, whatever the entry played (a press of the Play entry or a list entry):
  *
  * - A play's first request may wait up to Stremio's 60 s timeout, less 5 s to spare.
  * - A request that comes after a self-redirect may wait up to the ExoPlayer budget, 8 s: ExoPlayer on

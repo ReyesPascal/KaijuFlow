@@ -2,6 +2,7 @@
 recording store, and never touches a recording.
     python3 -I -m unittest discover -s tools/brain -p 'test_backup.py'
 """
+import gzip
 import json
 import os
 import subprocess
@@ -78,6 +79,25 @@ class BackupTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn('A value from indexers.json is in', r.stdout + r.stderr)
         self.assertNotIn('2026-11-25T100000Z-quick-check', git(self.origin, 'log', '--stat', 'HEAD'))
+
+    def test_a_key_files_value_inside_a_compressed_answer_stops_the_backup(self):
+        path = os.path.join(self.notes, 'brain-runs', '2026-12-02T100000Z-quick-check', 'answers', 'ninjacentral', 'k.body.gz')
+        os.makedirs(os.path.dirname(path))
+        with open(path, 'wb') as f:
+            f.write(gzip.compress(f'<link>https://x/api?t=get&apikey={SECRET}</link>'.encode()))
+        r = self.backup()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('A value from indexers.json is in', r.stdout + r.stderr)
+
+    def test_a_file_too_big_for_the_free_private_repo_stops_the_backup(self):
+        path = os.path.join(self.notes, 'brain-runs', '2026-12-02T100000Z-quick-check', 'answers', 'big.body.gz')
+        os.makedirs(os.path.dirname(path))
+        with open(path, 'wb') as f:
+            f.truncate(5000)
+        r = self.backup(KF_BACKUP_MAX_FILE_BYTES='4000')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('big.body.gz is 5000 bytes, over the 4000 a file may have', r.stdout + r.stderr)
+        self.assertNotIn('2026-12-02T100000Z-quick-check', git(self.origin, 'log', '--stat', 'HEAD'))
 
 
 if __name__ == '__main__':

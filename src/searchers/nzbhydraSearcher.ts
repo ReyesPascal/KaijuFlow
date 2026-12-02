@@ -10,7 +10,7 @@
  */
 
 import { nameKeeps } from '../parsers/searchFlow.js';
-import { waysOf, foundBy } from '../addon/kaijuSearch.js';
+import { waysOf, foundBy, foundByName, idWay } from '../addon/kaijuSearch.js';
 import axios from 'axios';
 import type { SyncedIndexer, NZBSearchResult } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
@@ -18,7 +18,8 @@ import { parseNewznabXmlWithMeta } from '../parsers/newznabClient.js';
 import { stripDiacritics, tagSeasonPack, runSeriesPackQueries, buildSeriesPackPaginationAdditionalPages, buildSeasonPackPaginationAdditionalPages, extractSeasonTokens, normalizeTitle, extractTitleFromRelease } from '../parsers/titleMatching.js';
 import { slog, withSubBuffer } from '../parsers/searchLogger.js';
 import { config } from '../config/index.js';
-import { getLatestVersions } from '../versionFetcher.js';
+import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
+import { userAgent } from '../userAgent.js';
 import { timeIndexerPage } from '../utils/stepTiming.js';
 
 export class NzbhydraSearcher {
@@ -88,12 +89,12 @@ export class NzbhydraSearcher {
         slog(`⚠️  ${method} ID unavailable for ${indexerNames.length} indexer(s) — skipping`);
         continue;
       }
-      idTasks.push(withSubBuffer(`movie ${method} search × ${indexerNames.length} indexer(s)`, () => this.doSearch(params)).then(r => foundBy(r, 'id')));
+      idTasks.push(withSubBuffer(`movie ${method} search × ${indexerNames.length} indexer(s)`, () => this.doSearch(params)).then(r => foundBy(r, idWay(method as 'imdb'))));
     }
 
     // Movie name queries run against every indexer (Kaiju Search, #285).
     const allTextNames = [...new Set(textMethodNames)];
-    const parallelAltEnabled = config.searchConfig?.parallelAlternateTitleSearch === true && !!additionalTitles?.length;
+    const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
     const animeFanoutEnabled = !!isAnime && !!additionalTitles?.length && !parallelAltEnabled;
 
     const canonicalTextPromise = allTextNames.length > 0 && title
@@ -138,7 +139,7 @@ export class NzbhydraSearcher {
       }
     }
 
-    if (allResults.length === 0 && !this.timedOut && config.searchConfig?.aliasTitleFallback !== false && searchAliases?.length) {
+    if (allResults.length === 0 && !this.timedOut && SEARCH_SWITCHES.aliasTitleFallback && searchAliases?.length) {
       const allNames = allTextNames;
       if (allNames.length === 0) {
         slog(`⚠️  No indexer enabled for search to ask by name, skipping alias-title fallback`);
@@ -154,7 +155,7 @@ export class NzbhydraSearcher {
             const r = await this.doSearch(params);
             const f = r.filter(x => nameKeeps(alias, x.title, year, country, undefined, titleYear));
             if (r.length !== f.length) slog(`   🎯 Alias "${alias}" filter: ${r.length} → ${f.length}`);
-            return f;
+            return foundByName(f, alias);
           });
         });
         const aliasResults = (await Promise.all(aliasPromises)).flat();
@@ -191,7 +192,7 @@ export class NzbhydraSearcher {
         results.filter(r => !nameKeeps(filterTitle, r.title, year, country, additionalFilterTitles, titleYear))
           .forEach(r => slog(`      ✂️  ${r.title}`));
       }
-      return filtered;
+      return foundByName(filtered, queryTitle);
     });
   }
 
@@ -258,19 +259,19 @@ export class NzbhydraSearcher {
         slog(`⚠️  ${method} ID unavailable for ${indexerNames.length} indexer(s) — skipping`);
         continue;
       }
-      idTasks.push(withSubBuffer(`TV ${method} search S${season}E${episode} × ${indexerNames.length} indexer(s)`, () => this.doSearch(params)).then(r => foundBy(r, 'id')));
+      idTasks.push(withSubBuffer(`TV ${method} search S${season}E${episode} × ${indexerNames.length} indexer(s)`, () => this.doSearch(params)).then(r => foundBy(r, idWay(method as 'imdb'))));
     }
 
     const packIndexerNames = [...new Set([...textMethodNames, ...idSearchedNames])];
-    const parallelAltEnabled = config.searchConfig?.parallelAlternateTitleSearch === true && !!additionalTitles?.length;
+    const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch && !!additionalTitles?.length;
     const animeFanoutEnabled = !!isAnime && !!additionalTitles?.length && !parallelAltEnabled;
-    const includeMultiSeasonPacks = config.searchConfig?.includeMultiSeasonPacks ?? true;
+    const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
     // Mirrors the gates inside runTitleSearchTV: SxxExx text query needs an indexer asked by name,
     // pack work needs at least one pack feature enabled (and episodesInSeason for season packs).
     const hasAnyTextWork = textMethodNames.length > 0
       || (packIndexerNames.length > 0 && (
         includeMultiSeasonPacks
-        || (!!config.searchConfig?.includeSeasonPacks && !!episodesInSeason)
+        || (SEARCH_SWITCHES.includeSeasonPacks && !!episodesInSeason)
       ));
 
     // epIndexerNames = asked by name only (canonical SxxExx text query);
@@ -311,7 +312,7 @@ export class NzbhydraSearcher {
             allResults = altPackResults;
             break;
           }
-          if (config.searchConfig?.absoluteEpisodeFallback !== false && textMethodNames.length > 0) {
+          if (SEARCH_SWITCHES.absoluteEpisodeFallback && textMethodNames.length > 0) {
             const absResults = await this.runAbsoluteSearchTV(altTitle, altTitle, season, episode, year, country, titleYear, textMethodNames, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount);
             if (absResults.length > 0) {
               allResults = absResults;
@@ -322,7 +323,7 @@ export class NzbhydraSearcher {
       }
     }
 
-    if (allResults.length === 0 && !this.timedOut && config.searchConfig?.absoluteEpisodeFallback !== false) {
+    if (allResults.length === 0 && !this.timedOut && SEARCH_SWITCHES.absoluteEpisodeFallback) {
       // Absolute-episode is a text-shaped query; restrict to indexers asked by name (mirrors movie-path alias fallback).
       const allNames = textMethodNames;
       if (allNames.length === 0) {
@@ -338,7 +339,7 @@ export class NzbhydraSearcher {
       }
     }
 
-    if (allResults.length === 0 && !this.timedOut && config.searchConfig?.aliasTitleFallback !== false && searchAliases?.length) {
+    if (allResults.length === 0 && !this.timedOut && SEARCH_SWITCHES.aliasTitleFallback && searchAliases?.length) {
       // Alias query is text-shaped; restrict to indexers asked by name.
       const allNames = textMethodNames;
       if (allNames.length === 0) {
@@ -385,7 +386,7 @@ export class NzbhydraSearcher {
               f = dateFiltered.filter(x => nameKeeps(alias, x.title, year, country, undefined, titleYear));
             }
             if (dateFiltered.length !== f.length) slog(`   🎯 Alias "${alias}" filter: ${dateFiltered.length} → ${f.length}`);
-            return f;
+            return foundByName(f, alias, useDateScheme ? 'date' : 'season');
           });
         });
         const aliasResults = (await Promise.all(aliasPromises)).flat();
@@ -446,8 +447,8 @@ export class NzbhydraSearcher {
       }));
     }
 
-    if (packIndexerNames.length > 0 && config.searchConfig?.includeSeasonPacks && episodesInSeason) {
-      const spOverride = buildSeasonPackPaginationAdditionalPages(config.searchConfig);
+    if (packIndexerNames.length > 0 && SEARCH_SWITCHES.includeSeasonPacks && episodesInSeason) {
+      const spOverride = buildSeasonPackPaginationAdditionalPages(SEARCH_SWITCHES);
       const packQuery = stripDiacritics(`${queryTitle} S${s}`);
       tasks.push(withSubBuffer(`Season pack: ${packQuery}`, async () => {
         const params: Record<string, string> = {
@@ -464,9 +465,9 @@ export class NzbhydraSearcher {
       }));
     }
 
-    const includeMultiSeasonPacks = config.searchConfig?.includeMultiSeasonPacks ?? true;
+    const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
     if (packIndexerNames.length > 0 && season > 1 && includeMultiSeasonPacks) {
-      const fanoutOverride = buildSeriesPackPaginationAdditionalPages(config.searchConfig);
+      const fanoutOverride = buildSeriesPackPaginationAdditionalPages(SEARCH_SWITCHES);
       const fanoutQuery = stripDiacritics(`${queryTitle} S01`);
       tasks.push(withSubBuffer(`Multi-season fanout: ${fanoutQuery}`, async () => {
         const params: Record<string, string> = {
@@ -484,7 +485,7 @@ export class NzbhydraSearcher {
     }
 
     if (packIndexerNames.length > 0 && includeMultiSeasonPacks) {
-      const seriesOverride = buildSeriesPackPaginationAdditionalPages(config.searchConfig);
+      const seriesOverride = buildSeriesPackPaginationAdditionalPages(SEARCH_SWITCHES);
       tasks.push(withSubBuffer(`Series-pack keyword queries (${queryTitle})`, () => runSeriesPackQueries({
         searchFn: async (q) => {
           const params: Record<string, string> = {
@@ -494,13 +495,13 @@ export class NzbhydraSearcher {
         },
         title: queryTitle, season, episodesInSeason,
         isTitleMatch: (rt) => nameKeeps(filterTitle, rt, year, country, additionalFilterTitles, titleYear),
-        searchConfig: config.searchConfig,
+        searchConfig: SEARCH_SWITCHES,
         logPrefix: 'NZBHydra',
       })));
     }
 
     const sets = await Promise.all(tasks);
-    return sets.flat();
+    return foundByName(sets.flat(), queryTitle, 'season');
   }
 
   /**
@@ -548,21 +549,21 @@ export class NzbhydraSearcher {
       if (results.length !== filtered.length) {
         slog(`   🎯 Absolute filter: ${results.length} → ${filtered.length}`);
       }
-      return filtered;
+      return foundByName(filtered, queryTitle, 'absolute');
     });
   }
 
   private async doSearch(params: Record<string, string>, paginationOverride?: { enabled: boolean; additionalPages: number }): Promise<(NZBSearchResult & { indexerName: string })[]> {
     try {
       const url = `${this.url}/api`;
-      const userAgent = config.userAgents?.indexerSearch || getLatestVersions().chrome;
+      const ua = userAgent();
 
       // Log full request details (mask API key)
       const logParams = { ...params, apikey: '***' };
       slog(`📤 NZBHydra request: ${url}`);
       slog(`   Params: ${JSON.stringify(logParams)}`);
 
-      const headers: Record<string, string> = { 'User-Agent': userAgent };
+      const headers: Record<string, string> = { 'User-Agent': ua };
       if (this.authHeader) headers['Authorization'] = this.authHeader;
 
       const response = await timeIndexerPage('NZBHydra', 1, () => axios.get(url, {

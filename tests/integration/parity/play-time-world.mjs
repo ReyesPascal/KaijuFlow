@@ -10,10 +10,11 @@ import { useFakeNews } from './fake-nntp.mjs';
 import { createFakeTvdb } from './fake-tvdb.mjs';
 import { createFakeCinemeta } from './fake-cinemeta.mjs';
 
-export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the Sources a scenario offers for that IMDB id', 'Fake news server holds the articles of healthy Sources only', 'Fake TVDB knows only the shows a scenario adds', 'Fake AltMount prepares at once unless a scenario slows an import', 'Synthetic media bytes, not decodable video'];
+export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the Sources a scenario offers for that IMDB id or name query', 'Fake news server holds the articles of healthy Sources only', 'Fake TVDB knows only the shows a scenario adds', 'Fake AltMount prepares at once unless a scenario slows an import', 'Synthetic media bytes, not decodable video'];
 
 /**
- * A Newznab indexer that answers a search with the Sources offered for its IMDB id; `searches` says when each came.
+ * A Newznab indexer that answers a search with the Sources offered for its IMDB id, and a name query with those
+ * offered for its text (`offerByName`, none unless offered); `searches` says when each came.
  * With `refuseGrabs` it also hands out its own NZB links (`nzbLink`) and refuses every grab of them, as an indexer at
  * its download limit does: `{ status: 429 }`, or `{ status: 200, body }` with a Newznab error payload as the body;
  * `grabbedTags` lists the tags of the grabs asked for (the fake AltMount's `grabs` holds each grab's times).
@@ -24,6 +25,7 @@ export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the
  */
 async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   const offers = new Map(); // imdb id without "tt" -> [{ title, link, size }]
+  const named = new Map(); // a name query's text (`q`) -> [{ title, link, size }] (#380)
   const requests = [];
   const searches = []; // { imdbid, at }
   const grabbedTags = [];
@@ -55,7 +57,8 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
     }
     requests.push(u.searchParams.get('t'));
     searches.push({ imdbid: u.searchParams.get('imdbid'), at: Date.now() });
-    const items = offers.get(u.searchParams.get('imdbid')) ?? [];
+    const q = u.searchParams.get('q');
+    const items = (q === null ? offers.get(u.searchParams.get('imdbid')) : named.get(q)) ?? [];
     const cat = u.searchParams.get('t') === 'tvsearch' ? 5040 : 2040;
     res.setHeader('Content-Type', 'application/xml');
     const answer = `<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response total="${items.length}" offset="0"/>` +
@@ -66,6 +69,8 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   return {
     url, requests, searches, grabbedTags, nzbLink: tag => `${url}/${tag}.nzb`,
     offer(imdbId, items) { offers.set(imdbId.replace(/^tt/, ''), items); },
+    /** Answer the name query `q` (its exact text, e.g. "Show S01E02") with these Sources; others get none (#380). */
+    offerByName(q, items) { named.set(q, items); },
     slow(ms) { delayMs = ms; },
     /** This indexer's copy of an upload whose NZB is at `from`: its own link. `refuse`: answer every grab of it so. */
     copy(tag, from, { refuse } = {}) { copies.set(tag, { from, refuse }); return `${url}/${tag}.nzb`; },
@@ -106,14 +111,15 @@ export async function createPlayTimeWorld({ root, listen }) {
   Object.assign(configData, {
     indexManager: 'manual',
     indexers: [indexerEntry('Parity', indexer.url)],
-    // The owner's setup: health checks on, fallback on (tools/brain/expected-settings.json); everything else default.
+    // The owner's setup: health checks on (tools/brain/expected-settings.json); everything else default. The Play entry
+    // has no switch (#332).
     healthChecks: { ...configData.healthChecks, enabled: true },
-    ultimateFallback: { enabled: true },
   });
   // TVDB answers on loopback (the network is lo only); a scenario turns it on with the TVDB key (withTvdb).
   const tvdb = await createFakeTvdb(listen);
-  // Cinemeta on loopback too: it names only the titles a scenario adds (cinemeta.add), the rest stay unnamed.
-  const cinemeta = await createFakeCinemeta(listen, JSON.parse(fs.readFileSync(`${root}/fixtures/cinemeta/movie-tt7286456.json`, 'utf8')));
+  // Cinemeta on loopback too: it names only the titles a scenario adds (cinemeta.add, a show cinemeta.addShow), the rest stay unnamed.
+  const capture = name => JSON.parse(fs.readFileSync(`${root}/fixtures/cinemeta/${name}`, 'utf8'));
+  const cinemeta = await createFakeCinemeta(listen, capture('movie-tt7286456.json'), capture('series-tt0804503.json'));
   const { default: axios } = await import(root + '/node_modules/axios/index.js');
   axios.interceptors.request.use(cfg => {
     cfg.url = cfg.url?.replace('https://api4.thetvdb.com', tvdb.url).replace('https://v3-cinemeta.strem.io', cinemeta.url);
@@ -124,7 +130,7 @@ export async function createPlayTimeWorld({ root, listen }) {
   const { createPlayStreamRoutes } = await load('routes/play');
   app = express();
   // The player's mount, as server.ts has it (KaijuFlow makes no self-request since #191 and #226).
-  app.use('/stremio/:manifestKey/play', createPlayStreamRoutes({ config, handleStream, getLatestVersions: () => ({ chrome: 'synthetic' }) }));
+  app.use('/stremio/:manifestKey/play', createPlayStreamRoutes({ config, handleStream }));
   const { default: addon } = await load('addon/index');
   const { requestContext } = await load('requestContext');
   /** The stream list a player gets for a title (Stremio id, e.g. tt0000001 or tt0000002:1:2). */
@@ -134,5 +140,7 @@ export async function createPlayTimeWorld({ root, listen }) {
   };
   // KaijuFlow's stats (config/stats.json): a scenario that sets which indexer's NZB downloads were fastest starts them fresh.
   const stats = await load('statsTracker');
-  return { kaijuflow, backend, news, indexer, second, refusing, limited, tvdb, cinemeta, list, config, configData, stats };
+  // NZBs captured on Brain (tests/fixtures/nzbs, scrubbed), copied next to the scenarios by in-namespace.sh (#403).
+  const nzbFixture = name => fs.readFileSync(`${root}/fixtures/nzbs/${name}`, 'utf8');
+  return { kaijuflow, backend, news, indexer, second, refusing, limited, tvdb, cinemeta, list, config, configData, stats, nzbFixture };
 }

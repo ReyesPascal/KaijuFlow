@@ -1,6 +1,6 @@
 # Findings records: how to write and maintain them
 
-Findings are separate from the original Usenet Ultimate source code. This folder holds **one Markdown document per substantive observation**, with stable IDs; all findings must also have a matching atomic entry in `../index/claims.jsonl` and evidence in `../index/manifest.jsonl`. The [root evidence index](../README.md) is the navigation entry point.
+Findings are separate from the original upstream source code. This folder holds **one Markdown document per substantive observation**, with stable IDs; all findings must also have a matching atomic entry in `../index/claims.jsonl` and evidence in `../index/manifest.jsonl`. The [root evidence index](../README.md) is the navigation entry point.
 
 ## Required fields
 

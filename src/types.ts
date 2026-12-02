@@ -20,6 +20,8 @@
 *      NZBSearchResult matches what Newznab returns in RSS XML
 */
 
+import type { EntryStyle } from './config/entryStyle.js';
+
 // Stremio Stream - what we return to Stremio
 export interface Stream {
   name?: string;           // Addon name shown in stream list
@@ -41,13 +43,11 @@ export interface UsenetIndexer {
   apiKey: string;    // Your API key
   enabled: boolean;  // Can turn indexers on/off
   website?: string;  // Website URL for getting API key
-  logo?: string;     // Logo/favicon URL
   caps?: IndexerCaps;  // Discovered capabilities from ?t=caps: the IDs Kaiju Search asks it by (#285)
   pagination?: boolean; // Enable paginated search (default false)
   maxPages?: number;    // Max extra pages to fetch when pagination enabled (1-10, default 3)
   timeoutEnabled?: boolean; // Enable request timeout (default true)
   timeout?: number;         // Request timeout in seconds, 0.5s steps (1-120, default 8)
-  zyclops?: ZyclopsIndexerConfig;  // Zyclops health-check proxy settings (Newznab mode only)
 }
 
 // Discovered indexer capabilities from Newznab ?t=caps endpoint
@@ -57,31 +57,11 @@ export interface IndexerCaps {
   tvSearchParams?: string[];     // e.g. ['q', 'tvdbid', 'imdbid', 'season', 'ep']; the same
 }
 
-// Zyclops health-check proxy configuration (per-indexer, Newznab mode only)
-export interface ZyclopsIndexerConfig {
-  enabled: boolean;                    // Whether to route this indexer through Zyclops
-  backbone?: string[];                 // Usenet backbone identifiers — sent as comma-separated list to Zyclops
-  providerHosts?: string;              // NNTP provider hostnames (comma-separated) — takes priority over backbone
-  showUnknown?: boolean;               // Show results with unknown health status (default false)
-  singleIp?: boolean;                  // Single IP mode — only Zyclops IP touches upstream (default true)
-  preZyclopsState?: {                  // Snapshot of settings before Zyclops was enabled — restored on disable
-    enabled: boolean;
-    proxy: boolean;
-  };
-}
-
 // Default timeout for indexer search requests (seconds). 15s balances
 // responsiveness on fast networks with headroom for slower indexers;
 // users can raise the per-indexer value (max 45s) or the top-level
 // Prowlarr/NZBHydra/EasyNews override.
 export const DEFAULT_INDEXER_TIMEOUT_SECONDS = 15;
-
-// Valid Zyclops backbone identifiers
-export const ZYCLOPS_BACKBONES = [
-  'abavia', 'base-ip', 'elbracht', 'eweka-internet-services',
-  'giganews', 'its-hosted', 'netnews', 'omicron',
-  'usenetexpress', 'uzo-reto'
-] as const;
 
 // Raw result origin discriminator.
 export type ResultOrigin = 'indexer' | 'easynews';
@@ -109,56 +89,29 @@ export interface RawResult {
   easynewsMeta?: any;
 }
 
-// Search configuration - global API keys and settings shared across all indexers
+// The title lookups' keys. The search switches that sat beside them are fixed (config/searchSwitches.ts, #335).
 export interface SearchConfig {
-  tmdbApiKey?: string;          // Required when any indexer uses TMDB search
-  tvdbApiKey?: string;          // Required when any indexer uses TVDB search
-  includeSeasonPacks?: boolean; // Include season packs in episode results (default true)
-  seasonPackPagination?: boolean; // Enable pagination for season pack searches (default true)
-  seasonPackAdditionalPages?: number;  // Additional pages for season pack searches (1-10)
-  skipAnimeTitleResolve?: boolean; // Skip TVDB/TMDB title resolution for anime (Animation+Japan) to avoid Japanese titles
-  urlDedup?: boolean;  // Remove duplicate results with identical download URLs (default true)
-  junkFilter?: boolean;  // Strip bare archive parts and NZB containers from search results (default true)
-  cacheEmptyResults?: boolean;  // Cache search responses that returned zero results (default true)
-  absoluteEpisodeFallback?: boolean;  // Series text-search: retry with absolute episode numbering (Title E31) when the SxxExx query returns zero results. UTS only. (default true)
-  parallelAlternateTitleSearch?: boolean;  // Run primary + alt-title searches in parallel from the start instead of using alts only as a zero-result fallback. UTS only. (default false)
-  tvdbPreferEnglishTitle?: boolean;  // When TVDB's canonical title is non-English, substitute the English translation for indexer text search (default true)
-  aliasTitleFallback?: boolean;  // When a UTS search returns zero results, retry once per English alias from TVDB whose normalized form is a strict substring of the canonical title and substantially shorter. UTS only. (default true)
-  includeMultiSeasonPacks?: boolean;  // Series Packs master toggle. When true (default for fresh installs, false for users upgrading from before this field existed), gates the multi-season fanout query and keyword queries.
-  seriesPackKeywords?: string[];  // Each enabled keyword fires a '<Title> <Keyword>' indexer query to catch keyword-only releases without Sxx tokens. Empty array means no keyword queries fire. Allowed values come from SERIES_PACK_KEYWORDS.
-  seriesPackPagination?: boolean;  // Enable pagination for series-pack queries (multi-season fanout + keyword queries). Independent of seasonPackPagination. (default true)
-  seriesPackAdditionalPages?: number;  // Additional pages for series-pack queries (1-10).
+  tmdbApiKey?: string;
+  tvdbApiKey?: string;
+  /** The PIN of a TVDB subscriber ("user-supported") key, sent with the login when set (#327). */
+  tvdbPin?: string;
 }
-
-// Canonical chip values for seriesPackKeywords. Single source of truth shared
-// by the UI chip selector, the settings whitelist, and the fresh-install
-// migration default. Order is alphabetical (matches UI chip order).
-export const SERIES_PACK_KEYWORDS = ['All Seasons', 'Anthology', 'Boxset', 'Collection', 'Complete', 'Saga'] as const;
-export type SeriesPackKeyword = typeof SERIES_PACK_KEYWORDS[number];
 
 // Our app configuration
 export interface Config {
-  addonEnabled: boolean;
   /** The dev switch (#280): diagnostic lines and fields, for the owner's test copies only; off in a release. */
   devDiagnostics: boolean;
   indexers: UsenetIndexer[];
-  cacheEnabled: boolean;
-  cacheTTL: number;  // Cache time in seconds
   indexManager: 'newznab' | 'prowlarr' | 'nzbhydra';
   proxyMode?: 'disabled' | 'http';  // Proxy mode for indexer requests
   proxyUrl?: string;           // HTTP proxy URL (e.g. http://localhost:8888)
   proxyIndexers?: Record<string, boolean>;  // Per-indexer proxy toggle
-  searchConfig?: SearchConfig; // Search settings (packs, name fallbacks) and ID service configuration
-  includeSeasonPacks?: boolean; // Legacy: include season packs in episode results
-  cardOrder?: string[];        // Dashboard card order
-  userAgents?: UserAgentConfig; // Custom user-agents for different request types
+  searchConfig?: SearchConfig; // The title lookups' keys
   filters?: FilterConfig;       // Sorting and filtering options (default/fallback)
-  movieFilters?: FilterConfig;   // Movie-specific sort/filter overrides (falls back to filters)
-  tvFilters?: FilterConfig;      // TV-specific sort/filter overrides (falls back to filters)
   healthChecks?: HealthCheckConfig; // Health check settings for NZB verification
-  ultimateFallback?: UltimateFallbackConfig; // Ultimate-Fallback: combined fallback + health checking
+  play?: PlayConfig; // How KaijuFlow plays: the Play entry, the Head start, walking on
   autoPlay?: AutoPlayConfig;   // Auto-play / binge group settings
-  streamDisplayConfig?: StreamDisplayConfig; // Stream display customization
+  entryStyle?: EntryStyle;     // How each stream list entry reads (#337; absent: Detailed)
   syncedIndexers?: SyncedIndexer[]; // Indexers synced from Prowlarr or NZBHydra
   prowlarrUrl?: string;
   prowlarrApiKey?: string;
@@ -172,22 +125,10 @@ export interface Config {
   // Accessor applies defaults — always defined at runtime.
   nzbhydraTimeoutEnabled: boolean;
   nzbhydraTimeout: number;
-  zyclopsEndpoint?: string;            // Zyclops API endpoint URL (default: https://zyclops.elfhosted.com)
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory: string;                   // Accessor default 'kaijuflow'
-  altmountPrepareTimeout: number;             // Seconds, accessor default 300
-  playCacheTimeouts?: boolean;              // Store timed-out NZBs in dead cache (default true)
-  playStreamBufferMB?: number;              // Dual-stage proxy buffer size in MB (default 128, range 8-256)
-  playPipeBufferMB?: number;                // Pipe mode buffer size in MB (default 8, range 1-16)
-  playDeliveryMethod?: 'pipe' | 'proxy' | 'direct';  // Streaming delivery: proxy (default, dual-stage buffer), pipe, or direct (redirect to the Backend)
-  healthyNzbDbMode?: 'time' | 'storage';      // Database limit mode for successful streams (default 'time')
-  healthyNzbDbTTL?: number;                   // TTL in seconds for successful streams when mode is 'time' (default 259200 / 3 days)
-  healthyNzbDbMaxSizeMB?: number;             // Max storage in MB for successful streams when mode is 'storage' (default 50)
-  filterDeadNzbs?: boolean;                    // Filter dead NZBs from search results (default true)
-  deadNzbDbMode?: 'time' | 'storage';         // Database limit mode for dead NZBs (default 'storage')
-  deadNzbDbTTL?: number;                      // TTL in seconds for dead NZBs when mode is 'time' (default 86400)
-  deadNzbDbMaxSizeMB?: number;                // Max storage in MB for dead NZBs when mode is 'storage' (default 50)
+  altmountPrepareTimeout: number;             // Seconds, accessor default 300; env only (ALTMOUNT_PREPARE_TIMEOUT, #332)
   easynewsEnabled?: boolean;
   easynewsUsername?: string;
   easynewsPassword?: string;
@@ -211,97 +152,14 @@ export interface AutoPlayConfig {
   attributes: AutoPlayAttribute[];
 }
 
-// Stream display customization config
-export interface StreamDisplayElement {
-  id: string;                    // Stable identifier: 'resolution', 'quality', 'healthBadge', etc.
-  label: string;                 // Human-readable name: "Resolution", "Quality", etc.
-  enabled: boolean;              // Whether this element is shown
-  prefix: string;                // Emoji/text prefix, e.g. "💾", "⚙️", "🎨"
-}
-
-export interface StreamDisplayLineGroup {
-  id: string;                    // Unique group id
-  elementIds: string[];          // Element IDs in this group, rendered left-to-right
-  indent: boolean;               // Whether to indent the line with "  " prefix
-}
-
-export interface StreamDisplayConfig {
-  nameElements: string[];        // Ordered list of element IDs for the `name` column
-  elements: Record<string, StreamDisplayElement>; // All element definitions
-  seasonPackPrefix: string;      // Prefix for season pack title lines (default "📦")
-  regularPrefix: string;         // Prefix for regular title lines (default "▸")
-  lineGroups: StreamDisplayLineGroup[]; // Groups of elements that share a line in the title
-  cleanTitles: boolean;          // true = parsed clean title, false = raw release title
-}
-
-// User-Agent configuration for different request types
-export interface UserAgentConfig {
-  indexerSearch?: string;    // For indexer API searches
-  nzbDownload?: string;      // For downloading NZB files
-  webdavOperations?: string; // For fetching media from the Backend (the /v proxy)
-  general?: string;          // For general requests (favicon, etc.)
-}
-
 // Sorting and filtering configuration
+// The Results settings (#336): one set for movies and TV, kept under these old names (src/config/resultsSettings.ts).
 export interface FilterConfig {
-  sortOrder: string[];                       // Sort priority order ['quality', 'size', 'videoTag', 'encode', 'visualTag', 'audioTag']
-  enabledSorts?: Record<string, boolean>;    // Which sort methods are enabled
-  sortDirections?: Record<string, 'asc' | 'desc'>; // Sort direction per method (age, bitrate)
+  sortOrder: string[];                       // What to prefer, in order: 'quality' (resolution), 'videoTag' (source), 'size', 'visualTag' (HDR), 'audioTag' (audio)
   enabledPriorities?: {
-    resolution?: Record<string, boolean>;    // Which resolutions are enabled
-    video?: Record<string, boolean>;         // Which video sources are enabled
-    encode?: Record<string, boolean>;        // Which encodes are enabled
-    visualTag?: Record<string, boolean>;     // Which visual tags are enabled
-    audioTag?: Record<string, boolean>;      // Which audio tags are enabled
-    language?: Record<string, boolean>;      // Which languages are enabled
-    edition?: Record<string, boolean>;       // Which editions are enabled
+    resolution?: Record<string, boolean>;    // A resolution set to false is hidden
   };
-  minFileSize?: number;                      // Min file size in bytes — individual files only, excludes season packs (undefined = no minimum)
-  maxFileSize?: number;                      // Max file size in bytes — individual files only, excludes season packs (undefined = unlimited)
-  minSeasonPackSize?: number;                // Min season pack total size in bytes (undefined = no minimum)
-  maxSeasonPackSize?: number;                // Max season pack total size in bytes (undefined = unlimited)
-  minSeasonPackEpisodeSize?: number;         // Min per-episode size for season packs in bytes (undefined = no minimum)
-  maxSeasonPackEpisodeSize?: number;         // Max per-episode size for season packs in bytes (undefined = unlimited)
-  maxStreams?: number;                       // Max total streams to return (default unlimited)
-  maxStreamsPerResolution?: number;           // Max streams per resolution level (undefined = unlimited)
-  maxStreamsPerQuality?: number;             // Max streams per video source quality level (undefined = unlimited)
-  maxSeasonPacks?: number;                   // TV-only. Max season packs in results (undefined = unlimited). Excludes deprioritized yearless packs from the count.
-  resolutionPriority?: string[];             // Resolution priority order for sorting
-  videoPriority?: string[];                  // Video source priority order for sorting
-  encodePriority?: string[];                 // Video encode priority order for sorting
-  visualTagPriority?: string[];              // Visual tag priority order for sorting (HDR, DV, etc)
-  audioTagPriority?: string[];               // Audio tag priority order for sorting (Atmos, DTS, etc)
-  languagePriority?: string[];               // Language priority order for sorting
-  editionPriority?: string[];                // Edition priority order for sorting (Extended, DC, etc)
-  preferNonStandardEdition?: boolean;        // Prioritize all enabled non-standard editions equally over Standard
-  preferSeasonPacks?: boolean;               // TV-only. Sort season packs above non-packs; secondary sort still applies within each group.
-  enableRemakeFiltering?: boolean;           // TV-only. Cross-reference TVDB to filter wrong-version results for shows with remakes. Default true. Env: ENABLE_REMAKE_DETECTION.
-  allowMultiEpisodeFiles?: boolean;          // TV-only. Allow multi-episode files (e.g. S01E01E02.mkv). Default true. Env: ALLOW_MULTI_EPISODE_FILES.
-  rules?: {
-    rankedRegexPatterns?: RankedRegexRule[];
-    rankedStreamExpressions?: RankedSelRule[];
-    remoteRankedRegexUrls?: string[];
-    remoteRankedStreamExpressionUrls?: string[];
-  };
-}
-
-// Ranked rule shared shape. score: positive boosts, negative penalizes (regex
-// rules also support 'keep'/'drop' modes that filter the pool — see RankedRegexRule.mode).
-interface RankedRuleBase {
-  id: string;                   // Stable UUID for React keys and cross-tab identity
-  name: string;                 // Display name
-  score: number;                // Boosts/penalizes when score mode; clamped to ±10_000 at save time
-  enabled?: boolean;            // Defaults to true when undefined
-}
-
-export interface RankedRegexRule extends RankedRuleBase {
-  pattern: string;              // Regex source, no leading/trailing slashes
-  flags?: string;               // Regex flags (e.g. 'i')
-  mode?: 'score' | 'keep' | 'drop';  // 'score' (default) adds to score; 'keep' acts as include filter (only match-any-keep candidates survive); 'drop' removes matches from pool
-}
-
-export interface RankedSelRule extends RankedRuleBase {
-  expression: string;           // Stream Expression Language source
+  maxStreamsPerResolution?: number;          // Entries per resolution (undefined = no limit)
 }
 
 // Usenet provider for health checking
@@ -315,6 +173,7 @@ export interface UsenetProvider {
   password: string;              // Usenet account password
   enabled: boolean;              // Can turn providers on/off
   type: 'pool' | 'backup';      // Pool = primary, Backup = fallback for missing articles
+  connections?: number;          // Connections the account allows; the built-in AltMount gets them (#325)
 }
 
 // Health check configuration for verifying NZB availability. The check runs when a
@@ -325,22 +184,12 @@ export interface HealthCheckConfig {
   verifyTlsCertificates: boolean; // Reject NNTP servers with invalid TLS certificates (finding 7; default on)
 }
 
-// Ultimate-Fallback: combines retry-on-failure with Health Checking for fastest resolution
-export interface UltimateFallbackConfig {
-  enabled: boolean;
-  whenToResolve: 'on-results' | 'on-tile-selection';   // When to fire UF — on the list request (the Head start, default since #206) or on a press of Best
-  userPickFallback: 'uf-lobby' | 'fallback-chain';      // When a list entry fails — walk on down the list (default, #190) or fall into the Best entry
-  candidateCount: number;              // Sources the Play-time check checks at once, top down (1-10, default 3)
-  preferenceMode: 'priority' | 'speed';  // Picks the wait times below; Best hands over the first healthy Source in list order whatever it says (#190)
-  archiveInspection: boolean;
-  sampleCount: 3 | 7;
-  // Per-mode Backend prepare wait times (0-90s, 0 = wait forever). Active set picked by preferenceMode at runtime.
-  priorityMoviesTimeoutSeconds: number;
-  priorityTvTimeoutSeconds: number;
-  prioritySeasonPackTimeoutSeconds: number;
-  speedMoviesTimeoutSeconds: number;
-  speedTvTimeoutSeconds: number;
-  speedSeasonPackTimeoutSeconds: number;
+/** How the Play entry, the Head start and walking on play (always on since #332). Only `whenToResolve` and
+ *  `healthCheckIndexers` are saved settings; the rest is env only, for the owner's tuning. */
+export interface PlayConfig {
+  whenToResolve: 'on-results' | 'on-tile-selection';   // When the Play entry's Walk begins — on the list request (the Head start, default since #206) or on a press of the Play entry
+  candidateCount: number;              // Sources the Play-time check checks at once, top down (1-10, default 3; env only)
+  waitTimes: { movies: number; tv: number; seasonPack: number };  // Backend prepare wait times (0-90s, 0 = wait forever; env only)
   healthCheckIndexers?: Record<string, boolean>;
 }
 
@@ -360,12 +209,20 @@ export interface User {
   manifestKey?: string;   // Legacy — kept for rollback compatibility
   manifests: Manifest[];
   createdAt: string;
+  /** When the password last changed, in whole seconds (a JWT's `iat`): tokens issued before it no longer work (#338). */
+  passwordChangedAt?: number;
+  /** Counts login changes; a token carries the count it was issued at and stops working when it moves on. */
+  loginVersion?: number;
+  /** The recovery key's bcrypt hash: shown once when a login is made, it resets a forgotten login. */
+  recoveryKeyHash?: string;
 }
 
 // Persisted users data file structure
 export interface UsersData {
   jwtSecret: string;
   users: User[];
+  /** False when this KaijuFlow has no sign-in (setup's "No sign-in", or turned off on Account). Absent: on. */
+  signIn?: boolean;
 }
 
 // Synced indexer from Prowlarr or NZBHydra (distinct from manually-added UsenetIndexer)
@@ -374,7 +231,6 @@ export interface SyncedIndexer {
   name: string;                     // Display name from remote service
   enabledForSearch: boolean;        // Include in searches
   capabilities?: IndexerCaps;       // The IDs Kaiju Search asks it by (#285)
-  logo?: string;
   pagination?: boolean;             // Enable paginated search (default false)
   additionalPages?: number;         // Additional pages to fetch when pagination enabled (1-10, default 3)
 }
@@ -408,7 +264,6 @@ export interface NZBSearchResult {
     files?: string;     // Number of files
   };
   duration?: number;                   // Duration in seconds (EasyNews, or from Newznab runtime attribute)
-  zyclopsVerified?: boolean;           // True if result came through Zyclops (pre-verified healthy)
   searchExitIp?: string;               // Proxy exit IP at search time. Used by verifyProxyCircuit to detect search/grab IP mismatch. In-memory only, never persisted.
   easynewsMeta?: {      // EasyNews direct download metadata (only present for EasyNews results)
     hash: string;

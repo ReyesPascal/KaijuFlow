@@ -63,7 +63,7 @@ const saved = { indexManager: configData.indexManager, indexers: configData.inde
 after(() => Object.assign(configData, saved));
 beforeEach(() => {
   configData.indexManager = 'newznab';
-  configData.searchConfig = { includeSeasonPacks: false, includeMultiSeasonPacks: false, aliasTitleFallback: false };
+  configData.searchConfig = {}; // the search switches are fixed (#335); a film's search doesn't ask for packs
   configData.devDiagnostics = false;
 });
 
@@ -112,7 +112,7 @@ test('#345: the last search is one request per indexer, by the main name with no
 
   assert.deepEqual(lastAsks(asked), ['search cat=2000,5070&q=Battle Through the Heavens']);
   assert.equal(asked.length, 4, `the ID search, the name search, the alt-title retry and the last search: ${asked.join(' | ')}`);
-  assert.ok(results.length > 0 && results.every(r => FILM.includes(r.title) && r.foundBy?.includes('name')));
+  assert.ok(results.length > 0 && results.every(r => FILM.includes(r.title) && r.foundBy?.includes('name:main')));
 });
 
 test('#345: the last search is not asked when the movie search found something, nor for an episode', async () => {

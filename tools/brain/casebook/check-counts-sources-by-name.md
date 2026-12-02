@@ -38,7 +38,7 @@ The fingerprint: `fail | play_check not ok | no video (failure video), and only 
 - `evidence.json`, 2026-12-01T043004Z-drill-down: "and only 1 of 2 Sources were checked"
 - `evidence.json`, 2026-12-01T043004Z-drill-down: ""release": "Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM", "ok": false, "status": "blocked""
 - `evidence.json`, 2026-12-01T043004Z-drill-down: "only 1 of 2 Sources were checked"
-- `logs/kaijuflow-test.log`, 2026-12-01T043004Z-drill-down: "Ultimate-Fallback [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Starting — 2 candidate(s)"
+- `logs/kaijuflow-test.log`, 2026-12-01T043004Z-drill-down: "Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] Starting — 2 candidate(s)"
 
 ## Cause
 
@@ -51,7 +51,7 @@ Written up from Case log `fail-play-check-2a72e9d4` (the notes repo, `diagnosis/
 
 ## Ruled out
 
-- KaijuFlow left a Source unchecked: the Ultimate-Fallback stopped after the first blocked Source and never fetched or checked the second.: refuted (Both Sources were fetched (two NZBs of different sizes) and checked (two play_check lines, two job ids, each blocked), then both marked dead.; Case log `fail-play-check-2a72e9d4`, hypothesis 2).
+- KaijuFlow left a Source unchecked: the Play entry stopped after the first blocked Source and never fetched or checked the second.: refuted (Both Sources were fetched (two NZBs of different sizes) and checked (two play_check lines, two job ids, each blocked), then both marked dead.; Case log `fail-play-check-2a72e9d4`, hypothesis 2).
 - KaijuFlow's play_check wrongly blocked a pack that holds the episode (it misread the pack's file list or the episode numbering), so a playable Source was lost.: refuted (The pack is the 8-episode 2026 Netflix Soul Mate (its files name S01E01 to S01E08; the indexers list that show's S01E08 as FiNAL), not the 227-episode 2005 telenovela; blocking it for S01E71 is right.; Case log `fail-play-check-2a72e9d4`, hypothesis 3).
 
 ## Fix

@@ -337,10 +337,6 @@ export function createAltmountBackend(settings: AltmountSettings): Backend {
 
     mediaRequest,
 
-    directUrl(mediaPath) {
-      return mediaRequest(mediaPath).url.href;
-    },
-
     status: async form => testAltmountConnection({
       url: (form?.altmountUrl as string | undefined) ?? settings.url,
       apiKey: (form?.altmountApiKey as string | undefined) ?? settings.apiKey,

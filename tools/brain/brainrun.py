@@ -60,9 +60,12 @@ import fullcheck  # noqa: E402
 import fixing  # noqa: E402
 import indexer_standin  # noqa: E402
 import nntp  # noqa: E402
+import peaks  # noqa: E402
 import pool  # noqa: E402
 import quickcheck  # noqa: E402
 import retired  # noqa: E402
+import searches  # noqa: E402
+import searchrecord  # noqa: E402
 import testbed  # noqa: E402
 from common import DEFAULT_TEST_DIR  # noqa: E402
 
@@ -146,8 +149,8 @@ def snapshot_settings(test_dir):
 
 def is_best_entry(stream):
     """Whether a Stream of KaijuFlow's list is the Best entry on top (#190): it plays one of the Sources below it, so it is
-    no Source itself. Told by its play address, /play/stream/ultimate-fallback."""
-    return '/play/stream/ultimate-fallback' in str(stream.get('url', ''))
+    no Source itself. Told by its play address, /play/stream/play-entry."""
+    return '/play/stream/play-entry' in str(stream.get('url', ''))
 
 
 def read_list(got):
@@ -203,6 +206,15 @@ class RealIO:
         label = r.stdout.strip()
         return label if r.returncode == 0 and label and label != '<no value>' else None
 
+    def altmount_pool(self):
+        """AltMount's pool metrics in the test copy (peaks.pool_of: KaijuFlow's AltMount address and the user it made there),
+        read while each play runs (#379); None when KaijuFlow's config names no AltMount of its own."""
+        return peaks.pool_of(self.cfg['test_dir'])
+
+    def altmount_note(self):
+        """The sentence saying why AltMount's connection peaks cannot be recorded, with its fix, or None (#405)."""
+        return peaks.preflight_note(self.cfg['test_dir'])
+
     def altmount_image(self):
         """{'image', 'id'} of AltMount's test copy as it runs (docker inspect, read-only), or None when it is not up."""
         r = subprocess.run(['docker', 'inspect', '-f', '{{.Config.Image}} {{.Image}}', ALTMOUNT_CONTAINER],
@@ -247,6 +259,9 @@ class RealIO:
 
     def preflight(self, seen=None):
         return checked(self.cfg, self, seen)
+
+    def tvdb_state(self):
+        return testbed.tvdb_state(self.cfg['test_dir'])
 
     def marker(self):
         return br.read_json(os.path.join(self.cfg['store'], 'LIMIT_REACHED.json'))
@@ -339,11 +354,24 @@ class RealIO:
         return titles
 
     def drill_title(self, imdb, episode):
-        """A Drill-down's title from TMDB, when no earlier evidence folder names it (#272)."""
-        return drill.tmdb_title(pool.tmdb_getter(self.cfg['test_dir']), imdb, episode)
+        """(title, named_by) of a Drill-down no earlier evidence folder names (#272): from TMDB, or for an episode TMDB
+        does not know, from Cinemeta as a Stremio viewer numbers it (#401)."""
+        return drill.name_title(pool.tmdb_getter(self.cfg['test_dir']), drill.cinemeta_getter(), imdb, episode)
 
     def title_names(self, title):
         return quickcheck.tmdb_names(pool.tmdb_getter(self.cfg['test_dir']), title)
+
+    def title_facts(self, title):
+        """What TMDB says of a title that its soup is read from (searchrecord.tmdb_facts, #426)."""
+        return searchrecord.tmdb_facts(pool.tmdb_getter(self.cfg['test_dir']), title)
+
+    def search_flow_version(self, commit):
+        """Search Flow's rule version at the image's commit, read from this repo (searchrecord.search_flow_version)."""
+        return searchrecord.search_flow_version(os.path.dirname(os.path.abspath(__file__)), commit)
+
+    def search_memory(self):
+        """KaijuFlow's Search memory in its test copy after the check (config/search-memory.json), None when it has none."""
+        return br.read_json(os.path.join(self.cfg['test_dir'], 'config', 'search-memory.json'))
 
     def allowance_left(self):
         return allowance.left(self.cfg)
@@ -1068,6 +1096,14 @@ def preflight(cfg, io, seen=None):
     if seen is not None:
         seen['load'] = load
         seen['machine'] = {'power': power, **io.cpu_policy(), 'cpu_probe_ms': probe}
+        # (#399) TVDB switched off by testbed.py tvdb off: a warning, never a refusal (a check may play without it on purpose)
+        seen['tvdb'] = io.tvdb_state()
+    # (#405) AltMount's connection peaks can be read: a warning, a refusal only for the full check, whose peaks #370 needs
+    note = io.altmount_note()
+    if note and cfg.get('full_check'):
+        problems.append(Problem(note))
+    elif note and seen is not None:
+        seen['altmount_peaks'] = note
     problems += allowance_problems(cfg, io, rep, readable)
     # 12. (#303) every switched-on indexer answers one one-result search through the stand-in; sent last, and only when
     # nothing else refused, so a refused check spends no request
@@ -1306,6 +1342,10 @@ def preflight_command(cfg, io):
     problems = checked(cfg, io, seen)
     for p in problems:
         print(p)
+    if seen.get('tvdb') == 'off':
+        print(testbed.TVDB_OFF_SENTENCE)
+    if seen.get('altmount_peaks'):
+        print(seen['altmount_peaks'])
     if not problems:
         idle = f' and idle (1-minute load below {BUSY_LOAD:.2f})' if waits_for_idle(cfg) else ''
         machine = (f'; the machine is plugged in{idle}, HOST_IP and altmountUrl are its addresses, {NEWS_HOST} resolves outside 10.x'
@@ -1394,19 +1434,27 @@ def played_log(io, vid, since, wait):
     return text
 
 
-def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None):
+def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None):
     """One title of a check: its list, the Browse pause, one press of Best; then KaijuFlow's play step lines for it
-    (quickcheck.visit_steps) and the Releases each indexer's search found (quickcheck.found_by_indexer), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
+    (quickcheck.visit_steps), the Releases each indexer's search found (quickcheck.found_by_indexer) and each way of
+    searching found (quickcheck.found_by_way, #380), how many of its step lines could not be read (`unread_steps`, #419:
+    found-by is incomplete by them), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
     to `logbuf` scrubbed (evidence.scrub, with the test copies' `secrets`) and, unscrubbed, to `plays` for the evidence
     folder of a play that fails (write_check_ending).
 
     Its lines are read from 1 s before it started, but never from before `after` (the previous title's end, an ISO time):
     a `played` line names no title, and the next title starts as soon as one ends, with no pause between them. After a
     press that brought video, KaijuFlow's log is read once it holds the press's `played` line (played_log, #295). A full
-    check's play is then watched (`watch`, fullcheck.WATCHED or STOPPED_EARLY: RealIO.check_visit)."""
+    check's play is then watched (`watch`, fullcheck.WATCHED or STOPPED_EARLY: RealIO.check_visit).
+    While it runs, AltMount's pool metrics are read (`pool`, peaks.Poller, every cfg['altmount_poll_s']) and the visit
+    keeps their peak (`altmount_pool`, #379; None with no pool)."""
     kind, vid, label = title[:3]
     t0 = io.now()
-    http = io.check_visit(kind, vid, cfg['browse_pause'], *([watch] if watch else []))
+    poller = peaks.Poller(pool, cfg.get('altmount_poll_s', peaks.POLL_S)).start() if pool else None
+    try:
+        http = io.check_visit(kind, vid, cfg['browse_pause'], *([watch] if watch else []))
+    finally:
+        altmount_pool = poller.stop() if poller else None
     t1 = io.now()
     lo = t0 - datetime.timedelta(seconds=1)
     if after:
@@ -1419,9 +1467,12 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     if plays is not None:
         plays.append({'kf_text': kf_text, 'be_text': be_text})
     hi = t1 + datetime.timedelta(seconds=GRACE_S)
-    steps = br.parse_step_lines(kf_text)
+    steps, unread = br.read_step_lines(kf_text)
     return {'title': list(title), 'label': label, 'id': vid, 't_start': br.iso(t0), 't_end': br.iso(t1), **http,
+            'altmount_pool': altmount_pool,
             'steps': quickcheck.visit_steps(steps, vid, since), 'found': quickcheck.found_by_indexer(steps, vid, since),
+            'ways': quickcheck.found_by_way(steps, vid, since), 'unread_steps': unread,
+            'sure_sources': searches.title_sources(steps, vid, since),  # #420: distinct sure Sources, every way
             'imports': [i for i in br.altmount_imports(be_text) if lo <= br.parse_ts(i['start']) <= hi],
             'limit': br.limit_event(kf_text + '\n' + be_text, cfg['indexers'])}
 
@@ -1457,7 +1508,7 @@ def drill_all(cfg, io):
     """The Drill-down (#272): play_check on one failed title (`drill_title`, `drill_episode`), not drawn and not added
     to the ledger again; its suspected causes (drill.prepare) are marked after Diagnosis (write_check_ending)."""
     def title(check):
-        t, check['drill_suspects'] = drill.prepare(cfg['runs_root'], cfg['drill_title'], cfg.get('drill_episode'),
+        t, check['drill_suspects'], check['named_by'] = drill.prepare(cfg['runs_root'], cfg['drill_title'], cfg.get('drill_episode'),
                                                    cfg.get('drill_entries') or (),
                                                    lambda imdb, episode: io.drill_title(imdb, episode))
         return plays([t], fullcheck.WATCHED if cfg.get('drill_full') else None)  # --full: watched as a full check watches
@@ -1477,6 +1528,10 @@ def play_check(cfg, io, kind, steps):
     problems = io.preflight(seen)
     if problems:
         raise PreflightFailed(problems)
+    if seen.get('tvdb') == 'off':
+        print(testbed.TVDB_OFF_SENTENCE, flush=True)
+    if seen.get('altmount_peaks'):
+        print(seen['altmount_peaks'], flush=True)
     started = io.now()
     run_dir = br.create_run_dir(cfg['runs_root'], cfg['name'], started)
     os.makedirs(os.path.join(run_dir, 'logs'))
@@ -1484,7 +1539,7 @@ def play_check(cfg, io, kind, steps):
              'folder': os.path.basename(run_dir), 'titles': [], 'visits': [], 'null': None, 'stopped': None, 'error': None,
              'indexers': list(cfg['indexers']), 'browse_pause_s': cfg['browse_pause'], 'settings': {}, 'commit': None,
              'head': None, 'dirty': None, 'altmount': None, 'start_load': round(seen['load'], 2) if 'load' in seen else None,
-             'machine': seen.get('machine'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
+             'machine': seen.get('machine'), 'tvdb': seen.get('tvdb'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
     logbuf, handle, failure, restore_signals = {}, None, None, lambda: None
     check['plays'] = []  # both containers' lines per visit, for the evidence folders (never in raw.json)
     try:
@@ -1501,6 +1556,7 @@ def play_check(cfg, io, kind, steps):
             check['stage'] = 'the reset'
             io.reset(ALL_TESTBED, progress_log(io, 0, check['planned']))
             check['altmount'] = io.altmount_image()  # after the reset, which starts the copy (#287: what changed)
+            altmount = io.altmount_pool()  # read while each play runs (#379): one login for the check
             io.open_check_store(run_dir)
             handle = io.start_standin(os.path.join(run_dir, 'logs', 'standin.log'), mode='record')
             check['stage'] = 'the plays'
@@ -1508,7 +1564,8 @@ def play_check(cfg, io, kind, steps):
             def play(title, watch, role):
                 check['playing'] = {'side': 'kaijuflow', 'phase': 'cold', 'round': None, 'title': title[2]}  # stop_note's shape
                 v = collect_check_visit(cfg, io, title, logbuf, check['plays'], secrets,
-                                        after=check['visits'][-1]['t_end'] if check['visits'] else None, watch=watch)
+                                        after=check['visits'][-1]['t_end'] if check['visits'] else None, watch=watch,
+                                        pool=altmount)
                 if role:
                     v['role'] = role
                 check['visits'].append(v)
@@ -1626,7 +1683,7 @@ def run_viewer_step(io, step):
     when the name found nothing) and 'same'; the list left is (type, id, since: KaijuFlow's log of its Head start starts
     then), for head_starts_after once the next list was asked for."""
     title = step['title']
-    out = {'do': step['do'], 'label': title[2], 'id': title[1]}
+    out = {'do': step['do'], 'label': title[2], 'id': title[1], 't_start': br.iso(io.now())}
     if step['do'] == 'search':
         try:
             found = io.search_by_name(title)
@@ -1681,6 +1738,13 @@ def write_check_ending(cfg, io, check, started, logbuf):
     # what the stand-in sent each indexer, for the report's indexer table (#304)
     check['requests'] = quickcheck.requests_of(run_dir)
     save_evidence(io, check, every=check['kind'] == drill.KIND)  # a Drill-down keeps its play's folder however it went
+    plays = check.get('plays') or []
+    try:  # every search answer and request, and each title's search, for Hollywood (#426): the store is still there
+        check['kept'] = searchrecord.keep(check, io, lambda i: br.parse_step_lines(plays[i]['kf_text']) if i < len(plays) else [])
+    except Exception as e:  # noqa: BLE001  (the check's report and verdict come first)
+        check['kept'], check['kept_error'] = None, br.scrub_text(f'{type(e).__name__}: {e}')
+    # each title's queries (#420): from the request log just kept, else the stand-in's log and the store, still open
+    searches.add_queries(check['visits'], run_dir, [io.check_answers()])
     try:  # Diagnosis runs by itself on a check with a failure (#283), the live read-only Clues first (#284); its report
         # section says if it could not
         # a proved KaijuFlow cause files its fix ticket, unless the check is a dry run (#288)
@@ -1703,13 +1767,18 @@ def write_check_ending(cfg, io, check, started, logbuf):
             except Exception as e:  # noqa: BLE001  (the report and verdict come first)
                 check['drill_error'] = br.scrub_text(f'{type(e).__name__}: {e}')
     check['headline'] = quickcheck.headline(check, check['outcomes'])
-    _write(os.path.join(run_dir, 'report.md'), quickcheck.render_report(check, check['outcomes']))
+    peaks.write(run_dir, peaks.check_peaks(check))  # beside report.md, for the Connection split (#379, #370)
     _write(os.path.join(run_dir, 'raw.json'), json.dumps({'status': check['status'], 'visits': check['visits'],
                                                           'outcomes': check['outcomes'], 'viewer': check.get('viewer') or [],
                                                           'replaced': check.get('replaced') or []}, indent=1))
+    check['size'] = {'answers': searchrecord.folder_bytes(os.path.join(run_dir, searchrecord.ANSWERS)),
+                     'folder': searchrecord.folder_bytes(run_dir)}  # before report.md and meta.json (#426)
+    _write(os.path.join(run_dir, 'report.md'), quickcheck.render_report(check, check['outcomes']))
     meta = {k: check.get(k) for k in ('kind', 'name', 'status', 'verdict', 'headline', 'started', 'finished', 'seconds', 'commit',
                                       'head', 'dirty', 'altmount', 'titles', 'indexers', 'null', 'stopped', 'error', 'browse_pause_s',
-                                      'start_load', 'machine')}
+                                      'start_load', 'machine', 'tvdb', 'size')}
+    if check['kind'] == drill.KIND:  # #401: which one named the title (null: an earlier evidence folder did)
+        meta['named_by'] = check.get('named_by')
     _write(os.path.join(run_dir, 'meta.json'), json.dumps(meta, indent=1, sort_keys=True))
     result = {'pass': 'pass', 'fail': 'FAIL'}.get(check['verdict']) or {'null': 'NULL'}.get(check['status'], check['status'])
     br.append_index_row(os.path.join(cfg['runs_root'], 'INDEX.md'), {

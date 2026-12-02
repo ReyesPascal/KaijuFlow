@@ -5,11 +5,11 @@
  */
 
 export interface BackendCapabilities {
-  /** Can run Ultimate Fallback (play-time grab, parallel health checks, hand-off): the Play-time check's engine. On for AltMount since #190. */
-  readonly ultimateFallback: boolean;
+  /** Can run the Play entry (play-time grab, parallel health checks, hand-off): the Play-time check's engine. On for AltMount since #190. */
+  readonly playEntry: boolean;
 }
 
-export const ALTMOUNT_CAPABILITIES: BackendCapabilities = { ultimateFallback: true };
+export const ALTMOUNT_CAPABILITIES: BackendCapabilities = { playEntry: true };
 
 /** Capabilities of the Backend (AltMount, the only one). */
 export function backendCapabilities(): BackendCapabilities {

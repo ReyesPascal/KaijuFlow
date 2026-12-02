@@ -7,6 +7,21 @@
 
 import type { Request } from 'express';
 
+let savedBaseUrl: () => string | undefined = () => undefined;
+/** Where the base URL saved on the Install page is read (config's `baseUrl`; bound by config/index.ts). */
+export function bindSavedBaseUrl(read: () => string | undefined): void {
+  savedBaseUrl = read;
+}
+
+/**
+ * The base URL other devices reach KaijuFlow at, when one is configured: BASE_URL, else the address saved on the
+ * Install page when it couldn't tell the machine's address (owner, 2026-12-01, the review round of #328). No trailing slash.
+ */
+export function configuredBaseUrl(): string | undefined {
+  const v = process.env.BASE_URL || savedBaseUrl() || undefined;
+  return v?.replace(/\/+$/, '');
+}
+
 /**
  * Resolve the request's absolute base URL, honoring X-Forwarded-Port for
  * reverse proxies on non-standard ports. `trust proxy` must be enabled
@@ -14,13 +29,11 @@ import type { Request } from 'express';
  *
  * Uses req.get('host') (raw Host header) rather than req.hostname so behavior
  * stays consistent with existing call sites. Setups where the proxy rewrites
- * Host without preserving the original should set BASE_URL instead.
+ * Host without preserving the original should set BASE_URL (or save the address on the Install page) instead.
  */
 export function resolveBaseUrl(req: Request): string {
-  if (process.env.BASE_URL) {
-    const v = process.env.BASE_URL;
-    return v.endsWith('/') ? v.slice(0, -1) : v;
-  }
+  const configured = configuredBaseUrl();
+  if (configured) return configured;
 
   const proto = req.protocol;
   const hostHeader = (req.get('host') || 'localhost').split(',')[0].trim();

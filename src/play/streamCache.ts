@@ -11,12 +11,12 @@ import { isBadGrab } from '../backends/nzbGrab.js';
 import type { WalkLimits } from './walk.js';
 import { config as globalConfig } from '../config/index.js';
 import { clearFallbackGroups } from './fallbackManager.js';
-import { clearDeliveryLog } from './utils.js';
+import { clearDeliveryLog, isPlayEntryActive } from './utils.js';
 import { remember, recall, keyOf, isRemembered, expireRemembered, forgetEntry, memoryStats, type RememberedSource } from './sourceMemory.js';
 
 export {
   saveCacheToDisk, evictReadyByVideoPath, recalculateTTLExpirations, clearTimeoutEntries, clearReadyCache, forgetDeadSources,
-  clearMultiEpisodeDeadEntries, clearTimeoutDeadEntries, getCacheEntries,
+  clearMultiEpisodeDeadEntries, getCacheEntries,
 } from './sourceMemory.js';
 
 /** A Source as a play prepares it. */
@@ -66,7 +66,7 @@ type PrepareFn = (source: PlaySource, play: PlayContext | undefined, logPrefix: 
 let prepareFn: PrepareFn | null = null;
 
 /** The console line that says a Source goes to the Backend now, the same for every prepare (a clicked list entry,
- *  Best). For people reading the log: the brain tools read the `played` and `play_failed` step lines (#242). */
+ *  The Play entry). For people reading the log: the brain tools read the `played` and `play_failed` step lines (#242). */
 export function logPrepareStart(logPrefix: string, title: string): void {
   console.log(`${logPrefix}\u{1F195} Starting new stream preparation: ${title}`);
 }
@@ -133,16 +133,11 @@ export async function getOrCreateStream(
   const promise = prepareFn(source, play, logPrefix, walk);
 
   // Set as pending with a TTL — if the promise hangs, the entry expires and
-  // subsequent requests can retry instead of hanging forever.  When UF is
+  // subsequent requests can retry instead of hanging forever.  When the Play entry is
   // off (no budget), the promise handlers (.then/.catch) clean up the entry so
   // no TTL-based expiry is needed.
-  const ur = globalConfig.ultimateFallback;
-  const maxTimeout = ur?.enabled === true
-    ? Math.max(
-        ur.priorityMoviesTimeoutSeconds, ur.priorityTvTimeoutSeconds, ur.prioritySeasonPackTimeoutSeconds,
-        ur.speedMoviesTimeoutSeconds, ur.speedTvTimeoutSeconds, ur.speedSeasonPackTimeoutSeconds,
-      )
-    : 0;
+  const wait = globalConfig.play?.waitTimes;
+  const maxTimeout = isPlayEntryActive() && wait ? Math.max(wait.movies, wait.tv, wait.seasonPack) : 0;
   const pendingTTLMs = maxTimeout > 0 ? (maxTimeout + 30) * 1000 : Infinity;
   pendingCache.set(cacheKey, { promise, expiresAt: Date.now() + pendingTTLMs, source: keyOf(source) });
 

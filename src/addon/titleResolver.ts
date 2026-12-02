@@ -7,10 +7,11 @@
  */
 
 import axios from 'axios';
-import { config, getTvRemakeFiltering } from '../config/index.js';
+import { config } from '../config/index.js';
 import { resolveTitleFromTmdb, resolveTitleFromTvdb, resolveEpisodeCountFromTvdb, resolveEpisodeCountFromTvdbId, resolveRuntimeFromTmdb, getCachedPremiereYear, getCachedAlternativeTitles, detectRemake, fetchTvdbRecordById } from '../idResolver.js';
 import { isStylizedTitle } from '../parsers/titleMatching.js';
 import { isAnimeByImdbId, lookupByImdbId, lookupByTvdbId, getKitsuImdbEntries } from '../anime/animeDatabase.js';
+import type { NameFrom } from './kaijuSearch.js';
 
 export interface ResolvedTitleInfo {
   /** Final title to use for search (TVDB/TMDB resolved, or Cinemeta fallback) */
@@ -33,6 +34,9 @@ export interface ResolvedTitleInfo {
   tvdbPriorSeasonsCount?: number;
   /** Additional title variants for text search (e.g. Cinemeta title when different from resolved) */
   additionalTitles?: string[];
+  /** Where each other name searched by (`additionalTitles`, `searchAliases`) came from: what found a Source names it
+   *  (#380, Kaiju Search's FoundBy). */
+  nameOrigins?: Record<string, NameFrom>;
   /** Whether this content is detected as anime (Animation + Japan) */
   isAnime: boolean;
   /** Estimated runtime in seconds (from TMDB/TVDB/Cinemeta) for bitrate estimation */
@@ -126,6 +130,9 @@ export async function resolveTitle(
   let resolvedTitle: string | null = null;
   let tvdbAliases: string[] | undefined;
   let tvdbNativeTitle: string | undefined;
+  // Where the resolved title and the "Cinemeta" title came from (#380): on the tvdb: path both are TVDB's.
+  let resolvedFrom: NameFrom = 'tvdb';
+  let cinemetaFrom: NameFrom = 'cinemeta';
 
   if (tvdbIdHint !== undefined) {
     const record = await fetchTvdbRecordById(tvdbIdHint, type === 'series' ? 'series' : 'movie');
@@ -164,11 +171,13 @@ export async function resolveTitle(
         if (kitsuEntries.length > 0 && kitsuEntries[0].title) {
           const originalTvdbTitle = resolvedTitle;
           resolvedTitle = kitsuEntries[0].title;
+          resolvedFrom = 'kitsu';
           console.log(`🎌  Anime detected via Fribb tvdb-index, using Kitsu title "${resolvedTitle}"`);
           // Preserve the TVDB title as a fallback search variant, matching the
           // imdb path's preservation of cinemetaTitle in additionalTitles.
           if (originalTvdbTitle && originalTvdbTitle !== resolvedTitle) {
             cinemetaTitle = originalTvdbTitle;
+            cinemetaFrom = 'tvdb';
           }
         }
       }
@@ -215,6 +224,7 @@ export async function resolveTitle(
         const kitsuEntries = getKitsuImdbEntries(fribb.kitsu_id);
         if (kitsuEntries.length > 0 && kitsuEntries[0].title) {
           resolvedTitle = kitsuEntries[0].title;
+          resolvedFrom = 'kitsu';
           console.log(`🎌 Anime detected — using Kitsu title "${resolvedTitle}" (Cinemeta: "${cinemetaTitle}")`);
         }
       }
@@ -234,6 +244,7 @@ export async function resolveTitle(
       } else {
         const tmdbResult = await resolveTitleFromTmdb(imdbId, 'movie');
         resolvedTitle = tmdbResult?.title ?? null;
+        resolvedFrom = 'tmdb';
         if (tmdbResult?.year && tmdbResult.year !== year) {
           console.log(`📅 Using TMDB year ${tmdbResult.year} (Cinemeta: ${year})`);
           year = tmdbResult.year;
@@ -315,7 +326,8 @@ export async function resolveTitle(
   // Empty/whitespace title can happen when both Cinemeta and TVDB fail to
   // resolve; without the trim guard, detectRemake('') hits TMDB with an empty
   // query and returns a 400.
-  const hasRemake = (type === 'series' && getTvRemakeFiltering(config) && title?.trim())
+  // Remake detection is always on (fixed, #336).
+  const hasRemake = (type === 'series' && title?.trim())
     ? await detectRemake(title)
     : undefined;
 
@@ -348,6 +360,16 @@ export async function resolveTitle(
   const known = [...(tvdbAliases ?? []), ...(type === 'movie' && tvdbIdHint === undefined ? getCachedAlternativeTitles(imdbId) : [])];
   const knownNames = [...new Set(known)].filter(n => n && !searched.has(n));
 
+  // Where each other name came from (#380): the first place that gave it.
+  const nameOrigins: Record<string, NameFrom> = {};
+  const from = (name: string | null | undefined, origin: NameFrom) => {
+    if (name && name !== title && !(name in nameOrigins)) nameOrigins[name] = origin;
+  };
+  from(resolvedTitle, resolvedFrom);
+  from(cinemetaTitle, cinemetaFrom);
+  from(tvdbNativeTitle, 'native');
+  for (const alias of searchAliases ?? []) from(alias, 'tvdb');
+
   return {
     title,
     cinemetaTitle,
@@ -359,6 +381,7 @@ export async function resolveTitle(
     absoluteEpisodeNumber,
     tvdbPriorSeasonsCount,
     additionalTitles,
+    ...(Object.keys(nameOrigins).length > 0 ? { nameOrigins } : {}),
     isAnime,
     runtime,
     episodeName,

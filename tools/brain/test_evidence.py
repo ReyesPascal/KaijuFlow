@@ -44,7 +44,7 @@ class FailedPlayWorld(CheckWorld):
     def __init__(self, settings=None, **kw):
         super().__init__(drawn=[WITCHER] + DRAWN[:4], **kw)
         self.clock = datetime.datetime(2026, 11, 23, 19, 10, 0, tzinfo=UTC)
-        self.settings = settings or {'kaijuflow': {'ultimateFallback.whenToResolve': 'on-results', 'altmountApiKey': '***'}}
+        self.settings = settings or {'kaijuflow': {'play.whenToResolve': 'on-results', 'altmountApiKey': '***'}}
         self.root = None
         kf = captured('kaijuflow-test.log').splitlines()
         kf.insert(5, f'2026-11-23T19:12:12.700000000Z 🔍 Searching NinjaCentral: http://host.docker.internal:1340/ninjacentral/api?t=tvsearch&apikey={PLANTED}')
@@ -99,7 +99,7 @@ class FailedPlayWorld(CheckWorld):
             return super().check_visit(kind, vid, pause_s)
         self.calls.append(('visit', vid))
         self.clock = datetime.datetime(2026, 11, 23, 19, 12, 12, 663000, tzinfo=UTC)
-        body = json.dumps({'streams': [{'name': 'KaijuFlow', 'title': 'KaijuFlow ▶ Best', 'url': 'http://x/play/stream/ultimate-fallback'},
+        body = json.dumps({'streams': [{'name': 'KaijuFlow', 'title': 'KaijuFlow ▶ Play', 'url': 'http://x/play/stream/play-entry'},
                                        *({'name': 'KaijuFlow', 'title': t} for t in (HHWEB, PLAYWEB, CRYBABIES, SONARR))]}).encode()
 
         def press(stream):
@@ -148,7 +148,8 @@ class FailedPlayEvidenceTest(unittest.TestCase):
         raw = json.loads(read(self.folder, 'raw.json'))
         self.assertEqual([o.get('evidence') for o in raw['outcomes']], ['evidence/01-the-witcher-s01e01', None, None, None, None])
         self.assertNotIn('evidence', raw['visits'][1])  # a play that went fine keeps only what a check keeps today
-        self.assertEqual(sorted(os.listdir(self.folder)), ['diagnosis.json', 'evidence', 'logs', 'meta.json', 'raw.json', 'report.md', 'settings.json',
+        self.assertEqual(sorted(os.listdir(self.folder)), ['answers', 'diagnosis.json', 'evidence', 'logs', 'meta.json', 'peaks.json', 'raw.json', 'report.md',
+                                                           'search-record.json', 'settings.json',
                                                            'titles.json'])
 
     def test_it_keeps_the_altmount_version_the_play_ran_on_as_the_check_does(self):

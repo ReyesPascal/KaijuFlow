@@ -8,6 +8,7 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import tempfile
 import unittest
 import unittest.mock
@@ -34,6 +35,19 @@ def _put(path, text):
         f.write(text)
 
 
+def put_altmount_users(td, users):
+    """The AltMount database the reset puts back (templates/altmount/altmount.db) with `users` [(user_id, api_key)]."""
+    path = os.path.join(td, 'templates', 'altmount', 'altmount.db')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path):
+        os.remove(path)
+    db = sqlite3.connect(path)
+    with db:
+        db.execute('CREATE TABLE users (id INTEGER PRIMARY KEY, user_id TEXT UNIQUE NOT NULL, api_key TEXT)')
+        db.executemany('INSERT INTO users (user_id, api_key) VALUES (?, ?)', users)
+    db.close()
+
+
 def put_limits(key_path, entries, reset='rolling-24h'):
     """Writes each indexer's daily limits into its entry of the key file (#302: the limits live there), keeping the
     file private. entries: {slug: (searches a day, downloads a day)}; a slug the file lacks gets an entry of its own."""
@@ -50,8 +64,9 @@ def put_limits(key_path, entries, reset='rolling-24h'):
 
 
 def rules(films=3000, episodes=1000):
-    """Sort and filter rules in the shape KaijuFlow keeps them (`movieFilters`, `tvFilters`), cut short:
-    an order, switches, a size cap and one named drop rule."""
+    """Sample settings for the comparison and apply tests: the sort and filter rules in the shape KaijuFlow kept them
+    before #336 (`movieFilters`, `tvFilters`), cut short: an order, switches, a size cap and one named drop rule. The
+    shape still exercises everything the comparison does (nested keys, lists in order, list entries by name)."""
     def one(cap):
         return {'sortOrder': ['quality', 'size', 'language'], 'enabledSorts': {'quality': True, 'size': True, 'language': False},
                 'enabledPriorities': {'resolution': {}, 'visualTag': {'3D': False}}, 'maxFileSize': cap,
@@ -60,18 +75,18 @@ def rules(films=3000, episodes=1000):
     return {'movieFilters': one(films), 'tvFilters': one(episodes)}
 
 
-# The Play-time check's settings of the committed expected settings file (#190; its Head start on, #206), as an applied
-# copy holds them.
-PLAY_TIME_CHECK = {'candidateCount': 3, 'preferenceMode': 'priority', 'whenToResolve': 'on-results'}
+# The fallback's one saved setting of the committed expected settings file, the Head start on (#206), as an applied copy
+# holds it. The fallback has no switch, and the Play-time check's other settings are env only (#332).
+HEAD_START_ON = {'whenToResolve': 'on-results'}
 
 
 def make_copies(case, base=None, enabled=('ninjacentral', 'drunkenslug'), disabled=('althub',), caps=(12, 25),
                 url=lambda slug: 'http://host.docker.internal:1340/%s/api' % slug, key_mode=0o600, key_slugs=None,
-                altkf_off=(), backup_host='backup.example', kf_rules=None, kf_fallback=True, host_ip=HOST_IP,
+                altkf_off=(), backup_host='backup.example', kf_rules=None, kf_head_start=True, host_ip=HOST_IP,
                 altmount_url='http://%s:8087' % HOST_IP, altkf_url=None):
     """A fake kaijuflow-test folder: KaijuFlow and its AltMount, the one setup (#187), plus the key file. KaijuFlow holds
     the sort and filter rules of rules() unless others are given (kf_rules: what goes into the config; {} for none), and its
-    fallback is on (ultimateFallback.enabled, #185) unless kf_fallback is False, with the Play-time check's settings (#190). caps: KaijuFlow's and its AltMount's
+    Head start is on (play.whenToResolve, #206) unless kf_head_start is False (Best on a press). caps: KaijuFlow's and its AltMount's
     connection caps (KaijuFlow's None: its config names none); altkf_off: indexers its AltMount has switched off. host_ip:
     HOST_IP in the folder's .env, beside a secret; altmount_url: KaijuFlow's altmountUrl (None leaves either out)."""
     base = base or tempdir(case)
@@ -86,7 +101,7 @@ def make_copies(case, base=None, enabled=('ninjacentral', 'drunkenslug'), disabl
                              'providers': [{'name': 'p', 'host': 'h', 'username': SECRET, 'password': SECRET}]},
             'searchConfig': {'seasonPackAdditionalPages': 2, 'seriesPackAdditionalPages': 2},
             'cacheTTL': 9000, 'altmountApiKey': SECRET, 'easynewsEnabled': False, 'devDiagnostics': True,  # the dev switch (#280)
-            'ultimateFallback': {'enabled': kf_fallback, **PLAY_TIME_CHECK},
+            'play': HEAD_START_ON if kf_head_start else {'whenToResolve': 'on-tile-selection'},
             **({} if altmount_url is None else {'altmountUrl': altmount_url})}))
     _put(os.path.join(td, '.env'), f'JWT_SECRET={SECRET}\nTEST_DIR={td}\n' + ('' if host_ip is None else f'HOST_IP={host_ip}\n'))
     for side, cap in (('altmount-kf', altkf_cap),):
@@ -100,6 +115,7 @@ def make_copies(case, base=None, enabled=('ninjacentral', 'drunkenslug'), disabl
                   '      max_connections: %d' % cap, '      enabled: true', '      is_backup_provider: false',
                   '    - id: provider_2', '      host: ' + backup_host, '      max_connections: 99', '      enabled: true', '      is_backup_provider: true']
         _put(os.path.join(td, side, 'config/config.yaml'), '\n'.join(lines) + '\n')
+    put_altmount_users(td, [('kaijuflow-user', SECRET)])  # KaijuFlow's altmountApiKey is its user's key (#405)
     kp = os.path.join(td, 'indexers.json')
     _put(kp, json.dumps({'indexers': {s: {'url': 'https://real.example/api', 'apikey': SECRET} for s in (key_slugs or enabled)}}))
     os.chmod(kp, key_mode)
@@ -186,6 +202,45 @@ class CommandTest(unittest.TestCase):
     def test_snapshot_of_the_runner_is_the_readers_output(self):
         td = make_copies(self)
         self.assertEqual(brainrun.snapshot_settings(td), testbed.settings_report(td)['settings'])
+
+
+class TvdbPinTest(unittest.TestCase):
+    """The TVDB PIN (`searchConfig.tvdbPin`, #327) goes with a subscriber key and is as secret as the key (spec #323's
+    second review, item 9): the tools that show or keep a copy's settings never show it."""
+
+    PIN = 'PLANTED-PIN-4711'
+
+    def copies_with_a_pin(self):
+        td = make_copies(self)
+        path = os.path.join(td, 'config', 'config.json')
+        with open(path) as f:
+            config = json.load(f)
+        config['searchConfig'].update(tvdbApiKey=SECRET, tvdbPin=self.PIN)
+        with open(path, 'w') as f:
+            json.dump(config, f)
+        return td
+
+    def test_read_settings_shows_the_pin_as_stars(self):
+        out = io.StringIO()
+        with unittest.mock.patch.dict(os.environ, {'TEST_DIR': self.copies_with_a_pin()}), contextlib.redirect_stdout(out):
+            self.assertEqual(testbed.main(['testbed.py', 'read-settings', 'kaijuflow']), 0)
+        self.assertNotIn(self.PIN, out.getvalue())
+        self.assertEqual(json.loads(out.getvalue())['kaijuflow']['searchConfig.tvdbPin'], '***')
+
+    def test_a_checks_settings_snapshot_holds_no_pin(self):
+        self.assertNotIn(self.PIN, json.dumps(brainrun.snapshot_settings(self.copies_with_a_pin())))
+
+    def test_a_checks_evidence_is_scrubbed_of_the_pin(self):
+        self.assertIn(self.PIN, testbed.secret_values(self.copies_with_a_pin()))
+
+    def test_the_expected_settings_file_refuses_the_pin(self):
+        path = os.path.join(tempdir(self), 'expected-settings.json')
+        with open(path, 'w') as f:
+            json.dump({'expected': [{'copies': ['kaijuflow'], 'settings': {'searchConfig': {'tvdbPin': self.PIN}}}]}, f)
+        with self.assertRaises(ValueError) as caught:
+            brainrun.load_expected_settings(path)
+        self.assertEqual(str(caught.exception), 'expected-settings.json, entry 1: searchConfig.tvdbPin is a key, a login or a '
+                                                'password, which does not belong in this file')
 
 
 class ShowCommandTest(unittest.TestCase):

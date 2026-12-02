@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================================
-# Usenet Ultimate — Release Script
+# KaijuFlow — Release Script
 # ============================================================================
 #
 # One command to bump version, build Docker, tag git, and optionally publish.
@@ -34,8 +34,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
 # ── Defaults ────────────────────────────────────────────────────────────────
-IMAGE_NAME="usenet-ultimate"
-GHCR_IMAGE="ghcr.io/dsmart33/usenet-ultimate"
+IMAGE_NAME="kaijuflow"
+GHCR_IMAGE="ghcr.io/reyespascal/kaijuflow"
 BUMP=""
 DO_PUSH=false
 DO_DOCKER=true
@@ -97,7 +97,7 @@ set_version() {
 usage() {
   local current
   current=$(get_version)
-  echo -e "${BOLD}Usenet Ultimate Release Script${NC}"
+  echo -e "${BOLD}KaijuFlow Release Script${NC}"
   echo ""
   echo -e "  Current version: ${GREEN}v${current}${NC}"
   echo ""
@@ -196,7 +196,7 @@ fi
 # ── Summary ─────────────────────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}============================================${NC}"
-echo -e "${BOLD}  Usenet Ultimate Release${NC}"
+echo -e "${BOLD}  KaijuFlow Release${NC}"
 echo -e "${BOLD}============================================${NC}"
 echo -e "  Version:   ${RED}v${CURRENT_VERSION}${NC} → ${GREEN}v${NEW_VERSION}${NC}"
 if [ "$DO_BETA" = true ]; then
@@ -269,11 +269,11 @@ if [ "$DO_DOCKER" = true ]; then
   step "Building Docker image"
 
   # Ensure buildx builder exists
-  if ! docker buildx inspect usenet-ultimate-builder >/dev/null 2>&1; then
+  if ! docker buildx inspect kaijuflow-builder >/dev/null 2>&1; then
     info "Creating buildx builder..."
-    docker buildx create --name usenet-ultimate-builder --use --bootstrap
+    docker buildx create --name kaijuflow-builder --use --bootstrap
   else
-    docker buildx use usenet-ultimate-builder 2>/dev/null || true
+    docker buildx use kaijuflow-builder 2>/dev/null || true
   fi
 
   if [ "$DO_PUSH" = true ]; then

@@ -17,27 +17,32 @@ import { parseQuality, parseCodec, parseSource, parseVisualTag, parseAudioTag, p
 import type { Stream, AutoPlayConfig } from '../types.js';
 import type { HealthCheckResult } from '../health/index.js';
 import { requestContext } from '../requestContext.js';
-import { createFallbackGroup, fallbackGroupCount, isUltimateFallbackActive, type FallbackCandidate } from '../play/index.js';
+import { createFallbackGroup, fallbackGroupCount, isPlayEntryActive, type FallbackCandidate } from '../play/index.js';
 import { releaseSourcesOf } from './kaijuSearch.js';
 import { timeStepSync } from '../utils/stepTiming.js';
 import { encodeTileEnvelope, toContentType } from '../play/redirectHelpers.js';
 import { episodeForTile, type PlayContext } from '../play/playContext.js';
 import { buildStreamDisplay } from './streamDisplay.js';
 import { getSelfUrl } from '../utils/selfUrl.js';
+import { configuredBaseUrl } from '../utils/urlHelpers.js';
 
-// The Best entry (GLOSSARY): Ultimate Fallback's tile, the Play-time check's way in (#190).
-const UF_STREAM_PATH = 'ultimate-fallback';
+// The Play entry (GLOSSARY): the Play-time check's way in (#190).
+const PLAY_ENTRY_PATH = 'play-entry';
 
-/** The Best entry's name chip and detail text. The name is fixed by spec #183 ("KaijuFlow ▶ Best"). */
-function bestEntryDisplay(): { name: string; title: string } {
-  return { name: 'KaijuFlow ▶ Best', title: '⚬ Plays the first healthy Source of the list\n⚬ Checked when you press play' };
+/**
+ * The Play entry's name chip and detail text (GLOSSARY: Play entry; spec #323, #333). The ▶ carries U+FE0E, the text
+ * presentation selector, so players draw it as text, never as an emoji (owner, 2026-12-01). Tools find the entry by its
+ * address (PLAY_ENTRY_PATH), not this name.
+ */
+function playEntryDisplay(): { name: string; title: string } {
+  return { name: 'KaijuFlow \u25B6\uFE0E Play', title: 'Plays the first release that is checked and ready' };
 }
 
 
 /** Resolve the base URL for stream/proxy URLs — uses the request's origin when available,
- *  falls back to BASE_URL env or loopback (127.0.0.1) for background tasks (health checks). */
+ *  falls back to the configured base URL (BASE_URL or the Install page's) or loopback (127.0.0.1) for background tasks (health checks). */
 function getBaseUrl(): string {
-  return requestContext.getStore()?.baseUrl || process.env.BASE_URL || getSelfUrl(1337);
+  return requestContext.getStore()?.baseUrl || configuredBaseUrl() || getSelfUrl(1337);
 }
 
 /** Get the path prefix for manifest-key routes (empty for legacy root, '/stremio' for prefixed path). */
@@ -98,7 +103,7 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
   const { type, season, episode, sessionKey } = play;
   // Normalize once and pack into every NZB tile envelope so the stream handler
   // can resolve the Backend category (Movies vs TV) even when no in-memory
-  // fallback group exists (Ultimate Fallback disabled, evicted, or post-restart).
+  // fallback group exists (the Play entry off, evicted, or post-restart).
   const ty = toContentType(type);
   const streamManifestKey = requestContext.getStore()?.manifestKey || '';
 
@@ -108,7 +113,7 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
   // Create the fallback group (auto-retry next NZB on failure)
   let fallbackGroupId: string | undefined;
   let fallbackCandidates: FallbackCandidate[] | undefined;
-  if (isUltimateFallbackActive() && allResults.length > 0) {
+  if (isPlayEntryActive() && allResults.length > 0) {
     fallbackGroupId = crypto.randomUUID().slice(0, 12);
 
     fallbackCandidates = candidatesOf(allResults);
@@ -163,8 +168,7 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
     if (healthStatus) {
       const s = healthStatus.status;
       if (s === 'verified' || s === 'verified_stored' || s === 'verified_archive') {
-        // Use distinct icons for special verification sources
-        statusBadge = healthStatus.message === 'Zyclops' ? '🤖' : '✅';
+        statusBadge = '✅';
       } else if (s === 'blocked') {
         statusBadge = '🚫';
       } else {
@@ -189,13 +193,13 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
         visualTag, audioTag, releaseGroup, indexer, statusBadge,
         providersLine, edition, language, age, bitrate, isSeasonPack: result.isSeasonPack || false,
       },
-      config.streamDisplayConfig
+      config.entryStyle
     );
 
     // Compute bingeGroup for auto-play / binge watching
     let bingeGroup: string | undefined;
     if (autoPlay.enabled && type === 'series') {
-      bingeGroup = 'usenetultimate';
+      bingeGroup = 'kaijuflow';
       switch (autoPlay.method) {
         case 'matchingFile': {
           const attrs = (autoPlay.attributes || ['resolution', 'quality', 'releaseGroup']);
@@ -211,7 +215,7 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
         case 'matchingIndex':
           bingeGroup += `|${streamIndex}`;
           break;
-        // 'firstFile': all streams get the same bingeGroup (just 'usenetultimate')
+        // 'firstFile': all streams get the same bingeGroup (just 'kaijuflow')
       }
     }
 
@@ -311,14 +315,14 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
     }
   }
 
-  // Prepend the Best entry (Ultimate Fallback's tile): the first healthy Source, found by the Play-time check.
+  // Prepend the Play entry: the first healthy Source, found by the Play-time check.
   // The sessionKey gate skips item pages
   // that don't have an imdbId (shouldn't happen in practice, but defensive). streams.length
-  // gate suppresses the tile when there are no search results, so a lone UF tile cannot
+  // gate suppresses the tile when there are no search results, so a lone Play entry cannot
   // obscure results from other Stremio addons.
   if (
     streams.length > 0
-    && isUltimateFallbackActive()
+    && isPlayEntryActive()
     && sessionKey
   ) {
     // Pack sk + fbg into a single base64url-encoded JSON envelope so the URL
@@ -326,23 +330,23 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
     // which previously dropped fbg from the request once a second param was
     // added (commit d5d9a42). When auto-resolve-on-search is off, no session
     // is pre-populated for the sk and the lobby cannot fall back to a cached
-    // resolution; the truncated fbg leaves UF unable to look up the group at
+    // resolution; the truncated fbg leaves the Play entry unable to look up the group at
     // all.
-    const ufT = encodeTileEnvelope({
+    const playT = encodeTileEnvelope({
       sk: sessionKey,
       ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
     });
-    const ufUrl = `${getBaseUrl()}${getPathPrefix()}/${streamManifestKey}/play/stream/${UF_STREAM_PATH}?t=${ufT}`;
-    // bingeGroup matches regular tiles so cross-episode auto-play can continue via UF.
-    const ufBingeGroup = autoPlay.enabled && autoPlay.method === 'firstFile' ? 'usenetultimate' : undefined;
-    const ufDisplay = bestEntryDisplay();
+    const playUrl = `${getBaseUrl()}${getPathPrefix()}/${streamManifestKey}/play/stream/${PLAY_ENTRY_PATH}?t=${playT}`;
+    // bingeGroup matches regular tiles so cross-episode auto-play can continue through the Play entry.
+    const playBingeGroup = autoPlay.enabled && autoPlay.method === 'firstFile' ? 'kaijuflow' : undefined;
+    const playDisplay = playEntryDisplay();
     streams.unshift({
-      name: ufDisplay.name,
-      title: ufDisplay.title,
-      url: ufUrl,
+      name: playDisplay.name,
+      title: playDisplay.title,
+      url: playUrl,
       behaviorHints: {
         notWebReady: false,
-        bingeGroup: ufBingeGroup,
+        bingeGroup: playBingeGroup,
       },
     });
   }

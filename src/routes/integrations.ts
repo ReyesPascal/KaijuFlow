@@ -1,9 +1,8 @@
 /**
- * Integration routes — Prowlarr & NZBHydra sync; Zyclops & EasyNews test
+ * Integration routes — Prowlarr & NZBHydra sync; EasyNews test
  *
  * Prowlarr:  POST /api/prowlarr/sync
  * NZBHydra:  POST /api/nzbhydra/sync
- * Zyclops:   POST /api/zyclops/test
  * EasyNews:  POST /api/easynews/test
  * Synced indexer management (shared by Prowlarr & NZBHydra):
  *   PUT  /api/synced-indexers/:id
@@ -16,13 +15,12 @@ import axios from 'axios';
 import type { Config, IndexerCaps, SyncedIndexer } from '../types.js';
 import { capsOfReply } from '../parsers/newznabClient.js';
 import { CAPS_VERSION } from '../config/capsMigration.js';
-import { matchIndexerLogo } from '../utils/indexerHelpers.js';
+import { userAgent } from '../userAgent.js';
 
 interface IntegrationDeps {
   config: Config;
   updateSettings: (settings: Record<string, any>) => void;
   reorderSyncedIndexers: (syncedIndexers: SyncedIndexer[]) => void;
-  getLatestVersions: () => { chrome: string };
 }
 
 /**
@@ -37,7 +35,7 @@ function parseIndexerStatuses(data: any[]): { name: string; enabled: boolean }[]
 
 export function createIntegrationRoutes(deps: IntegrationDeps): Router {
   const router = Router();
-  const { config, updateSettings, reorderSyncedIndexers, getLatestVersions } = deps;
+  const { config, updateSettings, reorderSyncedIndexers } = deps;
 
   // === Prowlarr Integration ===
 
@@ -59,10 +57,6 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
       const existing = new Map((config.syncedIndexers || []).map((i: SyncedIndexer) => [i.id, i]));
       const synced: SyncedIndexer[] = usenetIndexers.map((i: any) => {
         const prev = existing.get(i.id.toString());
-        const baseUrl = i.fields?.find((f: any) => f.name === 'baseUrl')?.value;
-        // Always re-match logo from presets on each sync
-        const logo = matchIndexerLogo(i.name, baseUrl);
-
         // Extract capabilities from Prowlarr's response
         const caps = i.capabilities;
         const paramMap: Record<string, string> = {
@@ -82,7 +76,6 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
           name: i.name,
           enabledForSearch: prev?.enabledForSearch ?? true,
           capabilities, // the IDs Kaiju Search asks it by (#285)
-          logo,
         };
       });
 
@@ -212,7 +205,6 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
             name: i.name,
             enabledForSearch: prev?.enabledForSearch ?? true,
             capabilities, // the IDs Kaiju Search asks it by (#285)
-            logo: matchIndexerLogo(i.name),
           };
         });
 
@@ -221,35 +213,6 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
       res.json({ indexers: synced, total: indexerList.length });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
-    }
-  });
-
-  // === Zyclops Integration ===
-
-  router.post('/zyclops/test', async (req, res) => {
-    try {
-      const endpoint = req.body.endpoint ?? config.zyclopsEndpoint ?? 'https://zyclops.elfhosted.com';
-      const testUrl = `${endpoint.replace(/\/$/, '')}/api`;
-      console.log(`\u{1F916} Testing Zyclops connection: ${testUrl}`);
-
-      const response = await axios.get(testUrl, {
-        params: { t: 'caps' },
-        timeout: 10000,
-        headers: { 'User-Agent': config.userAgents?.indexerSearch || getLatestVersions().chrome },
-      });
-
-      if (response.status === 200) {
-        console.log(`\u{1F916} Zyclops test success: ${testUrl}`);
-        res.json({ success: true, message: 'Connected to Zyclops successfully!' });
-      } else {
-        res.json({ success: false, message: `Unexpected status: ${response.status}` });
-      }
-    } catch (error: any) {
-      const msg = error.response?.status
-        ? `HTTP ${error.response.status}: ${(error.response.data?.substring?.(0, 100) || 'Unknown error')}`
-        : error.message;
-      console.error(`\u{1F916} Zyclops test failed: ${msg}`);
-      res.status(500).json({ success: false, message: msg });
     }
   });
 
@@ -265,11 +228,11 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
 
       // Just verify credentials with an authenticated request — no search performed
       const authHeader = 'Basic ' + Buffer.from(`${username}:${password}`).toString('base64');
-      const userAgent = config.userAgents?.general || getLatestVersions().chrome;
+      const ua = userAgent();
       const response = await axios.get('https://members.easynews.com/', {
         headers: {
           Authorization: authHeader,
-          'User-Agent': userAgent,
+          'User-Agent': ua,
         },
         timeout: 15000,
         maxRedirects: 5,

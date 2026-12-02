@@ -19,6 +19,7 @@ import { downloadAndParseNzb, CircuitChangedError } from './nzbParser.js';
 import { extractFilename, isVideoFile, isCompressedArchive, getVideoContainerType, getContainerFromArchiveFiles } from './fileClassifier.js';
 import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments } from './archiveGrouper.js';
 import { NntpConnectionPool } from './nntpConnection.js';
+import { noteFirstArticle } from '../archive/unscramble.js';
 import { checkArticlesMultiProvider } from './articleChecker.js';
 import { whyAltMountCannotStream, whyAltMountCannotFindEpisode, altMountEpisodeNames, whyPackLacksEpisode, archiveVideoNames } from './altmountPassRule.js';
 import { seasonEpisodeOf } from '../backends/altmount.js';
@@ -180,6 +181,8 @@ async function checkNzb(
     // Try each enabled provider until one succeeds (pool providers first, then backups)
     // Always on for an archive, whatever options.archiveInspection says: the pass rule needs it (ADR 0009)
     let archiveInfo = null;
+    // The bytes the header was read from: the checked part's first article and the next ones (Unscramble reuses them, #403).
+    let inspectedHeader: Buffer | undefined;
     if (fileType === 'archive' && fileToCheck.segments.length > 0) {
       const inspectionProviders = [
         ...providers.filter(p => p.enabled && p.type === 'pool'),
@@ -219,6 +222,7 @@ async function checkNzb(
           }
 
           archiveInfo = inspectArchive(headerData);
+          inspectedHeader = headerData;
 
           // For 7z archives, fetch end-of-archive metadata for full file listing
           // Must use ALL segments from ALL parts (in order) since the 7z end header
@@ -301,6 +305,10 @@ async function checkNzb(
         log(`→ Blocked: ${lacks}`);
         return { status: 'blocked', message: lacks, playable: false, password, containerType, episodeOnly: true };
       }
+      // The part's first article the header read took is remembered for Unscramble (#403), so the prepare does not read
+      // it again. The check reads no other part's first article (#411, ADR 0005 amended): a Scrambled RAR set's are read
+      // once, by Unscramble, for the Source being prepared, which refuses the set when one is missing.
+      if (archiveInfo?.format === 'rar5' && inspectedHeader) noteFirstArticle(fileToCheck.segments[0].messageId, inspectedHeader);
     }
 
     // Sample articles from the selected file

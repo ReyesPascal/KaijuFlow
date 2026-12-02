@@ -48,8 +48,8 @@ class Positions(unittest.TestCase):
         self.assertEqual(sl.pct(6, 6), 100)
 
     def ruler(self):
-        return sl.ruler([('AltMount direct', 3.61, False, ''), ('KaijuFlow', 4.82, True, ''), ('Usenet Ultimate', 5.47, False, '')],
-                        limits=[(5.47, 'Limit 5.47 s: Usenet Ultimate', ''), (4.61, 'Limit 4.61 s: AltMount direct + 1 s', '')])
+        return sl.ruler([('AltMount direct', 3.61, False, ''), ('KaijuFlow', 4.82, True, ''), ('upstream', 5.47, False, '')],
+                        limits=[(5.47, 'Limit 5.47 s: upstream', ''), (4.61, 'Limit 4.61 s: AltMount direct + 1 s', '')])
 
     def test_bars_and_limit_lines_are_placed_on_the_same_scale(self):
         html = self.ruler()
