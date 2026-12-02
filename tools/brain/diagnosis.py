@@ -30,7 +30,7 @@ import scoreboard  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RULES = os.path.join(HERE, 'masking-rules.json')
-LIST_OWN = ('list_filter', 'list_sort', 'fallback_group', 'list_build', 'head_start', 'list')
+LIST_OWN = ('list_filter', 'list_sort', 'regeneration_group', 'list_build', 'head_start', 'list')
 EVENTS = ('played', 'play_failed')
 SEARCH_LINES = ('search',)  # Kaiju Search's evidence lines (dev switch only, #285): no step, so never where it failed
 FAILED_LINE = re.compile(r'❌ (?:Failed: (?P<a>.*)|Stream failed \[\d+/\d+\] .*?: (?P<b>AltMount .*|.*))$')
@@ -86,7 +86,7 @@ def failures(ev):
     """The failures of one play: one per Source that failed for it (AltMount refused it, or it failed after its check),
     in the order they failed, and one for the play itself when no Source failed (nothing to play, a fail before any
     Source, a slow play) or when the wrong title played (story 71: its refused Sources are their own failures, check
-    misses or fallbacks, as video came). Each: release, kind, step (the failing step line or None), where, reason."""
+    misses or Regenerations, as video came). Each: release, kind, step (the failing step line or None), where, reason."""
     o = ev.meta.get('outcome') or {}
     if not ev.meta.get('kept_because'):
         return []  # a play that went fine (a Drill-down keeps its folder too, #272) has no failure
@@ -103,14 +103,14 @@ def failures(ev):
         release = f['release']
         step = _failing_step(ev, release)
         kind = play_kind if play_kind in ('fail', 'nothing to play') else \
-            ('check miss' if _checked(ev, release) else 'fallback')
+            ('check miss' if _checked(ev, release) else 'regeneration')
         out.append({'release': release, 'kind': kind, 'step': step, 'where': _line(step) if step else 'none',
                     'reason': _reason(ev, release, step)})
     if out and play_kind != 'wrong title':
         return out
-    steps = [s for s in ev.steps if s.get('step') not in LIST_OWN + EVENTS + SEARCH_LINES]  # the last step line
+    steps = [s for s in ev.steps if br.step_name(s) not in LIST_OWN + EVENTS + SEARCH_LINES]  # the last step line
     step = steps[-1] if steps else None
-    kind = play_kind or ('slow play' if o.get('slow') else ev.meta.get('kept_because') or 'fail')
+    kind = play_kind or ('slow play' if o.get('slow') else br.current_name(ev.meta.get('kept_because')) or 'fail')
     reason = o.get('why') or '' if play_kind else ''
     if kind == 'slow play':
         step, reason = _slow(ev, steps) or (step, reason)
@@ -571,7 +571,7 @@ def report_section(summary, error=None):
         return lines + [f'Diagnosis could not run: {error}.']
     if not summary or 'counts' not in summary:
         open_ = (summary or {}).get('open_cases')
-        lines.append('None: no play failed or fell back' + ('.' if open_ is None else f'; open Case logs: {open_}.'))
+        lines.append('None: no play failed or regenerated' + ('.' if open_ is None else f'; open Case logs: {open_}.'))
         return lines + ([''] + scoreboard.report_lines(summary['scoreboard']) if (summary or {}).get('scoreboard') else [])
     c = summary['counts']
     open_ = summary.get('open_cases')

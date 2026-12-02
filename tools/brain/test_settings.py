@@ -75,8 +75,8 @@ def rules(films=3000, episodes=1000):
     return {'movieFilters': one(films), 'tvFilters': one(episodes)}
 
 
-# The fallback's one saved setting of the committed expected settings file, the Head start on (#206), as an applied copy
-# holds it. The fallback has no switch, and the Play-time check's other settings are env only (#332).
+# Regeneration's one saved setting of the committed expected settings file, the Head start on (#206), as an applied copy
+# holds it. Regeneration has no switch, and the Play-time check's other settings are env only (#332).
 HEAD_START_ON = {'whenToResolve': 'on-results'}
 
 

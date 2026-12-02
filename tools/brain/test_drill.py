@@ -159,7 +159,7 @@ class ReopenedTest(unittest.TestCase):
         self.cfg = drill_cfg(self, self.root, self.book)
 
     def test_the_cause_proved_again_on_the_drills_own_evidence_reopens_the_entry(self):
-        world = FailedPlayWorld()  # the Witcher's captured play: HHWEB's read-error again, a fallback to playWEB
+        world = FailedPlayWorld()  # the Witcher's captured play: HHWEB's read-error again, a Regeneration on playWEB
         world.case, world.cases = self, self.cfg['cases']
         code, out = run_drill(self.cfg, world)
         folder = os.path.join(self.root, '2026-11-23T191000Z-drill-down')
@@ -267,7 +267,9 @@ class AcceptsNothingToPlayTest(unittest.TestCase):
         import_failed = {'release': 'A', 'failed': 'import', 'status': 'verified', 'nzb': None}
         others = {
             'a failed AltMount import': lambda ev: ev['failed_sources'].append(import_failed),
-            'a fallback': lambda ev: ev['outcome'].update(fallbacks=1),
+            'a Regeneration': lambda ev: ev['outcome'].update(regenerations=1),
+            'a fallback, as judged before #443': lambda ev: ev.update(outcome={
+                **{k: v for k, v in ev['outcome'].items() if k != 'regenerations'}, 'fallbacks': 1}),
             'a check miss': lambda ev: ev['outcome'].update(check_misses=[{'release': 'A', 'reason': 'refused'}]),
             'a slow play': lambda ev: ev['outcome'].update(slow=True),
             'indexers down, nothing searched': lambda ev: ev['outcome'].update(

@@ -303,7 +303,7 @@ function hold(indexer) {
 }
 
 /** Let a slow (or held) indexer answer, and wait until KaijuFlow has taken its late answer for title `id` (its "Late
- *  answer" line), which the list's fallback group holds from then on: an event, not a wait past its time (#354). */
+ *  answer" line), which the list's Regeneration group holds from then on: an event, not a wait past its time (#354). */
 async function lateAnswerTaken(slow, id) {
   await withLogs(async lines => {
     slow.slow(0);
@@ -613,7 +613,7 @@ export const playTimeScenarios = [
   },
   {
     // The list deadline (#301) with the list cache on (spec #298's review, Codex 2): a second list request while the
-    // slow indexer is still out is served from the cache, which holds the fast indexer's answer alone. Its fallback
+    // slow indexer is still out is served from the cache, which holds the fast indexer's answer alone. Its Regeneration
     // group takes the late Sources too: its entry (On Click) is dead, and the walk-on plays the slow indexer's Source.
     id: 'a-list-served-from-the-cache-while-a-slow-indexer-is-out-takes-its-late-sources',
     run: w => withSettings(w, { whenToResolve: 'on-tile-selection' }, async () => {
@@ -761,7 +761,7 @@ export const playTimeScenarios = [
     }),
   },
   {
-    // #301 with #300: the late copy joins the Release in the list's fallback group too, so a clicked list entry with no
+    // #301 with #300: the late copy joins the Release in the list's Regeneration group too, so a clicked list entry with no
     // Head start (On Click) fetches its NZB from the slow indexer once the fast one refuses.
     id: 'a-late-copy-of-a-release-joins-its-sources-for-a-clicked-entry',
     run: w => withSettings(w, { whenToResolve: 'on-tile-selection' }, () => withIndexer(w, w.second.entry, async () => {
@@ -861,7 +861,7 @@ export const playTimeScenarios = [
     },
   },
   {
-    // The list's step lines (#249): each list request writes its parts (filters, sort, build, fallback group,
+    // The list's step lines (#249): each list request writes its parts (filters, sort, build, Regeneration group,
     // Head start) and one `list` line for the whole request with a trace of the process meanwhile; the first list of
     // a title searched, the second came from the search cache. The brain tools read a warm list's time from them.
     id: 'a-list-writes-its-step-lines-and-process-trace',
@@ -880,11 +880,11 @@ export const playTimeScenarios = [
         for (const f of ['ms', 'cpu_ms', 'gc_ms', 'gc_n', 'loop_max_ms', 'loop_p99_ms', 'heap_mb']) assert.ok(Number.isInteger(s[f]) && s[f] >= 0, `list ${s.cache}: ${f} ${s[f]}`);
         assert.ok(s.elu >= 0 && s.elu <= 1, `list ${s.cache}: elu ${s.elu}`);
       }
-      const parts = ['list_filter', 'list_sort', 'fallback_group', 'list_build', 'head_start'];
+      const parts = ['list_filter', 'list_sort', 'regeneration_group', 'list_build', 'head_start'];
       for (const name of parts) assert.equal(steps.filter(s => s.step === name).length, 2, `one ${name} line per list`);
       const filter = steps.find(s => s.step === 'list_filter');
       assert.deepEqual([filter.results, filter.kept], [2, 2], 'the filters saw both Sources and kept both');
-      const group = steps.find(s => s.step === 'fallback_group');
+      const group = steps.find(s => s.step === 'regeneration_group');
       assert.equal(group.candidates, 2);
       assert.ok(group.groups >= 1, 'the group write says how many groups it saved');
     },
@@ -1161,18 +1161,18 @@ export const playTimeScenarios = [
     }),
   },
   {
-    // #246: a list request writes its fallback group, with its play context, to disk once (config/fallback-groups.json).
-    id: 'a-list-request-writes-its-fallback-group-once',
+    // #246: a list request writes its Regeneration group, with its play context, to disk once (config/regeneration-groups.json).
+    id: 'a-list-request-writes-its-regeneration-group-once',
     async run(w) {
       const { id } = offerMovie(w, [{ tag: 'fbgonce-a' }, { tag: 'fbgonce-b' }]);
       const writes = await groupFileWrites(() => w.list('movie', id));
-      assert.equal(writes, 1, 'one write of the fallback groups file');
+      assert.equal(writes, 1, 'one write of the Regeneration groups file');
     },
   },
   {
     // A refusal during a Head start (#206): AltMount refuses the first healthy Source before the press, so the
     // Head start prepares the next one, and the press plays it with no new import. The Head start writes a play_failed
-    // line for the refused Source, so the brain tools name it the top pick and count a fallback, as for a press-started
+    // line for the refused Source, so the brain tools name it the top pick and count a Regeneration, as for a press-started
     // The Play entry. Scrubbed, the lines are tools/brain/fixtures/2026-11-23-step-lines/kaijuflow-head-start-refused-first.txt.
     id: 'head-start-refusal-log-lines-the-brain-tools-read',
     async run(w) {
@@ -1523,7 +1523,7 @@ export const playTimeScenarios = [
   },
   {
     // An AltMount refusal of a checked Source marks it dead and moves on to the next Source that passes the
-    // check, from the Play entry and from a list entry (the fallback-to-next path on AltMount, owner 2026-11-20).
+    // check, from the Play entry and from a list entry (Regeneration on AltMount, owner 2026-11-20).
     id: 'altmount-refusal-marks-dead-and-moves-on',
     async run(w) {
       const { id, sources } = offerMovie(w, [{ tag: 'refuse-top', kind: 'rejected' }, { tag: 'refuse-dead', kind: 'dead' }, { tag: 'refuse-ok' }]);
@@ -1634,7 +1634,7 @@ export const playTimeScenarios = [
   {
     // #315: a pack naming the asked episode only as S0407 (no E), which AltMount v0.4.0's matcher reads as season 40,
     // passes the check and goes up with its loose video files renamed S04E06 ... in their subjects, the rest of the
-    // NZB byte for byte. AltMount then finds S04E07 in it: The Play entry plays the pack, with no fallback.
+    // NZB byte for byte. AltMount then finds S04E07 in it: The Play entry plays the pack, with no Regeneration.
     id: 'play-entry-plays-a-pack-naming-its-episodes-without-e-renamed',
     async run(w) {
       const { id, ssee } = offerSseePackThenNamedPack(w, 'ssee');
@@ -1664,7 +1664,7 @@ export const playTimeScenarios = [
       assertBytes(r.body, ssee.media, 'the click plays S04E07 from the S0407 pack');
       // The list's Head start may upload the pack too: every upload is the pack's, none the next Source's.
       const sent = w.backend.submitted.slice(before);
-      assert.ok(sent.length > 0 && sent.every(t => t === ssee.tag), `only the pack reaches AltMount, no fallback: ${sent}`);
+      assert.ok(sent.length > 0 && sent.every(t => t === ssee.tag), `only the pack reaches AltMount, no Regeneration: ${sent}`);
     },
   },
   {
@@ -2638,14 +2638,14 @@ function assertRefusingIndexerSkipped(w, refuser, prefix, candidateCount = 1, { 
 }
 
 /**
- * How many times KaijuFlow writes its fallback groups file (config/fallback-groups.json) while fn runs: fs.writeFileSync
+ * How many times KaijuFlow writes its Regeneration groups file (config/regeneration-groups.json) while fn runs: fs.writeFileSync
  * is counted for the time (synced into KaijuFlow's `import * as fs` with syncBuiltinESMExports), then put back.
  */
 async function groupFileWrites(fn) {
   const real = fs.writeFileSync;
   let writes = 0;
   fs.writeFileSync = (file, ...rest) => {
-    if (String(file).endsWith('/config/fallback-groups.json')) writes++;
+    if (String(file).endsWith('/config/regeneration-groups.json')) writes++;
     return real(file, ...rest);
   };
   syncBuiltinESMExports();

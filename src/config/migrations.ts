@@ -127,7 +127,7 @@ if ((configData as any).gluetunUrl !== undefined || configData.proxyMode === 'gl
   }
   if (dropDeletedSettings(configData as unknown as Record<string, unknown>)) {
     saveConfigFile(configData);
-    console.log('✅ Removed deleted settings: the list-time health checks (#191), Auto-queue (#226), backups (#192), the search methods (#285), the search switches and Zyclops (#335), the old fallback group (#332)');
+    console.log('✅ Removed deleted settings: the list-time health checks (#191), Auto-queue (#226), backups (#192), the search methods (#285), the search switches and Zyclops (#335), the old Regeneration settings (#332)');
   }
   const ignored = DELETED_ENV.filter(name => process.env[name] !== undefined && process.env[name] !== '');
   if (ignored.length > 0) {

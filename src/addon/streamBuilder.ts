@@ -3,12 +3,12 @@
  *
  * Converts processed search results into Stremio Stream objects.
  * Handles URL construction for every kind of result:
- *   - Indexer results (play URL to the stream handler, with fallback groups)
+ *   - Indexer results (play URL to the stream handler, with Regeneration groups)
  *   - EasyNews DDL (direct CDN resolve URL)
  *   - EasyNews NZB (routed through download client)
  *   - Native (external NZB link)
  *
- * Also handles fallback group creation and binge/auto-play group computation.
+ * Also handles Regeneration group creation and binge/auto-play group computation.
  */
 
 import crypto from 'crypto';
@@ -17,7 +17,7 @@ import { parseQuality, parseCodec, parseSource, parseVisualTag, parseAudioTag, p
 import type { Stream, AutoPlayConfig } from '../types.js';
 import type { HealthCheckResult } from '../health/index.js';
 import { requestContext } from '../requestContext.js';
-import { createFallbackGroup, fallbackGroupCount, isPlayEntryActive, type FallbackCandidate } from '../play/index.js';
+import { createRegenerationGroup, regenerationGroupCount, isPlayEntryActive, type RegenerationCandidate } from '../play/index.js';
 import { releaseSourcesOf } from './kaijuSearch.js';
 import { timeStepSync } from '../utils/stepTiming.js';
 import { encodeTileEnvelope, toContentType } from '../play/redirectHelpers.js';
@@ -53,7 +53,7 @@ function getPathPrefix(): string {
 export interface StreamBuildContext {
   allResults: any[];
   healthResults: Map<string, HealthCheckResult>;
-  /** What a play of this list is for (#246): stored on the fallback group, and its episode packed into a season
+  /** What a play of this list is for (#246): stored on the Regeneration group, and its episode packed into a season
    *  pack's tile envelope for when the group is gone. */
   play: PlayContext;
   now: number;
@@ -62,15 +62,15 @@ export interface StreamBuildContext {
 
 export interface StreamBuildOutput {
   streams: Stream[];
-  fallbackGroupId?: string;
-  fallbackCandidates?: FallbackCandidate[];
+  regenerationGroupId?: string;
+  regenerationCandidates?: RegenerationCandidate[];
 }
 
 /**
- * The fallback group's candidates of a filtered, sorted list (every result that goes through the Backend; EasyNews
+ * The Regeneration group's candidates of a filtered, sorted list (every result that goes through the Backend; EasyNews
  * direct downloads are left out), in list order. Also the late Sources' (#301), made the same way.
  */
-export function candidatesOf(allResults: any[]): FallbackCandidate[] {
+export function candidatesOf(allResults: any[]): RegenerationCandidate[] {
   const streamManifestKey = requestContext.getStore()?.manifestKey || '';
   return allResults
     .filter(r => {
@@ -103,26 +103,26 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
   const { type, season, episode, sessionKey } = play;
   // Normalize once and pack into every NZB tile envelope so the stream handler
   // can resolve the Backend category (Movies vs TV) even when no in-memory
-  // fallback group exists (the Play entry off, evicted, or post-restart).
+  // Regeneration group exists (the Play entry off, evicted, or post-restart).
   const ty = toContentType(type);
   const streamManifestKey = requestContext.getStore()?.manifestKey || '';
 
   // Build auto-play / binge group settings
   const autoPlay: AutoPlayConfig = config.autoPlay || { enabled: true, method: 'firstFile' as const, attributes: ['resolution', 'quality', 'edition'] as ('resolution' | 'quality' | 'edition')[] };
 
-  // Create the fallback group (auto-retry next NZB on failure)
-  let fallbackGroupId: string | undefined;
-  let fallbackCandidates: FallbackCandidate[] | undefined;
+  // Create the Regeneration group (the next NZB on failure)
+  let regenerationGroupId: string | undefined;
+  let regenerationCandidates: RegenerationCandidate[] | undefined;
   if (isPlayEntryActive() && allResults.length > 0) {
-    fallbackGroupId = crypto.randomUUID().slice(0, 12);
+    regenerationGroupId = crypto.randomUUID().slice(0, 12);
 
-    fallbackCandidates = candidatesOf(allResults);
+    regenerationCandidates = candidatesOf(allResults);
 
     // One step line (#249): the group write saves every live group to disk, so it grows with the groups held.
-    const group = fallbackCandidates;
-    timeStepSync({ step: 'fallback_group', candidates: group.length }, () => createFallbackGroup(fallbackGroupId!, group, play),
-      () => ({ groups: fallbackGroupCount() }));
-    console.log(`🔄 Created fallback group ${fallbackGroupId} with ${fallbackCandidates.length} candidates`);
+    const group = regenerationCandidates;
+    timeStepSync({ step: 'regeneration_group', candidates: group.length }, () => createRegenerationGroup(regenerationGroupId!, group, play),
+      () => ({ groups: regenerationGroupCount() }));
+    console.log(`🔄 Created Regeneration group ${regenerationGroupId} with ${regenerationCandidates.length} candidates`);
   }
 
   const streams: Stream[] = [];
@@ -236,11 +236,11 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
       // Same envelope shape as the regular indexer-result tile above. The
       // `url` field points at /easynews/nzb instead of a raw NZB URL, but
       // the stream handler treats it identically: fetch + hand to the Backend.
-      const candidateIdx = fallbackCandidates
-        ? fallbackCandidates.findIndex(c => c.nzbUrl === nzbProxyUrl && c.title === result.title)
+      const candidateIdx = regenerationCandidates
+        ? regenerationCandidates.findIndex(c => c.nzbUrl === nzbProxyUrl && c.title === result.title)
         : -1;
       const tileT = encodeTileEnvelope({
-        ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
+        ...(regenerationGroupId ? { fbg: regenerationGroupId } : {}),
         ...(candidateIdx >= 0 ? { idx: candidateIdx } : {}),
         ...(sessionKey ? { sk: sessionKey } : {}),
         ...(result.isSeasonPack ? episodeForTile(play) : {}),
@@ -289,14 +289,14 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
       // chains truncate everything after the first `&` in the URL they
       // receive, so all tile state is packed into one base64url-JSON envelope
       // under `t`. The handler reads `fbg`+`idx` to look up the candidate in
-      // the in-memory fallback group; `url`/`title`/`indexer` ride along as
-      // a single-shot fallback for when the group has been evicted.
-      const candidateIdx = fallbackCandidates
-        ? fallbackCandidates.findIndex(c => c.nzbUrl === result.link && c.title === result.title)
+      // the in-memory Regeneration group; `url`/`title`/`indexer` ride along as
+      // a single-shot stand-in for when the group has been evicted.
+      const candidateIdx = regenerationCandidates
+        ? regenerationCandidates.findIndex(c => c.nzbUrl === result.link && c.title === result.title)
         : -1;
       const base = `${getBaseUrl()}${getPathPrefix()}/${streamManifestKey}/play/stream/${encodeURIComponent(streamFilename || result.title || 'stream')}`;
       const tileT = encodeTileEnvelope({
-        ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
+        ...(regenerationGroupId ? { fbg: regenerationGroupId } : {}),
         ...(candidateIdx >= 0 ? { idx: candidateIdx } : {}),
         ...(sessionKey ? { sk: sessionKey } : {}),
         ...(result.isSeasonPack ? episodeForTile(play) : {}),
@@ -334,7 +334,7 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
     // all.
     const playT = encodeTileEnvelope({
       sk: sessionKey,
-      ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
+      ...(regenerationGroupId ? { fbg: regenerationGroupId } : {}),
     });
     const playUrl = `${getBaseUrl()}${getPathPrefix()}/${streamManifestKey}/play/stream/${PLAY_ENTRY_PATH}?t=${playT}`;
     // bingeGroup matches regular tiles so cross-episode auto-play can continue through the Play entry.
@@ -351,5 +351,5 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
     });
   }
 
-  return { streams, fallbackGroupId, fallbackCandidates };
+  return { streams, regenerationGroupId, regenerationCandidates };
 }

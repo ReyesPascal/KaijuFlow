@@ -213,13 +213,16 @@ class FailedPlayEvidenceTest(unittest.TestCase):
 
 
 class WhichPlaysTest(unittest.TestCase):
-    def test_a_fallback_or_a_slow_play_gets_a_folder_and_a_clean_play_none(self):
-        clean = {'outcome': 'played', 'fallbacks': 0, 'slow': False}
+    def test_a_regeneration_or_a_slow_play_gets_a_folder_and_a_clean_play_none(self):
+        clean = {'outcome': 'played', 'regenerations': 0, 'slow': False}
         self.assertIsNone(evidence.kept_because(clean))
-        self.assertEqual(evidence.kept_because({**clean, 'fallbacks': 1}), 'fallback')
+        self.assertEqual(evidence.kept_because({**clean, 'regenerations': 1}), 'regeneration')
         self.assertEqual(evidence.kept_because({**clean, 'slow': True}), 'slow play')
-        self.assertEqual(evidence.kept_because({'outcome': 'fail', 'fallbacks': 0}), 'fail')
-        self.assertEqual(evidence.kept_because({'outcome': 'nothing to play', 'fallbacks': 0}), 'nothing to play')
+        self.assertEqual(evidence.kept_because({'outcome': 'fail', 'regenerations': 0}), 'fail')
+        self.assertEqual(evidence.kept_because({'outcome': 'nothing to play', 'regenerations': 0}), 'nothing to play')
+
+    def test_an_outcome_judged_before_443_counts_its_fallbacks_as_regenerations(self):
+        self.assertEqual(evidence.kept_because({'outcome': 'played', 'fallbacks': 1, 'slow': False}), 'regeneration')
 
     def test_with_the_dev_switch_on_its_state_and_marked_lines_are_recorded(self):
         settings = {'kaijuflow': {'devDiagnostics': True}}

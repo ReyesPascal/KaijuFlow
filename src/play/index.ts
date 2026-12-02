@@ -4,10 +4,10 @@
  */
 
 // Types
-export type { FallbackCandidate } from './types.js';
+export type { RegenerationCandidate } from './types.js';
 
-// Fallback management
-export { createFallbackGroup, addToFallbackGroup, getFallbackGroup, clearFallbackGroups, fallbackGroupCount } from './fallbackManager.js';
+// Regeneration groups
+export { createRegenerationGroup, addToRegenerationGroup, getRegenerationGroup, clearRegenerationGroups, regenerationGroupCount } from './regeneration.js';
 
 // Source memory (ready and dead Sources, #247)
 export { remember, recall } from './sourceMemory.js';
