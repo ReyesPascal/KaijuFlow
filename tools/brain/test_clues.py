@@ -432,21 +432,25 @@ class CheckPassedEpisodeNotInPackTest(unittest.TestCase):
     def test_a_pack_of_other_episodes_answers_no(self):  # the case #346's pass rule refuses
         got = self.ask(SOUL_MATE, BLOOM)
         self.assertEqual(got['answer'], 'no', got['facts'])
-        self.assertTrue(got['facts'][-1].startswith('8 files naming S01E01 to S01E08: a pack of other episodes'), got['facts'])
+        self.assertTrue(got['facts'][-1].startswith('8 files: No file of the pack is S01E71: its files name S01E01 to S01E08; '
+                                                    'a pack of other episodes'), got['facts'])
 
     def test_a_source_the_check_did_not_pass_answers_no(self):
         got = self.ask(STAR_WARS_ONE_FILE, 'Not.A.Source.Of.This.Play')
         self.assertEqual(got['answer'], 'no', got['facts'])
 
-    def test_the_port_reads_names_as_altmount_v040_does(self):
-        for name, season, episode, want in (
-                ('Show.S01E01-E10.mkv', 1, 4, False), ('Show.S01E01-E10.mkv', 1, 10, True),
-                ('Show.S01E01E02.mkv', 1, 2, True), ('Show.4x07.mkv', 4, 7, True),
-                ('Show.DD5.1x264.mkv', 1, 264, True),  # as altMountReadsEpisode reads a codec tag too
-                ('Show Season 4 Episode 7.mkv', 4, 7, True), ('The.Wire.S0407.mkv', 4, 7, False),
-                ('Rent-a-Girlfriend - NCOP (BD Remux 1080p FLAC).mkv', 1, 41, False)):
-            with self.subTest(name=name, episode=episode):
-                self.assertEqual(clues.altmount_reads_episode(name, season, episode), want)
+    def test_the_answer_is_kaijuflows_own_pass_rule_run_not_a_copy(self):  # ADR 0015
+        import kaijuflow_code
+        ran, real = [], kaijuflow_code.call
+
+        def recorded(module, function, calls):
+            ran.append((module, function))
+            return real(module, function, calls)
+        with mock.patch.object(kaijuflow_code, 'call', recorded):
+            self.assertEqual(self.ask(SOUL_MATE, BLOOM)['answer'], 'no')
+        self.assertEqual(sorted(set(ran)), [('health/altmountPassRule', 'altMountReadsEpisode'),
+                                            ('health/altmountPassRule', 'whyPackLacksEpisode')])
+        self.assertFalse(hasattr(clues, 'altmount_reads_episode') or hasattr(clues, 'altmount_episodes'))
 
 
 class YencTest(unittest.TestCase):

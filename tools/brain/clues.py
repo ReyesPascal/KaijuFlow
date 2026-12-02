@@ -20,6 +20,7 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
+import kaijuflow_code  # noqa: E402
 
 YES, NO, CANT = 'yes', 'no', "can't tell"
 ANSWERS = (YES, NO, CANT)
@@ -682,38 +683,8 @@ def pack_lacks_episode(evidence, failure):
     return YES, [line, f"none of AltMount's {_files(len(files))} names {_ep(*want)}; {they}"]
 
 
-# AltMount v0.4.0's matcher (stremioEpisodeSelector.matches, internal/api/nzb_stremio_handlers.go), as KaijuFlow's
-# altMountReadsEpisode ports it (src/health/altmountPassRule.ts): an explicit marker (SxxEyy with its chained episodes,
-# S01E01-E10 being episodes 1 and 10 only, or NxNN) is trusted alone; with none, a season token and an episode token.
-AM_SEASON_EPISODE = re.compile(r's0*(\d{1,2})((?:[ ._-]*e0*\d{1,3})+)', re.I | re.A)
-AM_EPISODE_ONLY = re.compile(r'e0*(\d{1,3})', re.I | re.A)
-AM_X_EPISODE = re.compile(r'(?:^|[^0-9])0*(\d{1,2})x0*(\d{1,3})(?=[^0-9]|$)', re.I | re.A)
-AM_SEASON_CONTEXT = re.compile(r'\b(?:season|series|s)[ ._-]*0*(\d{1,2})', re.I | re.A)
-AM_EPISODE_CONTEXT = re.compile(r'\b(?:episode|ep|e)[ ._-]*0*(\d{1,3})', re.I | re.A)
 VIDEO = re.compile(rf'\.{MEDIA}$', re.I)
-
-
-def altmount_reads_episode(name, season, episode):
-    """True when AltMount v0.4.0's matcher picks the file `name` for `season`, `episode` (altMountReadsEpisode's port)."""
-    explicit = False
-    for m in AM_SEASON_EPISODE.finditer(name):
-        explicit = True
-        if int(m.group(1)) == season and any(int(e) == episode for e in AM_EPISODE_ONLY.findall(m.group(2))):
-            return True
-    for m in AM_X_EPISODE.finditer(name):
-        explicit = True
-        if (int(m.group(1)), int(m.group(2))) == (season, episode):
-            return True
-    if explicit:
-        return False
-    return (any(int(m.group(1)) == season for m in AM_SEASON_CONTEXT.finditer(name))
-            and any(int(m.group(1)) == episode for m in AM_EPISODE_CONTEXT.finditer(name)))
-
-
-def altmount_episodes(name):
-    """The (season, episode) pairs an explicit marker of `name` gives AltMount's matcher (episodesAltMountReads's port)."""
-    out = [(int(m.group(1)), int(e)) for m in AM_SEASON_EPISODE.finditer(name) for e in AM_EPISODE_ONLY.findall(m.group(2))]
-    return out + [(int(m.group(1)), int(m.group(2))) for m in AM_X_EPISODE.finditer(name)]
+PASS_RULE = 'health/altmountPassRule'  # KaijuFlow's port of AltMount v0.4.0's matcher, and its pack rule (#346)
 
 
 @clue('check-passed-episode-not-in-pack', "Did the Play-time check pass a Source in which no video file is one AltMount's "
@@ -723,7 +694,8 @@ def check_passed_episode_not_in_pack(evidence, failure):
     #346) refuses a pack only when two or more of its videos name other episodes of the season, so a release of one
     video (Star.Wars.Clone.Wars.S01E01-E10...mkv, read as episodes 1 and 10) or of videos that name no episode (only the
     NCOP and NCED extras) passes the check, and AltMount then finds no file for the episode. A file named SSEE (S0407)
-    is the other cause, AltMount's (altmount-episode-name-unread), and answers no here."""
+    is the other cause, AltMount's (altmount-episode-name-unread), and answers no here. KaijuFlow's own
+    altMountReadsEpisode and whyPackLacksEpisode answer, run by kaijuflow_code (ADR 0015: no Python copy)."""
     passed = [s for s in _check_lines(evidence, failure.get('release')) if s.get('ok')]
     if not passed:
         return NO, [f"the Play-time check did not pass {failure.get('release')}"]
@@ -735,16 +707,18 @@ def check_passed_episode_not_in_pack(evidence, failure):
     videos = [f for f in files if VIDEO.search(f)]
     if not videos:
         return CANT, facts + [f"none of AltMount's {_files(len(files))} is a video"]
-    read = next((v for v in videos if altmount_reads_episode(v.rsplit('/', 1)[-1], season, episode)), None)
+    names = [v.rsplit('/', 1)[-1] for v in videos]
+    reads = kaijuflow_code.call(PASS_RULE, 'altMountReadsEpisode', [[n, season, episode] for n in names])
+    read = next((v for v, yes in zip(videos, reads) if yes), None)
     if read:
         return NO, facts + [f"AltMount's matcher reads {read} as {_ep(season, episode)}, so it was not the file names"]
     ssee = no_e_file(videos, season, episode)
     if ssee:
         return NO, facts + [f'{ssee} names {_ep(season, episode)} with no E: the SSEE cause, AltMount\'s']
-    others = sorted({e for v in videos for s_, e in altmount_episodes(v.rsplit('/', 1)[-1]) if s_ == season})
-    if len(videos) > 1 and others:
-        return NO, facts + [f"{_files(len(videos))} naming {_episode_runs({(season, e) for e in others})}: a pack of other "
-                            'episodes, which the pass rule refuses since #346, not one of its escapes']
+    [lacks] = kaijuflow_code.call(PASS_RULE, 'whyPackLacksEpisode', [[names, season, episode]])
+    if lacks:
+        return NO, facts + [f"{_files(len(videos))}: {lacks}; a pack of other episodes, which the pass rule refuses since "
+                            '#346, not one of its escapes']
     return YES, facts + [f"none of the {len(videos)} video{'' if len(videos) == 1 else 's'} AltMount listed is read by its "
                          f"matcher as {_ep(season, episode)}: {', '.join(videos)}"]
 
