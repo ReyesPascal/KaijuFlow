@@ -303,7 +303,7 @@ function hold(indexer) {
 }
 
 /** Let a slow (or held) indexer answer, and wait until KaijuFlow has taken its late answer for title `id` (its "Late
- *  answer" line), which the list's fallback group holds from then on: an event, not a wait past its time (#354). */
+ *  answer" line), which the list's Regeneration group holds from then on: an event, not a wait past its time (#354). */
 async function lateAnswerTaken(slow, id) {
   await withLogs(async lines => {
     slow.slow(0);
