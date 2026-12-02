@@ -203,7 +203,8 @@ class HeredocTest(GuardCase):
                     "sudo bash <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF", "ssh brain <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF",
                     "cat <<'EOF' | bash\ncat ~/kaijuflow-test/provider.json\nEOF", "zsh -s <<'EOF'\ngit push --force origin b\nEOF",
                     "xargs -I{} sh -c {} <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF",
-                    "eval \"$(cat <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF\n)\""):
+                    "eval \"$(cat <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF\n)\"",
+                    "sqlite3 x.db 2>/dev/null <<'EOF'\n.read ~/kaijuflow-test/provider.json\nEOF"):
             self.assertEqual(self.hook(cmd)[0], 2, cmd)
 
     def test_the_heredocs_own_command_line_is_still_judged(self):

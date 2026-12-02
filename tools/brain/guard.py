@@ -197,7 +197,7 @@ def _heredoc_kind(line, segment):
     command = os.path.basename(words[0]) if words else ''
     if command in SCRIPTS and '-' in words:
         return 'script'
-    if command in DATA or any(re.match(r'\d*>>?(?!&)', w) for w in words):
+    if command in DATA or any(re.match(r'1?>>?(?!&)', w) for w in words):
         return 'data'
     return 'judge'
 
