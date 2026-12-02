@@ -604,6 +604,27 @@ const scenarios = [
     }),
   },
   {
+    // Rules.md "Names are searched in Latin letters only": the main name is in Latin letters. TVDB names this show only
+    // in Hangul (no English translation); Cinemeta's name is in Latin letters, so the list asks by Cinemeta's name, and
+    // the Hangul one is only Search Flow's proof (from `native`), never asked.
+    name: 'a show TVDB names only in Hangul is asked by Cinemeta\'s Latin name',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0477002', native = '주간 합창', name = 'KaijuFlow Weekly Chorus';
+      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-05-0${e}` }));
+      w.cinemeta.addShow(show, { name, year: '2026', episodes });
+      w.tvdb.addShow(show, native, episodes);
+      const names = w.indexer.names.length;
+      const { search } = await withSearchLines(w, () => w.list('series', `${show}:1:2`));
+      const asked = w.indexer.names.slice(names).map(n => n.q);
+      assert.equal(asked[0], `${name} S01E02`, `asked first by Cinemeta's name: ${JSON.stringify(asked)}`);
+      assert.deepEqual(asked.filter(q => /\p{Script=Hangul}/u.test(q)), [], JSON.stringify(asked));
+      assert.deepEqual(search.filter(l => l.never_asked), [], 'no Hangul query was even made');
+      const other = search.find(l => l.other_names)?.other_names ?? [];
+      assert.deepEqual(other.filter(n => n.name === native), [{ name: native, from: 'native', ask: 'proof' }], JSON.stringify(other));
+      return { asked, other };
+    }),
+  },
+  {
     // #413 (diagnosis): a show whose name is 1-3 letters (QI) asked counted straight through when nothing else was
     // found. The searcher strips the E-tag before the name rule, so a release named only that tag reaches the rule as an
     // empty name, which the 3-character tolerance accepts ("qi".startsWith("")). The right release must be the only one.
