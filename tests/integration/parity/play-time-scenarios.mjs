@@ -286,6 +286,23 @@ const entryTitle = s => JSON.parse(Buffer.from(new URL(s.url).searchParams.get('
 /** How long the slow indexer takes to answer a search in the list deadline's scenarios (#301). */
 const SLOW_INDEXER_MS = 1500;
 
+/** The searches an indexer was asked since `from` (its `searches.length` before), and whether any was answered: the
+ *  order of the list and the slow indexer's answer, not their times (#354). */
+function answeredSince(indexer, from) {
+  const asked = indexer.searches.slice(from);
+  assert.ok(asked.length > 0, 'the slow indexer was asked');
+  return asked.some(s => s.answered !== undefined);
+}
+
+/** Let a slow (or held) indexer answer, and wait until KaijuFlow has taken its late answer for title `id` (its "Late
+ *  answer" line), which the list's fallback group holds from then on: an event, not a wait past its time (#354). */
+async function lateAnswerTaken(slow, id) {
+  await withLogs(async lines => {
+    slow.slow(0);
+    await until(() => lines.some(l => l.includes(`Late answer for movie ${id}:`)), `KaijuFlow's late answer for ${id}`);
+  });
+}
+
 /**
  * Offer movie Sources for a new title named `KaijuFlow PlayTime <name>` (2026) on the suite's indexer (fast) and on the
  * second one, which answers SLOW_INDEXER_MS late (#301). Each spec: { tag, kind?: 'healthy' | 'dead', file? (the NZB's
@@ -563,16 +580,17 @@ export const playTimeScenarios = [
     id: 'a-late-source-joins-a-walk-whose-fast-sources-failed',
     async run(w) {
       const { id, fast: [dead], slow: [late] } = offerFastAndSlow(w, 'late', [{ tag: 'late-fast', kind: 'dead' }], [{ tag: 'late-slow' }]);
+      w.second.slow(Infinity); // held until the list is out (#354)
       try {
         await withIndexer(w, w.second.entry, async () => {
-          const t0 = Date.now();
+          const from = w.second.searches.length;
           const { result: streams, lines } = await withLogs(async () => {
             const out = await w.list('movie', id);
             await new Promise(r => setImmediate(r)); // the list's own step line is written one turn after the answer
             return out;
           });
-          const listed = Date.now() - t0;
-          assert.ok(listed < SLOW_INDEXER_MS - 300, `the list went out at the fast indexer's time (${listed} ms)`);
+          assert.equal(answeredSince(w.second, from), false, 'the list went out at the fast indexer\'s time: the slow one had not answered');
+          w.second.slow(0); // its answer goes out now, after the list
           assert.deepEqual(stepsOf(lines).filter(x => x.step === 'list' && x.ref === id).map(x => x.not_waited_for), [['Second']], 'its list line names the indexer it did not wait for');
           assert.deepEqual(streams.filter(s => !isPlayEntry(s)).map(entryTitle), [dead.title], 'the fast indexer\'s Source alone');
           const r = await play(streams[0].url);
@@ -592,16 +610,17 @@ export const playTimeScenarios = [
     id: 'a-list-served-from-the-cache-while-a-slow-indexer-is-out-takes-its-late-sources',
     run: w => withSettings(w, { whenToResolve: 'on-tile-selection' }, async () => {
       const { id, fast: [dead], slow: [late] } = offerFastAndSlow(w, 'latecache', [{ tag: 'latecache-fast', kind: 'dead' }], [{ tag: 'latecache-slow' }]);
+      w.second.slow(Infinity); // held until both lists are out (#354)
       try {
         await withIndexer(w, w.second.entry, async () => {
-          const t0 = Date.now();
+          const from = w.second.searches.length;
           await w.list('movie', id);
           const { result: streams, lines } = await withLogs(() => w.list('movie', id));
-          assert.ok(Date.now() - t0 < SLOW_INDEXER_MS - 300, 'both lists went out before the slow indexer answered');
+          assert.equal(answeredSince(w.second, from), false, 'both lists went out before the slow indexer answered');
           assert.ok(lines.some(l => l.includes('Cache hit')), 'the second list came from the cache');
           const entry = streams.find(s => !isPlayEntry(s) && entryTitle(s) === dead.title);
           assert.deepEqual(streams.filter(s => !isPlayEntry(s)).map(entryTitle), [dead.title], 'the fast indexer\'s Source alone');
-          await new Promise(r => setTimeout(r, SLOW_INDEXER_MS + 500)); // the slow indexer has answered
+          await lateAnswerTaken(w.second, id);
           const r = await play(entry.url);
           assert.equal(r.status, 200, 'the list entry plays');
           assertBytes(r.body, late.media, 'the cached list\'s entry walks on to the slow indexer\'s Source');
@@ -619,15 +638,14 @@ export const playTimeScenarios = [
       const { id, fast: [maybe], slow: [sure] } = offerFastAndSlow(w, 'wait', [{ tag: 'wait-CE' }], [{ tag: 'wait-sure' }]);
       try {
         await withIndexer(w, w.second.entry, async () => {
-          const t0 = Date.now();
+          const from = w.second.searches.length;
           const { result: streams, lines } = await withLogs(async () => {
             const out = await w.list('movie', id);
             await new Promise(r => setImmediate(r)); // the list's own step line is written one turn after the answer
             return out;
           });
-          const listedAt = Date.now();
           assert.deepEqual(stepsOf(lines).filter(x => x.step === 'list' && x.ref === id).map(x => 'not_waited_for' in x), [false], 'its list line names no indexer it did not wait for');
-          assert.ok(listedAt - t0 >= SLOW_INDEXER_MS, `the list waited for the slow indexer (${listedAt - t0} ms)`);
+          assert.ok(answeredSince(w.second, from), 'the list waited for the slow indexer: it had answered when the list went out');
           assert.deepEqual(streams.filter(s => !isPlayEntry(s)).map(entryTitle).sort(), [maybe.title, sure.title].sort(), 'both indexers\' Sources');
           const r = await play(streams[0].url);
           assert.equal(r.status, 200, 'The Play entry plays');
@@ -649,15 +667,14 @@ export const playTimeScenarios = [
       try {
         w.configData.filters = { ...w.config.filters, enabledPriorities: { resolution: { '720p': false } } };
         await withIndexer(w, w.second.entry, async () => {
-          const t0 = Date.now();
+          const from = w.second.searches.length;
           const { result: streams, lines } = await withLogs(async () => {
             const out = await w.list('movie', id);
             await new Promise(r => setImmediate(r)); // the list's own step line is written one turn after the answer
             return out;
           });
-          const listedAt = Date.now();
           assert.deepEqual(stepsOf(lines).filter(x => x.step === 'list' && x.ref === id).map(x => 'not_waited_for' in x), [false], 'its list line names no indexer it did not wait for');
-          assert.ok(listedAt - t0 >= SLOW_INDEXER_MS, `the list waited for the slow indexer (${listedAt - t0} ms)`);
+          assert.ok(answeredSince(w.second, from), 'the list waited for the slow indexer: it had answered when the list went out');
           assert.deepEqual(streams.filter(s => !isPlayEntry(s)).map(entryTitle), [sure.title], 'the slow indexer\'s sure Source; the hidden one is filtered out');
         });
       } finally {
@@ -745,7 +762,7 @@ export const playTimeScenarios = [
         const streams = await w.list('movie', id);
         const entry = streams.find(s => !isPlayEntry(s) && entryTitle(s) === rel.title);
         assert.ok(entry, 'the Release is listed');
-        await new Promise(r => setTimeout(r, SLOW_INDEXER_MS + 500)); // the slow indexer has answered
+        await lateAnswerTaken(w.indexer, id);
         const r = await play(entry.url);
         assert.equal(r.status, 200, 'the list entry plays');
         assertBytes(r.body, rel.media, 'the list entry plays the Release, from the slow indexer\'s late copy');
