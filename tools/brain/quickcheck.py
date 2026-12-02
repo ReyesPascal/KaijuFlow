@@ -712,7 +712,7 @@ def indexer_cells(row):
     missed = f", {row['not_answered']} not answered" if row['not_answered'] else ''
     answer = (f"{row['typical_s']:.2f} s typical, {row['slowest_s']:.2f} s slowest" if row['typical_s'] is not None
               else 'none answered') + missed
-    why = row.get('unknown_why') or 'no search lines: the dev switch was off'
+    why = row.get('unknown_why') or searches.why_no_search_lines({})  # a row saved before #416 says no why
     only = f'not known ({why})' if row['only_it'] is None else str(row['only_it'])
     return [row['indexer'], str(row['searches']), str(row['downloads']), answer, f"{row['without']} of {row['lists']}", only]
 

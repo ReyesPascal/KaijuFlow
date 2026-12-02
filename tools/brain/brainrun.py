@@ -1298,13 +1298,14 @@ BACKUP_PART = 5
 
 
 def backup_slugs(rep, readable):
-    """The slugs of the switched-on backup indexers (#448) of the readable copies, but none when every switched-on indexer
-    of a copy is one: then they are all asked at once, as with none."""
+    """The slugs (testbed.indexer_slug, as rep['enabled'] has them) of the switched-on backup indexers (#448) of the
+    readable copies, but none when every switched-on indexer of a copy is one: then they are all asked at once, as with
+    none."""
     out = set()
     for s in readable:
         on = [r for r in rep['indexers'].get(s) or [] if r['enabled']]
         if any(not r.get('backup') for r in on):
-            out |= {testbed.standin_slug(r['url']) or '?' + r['name'] for r in on if r.get('backup')}
+            out |= {testbed.indexer_slug(r) for r in on if r.get('backup')}
     return out
 
 
@@ -1473,18 +1474,16 @@ def played_log(io, vid, since, wait):
     Docker can store it a few ms after the visit ends (#295: Girlfriends S04E04, 17 ms). Then, while the visit's search
     lines are still to come (_search_pending), it is read again every PLAYED_POLL_S for at most SEARCH_WAIT_S (#416:
     Jujutsu Kaisen S03E03's search ended after its play). Then it is what is there."""
-    text, waited = io.logs(KF_CONTAINER, since), 0.0
-    while wait and waited < PLAYED_WAIT_S and not any(
-            s['step'] == 'played' for s in quickcheck.visit_steps(br.parse_step_lines(text), vid, since)):
-        io.sleep(PLAYED_POLL_S)
-        waited += PLAYED_POLL_S
-        text = io.logs(KF_CONTAINER, since)
-    waited = 0.0
-    while waited < SEARCH_WAIT_S and _search_pending(text, vid, since):
-        io.sleep(PLAYED_POLL_S)
-        waited += PLAYED_POLL_S
-        text = io.logs(KF_CONTAINER, since)
-    return text
+    def read_while(text, pending, most_s):
+        waited = 0.0
+        while waited < most_s and pending(text):
+            io.sleep(PLAYED_POLL_S)
+            waited += PLAYED_POLL_S
+            text = io.logs(KF_CONTAINER, since)
+        return text
+    text = read_while(io.logs(KF_CONTAINER, since), lambda text: wait and not any(
+        s['step'] == 'played' for s in quickcheck.visit_steps(br.parse_step_lines(text), vid, since)), PLAYED_WAIT_S)
+    return read_while(text, lambda text: _search_pending(text, vid, since), SEARCH_WAIT_S)
 
 
 def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None):
