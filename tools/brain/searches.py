@@ -5,13 +5,23 @@ KaijuFlow's `search` lines (dev switch on); a Source sure by one way and maybe b
 summaries read this count from the report instead of working it out again (#418: the largest `sure` of any one way,
 summed, was no floor).
 
-A check's ending stores each visit's count in raw.json (`sure_sources`); `read_check` reads a check folder as recorded,
-and for a folder written before #420 takes the search lines from its evidence folders.
+A title's **queries** are what the stand-in sent the indexers while it was the visit in progress (logs/standin.log),
+one row per indexer and query (its pages together), with how many results the stored answers held and the way the query
+belongs to. A query that answered nothing has no search line (src/addon/kaijuSearch.ts writes one per way that found
+something), so this table is the only place it shows. The way is read from the query: an ID parameter is `id:<kind>`;
+a name is matched to the ways the title's search lines name (the visit's `ways`), else the main name is `name:main`,
+a season pack `name`, and another name whose origin no line gives is `name "<name>"`.
+
+A check's ending stores both in raw.json (`sure_sources`, `queries`); `read_check` reads a check folder as recorded, and
+for a folder written before #420 works them out from its evidence folders (search lines, stored answers) and its
+stand-in log.
 """
 import glob
 import json
 import os
+import re
 import sys
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
@@ -67,16 +77,196 @@ def _evidence_lines(folder):
     return out
 
 
+# --------------------------------------------------------------------------- the queries asked
+
+REQUEST_RE = re.compile(r'^(RECORD|HIT|ERROR|MISS) (\S+) api (.*?)(?: -> (\d+)(?: \d+ bytes)?)?(?: wait_ms=\d+)? from=\S+ t=(\d+)$')
+LIMIT_RE = re.compile(r'^LIMIT_REACHED indexer=(\S+) at=\S+ status=(\S+) api (.*?) from=\S+ t=(\d+)$')
+# the parameters that do not tell one query from another: the kind of search, its category, extras and the page
+NOT_QUERY = {'t', 'cat', 'extended', 'offset', 'limit', 'o', 'attrs', 'maxage', 'apikey'}
+ID_WAYS = {'imdbid': 'id:imdb', 'tmdbid': 'id:tmdb', 'tvdbid': 'id:tvdb', 'tvmazeid': 'id:tvmaze'}
+WAY_RE = re.compile(r'^(?:name|memory):[^:" ]+(?::([a-z]+))?(?: "(.*)")?$')
+NUMBERING = {'season': 'season', 'absolute': 'number', 'own': 'number', 'date': 'date'}  # how a query writes each
+
+
+def params(request):
+    """[(key, value)] of a stand-in request as it logs it (`cat=2000&q=Tom & Jerry 1992&t=search`): a value may hold `&`."""
+    return [tuple(p.split('=', 1)) for p in re.split(r'&(?=[A-Za-z_]+=)', request) if '=' in p]
+
+
+def request_lines(lines):
+    """Every search request among the stand-in's log lines: {'slug', 'request', 'kind', 'status', 't'} (`kind` RECORD,
+    HIT, ERROR, MISS or LIMIT; `status` the HTTP status when the line gives one). NZB grabs are left out."""
+    out = []
+    for line in lines:
+        line = line.strip()
+        m = REQUEST_RE.match(line)
+        if m:
+            kind, slug, request, status, t = m.groups()
+        else:
+            m = LIMIT_RE.match(line)
+            if not m:
+                continue
+            kind, (slug, status, request, t) = 'LIMIT', m.groups()
+        if dict(params(request)).get('t') == 'get':
+            continue
+        out.append({'slug': slug, 'request': request, 'kind': kind, 'status': status, 't': int(t)})
+    return out
+
+
+def item_count(body):
+    """How many results a stored search answer holds (Newznab XML items, or a JSON answer's), None when it cannot be read."""
+    if body.lstrip()[:1] == b'{':
+        try:
+            items = (json.loads(body).get('channel') or {}).get('item') or []
+        except (ValueError, AttributeError):
+            return None
+        return len(items) if isinstance(items, list) else 1
+    return len(re.findall(rb'<item[\s>]', body))
+
+
+def stored_answers(list_dirs):
+    """{(slug, request): result count} over stand-in lists (each `<list>/<slug>/<sha256>.meta.json` and `.body`): the
+    check's own store, or an evidence folder's `answers`."""
+    out = {}
+    for d in list_dirs:
+        for meta_path in glob.glob(os.path.join(d, '*', '*.meta.json')):
+            meta = br.read_json(meta_path) or {}
+            request = str(meta.get('request') or '')
+            if not request.startswith('api '):
+                continue
+            try:
+                with open(meta_path[:-len('.meta.json')] + '.body', 'rb') as f:
+                    out[(os.path.basename(os.path.dirname(meta_path)), request[4:])] = item_count(f.read())
+            except OSError:
+                continue
+    return out
+
+
+def _key(name):
+    """A name as a query and a way can both write it: accents and apostrophes gone, lower case, words only
+    (`Le Fabuleux Destin d'Amélie` and `Le Fabuleux Destin dAmelie` are one name)."""
+    text = unicodedata.normalize('NFKD', str(name or '')).encode('ascii', 'ignore').decode().lower()
+    return ' '.join(re.findall(r'[a-z0-9]+', re.sub(r"['’`]", '', text)))
+
+
+def split_query(q, film):
+    """(name, numbering) of a name query: a film's year comes off; an episode's `S01E02` is `season`, `S01` a season
+    pack (`pack`), a date `date`, a bare number or `E12` `number` (counted straight through, or its own cour's)."""
+    if film:
+        m = re.match(r'^(.*\S) (?:19|20)\d\d$', q)
+        return (m.group(1) if m else q), None
+    for pattern, numbering in ((r'^(.*\S) S\d+E\d+$', 'season'), (r'^(.*\S) S\d+$', 'pack'),
+                               (r'^(.*\S) \d{4}[ .-]\d\d[ .-]\d\d$', 'date'), (r'^(.*\S) E?\d+$', 'number')):
+        m = re.match(pattern, q)
+        if m:
+            return m.group(1), numbering
+    return q, None
+
+
+def way_of(request, visit):
+    """The way a query belongs to (the module's docstring)."""
+    p = dict(params(request))
+    for param, way in ID_WAYS.items():
+        if p.get(param):
+            return way
+    title = visit.get('title') or []
+    film = (title[0] if title else '') == 'movie'
+    main = visit.get('label') or (title[2] if len(title) > 2 else '')
+    if not film:  # an episode's label is its show's name and `S23E24`
+        main = re.sub(r' S\d+E\d+$', '', main)
+    name, numbering = split_query(p.get('q', ''), film)
+    if numbering == 'pack':
+        return 'name'
+    fits = []
+    for way in visit.get('ways') or {}:
+        m = WAY_RE.match(way)
+        if m and _key(m.group(2) or main) == _key(name) and NUMBERING.get(m.group(1)) == numbering:
+            fits.append(way)
+    if fits:
+        return ' or '.join(sorted(fits))
+    if _key(name) == _key(main):
+        return 'name:main' + {'season': ':season', 'date': ':date', 'number': ':absolute'}.get(numbering, '')
+    return f'name "{name}"'
+
+
+def query_text(request):
+    """The query as the table shows it: what tells it from another (`q=Your Name. 2016`, `imdbid=5311514`)."""
+    return '&'.join(f'{k}={v}' for k, v in params(request) if k not in NOT_QUERY)
+
+
+def _page_result(r, answers):
+    if r['kind'] == 'LIMIT':
+        return 'limit reached'
+    if r['kind'] == 'ERROR':
+        return f"error HTTP {r['status']}"
+    if r['kind'] == 'MISS':
+        return 'not recorded'
+    return answers.get((r['slug'], r['request']), 'not kept')
+
+
+def queries(visits, lines, answers, names=None):
+    """Give every visit (that has a `t_start`) its `queries`: the stand-in's search requests (request_lines) sent while it
+    was the visit in progress, one row per indexer and query, {'indexer', 'query', 'pages', 'answered', 'way'};
+    `answered` the results its pages' stored answers held (stored_answers), or what stopped a page (`not kept`, `error
+    HTTP 500`, `limit reached`, `not recorded`). `names`: {slug: the indexer's name}. Rows by indexer, then as asked."""
+    names = names or {}
+    marked = sorted((v for v in visits if v.get('t_start')), key=lambda v: br.parse_ts(v['t_start']))
+    starts = [br.parse_ts(v['t_start']).timestamp() * 1000 for v in marked]
+    groups = {id(v): {} for v in marked}
+    for r in sorted(request_lines(lines), key=lambda r: r['t']):
+        current = [v for v, start in zip(marked, starts) if start <= r['t']]
+        if not current:
+            continue
+        v = current[-1]
+        mine = groups[id(v)].setdefault((r['slug'], query_text(r['request'])), {'pages': {}, 'request': r['request']})
+        mine['pages'][dict(params(r['request'])).get('offset', '0')] = _page_result(r, answers)
+    for v in marked:
+        rows = []
+        for (slug, text), g in groups[id(v)].items():
+            results = list(g['pages'].values())
+            counted = [x for x in results if isinstance(x, int)]
+            others = [x for x in results if not isinstance(x, int)]
+            answered = (sum(counted) if not others else
+                        '; '.join(([str(sum(counted))] if counted else []) + sorted(set(others))))
+            rows.append({'indexer': names.get(slug, slug), 'query': text, 'pages': len(results), 'answered': answered,
+                         'way': way_of(g['request'], v)})
+        v['queries'] = sorted(rows, key=lambda row: row['indexer'].lower())  # stable: as asked within an indexer
+
+
+def _evidence_answers(folder):
+    return sorted(glob.glob(os.path.join(folder, 'evidence', '*', 'answers')))
+
+
+def _names(visits, lines):
+    """{slug: the indexer's name} from the search lines (`NinjaCentral`) and the visits' `sure_sources`."""
+    out = {}
+    for s in lines:
+        if s.get('source'):
+            out[re.sub(r'[^a-z0-9]', '', s['source'].lower())] = s['source']
+    for v in visits:
+        for source in v.get('sure_sources') or {}:
+            out[re.sub(r'[^a-z0-9]', '', source.lower())] = source
+    return out
+
+
 def read_check(folder):
     """A check folder as this module reads it: its meta.json, with the visits of its raw.json. A visit stored before #420
-    gets its `sure_sources` from the evidence folders' search lines (None when none were kept: a play that passed)."""
+    gets its `sure_sources` from the evidence folders' search lines (None when none were kept: a play that passed), and
+    its `queries` from logs/standin.log and the evidence folders' stored answers."""
     check = dict(br.read_json(os.path.join(folder, 'meta.json')) or {})
     check['visits'] = [dict(v) for v in (br.read_json(os.path.join(folder, 'raw.json')) or {}).get('visits') or []]
-    lines = None
+    lines = _evidence_lines(folder)
     for v in check['visits']:
         if 'sure_sources' not in v:
-            lines = _evidence_lines(folder) if lines is None else lines
             v['sure_sources'] = sure_sources(visit_lines(lines, v)) or None
+    old = [v for v in check['visits'] if 'queries' not in v]
+    if old:
+        try:
+            with open(os.path.join(folder, 'logs', 'standin.log'), errors='replace') as f:
+                standin = f.read().splitlines()
+        except OSError:
+            standin = []
+        queries(old, standin, stored_answers(_evidence_answers(folder)), _names(check['visits'], lines))
     return check
 
 
@@ -93,9 +283,24 @@ def sure_line(counts):
     return f"Sure Sources: {_by_indexer(counts, 'sure')}; maybe: {_by_indexer(counts, 'maybe')}."
 
 
+QUERY_HEADS = ('Indexer', 'Query', 'Pages', 'Answered', 'Way')
+
+
+def _cell(x):
+    return str(x).replace('|', '\\|')
+
+
+def query_lines(rows):
+    """The table of one title's queries, or that the stand-in sent none for it."""
+    if not rows:
+        return ['No query: the stand-in sent no search for this title (its list came from the cache, or no indexer was asked).']
+    out = ['| ' + ' | '.join(QUERY_HEADS) + ' |', '|' + '---|' * len(QUERY_HEADS)]
+    return out + ['| ' + ' | '.join(_cell(r[k]) for k in ('indexer', 'query', 'pages', 'answered', 'way')) + ' |' for r in rows]
+
+
 def report_lines(check):
-    """The report's section: per title, its sure Sources."""
+    """The report's section: per title, its sure Sources and the queries asked."""
     out = ['## Sources and queries', '']
     for v in check.get('visits') or []:
-        out += [f"### {v.get('label')}", '', sure_line(v.get('sure_sources')), '']
+        out += [f"### {v.get('label')}", '', sure_line(v.get('sure_sources')), ''] + query_lines(v.get('queries')) + ['']
     return out
