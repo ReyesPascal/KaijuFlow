@@ -625,6 +625,29 @@ const scenarios = [
     }),
   },
   {
+    // Rules.md "Names are searched in Latin letters only": a title no place gives a Latin name (Cinemeta, TMDB and TVDB
+    // all name it in Hangul) has no name ingredient: it asks every ID ingredient it has, at once (IMDb, TVDB and TMDB on
+    // an indexer whose caps list them), and no name, not even one dropped at the guard.
+    name: 'a show no place names in Latin letters asks every ID at once and no name',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const show = 'tt0477003', native = '주간 낚시';
+      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-06-0${e}` }));
+      w.cinemeta.addShow(show, { name: native, year: '2026', episodes });
+      w.tvdb.addShow(show, native, episodes);
+      w.tmdb.addShow(show, { like: 'tt10919420', id: 990477, name: native, original: native, firstAired: '2026-06-01' });
+      const saved = w.configData.indexers;
+      w.configData.indexers = [{ ...saved[0], caps: { version: 2, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid', 'tvdbid', 'tmdbid'] } }];
+      const names = w.indexer.names.length;
+      let search;
+      try { ({ search } = await withSearchLines(w, () => w.list('series', `${show}:1:2`))); } finally { w.configData.indexers = saved; }
+      assert.deepEqual(w.indexer.names.slice(names), [], 'no name query');
+      assert.deepEqual(search.filter(l => l.never_asked), [], 'no name query made to be dropped');
+      const ways = search.filter(l => l.source === 'Parity' && l.way).map(l => l.way).sort();
+      assert.deepEqual(ways, ['id:imdb', 'id:tmdb', 'id:tvdb'], `every ID asked, no name: ${JSON.stringify(ways)}`);
+      return { ways };
+    })),
+  },
+  {
     // #413 (diagnosis): a show whose name is 1-3 letters (QI) asked counted straight through when nothing else was
     // found. The searcher strips the E-tag before the name rule, so a release named only that tag reaches the rule as an
     // empty name, which the 3-character tolerance accepts ("qi".startsWith("")). The right release must be the only one.
