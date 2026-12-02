@@ -261,6 +261,13 @@ Every review or build brief has the agent keep `<name>-progress.md` beside its r
 - **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the usage limit cut off #323's second review, and its parts were saved only because the lead asked mid-run for progress files.
 - **Enforced by:** no tool; by hand.
 
+### Names are searched in Latin letters only
+
+Kaiju Search asks an indexer by names in Latin letters only, never by a native-script name from any place (TVDB, TMDB, AniList or another), not even as a last resort: a native name is only Search Flow's proof, a title no place gives a Latin name asks every ID ingredient at once, and a native name is asked only after the owner says yes on the ticket the Casebook entry "posted under its native name" files with its proof.
+
+- **Why:** "Usenet posts are almost always in Latin letters, #409 showed native names match junk, and #412 garbles Hangul queries" (owner, 2026-12-01, #369); then, when TVDB's native name was found still asked on a miss: "make some safeguard to make sure that it never reverts or this never comes up again, especially since you said it finds junk" (owner, 2026-12-02, grilling `~/kaijuflow-notes/grill-latin-only.md`).
+- **Enforced by:** by hand until #369's fix-up 3 lands its guard (no name with a non-Latin letter leaves for an indexer) and the test that a show TVDB names in Hangul sends no Hangul query (`tests/integration/title-lookup.mjs`).
+
 ## The tracker and git
 
 ### Ticket first, order in the tracker
