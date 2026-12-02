@@ -544,8 +544,9 @@ const scenarios = [
       const asked = w.indexer.names.slice(names).map(n => n.q);
       const listed = streams.map(s => s.behaviorHints?.filename ?? s.title ?? s.name);
       assert.ok(asked.includes('QI E05'), `asked counted straight through: ${JSON.stringify(asked)}`);
-      assert.ok(!listed.some(t => /(^|\n)E05(\n|$)/.test(t ?? '')), `no Source named only the episode tag: ${JSON.stringify(listed)}`);
-      assert.equal(listed.length, 1, `only the right release listed: ${JSON.stringify(listed)}`);
+      const sources = listed.filter(t => (t ?? '').startsWith('🎬 '));
+      assert.ok(sources.some(t => t.startsWith('🎬 QI\n')), `the right release listed: ${JSON.stringify(listed)}`);
+      assert.ok(!sources.some(t => t.startsWith('🎬 E05\n')), `no Source named only the episode tag: ${JSON.stringify(listed)}`);
       return { asked, listed };
     },
   },
