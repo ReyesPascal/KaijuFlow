@@ -62,3 +62,4 @@ Side notes from the session (not decisions): a Casebook status for an entry whos
 21. **Player becomes Platter** (owner: yes): the app a viewer watches in (Stremio, or another that speaks its addon protocol); "Stremio" only for Stremio's own behaviour.
 22. **Soup becomes Dish** (owner: yes); **Dash becomes the salt word** (owner: "I don't like layer. Let's change it to salted"; Seasoning was turned down for colliding with a TV season): its exact form asked in the next question.
 24. **Rename now** (owner: "why not"): GLOSSARY on this branch, spec #425 and its tickets with answer 17, a dated note on ADR 0012, a small ticket for the brain tools ("soup" in 4 files).
+25. **Way becomes Ingredient** (owner: "ingredient for sure"): one way of asking the indexers for a title (an ID, or a name with its numbering, or a season search); a recipe is a dish's ingredients in steps.
