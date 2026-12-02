@@ -141,7 +141,6 @@ export async function createPlayTimeWorld({ root, listen }) {
   refusing.entry = indexerEntry('Refusing', refusing.url);
   limited.entry = indexerEntry('Limited', limited.url);
   Object.assign(configData, {
-    indexManager: 'manual',
     indexers: [indexerEntry('Parity', indexer.url)],
     // The owner's setup: health checks on (tools/brain/expected-settings.json); everything else default. The Play entry
     // has no switch (#332).

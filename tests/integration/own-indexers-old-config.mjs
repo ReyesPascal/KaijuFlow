@@ -18,15 +18,22 @@ const listen = async handler => { const s = http.createServer(handler); await ne
 
 const configFile = root + '/config/config.json';
 const diskConfig = () => JSON.parse(fs.readFileSync(configFile, 'utf8'));
-// The removed service's settings an old config can hold, switched on with a login, so that a KaijuFlow that still read them would
-// search there.
+// The removed services' settings an old config can hold, switched on with a login, so that a KaijuFlow that still read them would
+// search there: EasyNews (#438), and Prowlarr as the index manager with its synced indexers, NZBHydra's settings beside it (#439).
+// Their addresses are outside loopback: a KaijuFlow that asked them would be caught below.
 const OLD_SERVICE = {
+  indexManager: 'prowlarr',
+  prowlarrUrl: 'http://prowlarr.invalid:9696', prowlarrApiKey: 'synthetic-prowlarr-key', prowlarrTimeoutEnabled: true, prowlarrTimeout: 7,
+  nzbhydraUrl: 'http://nzbhydra.invalid:5076', nzbhydraApiKey: 'synthetic-nzbhydra-key', nzbhydraUsername: 'synthetic-user',
+  nzbhydraPassword: 'synthetic-password', nzbhydraTimeoutEnabled: true, nzbhydraTimeout: 7,
+  syncedIndexers: [{ id: '1', name: 'Synced One', enabledForSearch: true, pagination: false,
+    capabilities: { version: 2, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid'] } }],
   easynewsEnabled: true, easynewsUsername: 'synthetic-user', easynewsPassword: 'synthetic-password', easynewsPagination: true,
   easynewsMaxPages: 2, easynewsTimeoutEnabled: true, easynewsTimeout: 7, easynewsMode: 'nzb', easynewsHealthCheck: false,
 };
 
 try {
-  fs.writeFileSync(configFile, JSON.stringify({ indexManager: 'newznab', indexers: [], ...OLD_SERVICE }, null, 2));
+  fs.writeFileSync(configFile, JSON.stringify({ indexers: [], ...OLD_SERVICE }, null, 2));
   // Every request KaijuFlow makes, once the world has sent its fakes' ones to loopback (axios runs the interceptor added
   // last first, so this one, added before the world's, sees the rewritten address).
   const { default: axios } = await import(root + '/node_modules/axios/index.js');
