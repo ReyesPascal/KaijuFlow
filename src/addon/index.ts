@@ -100,6 +100,10 @@ export function buildSearchCacheKey(manifestKey: string, type: string, id: strin
   return `${manifestKey}:stream:${type}:${id}:${methodsFingerprint}`;
 }
 
+/** A show's TVDB id: the request's, the anime database's for an anime id, or the offline lists' for its IMDb id. */
+const showTvdbIdOf = (imdbId: string, tvdbIdFromRequest: number | undefined, animeResolved: ReturnType<typeof resolveAnimeId>): number | undefined =>
+  tvdbIdFromRequest ?? (animeResolved?.tvdbId ? parseInt(animeResolved.tvdbId, 10) : undefined) ?? lookupByImdbId(imdbId)?.tvdbId;
+
 /**
  * Resolve title metadata and assemble the SearchContext used by all downstream
  * searchers (the indexers).
@@ -109,10 +113,6 @@ export function buildSearchCacheKey(manifestKey: string, type: string, id: strin
  * provided directly. See the inline comments in the anime branch for the
  * Cinemeta-cumulative caveat.
  */
-/** A show's TVDB id: the request's, the anime database's for an anime id, or the offline lists' for its IMDb id. */
-const showTvdbIdOf = (imdbId: string, tvdbIdFromRequest: number | undefined, animeResolved: ReturnType<typeof resolveAnimeId>): number | undefined =>
-  tvdbIdFromRequest ?? (animeResolved?.tvdbId ? parseInt(animeResolved.tvdbId, 10) : undefined) ?? lookupByImdbId(imdbId)?.tvdbId;
-
 async function resolveTitleAndBuildSearchCtx(args: {
   type: string;
   imdbId: string;

@@ -2,7 +2,7 @@
  * Indexer CRUD Operations
  *
  * Provides create, read, update, delete, and reorder operations
- * for both regular indexers and synced indexers.
+ * for KaijuFlow's own indexers (ADR 0013).
  */
 
 import type { UsenetIndexer } from '../types.js';

@@ -140,10 +140,6 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
     const bitrateSize = result.estimatedEpisodeSize ?? result.size;
     const bitrate = durationSec ? formatBitrate(bitrateSize, durationSec) : '';
 
-    // The list goes out unchecked (#191): no Source carries a health mark.
-    const statusBadge = '';
-    const providersLine = '';
-
     // Build display size string
     const displaySize = result.isSeasonPack && result.estimatedEpisodeSize
       ? `${formatBytes(result.estimatedEpisodeSize)}/ep (${size} pack)`
@@ -155,8 +151,8 @@ export function buildStreams(ctx: StreamBuildContext): StreamBuildOutput {
     const { name: streamName, title: streamTitle } = buildStreamDisplay(
       {
         resolutionDisplay, quality, cleanTitle, rawTitle: result.title, encode, displaySize,
-        visualTag, audioTag, releaseGroup, indexer, statusBadge,
-        providersLine, edition, language, age, bitrate, isSeasonPack: result.isSeasonPack || false,
+        visualTag, audioTag, releaseGroup, indexer, edition, language, age, bitrate,
+        isSeasonPack: result.isSeasonPack || false,
       },
       config.entryStyle
     );

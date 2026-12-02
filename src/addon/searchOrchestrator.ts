@@ -304,7 +304,7 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
 
   // Per-indexer log accumulator. Each phase (main pass, parallel-alt, alias
   // fallback, absolute fallback, alt-title retry) appends its lines into this
-  // map keyed by indexer name. A single flush at the end of the Newznab branch
+  // map keyed by indexer name. A single flush at the end of this search
   // produces ONE `═══ <indexer> ═══` cluster per indexer containing every phase
   // that fired.
   const indexerLines = new Map<string, LogEntry[]>();
@@ -538,9 +538,9 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
   // continuous absolute numbering (Title E31) rather than Title S03E07.
   // When combined results are zero after the main pass + standard
   // text-fallback, retry every non-timed-out indexer with E{absolute}.
-  // By this point each has already had a UTS attempt (either configured
-  // or via the L315 fallback above), so all are valid retry targets.
-  // UTS-only — ID methods don't use the SxxExx vs E{n} distinction.
+  // By this point each has already been asked by name in the main pass,
+  // so all are valid retry targets.
+  // By name only: ID methods don't use the SxxExx vs E{n} distinction.
   // Downstream isTextSearchMatch still requires the resolved title to
   // appear in the result, so non-matching releases get filtered.
   if (
