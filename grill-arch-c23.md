@@ -179,3 +179,9 @@ Facts (`~/kaijuflow-notes/research/q39-health-signals.md`): 1,102 Health-check v
 - **Q39.15 Measure first; the Hunt's order stays until the numbers are in** (owner: "Yes, and you can use some type of system like the clues, system and a casebook and all that if you want, if that makes sense"): how it is built, round 6.
 - **Q39.16 A signal enters the ranking only when it holds the same direction over at least 30 titles and 150 Sources, and still holds with the two biggest titles taken out** (owner: "Just try 16 like you have it").
 - **Q39.17 The measuring is one ticket under the map #183, blocked by #426** (owner: "17b").
+
+### Round 6
+
+- **Q39.18 A health record beside the search record, not Clues** (owner: yes, picked in the question box after "Yes Yes" and "all twa" were asked about): per checked Source its signals and verdict, read from KaijuFlow's step lines and the stored answers (ADR 0015); a "Health signals" table in the check report and a running total toward Q39.16's bar. The Casebook stays for failed showings.
+- **Q39.19 The click rules are one ticket under #183, blocked by #369, a red test first for each** (owner: yes): Q39.10 and Q39.12.
+- **Q39.20 No glossary word yet** (owner: yes): "health record" is a brain tool, written in `tools/brain/docs/formats.md`.
