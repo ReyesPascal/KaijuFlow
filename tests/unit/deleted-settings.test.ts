@@ -134,11 +134,11 @@ test('the delivery, buffer, User-Agent, search cache and Source memory settings 
   assert.deepEqual(c, { altmountUrl: 'http://altmount.example' });
 });
 
-// The old fallback group (#332): the Play entry, the Head start and walking on are just how KaijuFlow plays.
+// The old Regeneration settings (#332): the Play entry, the Head start and walking on are just how KaijuFlow plays.
 // Its main switch, "when a clicked entry fails", the preference mode and both sets of wait times, the sources checked
 // at once, the articles to sample and the archive switch go, and so does the AltMount prepare cap (env only now).
 // The Head start's own choice and the per-indexer opt-out stay.
-test('the old fallback group\'s settings and the AltMount prepare cap are dropped; the Head start choice stays', () => {
+test('the old Regeneration settings and the AltMount prepare cap are dropped; the Head start choice stays', () => {
   const c: Record<string, unknown> = {
     altmountUrl: 'http://altmount.example', altmountPrepareTimeout: 120,
     play: {

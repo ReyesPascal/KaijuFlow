@@ -195,7 +195,7 @@ try {
       () => buildStreams({ allResults: [result], healthResults: new Map(), play: { sessionKey: 'sk-332', type: 'movie' }, now: Date.now() }));
     assert.equal(built.streams.length, 2, 'the Play entry above the one list entry');
     assert.match(new URL(built.streams[0].url).pathname, /\/play\/stream\/play-entry$/, 'the first entry is the Play entry');
-    assert.ok(built.fallbackGroupId, 'a list entry that fails walks on down the list');
+    assert.ok(built.regenerationGroupId, 'a list entry that fails walks on down the list');
   });
 
   await check('a deleted setting sent by an old page is not saved (#191, #226, #192, #228, #332)', async () => {
