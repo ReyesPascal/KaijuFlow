@@ -740,6 +740,29 @@ class NumberedReleaseTest(unittest.TestCase):
         o = self.judge(self.ONE_PIECE, '[SubsPlease] One Piece - 1178 (1080p) [A1B2C3D4].mkv', counted)
         self.assertEqual(o['outcome'], 'fail')
 
+    # The full check of 2026-12-02 (#464), its played line as KaijuFlow wrote it: TMDB numbers Rent-a-Girlfriend as one
+    # season of 60 (its "Seasons" group: S01E41 is the fourth cour's fifth episode, 12 + 12 + 12 + 5), TVDB has no
+    # absolute number for it, so KaijuFlow counted 41 from the seasons before it: none.
+    RENT_A_GIRLFRIEND = ['series', 'tt11448214:1:41', 'Rent-a-Girlfriend S01E41', 'anime', '2025-08-02']
+    RENT_NUMBERS = [{'names': ['Rent-A-Girlfriend', 'Kanojo, Okarishimasu', 'Rental Girlfriend', 'Kano Kari',
+                               "I'd Like to Borrow a Girlfriend", 'Kanojo, Okarishimasu 2', 'KanoKari 2',
+                               'Rental Girlfriend The Animation', 'Una novia de alquiler', 'Rental Girlfriend 2',
+                               'Dich Vu Thue Ban Gai', 'Ban gai, toi thue co', 'Dziewczyna do wynajecia', 'Kanojo',
+                               'Novia De Alquiler', 'Okarishimasu', 'Pacar Sewaan', "I'd like to Borrow a Girlfriend",
+                               'Kanokari'], 'episode': 41, 'numbering': 'absolute', 'counted': True}]
+
+    def test_a_first_seasons_episode_named_by_its_own_number_is_the_right_title_though_counted(self):
+        # Nothing was counted before a first season's episode, so its number is the episode's own (#464)
+        o = self.judge(self.RENT_A_GIRLFRIEND, '[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]', self.RENT_NUMBERS)
+        self.assertEqual((o['outcome'], o['why']), ('played', ''))
+
+    def test_a_first_seasons_episode_named_by_another_number_or_another_name_is_the_wrong_title(self):
+        for release in ('[SubsPlease] Kanojo, Okarishimasu - 40 (1080p) [0A1B2C3D]',  # the episode before
+                        '[SubsPlease] Kanojo mo Kanojo - 41 (1080p) [0A1B2C3D]'):  # a name not the title's
+            with self.subTest(release=release):
+                o = self.judge(self.RENT_A_GIRLFRIEND, release, self.RENT_NUMBERS)
+                self.assertEqual(o['outcome'], 'fail')
+
     def test_a_release_named_by_its_own_cours_name_and_number_is_the_right_title(self):
         own = [{'names': ['Sousou no Frieren 2nd Season'], 'episode': 5, 'numbering': 'own'}]
         o = self.judge(self.FRIEREN, '[SubsPlease] Sousou no Frieren 2nd Season - 05 (1080p) [E5F6A7B8].mkv', own)
