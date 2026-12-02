@@ -518,7 +518,7 @@ const scenarios = [
       w.tvdb.addShow(show, 'KaijuFlow Weekly Stage', episodes, { name: '주간 무대', language: 'kor' });
       const bare = { title: 'E02', link: w.indexer.nzbLink('KFBare-2'), size: 700 * 1024 ** 2 };
       const other = { title: '다른 쇼 E02 1080p WEB-DL', link: w.indexer.nzbLink('KFOther-2'), size: 1300 * 1024 ** 2 };
-      // KaijuFlow sends the name decomposed (stripDiacritics' NFD splits Hangul into its letters): offered in both forms.
+      // Offered composed, as KaijuFlow sends it (#412), and decomposed, so this rule is tested whichever form goes out.
       for (const q of ['주간 무대 E02', '주간 무대 E02'.normalize('NFD')]) w.indexer.offerByName(q, [bare, other]);
       const names = w.indexer.names.length;
       const streams = await w.list('series', `${show}:1:2`);
