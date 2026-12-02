@@ -93,8 +93,8 @@ One play's progress down a list: grabbing and checking Sources a few at a time f
 _Avoid_: pool loop, fallback walk, search (search finds the list; the walk checks it)
 
 **Regeneration**:
-A play coming back on another Source after an import failed (the played entry's own, or with Play a checked Source that AltMount refused), instead of ending. A Source skipped because its check failed costs no import, so skipping it is no Regeneration. A play that regenerated is counted as played, with its extra seconds in its title to video. It was called the fallback, upstream's Ultimate Fallback, until 2026-12-01: a rename only.
-_Avoid_: fallback, Ultimate Fallback, UF
+A play coming back on another Source after an import failed (the played entry's own, or with Play a checked Source that AltMount refused), instead of ending. A Source skipped because its check failed costs no import, so skipping it is no Regeneration. A play that regenerated is counted as played, with its extra seconds in its title to video. It was called the fallback, after upstream's name for it, until 2026-12-01: a rename only.
+_Avoid_: fallback, upstream's name for it, UF
 
 **Play context**:
 What a play of a list is for: the title's type, season, episode, aired date and episodes in season, and Play's session for it. Made once when the list is built and kept with the list, so a Head start, a press of Play and a played list entry all look for the same episode; a daily show's episode is found by its aired date whichever of them plays it (#246). It says what is wanted, not how the caches remember it.
