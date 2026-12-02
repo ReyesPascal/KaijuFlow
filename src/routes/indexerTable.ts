@@ -3,6 +3,7 @@
  * - GET  /table[?fresh=1]   the table (`getIndexerTable`), failing first, and the indexer proxy
  * - GET  /failing           how many are failing, for the sidebar (the kept checks; no new requests within a minute)
  * - POST /:name/switch {on} switch one on or off, saved at once
+ * - POST /:name/backup {on} make one a backup or not (#448), saved at once
  * - POST /:name/remove      remove one; the reply's `undo` token puts it back
  * - POST /restore {undo}    Undo
  * - POST /:name/update {url?, apiKey?}  a new address or key, saved only after a passing test search
@@ -16,7 +17,7 @@ import { runTestSearch, type FetchLike } from '../parsers/indexerTestSearch.js';
 import { userAgent } from '../userAgent.js';
 import { trackQuery } from '../statsTracker.js';
 import { normalizeNewznabUrl } from './indexers.js';
-import { getIndexerTable, proxyView, removeIndexer, restoreIndexer, saveTestedIndexer, switchIndexer, type Reply } from '../indexers/indexerTable.js';
+import { getIndexerTable, proxyView, removeIndexer, restoreIndexer, saveTestedIndexer, switchIndexer, markBackup, type Reply } from '../indexers/indexerTable.js';
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -70,6 +71,11 @@ export function createIndexerTableRoutes(deps: { proxyFetch: FetchLike }): Route
   router.post('/:name/switch', (req, res) => {
     if (typeof req.body?.on !== 'boolean') return res.status(400).json({ ok: false, message: 'Say on or off.' });
     send(res, switchIndexer(req.params.name, req.body.on));
+  });
+
+  router.post('/:name/backup', (req, res) => {
+    if (typeof req.body?.on !== 'boolean') return res.status(400).json({ ok: false, message: 'Say on or off.' });
+    send(res, markBackup(req.params.name, req.body.on));
   });
 
   router.post('/:name/remove', (req, res) => {

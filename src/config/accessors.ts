@@ -9,7 +9,7 @@
  *   env var > config.json > hardcoded default
  */
 
-import type { Config, SearchConfig, HealthCheckConfig, AutoPlayConfig, SyncedIndexer, PlayConfig, FilterConfig } from '../types.js';
+import type { Config, SearchConfig, HealthCheckConfig, AutoPlayConfig, PlayConfig, FilterConfig } from '../types.js';
 import { PREFER_DEFAULT } from './resultsSettings.js';
 import { DEFAULT_ENTRY_STYLE, type EntryStyle } from './entryStyle.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
@@ -51,9 +51,6 @@ export const config: Config = {
   },
   get indexers() {
     return configData.indexers;
-  },
-  get indexManager() {
-    return envEnum('INDEX_MANAGER', ['newznab', 'prowlarr', 'nzbhydra']) || configData.indexManager;
   },
   get altmountUrl() {
     return envStr('ALTMOUNT_URL') || configData.altmountUrl;
@@ -153,69 +150,9 @@ export const config: Config = {
   get entryStyle(): EntryStyle {
     return configData.entryStyle ?? DEFAULT_ENTRY_STYLE;
   },
-  get syncedIndexers(): SyncedIndexer[] {
-    return configData.syncedIndexers || [];
-  },
-  get prowlarrUrl() {
-    return envStr('PROWLARR_URL') || configData.prowlarrUrl;
-  },
-  get prowlarrApiKey() {
-    return envStr('PROWLARR_API_KEY') || configData.prowlarrApiKey;
-  },
-  get prowlarrTimeoutEnabled() {
-    return configData.prowlarrTimeoutEnabled ?? true;
-  },
-  get prowlarrTimeout() {
-    return configData.prowlarrTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
-  },
-  get nzbhydraUrl() {
-    return envStr('NZBHYDRA_URL') || configData.nzbhydraUrl;
-  },
-  get nzbhydraApiKey() {
-    return envStr('NZBHYDRA_API_KEY') || configData.nzbhydraApiKey;
-  },
-  get nzbhydraUsername() {
-    return envStr('NZBHYDRA_USERNAME') || configData.nzbhydraUsername || '';
-  },
-  get nzbhydraPassword() {
-    return envStr('NZBHYDRA_PASSWORD') || configData.nzbhydraPassword || '';
-  },
-  get nzbhydraTimeoutEnabled() {
-    return configData.nzbhydraTimeoutEnabled ?? true;
-  },
-  get nzbhydraTimeout() {
-    return configData.nzbhydraTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
-  },
-  get easynewsEnabled() {
-    return envBool('EASYNEWS_ENABLED') ?? configData.easynewsEnabled ?? false;
-  },
-  get easynewsUsername() {
-    return envStr('EASYNEWS_USERNAME') || configData.easynewsUsername || '';
-  },
-  get easynewsPassword() {
-    return envStr('EASYNEWS_PASSWORD') || configData.easynewsPassword || '';
-  },
-  get easynewsPagination() {
-    return configData.easynewsPagination || false;
-  },
-  get easynewsMaxPages() {
-    return configData.easynewsMaxPages || 3;
-  },
-  get easynewsTimeoutEnabled() {
-    return configData.easynewsTimeoutEnabled ?? true;
-  },
-  get easynewsTimeout() {
-    return configData.easynewsTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
-  },
   get searchTimeoutOverride() {
     const raw = envInt('SEARCH_TIMEOUT');
     return raw !== undefined ? Math.max(1, Math.min(45, raw)) : undefined;
-  },
-  get easynewsMode() {
-    return configData.easynewsMode || 'nzb';
-  },
-  get easynewsHealthCheck() {
-    return configData.easynewsHealthCheck ?? true;
   },
   get play(): PlayConfig {
     const saved = configData.play;

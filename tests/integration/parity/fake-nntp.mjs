@@ -161,6 +161,9 @@ export async function useFakeNews(configData, config) {
  */
 export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) {
   const state = { reads: [], stats: [], asks: [], drops: [], connections: [], open: 0, peak: 0 };
+  // The order the server saw its events in: an ask's `seq`, its `closedSeq` and a drop's `seq` come from one count, so
+  // two events in the same millisecond still have an order (`Date.now()` alone ties them, #354).
+  let seq = 0;
   const slowed = new Map(); // id prefix -> ms (Infinity: held, see `slow`)
   let held = []; // { id, reply } of asks held until their prefix is slowed less
   const dropped = new Map(); // id prefix -> BODY asks left to drop
@@ -177,7 +180,7 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
     const gone = () => {
       if (counted) { counted = false; state.open--; conn.closed = Date.now(); }
       sockets.delete(sock);
-      for (const a of mine) if (a.answered === null && a.closed === undefined) a.closed = Date.now();
+      for (const a of mine) if (a.answered === null && a.closed === undefined) { a.closed = Date.now(); a.closedSeq = ++seq; }
     };
     sock.on('end', gone); sock.on('close', gone); sock.on('error', () => {});
     // A news server stalled under load: the connection is open, its greeting never comes.
@@ -200,13 +203,13 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
           if (drop !== undefined) {
             const left = dropped.get(drop) - 1;
             if (left > 0) dropped.set(drop, left); else dropped.delete(drop);
-            state.drops.push({ id, at: Date.now() });
+            state.drops.push({ id, at: Date.now(), seq: ++seq });
             sock.destroy();
             return;
           }
           conn.asked++;
           if (isBody) state.reads.push(id); else state.stats.push(id);
-          const ask = { id, kind: isBody ? 'BODY' : 'STAT', conn: connIndex, asked: Date.now(), answered: null };
+          const ask = { id, kind: isBody ? 'BODY' : 'STAT', conn: connIndex, asked: Date.now(), seq: ++seq, answered: null };
           state.asks.push(ask);
           mine.push(ask);
           const reply = () => {

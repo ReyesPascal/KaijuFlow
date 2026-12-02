@@ -110,6 +110,31 @@ class ApplyJsonCopyTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.td, 'backups')))
 
 
+class ApplyBackupSwitchTest(unittest.TestCase):
+    """#448: an indexer's Backup switch, named by the indexer (`indexers[DrunkenSlug].backup`), set as the other settings."""
+
+    def test_one_named_indexer_gets_its_backup_switch_and_no_other(self):
+        td = make_copies(self)
+        expected = write_expected(self, [{'copies': ['kaijuflow'], 'settings': {'indexers[DrunkenSlug].backup': True}}])
+        code, text = apply(td, 'kaijuflow', expected)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(text.splitlines()[1:], ['KaijuFlow: indexers[DrunkenSlug].backup: added, true',
+                                                 'KaijuFlow: 1 setting changed in config/config.json.'])
+        data = json.loads(read(os.path.join(td, 'config/config.json')))
+        self.assertEqual([(i['name'], i.get('backup')) for i in data['indexers']], [('NinjaCentral', None), ('DrunkenSlug', True), ('altHUB', None)])
+        self.assertEqual(testbed.settings_report(td)['indexers']['kaijuflow'][1]['backup'], True)
+        self.assertIn('already holds the expected settings', apply(td, 'kaijuflow', expected)[1])
+
+    def test_an_indexer_the_copy_does_not_have_is_refused_and_nothing_is_written(self):
+        td = make_copies(self)
+        before = read(os.path.join(td, 'config/config.json'))
+        expected = write_expected(self, [{'copies': ['kaijuflow'], 'settings': {'indexers[Nobody].backup': True}}])
+        code, text = apply(td, 'kaijuflow', expected)
+        self.assertEqual(code, 1, text)
+        self.assertIn('has no indexer called Nobody', text)
+        self.assertEqual(read(os.path.join(td, 'config/config.json')), before)
+
+
 class ApplyYamlCopyTest(unittest.TestCase):
     """KaijuFlow's AltMount copy (config.yaml, four spaces a level): the way its settings change (spec #183, AltMount tuning)."""
 
@@ -147,7 +172,7 @@ class ApplyCommittedFileTest(unittest.TestCase):
         self.td = make_copies(self)
 
     def test_kaijuflow_with_its_head_start_off_gets_it_switched_on(self):
-        td = make_copies(self, kf_head_start=False, kf_rules=brainrun.load_expected_settings()[0]['settings'])
+        td = make_copies(self, kf_head_start=False, kf_rules=brainrun.load_expected_settings()[0]['settings'], backups=('drunkenslug',))
         code, text = apply(td, 'kaijuflow')
         self.assertEqual(code, 0, text)
         self.assertEqual(text.splitlines()[1:], ['KaijuFlow: play.whenToResolve: "on-tile-selection" -> "on-results"',
@@ -165,6 +190,8 @@ class ApplyCommittedFileTest(unittest.TestCase):
         code, text = run_command(cfg, FakeWorld(cfg, allowance=PLENTY))
         self.assertEqual(code, 0, text)
         self.assertEqual(testbed.settings_report(self.td)['caps']['kaijuflow'], 12)  # the rest of the copy still reads
+        # #369's full check runs with DrunkenSlug as the backup (owner's pick, 2026-12-02, #448)
+        self.assertEqual([r['name'] for r in testbed.settings_report(self.td)['indexers']['kaijuflow'] if r['backup']], ['DrunkenSlug'])
 
 
 if __name__ == '__main__':

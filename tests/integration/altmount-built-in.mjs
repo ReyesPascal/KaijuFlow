@@ -62,7 +62,7 @@ const step = async (id, fn) => { await fn(); report.results.push({ id, status: '
 const PROVIDER = { name: 'Synthetic News', host: 'news.synthetic.invalid', port: 563, useTLS: true, username: 'synthetic-user', password: 'synthetic-pass-1', enabled: true, type: 'pool' };
 
 try {
-  fs.writeFileSync(configFile, JSON.stringify({ indexManager: 'newznab', cacheEnabled: true, cacheTTL: 9000, indexers: [] }, null, 2));
+  fs.writeFileSync(configFile, JSON.stringify({ cacheEnabled: true, cacheTTL: 9000, indexers: [] }, null, 2));
   const amPort = await freePort();
   const AM = `http://127.0.0.1:${amPort}`;
   const fake = createAltmountSetupFake();

@@ -491,6 +491,17 @@ class SolvedTest(CaseWrites):
                          (1, f'refused: {self.id} is not concluded yet (open)\n'))
 
 
+
+class EntrySignsTest(unittest.TestCase):
+    def test_a_sign_quoted_from_another_checks_folder_names_that_check_not_the_occurrences(self):
+        log = {'occurrences': [{'n': 1, 'check': '2026-12-02T135955Z-full-check'}]}
+        own = {'occurrence': 1, 'file': 'steps.jsonl', 'text': 'did not finish preparing'}
+        other = dict(own, check='2026-12-02T161903Z-drill-down', file='peaks.json')
+        self.assertEqual(caselog._quote_line(log, own),
+                         '- `steps.jsonl`, 2026-12-02T135955Z-full-check: "did not finish preparing"')
+        self.assertEqual(caselog._quote_line(log, other),
+                         '- `peaks.json`, 2026-12-02T161903Z-drill-down: "did not finish preparing"')
+
 def put_json(path, data, **kw):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w') as f:

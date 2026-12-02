@@ -7,47 +7,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createFakeTvdb } from '../integration/parity/fake-tvdb.mjs';
+import { assertLayout } from './reply-layout.ts';
 
 interface Capture { status: number; body: unknown }
 const capture = (name: string): Capture => JSON.parse(readFileSync(new URL(`../fixtures/tvdb/${name}`, import.meta.url), 'utf8'));
-
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-/**
- * What every element of a captured array holds: the keys all of them have, each with its first non-null value (the
- * captured episodes are specials, some with airsBeforeSeason, some without).
- */
-function commonElement(items: unknown[]): unknown {
-  if (!items.every(isObject)) return items.find(v => v !== null) ?? null;
-  const keys = Object.keys(items[0]).filter(k => items.every(i => k in (i as Record<string, unknown>)));
-  return Object.fromEntries(keys.map(k => {
-    const values = items.map(i => (i as Record<string, unknown>)[k]);
-    return [k, values.every(Array.isArray) ? values.flat() : values.find(v => v !== null) ?? null];
-  }));
-}
-
-/**
- * The fake's reply has the captured reply's layout: the same keys at every level, and the same type for each value,
- * null matching any type (a field the capture or the fake has empty); every element of a fake array has the layout
- * of the captured array's elements.
- */
-function assertLayout(fake: unknown, real: unknown, at = 'body'): void {
-  if (fake === null || real === null) return;
-  if (Array.isArray(real)) {
-    assert.ok(Array.isArray(fake), `${at}: an array in TVDB's reply`);
-    if (real.length === 0) return;
-    const element = commonElement(real);
-    fake.forEach((v, i) => assertLayout(v, element, `${at}[${i}]`));
-    return;
-  }
-  if (isObject(real)) {
-    assert.ok(isObject(fake), `${at}: an object in TVDB's reply`);
-    assert.deepEqual(Object.keys(fake).sort(), Object.keys(real).sort(), `${at}: the fields of TVDB's reply`);
-    for (const k of Object.keys(real)) assertLayout(fake[k], real[k], `${at}.${k}`);
-    return;
-  }
-  assert.equal(typeof fake, typeof real, `${at}: a ${typeof real} in TVDB's reply`);
-}
 
 const servers: http.Server[] = [];
 const listen = async (handler: http.RequestListener) => {
@@ -101,4 +64,35 @@ test('a show\'s episodes: the real layout, links with total_items and page_size'
 
 test('the episodes of a series TVDB does not know: refused as TVDB refuses it', async () => {
   assertAnswersAs(await ask('/v4/series/1/episodes/default?page=0', { token }), 'tvdb-v4-series-unknown.json');
+});
+
+// Spec #369's 15 proof titles (#398): the fake answers each captured request with the capture itself (status and body,
+// trimmed as tests/fixtures/tvdb/README.md says), and names a request it holds no capture for when the show or film is
+// one of them.
+const proofTitles: Record<string, Capture> = JSON.parse(readFileSync(new URL('../fixtures/tvdb/proof-titles.json', import.meta.url), 'utf8'));
+const proof = await createFakeTvdb(listen, proofTitles);
+const proofToken = async () => {
+  const res = await fetch(`${proof.url}/v4/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apikey: proof.key }) });
+  return ((await res.json()) as { data: { token: string } }).data.token;
+};
+
+test('the proof titles: every captured request answers as captured', async () => {
+  const token = await proofToken();
+  const paths = Object.keys(proofTitles);
+  for (const kind of ['/v4/search/remoteid/', '/extended', '/translations/', '/episodes/default?page=']) {
+    assert.ok(paths.some(p => p.includes(kind)), `the captures hold ${kind}`);
+  }
+  for (const path of paths) {
+    const res = await fetch(`${proof.url}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    const { status, body: json } = proofTitles[path];
+    assert.equal(res.status, status, `${path}: TVDB's status`);
+    assert.deepEqual(await res.json(), json, path);
+  }
+});
+
+test('the proof titles: a request not captured for one of them is named, not answered', async () => {
+  const token = await proofToken();
+  const res = await fetch(`${proof.url}/v4/series/424536/episodes/official?page=0`, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(res.status, 500);
+  assert.match(((await res.json()) as { fake: string }).fake, /holds no \/v4\/series\/424536\/episodes\/official\?page=0 for series\/424536/);
 });

@@ -20,7 +20,7 @@ A4 matrix lives in tests/a4/cases.json. All cases are specified-not-run; expecte
 
 1. ISO-000 must pass first; after that test A4-HTTP-001/API JWT and manifest-key precedence; A4-SDK-002 real SDK getRouter route evaluation (both /stremio/:key and /:key), invalid key, dynamic resource/extra JSON patterns and CORS.
 2. A4-DELETE-003 checks GET and HEAD with a fake WebDAV DELETE counter, legal/illegal content paths, duplicate requests, concurrent requests, failed first DELETE and 30-second dedup. Explicitly observe whether HEAD ever triggers a state-changing GET handler.
-3. A4-AUTOSAVE-004 and A4-PROVIDER-005 check settings 300/500ms timers, concurrent/out-of-order responses, 400/413/500 failures, disk vs memory divergence, provider optimistic reorder, failed HTTP status and UI rollback behavior. A4-SYNC-006 checks immediate POST followed by debounced PUT on synced indexers.
+3. A4-AUTOSAVE-004 and A4-PROVIDER-005 check settings 300/500ms timers, concurrent/out-of-order responses, 400/413/500 failures, disk vs memory divergence, provider optimistic reorder, failed HTTP status and UI rollback behavior.
 4. A4-NNTP-007 and A4-ARCHIVE-008 use fabricated articles and NZBs to compare Smart/Fixed sampling, pool/backup behavior, nonresponse, missing article, yEnc/bad decode, archive inspection and cancellation.
 5. A4-RANGE-009 and A4-RECOVERY-010 verify WebDAV/NzbDAV 200/206/416, Content-Range/range forwarding, seek/cancel, ready/dead/pending caches, fallback/retry/timeouts and recovery with fail-closed egress.
 6. A4-PROXY-011 explores dynamic query destination handling only through fake allowlisted local endpoints and verifies that synthetic tests cannot egress.

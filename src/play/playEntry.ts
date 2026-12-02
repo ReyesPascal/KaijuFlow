@@ -29,6 +29,7 @@ import { checkSource, isHealthy, enabledHealthCheckProviders } from './playTimeC
 import { Walk, WALK_MAX_GRABS, type WalkDecision, type WalkEvent } from './walk.js';
 import { episodeOf, type PlayContext } from './playContext.js';
 import { sureFirst, videoProof } from '../parsers/searchFlow.js';
+import { failedFor } from './searchMemory.js';
 
 // ── Active session tracking ─────────────────────────────────────────
 
@@ -463,6 +464,7 @@ export async function playEntryFromCandidates(
         console.log(`${logPrefix}❌ Failed: ${(err as Error).message}`);
         console.log(`${tag} ❌ Prepare failed for ${name(index)}`);
         logPlayFailed(c.title, c.indexerName, err);
+        failedFor(play, c);
         post({ type: 'prepareFailed', index, badSource: isSourceFailure(err) });
       }
     };
@@ -542,6 +544,7 @@ export async function playEntryFromCandidates(
         case 'markDead': {
           // ADR 0004: a bad Source is remembered dead, so no later play grabs it again.
           const c = list[d.index];
+          failedFor(play, c); // and a way Search memory holds that found it is forgotten (#387)
           // A gone link, or a Source the check blocked, is bad for every episode: the mark is the Source's.
           if (d.cause === 'grab') remember({ source: c, play, dead: runOf(d.index).grabError!, everyEpisode: true });
           else if (d.cause === 'check') remember({ source: c, play, dead: sourceFailure('Health check: blocked'), everyEpisode: true });

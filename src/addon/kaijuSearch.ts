@@ -18,22 +18,38 @@ import type { IndexerCaps } from '../types.js';
 import { indexerContentKey } from './dedup.js';
 import { asRead } from '../config/capsMigration.js';
 import type { ReleaseSource } from '../play/types.js';
+import { originsOf, type OtherNames } from '../anime/otherNames.js';
 
 /** A way of asking an indexer: by one of its IDs, or by name (`text`, the searchers' own word for it). */
 export type SearchWay = 'imdb' | 'tmdb' | 'tvdb' | 'tvmaze' | 'text';
 /** Where a name the search asks by came from (#380): the title's main name, or the place that gave the other name
- *  (`kitsu`: the Kitsu title of the offline anime lists, when the stylized-title rule searched by another). */
-export type NameFrom = 'main' | 'cinemeta' | 'tvdb' | 'tmdb' | 'kitsu' | 'manami' | 'anilist' | 'native';
-/** How an episode was numbered in a name query: in its season (SxxEyy), counted straight through (absolute), or by
- *  its air date. */
-export type Numbering = 'season' | 'absolute' | 'date';
+ *  (`kitsu`: the Kitsu title of the offline anime lists, when the stylized-title rule searched by another;
+ *  `tmdb-original`, `tmdb-alternative`: a foreign title's original and alternative titles on TMDB, #386). */
+export type NameFrom = 'main' | 'cinemeta' | 'tvdb' | 'tmdb' | 'tmdb-original' | 'tmdb-alternative' | 'kitsu' | 'manami' | 'anilist' | 'native';
+/** How an episode was numbered in a name query: in its season (SxxEyy), counted straight through (absolute), by its
+ *  air date, or in an anime's own cour or season (`own`, the Anime-Lists offsets, #384). */
+export type Numbering = 'season' | 'absolute' | 'date' | 'own';
 /**
  * The exact way that found a Source (#380; spec #369 "Found-by gets finer"): `id:<kind>` (the ID it was asked by), or
- * `name:<from>` (a film by a name, with where that name came from), `name:<from>:<numbering>` (an episode). A bare
- * `name` is a name query whose way is not known (a result nothing tagged). The search step lines name each, so a check
- * report counts, per way, the played Sources only it found (tools/brain/quickcheck.py, way_rows).
+ * `name:<from>` (a film by a name, with where that name came from), `name:<from>:<numbering>` (an episode). An other
+ * name's way names the name too, after a space and in double quotes (#383: `name:manami:season "Frieren"`), so each
+ * other name of a title counts on its own; the main name's does not (`name:main:season`). A bare `name` is a name
+ * query whose way is not known (a result nothing tagged). The search step lines name each, so a check report counts,
+ * per way, the played Sources only it found (tools/brain/quickcheck.py, way_rows).
  */
-export type FoundBy = `id:${Exclude<SearchWay, 'text'>}` | `name:${NameFrom}` | `name:${NameFrom}:${Numbering}` | 'name';
+export type FoundBy = `id:${Exclude<SearchWay, 'text'>}` | NameWay | `${NameWay} "${string}"` | MemoryWay | 'name';
+/** A name way without the name: where the name came from, and an episode's numbering. */
+type NameWay = `name:${NameFrom}` | `name:${NameFrom}:${Numbering}`;
+/** The way Search memory remembered for the show (#387): its name's origin, its numbering and the name itself (the main
+ *  name's without it), in place of the name way of that one query, so a check report counts what Search memory found. */
+export type MemoryWay = `memory:${NameFrom}:${Numbering}` | `memory:${NameFrom}:${Numbering} "${string}"`;
+
+/** The way a show's played Source was found, as Search memory keeps it (GLOSSARY: Search memory, #387): the name (the
+ *  main one or another), where it came from and the episode's numbering. */
+export interface RememberedWay { name: string; from: NameFrom; numbering: Numbering }
+
+/** Whether Search memory's way found a Source. */
+export const isMemoryWay = (way: string): boolean => way.startsWith('memory:');
 
 /** Whether a way is by an ID (Search Flow's ID proof, #286). */
 export const isIdWay = (way: string): boolean => way.startsWith('id');
@@ -41,21 +57,58 @@ export const isIdWay = (way: string): boolean => way.startsWith('id');
 /** The way of asking by an ID. */
 export const idWay = (way: Exclude<SearchWay, 'text'>): FoundBy => `id:${way}`;
 
-/** The names a title's search asks by: its main name, and where each other name came from (the title lookup's). */
-interface Naming { main: string; origins: Record<string, NameFrom> }
+/** The names a title's search asks by: its main name, where each other name came from (the title lookup's), and the
+ *  way Search memory holds for the show (`remembered`; `asked` once a query asked it); and the searchers it asked
+ *  through (`asking`). */
+interface Naming { main: string; origins: Record<string, NameFrom>; remembered?: RememberedWay; asked: boolean; searchers: Answering[] }
 const naming = new AsyncLocalStorage<Naming>();
 
-/** Run a title's search with its names' origins known to `nameWay` inside it. */
-export function withNames<T>(ctx: { title: string; nameOrigins?: Record<string, NameFrom> }, fn: () => T): T {
-  return naming.run({ main: ctx.title, origins: ctx.nameOrigins ?? {} }, fn);
+/** A searcher, as Search memory asks it whether its requests were answered. */
+interface Answering { allAnswered(): boolean }
+
+/** What a title's search tells Search memory (#387): whether a query asked the remembered way, and whether every
+ *  request of the search was answered, so that the way finding nothing is a miss (r2-3: an indexer that timed out or
+ *  failed was not asked at all). */
+export interface MemoryAsked { asked: () => boolean; answered: () => boolean }
+
+/** Run a title's search with its names' origins, and the way Search memory holds for it, known to `nameWay` inside it.
+ *  `fn` is told whether a query asked the remembered way and whether every request was answered. */
+export function withNames<T>(ctx: { title: string; otherNames?: OtherNames; remembered?: RememberedWay }, fn: (memory: MemoryAsked) => T): T {
+  const store: Naming = { main: ctx.title, origins: originsOf(ctx.otherNames, ctx.title, ctx.remembered), remembered: ctx.remembered, asked: false, searchers: [] };
+  return naming.run(store, () => fn({ asked: () => store.asked, answered: () => store.searchers.every(s => s.allAnswered()) }));
+}
+
+/** A searcher this title's search asks through (`withNames`): whether its requests were answered counts for Search
+ *  memory's miss. Returns it. */
+export function asking<T extends Answering>(searcher: T): T {
+  naming.getStore()?.searchers.push(searcher);
+  return searcher;
 }
 
 /** The way of asking by `name` (and, for an episode, its numbering) in the current title's search: the main name is
- *  `main`, another name is named by where it came from; a name of unknown origin counts as the main name's. */
+ *  `main`, another name is named by where it came from and by itself (#383); a name of unknown origin counts as the
+ *  main name's. The way Search memory holds for the show is named `memory:` instead (#387). */
 export function nameWay(name: string, numbering?: Numbering): FoundBy {
   const n = naming.getStore();
-  const from: NameFrom = !n || name === n.main ? 'main' : n.origins[name] ?? 'main';
-  return numbering ? `name:${from}:${numbering}` : `name:${from}`;
+  const from: NameFrom | undefined = !n || name === n.main ? undefined : n.origins[name];
+  const m = n?.remembered;
+  if (n && m && numbering && m.numbering === numbering && (m.name === name || numbering === 'own')) {
+    n.asked = true;
+    return m.from === 'main' ? `memory:main:${numbering}` : `memory:${m.from}:${numbering} "${name}"`;
+  }
+  const way: NameWay = numbering ? `name:${from ?? 'main'}:${numbering}` : `name:${from ?? 'main'}`;
+  return from ? `${way} "${name}"` : way;
+}
+
+/** The way of asking by an anime's own cour's name in that cour's numbering (#384, its Manami name; a later season's
+ *  AniList name, #385), or Search memory's when it remembered that numbering for the show (#387). */
+export function ownCourWay(name: string, from: 'manami' | 'anilist' = 'manami'): FoundBy {
+  const n = naming.getStore();
+  if (n?.remembered?.numbering === 'own') {
+    n.asked = true;
+    return `memory:${n.remembered.from}:own "${name}"`;
+  }
+  return `name:${from}:own "${name}"`;
 }
 
 /** Ways in their order on a Source: ID ways first, then name ways, each kept in the order found. */
@@ -91,7 +144,7 @@ export const foundByName = <T extends object>(results: T[], name: string, number
 /**
  * Merge the answers of every way: a Source (one indexer's release) found more than once is listed once, at its first
  * place, with every way that found it (`foundBy`, ID ways before name ways). It is known by its NZB link or by its name, size
- * and post date (`indexerContentKey`): Prowlarr's ID and name searches hand out different links for one release. A
+ * and post date (`indexerContentKey`): an indexer's ID and name searches can hand out different links for one release. A
  * result no way tagged was found by name (a pack or fallback query).
  */
 export function mergeFound<T extends { link?: string; title?: string; size?: number; pubDate?: string; indexerName?: string; foundBy?: FoundBy[] }>(
@@ -118,7 +171,7 @@ export function mergeFound<T extends { link?: string; title?: string; size?: num
 
 // --------------------------------------------------------------------------- Releases (#299)
 
-/** A Release's name as it is matched: lower case, with spaces, `.`, `-` and `_` removed (NZBHydra2's key). */
+/** A Release's name as it is matched: lower case, with spaces, `.`, `-` and `_` removed. */
 export const releaseNameKey = (title: string | undefined): string => (title ?? '').toLowerCase().replace(/[\s._-]+/g, '');
 
 /** Two sizes of one upload: both known and at most 1 % apart (of the larger). */
@@ -158,8 +211,9 @@ export function mergeReleases<T extends { title?: string; size?: number; indexer
 
 // --------------------------------------------------------------------------- the dev switch's search lines (#285)
 
-/** One indexer as a search asked it: its name, and the IDs it was asked by (none when it was asked by name only). */
-export interface AskedIndexer { source: string; ids: SearchWay[] }
+/** One indexer as a search asked it: its name, the IDs it was asked by (none when it was asked by name only), and
+ *  `byName` false when it was asked by no name (a title with no Latin name). */
+export interface AskedIndexer { source: string; ids: SearchWay[]; byName?: false }
 
 type Marked = { title: string; size?: number; flow: 'sure' | 'maybe'; flowWhy: string; proof?: string; indexerName?: string; foundBy?: FoundBy[] };
 
@@ -174,14 +228,14 @@ const entry = (r: Marked) => ({ release: r.title, ...(r.size ? { size: r.size } 
  * (`results`; a kept one with its size). One line per ID asked, even when it found nothing, and one per name way that
  * found something. What the indexer's name filter dropped (`droppedBy`) goes on a plain `name` line, as which name's
  * query brought it is not known; that line is written too when no name way found anything, so an indexer asked by
- * name always has one. `marked` is the search's merged results marked by Search Flow; key '' of `dropped` is a query to
- * several indexers at once, put on a name line of `several`, the index manager. Names and numbers only: no URL or key.
+ * name always has one. `marked` is the search's merged results marked by Search Flow. Names and numbers only: no URL
+ * or key.
  */
 export function logSearchLines(
   log: (fields: Record<string, unknown>) => void,
-  asked: AskedIndexer[], marked: Marked[], dropped: Map<string, Map<string, string>>, several: string,
+  asked: AskedIndexer[], marked: Marked[], dropped: Map<string, Map<string, string>>,
 ): void {
-  for (const { source, ids } of asked) {
+  for (const { source, ids, byName } of asked) {
     const mine = marked.filter(r => r.indexerName === source);
     const waysOfR = (r: Marked): FoundBy[] => (r.foundBy?.length ? r.foundBy : ['name']);
     for (const id of ids) {
@@ -194,10 +248,8 @@ export function logSearchLines(
     const plain = mine.filter(r => waysOfR(r).includes('name'));
     const keptAny = new Set(mine.map(r => r.title)); // a release one query dropped and another kept stayed
     const drops = new Map([...(dropped.get(source) ?? [])].filter(([release]) => !keptAny.has(release)));
-    if (plain.length > 0 || drops.size > 0 || named.length === 0) line(log, source, 'name', ['name'], plain, drops);
+    if (plain.length > 0 || drops.size > 0 || (named.length === 0 && byName !== false)) line(log, source, 'name', ['name'], plain, drops);
   }
-  const shared = dropped.get('');
-  if (shared && shared.size > 0) line(log, several, 'name', ['name'], [], shared);
 }
 
 function line(log: (fields: Record<string, unknown>) => void, source: string, way: FoundBy, asked: string[], kept: Marked[], dropped: Map<string, string>): void {

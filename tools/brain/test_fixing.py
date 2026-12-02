@@ -39,17 +39,18 @@ class FakeTracker:
     Like GitHub, it refuses a ticket with no title or no body."""
 
     def __init__(self, open_tickets=()):
-        self.open, self.filed, self.next = list(open_tickets), [], 301
+        self.open, self.filed, self.next, self.labels = list(open_tickets), [], 301, []
 
     def find(self, text):
         return next((ref for ref, title in self.open if text in title), None)
 
-    def file(self, title, body):
+    def file(self, title, body, label=fixing.LABEL):
         if not title.strip() or not body.strip():
             raise RuntimeError('title and body are required')
         ref = f'#{self.next}'
         self.next += 1
         self.filed.append((ref, title, body))
+        self.labels.append(label)
         self.open.append((ref, title))
         return ref, None
 
@@ -167,6 +168,34 @@ class ProvedKaijuFlowCauseTest(unittest.TestCase):
         report = '\n'.join(diagnosis.report_section(summary))
         self.assertIn('- unscramble-read-error (KaijuFlow): fix ticket text written, not filed (a dry run): '
                       '`fix-tickets/unscramble-read-error.md`.', report)
+
+
+class OwnersDecisionTest(unittest.TestCase):
+    """#477: a title proved posted under its native name, which KaijuFlow never asks by (rules.md "Names are searched
+    in Latin letters only"), files a ticket for the owner to decide, not a fix for an agent to build."""
+
+    def test_a_proved_native_name_post_files_a_ready_for_human_reconsider_ticket(self):
+        book = casebook_copy(self)
+        root = tempdir(self)
+        run_dir = os.path.join(root, '2026-12-02T200000Z-quick-check')
+        os.makedirs(run_dir)
+        meta = {'label': 'KaijuFlow Weekly Chorus S01E02', 'title': ['series', 'tt0412001:1:2', 'KaijuFlow Weekly Chorus S01E02'],
+                't_start': '2026-12-02T20:00:00Z', 'commit': 'abcdef1'}
+        clue = {'clue': 'posted-under-native-name', 'answer': 'yes', 'wanted': 'yes',
+                'facts': ['nc: 주간 합창.S01E02.1080p.WEB-DL-KFKR (category TV, 5040; 1.0 GB)']}
+        plays = [{'evidence': 'evidence/01-weekly-chorus', 'meta': meta, 'diagnosis': {'failures': [
+            {'release': None, 'kind': 'nothing to play', 'leads': [{'id': 'posted-under-native-name', 'result': 'proved', 'clues': [clue]}]}]}}]
+        tracker = FakeTracker()
+        [row] = fixing.after_check(run_dir, plays, book, tracker)
+        [(ref, title, body)] = tracker.filed
+        self.assertEqual(title, 'Reconsider Latin-only: KaijuFlow Weekly Chorus S01E02 is posted under its native name '
+                                '(Casebook posted-under-native-name)')
+        self.assertEqual(tracker.labels, ['ready-for-human'])
+        self.assertIn('`ready-for-human`', body)
+        self.assertNotIn('ready-for-agent', body)
+        self.assertIn('nothing in KaijuFlow changes until the owner says yes', body)
+        self.assertIn('`posted-under-native-name` answered yes (wanted yes): nc: 주간 합창.S01E02', body)
+        self.assertEqual(row['ticket']['filed'], ref)
 
 
 class NotOursTest(unittest.TestCase):

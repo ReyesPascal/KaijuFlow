@@ -52,7 +52,7 @@ const SECRET = 'synthetic-secret';
 const user = { id: 'u1', username: 'synthetic', passwordHash: 'x', manifests: [{ id: 'synthetic-manifest', name: 'Main', createdAt: '2026-11-30T00:00:00Z' }], createdAt: '2026-11-30T00:00:00Z' };
 // An old config: the User-Agent page's four values, and the search cache switched off.
 const OLD_USER_AGENTS = { indexerSearch: 'Custom-Search/1.0', nzbDownload: 'Custom-Nzb/1.0', webdavOperations: 'Custom-Dav/1.0', general: 'Custom/1.0' };
-const writeConfig = indexerPort => fs.writeFileSync(configFile, JSON.stringify({ indexManager: 'newznab', cacheEnabled: false, cacheTTL: 0,
+const writeConfig = indexerPort => fs.writeFileSync(configFile, JSON.stringify({ cacheEnabled: false, cacheTTL: 0,
   userAgents: OLD_USER_AGENTS, indexers: [{ name: 'Fake', url: `http://127.0.0.1:${indexerPort}/api`, apiKey: 'synthetic-indexer-key', enabled: true }] }, null, 2));
 try {
   const indexerPort = await listen((req, res) => {

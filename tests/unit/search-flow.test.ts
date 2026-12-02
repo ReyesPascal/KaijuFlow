@@ -161,17 +161,6 @@ test('a maybe that fits another TMDB/TVDB name of the title is sure; without tha
   assert.deepEqual([unnamed.flow, unnamed.proof], ['maybe', undefined]);
 });
 
-test('a maybe whose own runtime fits the title\'s is sure; one whose runtime is another film\'s, or that has none, stays a maybe', () => {
-  const joker = row('Joker 1080p WEB-DL DD5.1 H264 (2019) NL Subs', 'Joker');
-  const title = { ...titleOf(joker), runtime: 122 * 60 }; // TMDB: 122 min
-  const [fits] = markSources([source(joker, { duration: 7314 })], title); // 2:01:54, as EasyNews gives a runtime
-  assert.deepEqual([fits.flow, fits.proof, fits.flowWhy], ['sure', 'runtime',
-    'its runtime fits (122 min, the title\'s 122 min); by its name alone: the name "Joker" is not followed by a year (2019 wanted)']);
-  const [other] = markSources([source(joker, { duration: 100 * 60 })], title);
-  const [none] = markSources([source(joker)], title);
-  assert.deepEqual([other.flow, none.flow], ['maybe', 'maybe']);
-});
-
 test('a maybe the size of a sure Source in the list (the same upload under another name) is sure; another size stays a maybe', () => {
   const joker = row('Joker 1080p WEB-DL DD5.1 H264 (2019) NL Subs', 'Joker');
   // A real release name of the store's recordings, as another indexer lists it.

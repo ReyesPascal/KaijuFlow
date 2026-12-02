@@ -451,7 +451,7 @@
       "kind": "fail",
       "step": "search",
       "whose": "KaijuFlow",
-      "status": "fix in progress",
+      "status": "reopened",
       "match": [
         {
           "rules": 2,
@@ -503,6 +503,54 @@
       "occurrences": 1,
       "first_seen": "2026-11-23",
       "last_seen": "2026-11-23"
+    },
+    {
+      "id": "posted-under-native-name",
+      "file": "posted-under-native-name.md",
+      "title": "A title is posted under its native-script name, which KaijuFlow never asks by",
+      "kind": "nothing to play",
+      "step": "search",
+      "whose": "KaijuFlow",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "nothing to play | * | *"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "posted-under-native-name",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 0,
+      "first_seen": null,
+      "last_seen": null
+    },
+    {
+      "id": "provider-slow-fast-fail-stats",
+      "file": "provider-slow-fast-fail-stats.md",
+      "title": "The provider answered AltMount's fast-fail STATs slowly for a moment, so a good Source's import outran KaijuFlow's 15 s budget",
+      "kind": "regeneration",
+      "step": "import_wait",
+      "whose": "Usenet",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "regeneration | first_byte ok | -"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "altmount-import-stalled-on-stats",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 1,
+      "first_seen": "2026-12-02",
+      "last_seen": "2026-12-02"
     },
     {
       "id": "recording-missing-requests",

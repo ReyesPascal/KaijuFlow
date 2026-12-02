@@ -20,6 +20,7 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
+import kaijuflow_code  # noqa: E402
 
 YES, NO, CANT = 'yes', 'no', "can't tell"
 ANSWERS = (YES, NO, CANT)
@@ -442,6 +443,72 @@ def altmount_refused_import(evidence, failure):
     return YES, facts + item['reasons']
 
 
+STAT_STALL = ('msg="Retrying inconclusive fast-fail STATs"', 'msg="Fast-fail release probe proceeding with unverified stragglers"')
+IMPORT_ENDS = ('Successfully processed queue item', 'Processing failed', 'Item failed')
+PROCESSING = 'msg="Processing file"'
+
+
+def _gave_up_on(evidence, failure):
+    """The Sources whose import KaijuFlow gave up on (a failed import_wait), each with its last such line: the failure's
+    own Source, or for a failure that names none (a Regeneration) every one of the play's."""
+    failed = [s for s in evidence.steps if s.get('step') == 'import_wait' and not s.get('ok') and s.get('title')]
+    if failure.get('release'):
+        failed = [s for s in failed if s['title'] == failure['release']]
+    return list({s['title']: s for s in failed}.items())
+
+
+def _stalled(evidence, release, gave_up):
+    """(answer, facts) for one Source KaijuFlow gave up on at its import_wait line `gave_up`."""
+    end_t = br.parse_ts(gave_up['t'])
+    start_t = end_t - datetime.timedelta(milliseconds=(gave_up.get('ms') or 0) + 1000)
+    lines = evidence.am_lines
+    queued = [i for i, line in enumerate(lines) if QUEUED in line and release + '.nzb' in line
+              and _ts(line) is not None and start_t <= _ts(line) <= end_t]
+    if not queued:
+        return CANT, [step_text(gave_up), f"AltMount's log has no queue line for {release} before KaijuFlow gave up"]
+    at = queued[-1]
+    qid = QUEUE_ID.search(lines[at]).group(1)
+    stall, end, probing = [], None, True
+    for line in lines[at + 1:]:
+        q, msg = QUEUE_ID.search(line), (MSG.search(line) or [None, ''])[1]
+        if q and q.group(1) == qid and msg in IMPORT_ENDS:
+            end = line
+            break
+        if QUEUED in line or (PROCESSING in line and release + '.nzb' in line):
+            probing = False  # its probe is over, or another item's STATs may follow: none after this are its own
+        if probing and any(m in line for m in STAT_STALL):
+            stall.append(line)
+    facts = [step_text(gave_up), lines[at]]
+    if end is None:
+        return CANT, facts + [f"AltMount's log has no end for queue item {qid}"]
+    if 'Successfully processed queue item' not in end:
+        e = ERROR_FIELD.search(end)
+        return NO, facts + [end, 'AltMount refused the import' + (f': {e.group(1)}' if e else '')]
+    late = (_ts(end) - end_t).total_seconds()
+    took = (_ts(end) - _ts(lines[at])).total_seconds()
+    if late <= 0:
+        return NO, facts + [end, f'AltMount finished {-late:.1f} s before KaijuFlow gave up: not a slow import']
+    if not stall:
+        return NO, facts + [end, f'queued {took:.1f} s in all, {late:.1f} s after KaijuFlow gave up, with no fast-fail '
+                                 "STAT retry or unverified straggler in its probe: slow for another reason"]
+    return YES, facts + stall[:2] + [end, f'AltMount finished {late:.1f} s after KaijuFlow gave up (queued {took:.1f} s '
+                                          f'in all); its fast-fail STATs waited on the provider ({br.plural(len(stall), "line")})']
+
+
+@clue('altmount-import-stalled-on-stats', "Did AltMount's import of a Source KaijuFlow gave up on (its import_wait "
+      'timed out) stall in its fast-fail STATs, the provider slow to answer, and finish after KaijuFlow gave up?')
+def altmount_import_stalled_on_stats(evidence, failure):
+    sources = _gave_up_on(evidence, failure)
+    if not sources:
+        who = failure.get('release') or 'the play'
+        return CANT, [f'no failed import_wait line for {who}: KaijuFlow gave up on no import']
+    answers = [(release, *_stalled(evidence, release, line)) for release, line in sources]
+    for want in (YES, NO):
+        hit = next((a for a in answers if a[1] == want), None)
+        if hit:
+            return want, hit[2]
+    return CANT, answers[-1][2]
+
 NO_EPISODE = 'msg="No media file in Stremio release matched the requested episode"'
 # slog quotes a value only when it holds a space, = or " (then with Go's escapes): `available_files=[a.mkv]` for one file
 WANTED = re.compile(r'\bseason=(\d+) episode=(\d+) available_files=("(?:[^"\\]|\\.)*"|\[[^\]]*\])')
@@ -569,9 +636,9 @@ def _episode_runs(named):
     return ', '.join(_ep(s, a) if a == b else f'{_ep(s, a)} to {_ep(s, b)}' for s, a, b in runs)
 
 
-@clue('pack-lacks-episode', "Did AltMount find no file for the requested episode because none of the release's files "
-      'is that episode, in any naming?')
-def pack_lacks_episode(evidence, failure):
+def _no_episode_said(evidence, failure):
+    """{'line': AltMount's last no-match line for the failure's Source, 'want': the (season, episode) it was asked,
+    'files': the files it listed}, or the (answer, facts) to give when there is no such line to read."""
     release = failure.get('release')
     if not release:
         return CANT, ['the failure names no Source, so no AltMount import is tied to it']
@@ -590,7 +657,16 @@ def pack_lacks_episode(evidence, failure):
     asked = WANTED.search(line)
     if not asked:
         return CANT, [line, "AltMount's line gives no season and episode or no available_files to read"]
-    want, files = (int(asked.group(1)), int(asked.group(2))), available_files(asked.group(3))
+    return {'line': line, 'want': (int(asked.group(1)), int(asked.group(2))), 'files': available_files(asked.group(3))}
+
+
+@clue('pack-lacks-episode', "Did AltMount find no file for the requested episode because none of the release's files "
+      'is that episode, in any naming?')
+def pack_lacks_episode(evidence, failure):
+    said = _no_episode_said(evidence, failure)
+    if not isinstance(said, dict):
+        return said
+    line, want, files = said['line'], said['want'], said['files']
     named = {name: episodes_named(name) for name in files}
     hits = [(name, eps[want]) for name, eps in named.items() if want in eps]
     if hits:
@@ -604,6 +680,46 @@ def pack_lacks_episode(evidence, failure):
     if bare:
         they += f', and {bare} name{"s" if bare == 1 else ""} no episode'
     return YES, [line, f"none of AltMount's {_files(len(files))} names {_ep(*want)}; {they}"]
+
+
+VIDEO = re.compile(rf'\.{MEDIA}$', re.I)
+PASS_RULE = 'health/altmountPassRule'  # KaijuFlow's port of AltMount v0.4.0's matcher, and its pack rule (#346)
+
+
+@clue('check-passed-episode-not-in-pack', "Did the Play-time check pass a Source in which no video file is one AltMount's "
+      'matcher reads as the requested episode (a single file of many episodes, or only extras), not named SSEE?')
+def check_passed_episode_not_in_pack(evidence, failure):
+    """KaijuFlow's (#287, Case log check-miss-import-wait-f98e6990): whyPackLacksEpisode (src/health/altmountPassRule.ts,
+    #346) refuses a pack only when two or more of its videos name other episodes of the season, so a release of one
+    video (Star.Wars.Clone.Wars.S01E01-E10...mkv, read as episodes 1 and 10) or of videos that name no episode (only the
+    NCOP and NCED extras) passes the check, and AltMount then finds no file for the episode. A file named SSEE (S0407)
+    is the other cause, AltMount's (altmount-episode-name-unread), and answers no here. KaijuFlow's own
+    altMountReadsEpisode and whyPackLacksEpisode answer, run by kaijuflow_code (ADR 0015: no Python copy)."""
+    passed = [s for s in _check_lines(evidence, failure.get('release')) if s.get('ok')]
+    if not passed:
+        return NO, [f"the Play-time check did not pass {failure.get('release')}"]
+    said = _no_episode_said(evidence, failure)
+    if not isinstance(said, dict):
+        return said
+    line, (season, episode), files = said['line'], said['want'], said['files']
+    facts = [step_text(passed[-1]), line]
+    videos = [f for f in files if VIDEO.search(f)]
+    if not videos:
+        return CANT, facts + [f"none of AltMount's {_files(len(files))} is a video"]
+    names = [v.rsplit('/', 1)[-1] for v in videos]
+    reads = kaijuflow_code.call(PASS_RULE, 'altMountReadsEpisode', [[n, season, episode] for n in names])
+    read = next((v for v, yes in zip(videos, reads) if yes), None)
+    if read:
+        return NO, facts + [f"AltMount's matcher reads {read} as {_ep(season, episode)}, so it was not the file names"]
+    ssee = no_e_file(videos, season, episode)
+    if ssee:
+        return NO, facts + [f'{ssee} names {_ep(season, episode)} with no E: the SSEE cause, AltMount\'s']
+    [lacks] = kaijuflow_code.call(PASS_RULE, 'whyPackLacksEpisode', [[names, season, episode]])
+    if lacks:
+        return NO, facts + [f"{_files(len(videos))}: {lacks}; a pack of other episodes, which the pass rule refuses since "
+                            '#346, not one of its escapes']
+    return YES, facts + [f"none of the {br.plural(len(videos), 'video')} AltMount listed is read by its "
+                         f"matcher as {_ep(season, episode)}: {', '.join(videos)}"]
 
 
 # --------------------------------------------------------------------------- live read-only Clues (#284)
@@ -1042,3 +1158,113 @@ def search_missed_yearless_release(evidence, failure, search):
     if trouble or partial:
         return CANT, facts + partial + trouble
     return NO, facts + ['no hit is a release of the film the play\'s answers did not hold']
+
+
+def native_names(evidence):
+    """The native-script names the title lookup knew for the play's title (rules.md "Names are searched in Latin letters
+    only": never asked), as KaijuFlow's search line tagged them (`other_names`, from `native`); None when the play wrote
+    no such line (its dev switch off, or a KaijuFlow before #369's fix-up 3)."""
+    said = [s.get('other_names') for s in evidence.steps if s.get('step') == 'search' and 'other_names' in s]
+    if not said:
+        return None
+    return list(dict.fromkeys(n['name'] for names in said for n in names or [] if n.get('from') == 'native' and n.get('name')))
+
+
+def native_release_of(release, native, label):
+    """Whether the release `release`, posted under the native name, is the play's episode by Nigella's rules: the
+    native name whole in its name (composed, case aside), followed by its season and episode marker (a year may stand
+    between), the label's (`S01E02`) or a pack of its season; (ok, why)."""
+    import quickcheck  # the judge's own reading of a release's markers (it imports this module)
+    m = quickcheck.EPISODE_LABEL.match(label or '')
+    if not m:
+        return False, 'not an episode'
+    fold = lambda s: unicodedata.normalize('NFC', s).casefold()  # noqa: E731
+    at = re.search(r'(?<!\w)' + re.escape(fold(native)) + r'(?!\w)', re.sub(r'[._]', ' ', fold(release)))
+    if not at:
+        return False, 'not the native name'
+    after = quickcheck.words(re.sub(r'[._]', ' ', fold(release))[at.end():])
+    after = after[1:] if after and re.fullmatch(r'(19|20)\d\d', after[0]) else after  # a year may stand between
+    if not after or not re.fullmatch(r's\d{1,3}(e\d{1,4})*|\d{1,2}x\d{2,3}', after[0]):
+        return False, 'the native name not followed by a season or episode'
+    season, episode = int(m.group(2)), int(m.group(3))
+    episodes, seasons = quickcheck._markers(after)
+    if (season, episode) in episodes or (not episodes and season in seasons):
+        return True, ''
+    return False, 'another episode or no episode marker'
+
+
+@live_search_clue('posted-under-native-name',
+                  'Did a search by the native name, which KaijuFlow never asks by, find a release of the right episode '
+                  "that the play's own searches did not?")
+def posted_under_native_name(evidence, failure, search):
+    """One `t=search&q=<native name>` (composed, NFC; no category, up to SEARCH_LIMIT results) of each indexer the
+    play's own searches asked, for each native-script name the title lookup knew (#477, the Latin-only grilling of
+    2026-12-02). Yes when a hit is the play's episode (native_release_of) that none of the play's kept answers holds;
+    no when the title has no native name, or no such hit is in answers read whole; can't tell when an indexer answered
+    with an error or its limit, when an answer was read only in part and held none, or when the play wrote no line of
+    its other names. An episode's play only: a film's matching is another question."""
+    if failure.get('release') or failure.get('kind') != NOTHING:
+        return CANT, [f"the failure is a {failure.get('kind')}, not a play with nothing to play"]
+    meta = evidence.meta
+    kind, label = (meta.get('title') or [None, None, None])[0], (meta.get('title') or [None, None, ''])[2]
+    if kind != 'series':
+        return CANT, [f'{label} is not an episode: only an episode is asked about']
+    natives = native_names(evidence)
+    if natives is None:
+        return CANT, ["the play's search wrote no line of the title's other names, so its native names are not known"]
+    if not natives:
+        return NO, ['the title lookup knew no native-script name for it, so it cannot be posted under one']
+    own = play_searches(evidence)
+    slugs = list(dict.fromkeys(slug for slug, _, _ in own))
+    if not slugs:
+        return CANT, ['the play sent the stand-in no search, so no indexer is known to ask']
+    kept, unkept = set(), []
+    for slug, params, status in own:
+        body = kept_answer(evidence, slug, params)
+        if body is None and status == 200:
+            unkept.append(slug)
+        elif body is not None:
+            kept |= {(slug, h['title']) for h in hits(body)}
+    facts = [f"searched {', '.join(slugs)} by {', '.join(natives)} (composed; no category, up to {SEARCH_LIMIT} hits)"]
+    found, trouble, partial, other = [], [], [], {}
+    import indexer_standin  # the stand-in's own reading of a limit and an error answer
+    for native in natives:
+        q = unicodedata.normalize('NFC', native)
+        for slug in slugs:
+            got = search(slug, {'t': 'search', 'q': q, 'extended': '1', 'limit': str(SEARCH_LIMIT)})
+            if got is None:
+                trouble.append(f'{slug} did not answer')
+                continue
+            status, body = got
+            if indexer_standin.is_limit(status, body):
+                trouble.append(f'{slug} says its limit is reached ({status})')
+                continue
+            if status != 200 or indexer_standin.has_error(body):
+                trouble.append(f'{slug} answered {status} with an error')
+                continue
+            items, total = hits(body), TOTAL.search(body)
+            mine = 0
+            for h in items:
+                ok, why = native_release_of(h['title'], q, label)
+                if not ok:
+                    other[why] = other.get(why, 0) + 1
+                    continue
+                mine += 1
+                if (slug, h['title']) not in kept and (slug, h) not in found:
+                    found.append((slug, h))
+            if total and int(total.group(1)) > len(items):
+                partial.append(f'{slug}: {len(items)} of its {int(total.group(1))} hits for {q} were read, so a missed '
+                               'release may be among the rest')
+            facts.append(f'{slug}: {len(items)} hits for {q}, {mine} of them {label}')
+    if other:
+        facts.append('not counted: ' + ', '.join(f'{n} {why}' for why, n in sorted(other.items(), key=lambda x: -x[1])))
+    shown = [f"{slug}: {h['title']} (category {', '.join(h['categories']) or 'not given'}; {_gb(h['size'])})"
+             for slug, h in found[:HITS_SHOWN]]
+    if found and not [s for s in unkept if s in {x for x, _ in found}]:
+        return YES, facts + [f"{br.plural(len(found), 'release name')} of {label} posted under its "
+                             "native name that the play's answers did not hold"] + shown
+    if found:
+        return CANT, facts + shown + [f"the play's answer from {s} was not kept, so it may hold them" for s in unkept[:3]]
+    if trouble or partial:
+        return CANT, facts + partial + trouble
+    return NO, facts + [f'no hit is {label} posted under its native name']

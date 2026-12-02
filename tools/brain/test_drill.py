@@ -203,8 +203,9 @@ class ReopenedTest(unittest.TestCase):
         [mark] = json.loads(read(folder, diagnosis.STORED))['drill']['marks']
         self.assertEqual(mark['result'], 'reopened')
         self.assertEqual([r['result'] for r in mark['recipe']], ["can't tell"])  # not this cause, and not a clean play
-        self.assertTrue(mark['why'].startswith('a new failure appeared: the play: new: no Casebook entry matches'),
-                        mark['why'])
+        # the play, as no proved entry: a new one, or suspected (posted-under-native-name, #477, matches any nothing to play
+        # and cannot tell on a capture that predates the other names' step line)
+        self.assertRegex(mark['why'], r'^a new failure appeared: the play: (new: no Casebook entry matches|suspected: )')
         diagnosis.record(folder, self.book)
         self.assertEqual(entry(self.book, 'unscramble-read-error')[0]['status'], 'reopened')
 
@@ -248,7 +249,7 @@ class AcceptsNothingToPlayTest(unittest.TestCase):
         self.assertEqual((marks['unscramble-read-error']['result'], marks['unscramble-read-error']['why']),
                          ('proved fixed', why))
         self.assertEqual(marks[self.OTHER]['result'], 'reopened')  # today's behaviour, for an entry without the field
-        self.assertTrue(marks[self.OTHER]['why'].startswith('a new failure appeared: the play: new: no Casebook entry matches'))
+        self.assertRegex(marks[self.OTHER]['why'], r'^a new failure appeared: the play: (new: no Casebook entry matches|suspected: )')
         self.assertIn(f'- unscramble-read-error: proved fixed: {why}.', read(self.folder, 'report.md'))
 
         diagnosis.record(self.folder, self.book)

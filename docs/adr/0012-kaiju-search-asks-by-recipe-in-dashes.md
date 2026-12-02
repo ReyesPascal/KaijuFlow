@@ -24,3 +24,14 @@ The owner's words: "how am I supposed to know? Because the results didn't really
 - **A way is cut only on evidence:** about 150 titles of its soup with no earn. Until then a quiet way moves to a later dash.
 - **Checks always ask every way and keep every search answer.** They pick titles to fill the soups that are least settled.
 - **Six named cooks compete in Bake-offs:** Jasmine, Rahul, Janusz, Reno, Reyes and Casper are agents, each with a memory. A recipe is championed as a Star Baker (better) or a Money Maker (cheaper). A Soggy Bottom loses to the champion.
+
+## Note, 2026-12-02: the words were renamed
+
+This ADR keeps the words it was decided in. The owner renamed them in the grilling `~/kaijuflow-notes/grill-arch-c23.md` (answers 22–46); GLOSSARY.md holds the new ones:
+
+- way → **Ingredient**; dash → **Pinch**; soup → **Cake**;
+- champion, championed → **Trophied** (said of a cake's recipe in the Cookbook); Star Baker → **Showstopper**;
+- close miss → **Lucky break** (its rule: answers 30 and 33); glazed → **Wrong flavor**, marked by the check's judge, **Nigella**;
+- "one title in 20 of each soup asks every way" → **Blind bake**: one title at a random place in each block of 20 of a cake (answer 34), not a fixed 1 in 20.
+
+Kept: Recipe, Cookbook, Bake-off, Challenge, Cook, Hollywood, Money Maker, Soggy Bottom.

@@ -83,24 +83,26 @@ HEAD_START_ON = {'whenToResolve': 'on-results'}
 def make_copies(case, base=None, enabled=('ninjacentral', 'drunkenslug'), disabled=('althub',), caps=(12, 25),
                 url=lambda slug: 'http://host.docker.internal:1340/%s/api' % slug, key_mode=0o600, key_slugs=None,
                 altkf_off=(), backup_host='backup.example', kf_rules=None, kf_head_start=True, host_ip=HOST_IP,
-                altmount_url='http://%s:8087' % HOST_IP, altkf_url=None):
+                altmount_url='http://%s:8087' % HOST_IP, altkf_url=None, backups=()):
     """A fake kaijuflow-test folder: KaijuFlow and its AltMount, the one setup (#187), plus the key file. KaijuFlow holds
     the sort and filter rules of rules() unless others are given (kf_rules: what goes into the config; {} for none), and its
     Head start is on (play.whenToResolve, #206) unless kf_head_start is False (Best on a press). caps: KaijuFlow's and its AltMount's
     connection caps (KaijuFlow's None: its config names none); altkf_off: indexers its AltMount has switched off. host_ip:
-    HOST_IP in the folder's .env, beside a secret; altmount_url: KaijuFlow's altmountUrl (None leaves either out)."""
+    HOST_IP in the folder's .env, beside a secret; altmount_url: KaijuFlow's altmountUrl (None leaves either out);
+    backups: the indexers KaijuFlow holds as backups (#448: their Backup switch on)."""
     base = base or tempdir(case)
     td = os.path.join(base, 'kaijuflow-test')
     kf_cap, altkf_cap = caps
     for rel, cap, own in (('config/config.json', kf_cap, kf_rules),):
         _put(os.path.join(td, rel), json.dumps({
             **(rules() if own is None else own),
-            'indexers': [{'name': NAMES[s], 'url': url(s), 'apiKey': SECRET, 'enabled': s in enabled, 'maxPages': 3, 'timeout': 15}
+            'indexers': [{'name': NAMES[s], 'url': url(s), 'apiKey': SECRET, 'enabled': s in enabled, 'maxPages': 3, 'timeout': 15,
+                          **({'backup': True} if s in backups else {})}
                          for s in list(enabled) + list(disabled)],
             'healthChecks': {**({} if cap is None else {'maxTotalConnections': cap}),
                              'providers': [{'name': 'p', 'host': 'h', 'username': SECRET, 'password': SECRET}]},
             'searchConfig': {'seasonPackAdditionalPages': 2, 'seriesPackAdditionalPages': 2},
-            'cacheTTL': 9000, 'altmountApiKey': SECRET, 'easynewsEnabled': False, 'devDiagnostics': True,  # the dev switch (#280)
+            'cacheTTL': 9000, 'altmountApiKey': SECRET, 'devDiagnostics': True,  # the dev switch (#280)
             'play': HEAD_START_ON if kf_head_start else {'whenToResolve': 'on-tile-selection'},
             **({} if altmount_url is None else {'altmountUrl': altmount_url})}))
     _put(os.path.join(td, '.env'), f'JWT_SECRET={SECRET}\nTEST_DIR={td}\n' + ('' if host_ip is None else f'HOST_IP={host_ip}\n'))
@@ -123,6 +125,15 @@ def make_copies(case, base=None, enabled=('ninjacentral', 'drunkenslug'), disabl
 
 
 class ReaderTest(unittest.TestCase):
+    def test_the_backup_indexers_are_read_and_named_in_the_settings_table(self):
+        # #448: a backup indexer (its Backup switch on) is asked only when the others found no sure Source
+        rep = testbed.settings_report(make_copies(self, backups=('drunkenslug',)), limit=100)
+        self.assertEqual([(r['name'], r['backup']) for r in rep['indexers']['kaijuflow']],
+                         [('NinjaCentral', False), ('DrunkenSlug', True), ('altHUB', False)])
+        self.assertIn('| Backup indexers (asked only when the others found no sure Source) | DrunkenSlug | - |', testbed.render_settings(rep))
+        rep = testbed.settings_report(make_copies(self), limit=100)
+        self.assertIn('| Backup indexers (asked only when the others found no sure Source) | - | - |', testbed.render_settings(rep))
+
     def test_caps_sum_per_copy_and_no_secret_anywhere(self):
         td = make_copies(self)
         rep = testbed.settings_report(td, limit=100)

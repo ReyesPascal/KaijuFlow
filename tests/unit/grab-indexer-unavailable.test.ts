@@ -107,10 +107,11 @@ for (const [code, description] of [['100', 'Incorrect user credentials'], ['102'
 
 test('stored dead marks from an unavailable indexer are recognised, bad-Source ones are not', () => {
   // Messages as earlier builds wrote them into dead-nzbs.json (the first three are
-  // the owner's config on 2026-11-09: 45 × 429, 30 × 500, 5 × fetch failed).
+  // the owner's config on 2026-11-09: 45 × 429, 30 × 500, 5 × fetch failed; the 500's
+  // indexer, a search service KaijuFlow no longer has, ADR 0013, named NZBgeek here).
   for (const m of [
     'Failed to download NZB from altHUB: 429 Too Many Requests',
-    'Failed to download NZB from EasyNews: 500 Internal Server Error',
+    'Failed to download NZB from NZBgeek: 500 Internal Server Error',
     'NZB download failed for DrunkenSlug: fetch failed',
     'Failed to download NZB from NinjaCentral: 403 Forbidden',
     'NZB download timed out after 30s for altHUB',
@@ -131,13 +132,13 @@ test('loading the dead cache drops the indexer-caused marks and keeps the rest',
   const mark = (message: string) => ({ title: 't', indexerName: 'x', error: { message, isBadSource: true }, createdAt: 1, expiresAt: 0 });
   const stored = {
     'https://api.althub.co.za/getnzb/a.nzb': mark('Failed to download NZB from altHUB: 429 Too Many Requests'),
-    'http://localhost:1337/u/easynews/nzb?hash=b': mark('Failed to download NZB from EasyNews: 500 Internal Server Error'),
+    'https://api.nzbgeek.info/getnzb/b.nzb': mark('Failed to download NZB from NZBgeek: 500 Internal Server Error'),
     'https://drunkenslug.com/getnzb/c.nzb::S02E03': mark('NZB download failed for DrunkenSlug: fetch failed'),
     'https://ninjacentral.co.za/getnzb/d.nzb': mark('NZBDav download failed: Article with message-id x@y not found.'),
     'https://ninjacentral.co.za/getnzb/e.nzb': mark('Health check: blocked'),
     'https://ninjacentral.co.za/getnzb/f.nzb': mark('Invalid NZB content received (120 bytes)'),
   };
   const { kept, dropped } = pruneIndexerUnavailableMarks(stored);
-  assert.deepEqual(dropped.sort(), ['http://localhost:1337/u/easynews/nzb?hash=b', 'https://api.althub.co.za/getnzb/a.nzb', 'https://drunkenslug.com/getnzb/c.nzb::S02E03']);
+  assert.deepEqual(dropped.sort(), ['https://api.althub.co.za/getnzb/a.nzb', 'https://api.nzbgeek.info/getnzb/b.nzb', 'https://drunkenslug.com/getnzb/c.nzb::S02E03']);
   assert.deepEqual(Object.keys(kept).sort(), ['https://ninjacentral.co.za/getnzb/d.nzb', 'https://ninjacentral.co.za/getnzb/e.nzb', 'https://ninjacentral.co.za/getnzb/f.nzb']);
 });

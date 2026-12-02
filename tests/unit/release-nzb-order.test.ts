@@ -24,6 +24,6 @@ test('an indexer with no recent NZB download comes after the measured ones', () 
   assert.deepEqual(order(['NinjaCentral', 'DrunkenSlug'], { DrunkenSlug: 2000 }, ['NinjaCentral', 'DrunkenSlug']), ['DrunkenSlug', 'NinjaCentral']);
 });
 
-test('an indexer missing from the list (named by Prowlarr) keeps the Release\'s order after the listed ones', () => {
+test('an indexer missing from the list (removed since the search) keeps the Release\'s order after the listed ones', () => {
   assert.deepEqual(order(['B', 'A', 'NinjaCentral'], {}, ['NinjaCentral']), ['NinjaCentral', 'B', 'A']);
 });
