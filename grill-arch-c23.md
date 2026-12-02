@@ -44,3 +44,13 @@ Order agreed with the owner: candidate 2 is the foundation; candidate 3 is grill
 
 14. **Past folders are caught up by Hollywood** (owner: "yes, genius"): Hollywood re-runs KaijuFlow on the 45 of 75 check folders that stored their indexers' answers (all 30 before/after titles of #369 among them); the other 30 keep their reports and are not used by Hollywood or the record; the record's guessing (`way_of`, `soup_of`) is deleted.
 - **Asked: KaijuFlow rewritten in Python?** Not now (my answer, the owner did not pursue it): about 3–4 weeks (KaijuFlow is 23,900 lines, 54 % still upstream's untouched lines; 38 of 39 integration test files test it over HTTP and would stay), with #425 and #370 paused; answers 11–12 already end the copies, so a rewrite buys little. If ever, after #425, as its own spec.
+
+### Still open (asked 2026-12-02; the owner left before answering; my recommendation for each is yes)
+
+15. **Old folders without the title:** Hollywood looks the title up again (TMDB, TVDB, AniList; no indexer search); a search the old run never made counts as "not stored", never a win or a loss.
+16. **Hollywood after #428:** being part of KaijuFlow, it is built after #428's dashes and round 1's list rule (and after #369 merges). Order: list-rule ticket → #428 → #427 Hollywood and the record ticket → #429, #430.
+17. **Then the tickets:** file "One rule for what the list keeps"; rewrite #427 (Hollywood a development command in KaijuFlow, catching up past folders, #429's close-miss rule, blocked by #428); add to #428 the season search as its own way and step lines naming each Source's Release and the soup (close #436 into it); file "The search record reads KaijuFlow's step lines" (deletes `way_of`, `soup_of` and the tools' Release rule); the spec's order, ADR 0015 and this file on #425; open a PR for this branch.
+18. **Glazed is decided by the check's judge**, not KaijuFlow's rule: Hollywood lists the sure Sources each recipe brings in, and the judge (the Python copy kept on purpose) marks the wrong titles.
+19. **"Player" is the glossary word:** an app that asks KaijuFlow for a title's list and plays its Streams (Stremio, or another app that speaks its addon protocol); "Stremio" only where Stremio's own behaviour is meant.
+
+Side notes from the session (not decisions): a Casebook status for an entry whose code is gone (e.g. `several-sources-prepared`, Auto-queue deleted in #226) was offered as a ticket; the native-audio-with-English-subs default was offered for `docs/kaijuflow/ideas/` (subtitles are often not in the release name: needs the file's track list).
