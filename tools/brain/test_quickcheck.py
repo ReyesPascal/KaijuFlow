@@ -799,6 +799,17 @@ class NumberedReleaseTest(unittest.TestCase):
         o = self.judge_rent(release, {self.RENT_WAY: [release], 'name:main:season': ['Rent.a.Girlfriend.S01.German.AC3.ML.1080p.Web.x265-FuN']})
         self.assertEqual((o['outcome'], o['why']), ('played', ''))
 
+    def test_a_first_seasons_episode_found_by_a_remembered_way_is_the_right_title(self):
+        # Search memory asks by the name of the way it remembers, exactly as that `name…` way would, and KaijuFlow names
+        # what it finds `memory:<from>:<numbering> "<name>"`, or `memory:main:<numbering>` for the main name
+        # (kaijuSearch.ts `nameWay`): a full check's next-episode plays of #464's show
+        for release, way in (('[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]',
+                              'memory:anilist:absolute "Kanojo, Okarishimasu"'),
+                             ('[SubsPlease] Rent-a-Girlfriend - 41 (1080p) [123BED64]', 'memory:main:absolute')):
+            with self.subTest(way=way):
+                o = self.judge_rent(release, {way: [release]})
+                self.assertEqual((o['outcome'], o['why']), ('played', ''))
+
     def test_a_first_seasons_counted_number_after_a_name_not_searched_under_is_the_wrong_title(self):
         for release, ways in (
                 ('[SubsPlease] Kanojo, Okarishimasu - 40 (1080p) [0A1B2C3D]', None),  # the episode before
