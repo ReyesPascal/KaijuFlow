@@ -1,5 +1,5 @@
 // KaijuFlow searches only its own indexers (ADR 0013, spec #437). An old config that still holds settings of a search
-// service KaijuFlow no longer has (EasyNews, #438) is loaded through KaijuFlow's start: it starts, logs one line naming
+// service KaijuFlow no longer has (#438) is loaded through KaijuFlow's start: it starts, logs one line naming
 // the fields it dropped, serves the stream list from its own indexer and asks nothing but the loopback fakes, and a
 // later save does not write the fields back (an old page that still sends them included).
 // Tested through the one seam of spec #369, the stream list in the play-time world (parity/play-time-world.mjs).
@@ -18,7 +18,7 @@ const listen = async handler => { const s = http.createServer(handler); await ne
 
 const configFile = root + '/config/config.json';
 const diskConfig = () => JSON.parse(fs.readFileSync(configFile, 'utf8'));
-// The EasyNews settings an old config can hold, switched on with a login, so that a KaijuFlow that still read them would
+// The removed service's settings an old config can hold, switched on with a login, so that a KaijuFlow that still read them would
 // search there.
 const OLD_SERVICE = {
   easynewsEnabled: true, easynewsUsername: 'synthetic-user', easynewsPassword: 'synthetic-password', easynewsPagination: true,
@@ -66,7 +66,7 @@ try {
   updateSettings({ ...OLD_SERVICE });
   assert.deepEqual(Object.keys(diskConfig()).filter(k => k in OLD_SERVICE), [], 'a save writes none of them');
   report.status = 'pass';
-  report.results = [{ name: 'an old config with EasyNews settings starts, drops them and lists from its own indexer', status: 'pass' }];
+  report.results = [{ name: 'an old config with a removed search service\'s settings starts, drops them and lists from its own indexer', status: 'pass' }];
 } catch (e) { Object.assign(report, { status: 'fail', error: String(e?.stack || e) }); }
 fs.writeFileSync(output, JSON.stringify(report, null, 2));
 console.log('INTEGRATION RESULT', JSON.stringify(report));

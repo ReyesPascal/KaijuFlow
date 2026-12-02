@@ -27,7 +27,7 @@ You'll need:
   ```
 
 - A **Usenet provider** (NNTP) (Torbox will not work).
-- At least **one indexer source**: a Newznab-compatible indexer with an API key, or a configured [Prowlarr](https://prowlarr.com/) / [NZBHydra2](https://github.com/theotherp/nzbhydra2) instance, or an Easynews account.
+- At least **one indexer source**: a Newznab-compatible indexer with an API key, or a configured [Prowlarr](https://prowlarr.com/) / [NZBHydra2](https://github.com/theotherp/nzbhydra2) instance.
 - A **Stremio** install on whatever devices you want to stream from. [Download Stremio](https://www.stremio.com/downloads).
 
 KaijuFlow streams through [NzbDAV](https://github.com/nzbdav-dev/nzbdav), which runs as a separate container. The compose examples below include an NzbDAV service.

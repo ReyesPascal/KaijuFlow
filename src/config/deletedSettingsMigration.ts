@@ -60,7 +60,7 @@ const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', '
  * indexers). The only place their names stay, so an old config that still holds them loads without them.
  */
 const REMOVED_SERVICES = [
-  // EasyNews (#438).
+  // The search service removed in #438.
   'easynewsEnabled', 'easynewsUsername', 'easynewsPassword', 'easynewsPagination', 'easynewsMaxPages',
   'easynewsTimeoutEnabled', 'easynewsTimeout', 'easynewsMode', 'easynewsHealthCheck'];
 
