@@ -9,9 +9,9 @@ went fine too, and Diagnosis runs on it as after a check. The suspected causes a
 title's earlier evidence folders under the runs root (and its archive/), and every entry `--entry` names. Each one's
 confirming recipe of Clues runs on every failure of the drill's play (diagnosis.prove), and the entry is marked:
 
-- **proved fixed**: the title played with no failure (no fail, no fallback, no slow play), or, for an entry whose fix's
+- **proved fixed**: the title played with no failure (no fail, no Regeneration, no slow play), or, for an entry whose fix's
   acceptance counts nothing to play as a pass (`accepts: nothing to play`, #362), its only failure was nothing to play,
-  every Source failing its check (no failed import, no fallback, no check miss, no slow play);
+  every Source failing its check (no failed import, no Regeneration, no check miss, no slow play);
 - **reopened**: a failure appeared, its cause proved again by the recipe, or a new one (a fix that moved the problem
   does not count);
 - **not marked**: the entry has no fix to prove (`fix: none yet`), or no confirming test that runs (`proved fixed` and
@@ -187,12 +187,12 @@ def _runnable(fields, library):
 
 def _only_nothing_to_play(ev, fails):
     """Whether the play's only failure is nothing to play because every Source failed its check (#362): no Source
-    failed after its check (no failed AltMount import), no fallback, no check miss, no slow play, and Sources were
+    failed after its check (no failed AltMount import), no Regeneration, no check miss, no slow play, and Sources were
     looked at (indexers down searched nothing, which proves no fix)."""
     o = ev.meta.get('outcome') or {}
     return (len(fails) == 1 and fails[0]['kind'] == 'nothing to play' and fails[0]['release'] is None
             and not any(f.get('failed') in ('play', 'import') for f in ev.meta.get('failed_sources') or [])
-            and not o.get('fallbacks') and not o.get('check_misses') and not o.get('slow')
+            and not br.judged_regenerations(o) and not o.get('check_misses') and not o.get('slow')
             and bool(o.get('checked')) and not any(c.get('ok') for c in o['checked']))
 
 

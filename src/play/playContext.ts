@@ -1,6 +1,6 @@
 /**
  * The play context (GLOSSARY: Play context, #246): what a play of a list is for (type, season, episode, aired date,
- * episodes in season, the Play entry's session). Made once when the list is built and stored on its fallback group; the Head
+ * episodes in season, the Play entry's session). Made once when the list is built and stored on its Regeneration group; the Head
  * start, a press of the Play entry and a list-entry play all read it, so each looks for the same episode. It holds identity
  * only: how a Source is keyed for the play is the Source memory's (`sourceMemory.ts`, #247).
  */
@@ -53,7 +53,7 @@ export function makePlayContext(title: {
 }
 
 /** What a season pack's tile envelope carries of its play context, so a play of it finds the episode once the
- *  fallback group is gone (expired, or not kept over a restart). Nothing without a season and an episode. */
+ *  Regeneration group is gone (expired, or not kept over a restart). Nothing without a season and an episode. */
 export function episodeForTile(play: PlayContext): { season?: number; episode?: number; seasonpack?: 1; epcount?: number; aired?: string } {
   if (play.season === undefined || play.episode === undefined) return {};
   return {
@@ -63,7 +63,7 @@ export function episodeForTile(play: PlayContext): { season?: number; episode?: 
   };
 }
 
-/** A list entry's play context read back from its tile envelope (episodeForTile), when its fallback group is gone. */
+/** A list entry's play context read back from its tile envelope (episodeForTile), when its Regeneration group is gone. */
 export function playContextOfTile(tile: { sk?: string; ty?: string; season?: number; episode?: number; epcount?: number; aired?: string }): PlayContext {
   return {
     sessionKey: tile.sk ?? '',

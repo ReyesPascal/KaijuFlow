@@ -26,10 +26,10 @@ FIELDS = ('id', 'title', 'kind', 'step', 'whose', 'status', 'match', 'confirm', 
 ACCEPTS = ('nothing to play',)
 ORDER = FIELDS[:FIELDS.index('fix') + 1] + ('accepts',) + FIELDS[FIELDS.index('fix') + 1:]
 SECTIONS = ('What the viewer saw', 'Signs', 'Cause', 'How it was proved', 'Ruled out', 'Fix', 'History')
-KINDS = ('fail', 'fallback', 'check miss', 'slow play', 'wrong title', 'nothing to play')
+KINDS = ('fail', 'regeneration', 'check miss', 'slow play', 'wrong title', 'nothing to play')
 # Where a play went wrong: KaijuFlow's step-line names (tools/brain/docs/formats.md, "Step lines"), `search` (#279)
 # and the list-time check's old `health_batch`.
-STEPS = ('search', 'indexer_page', 'list', 'list_filter', 'list_sort', 'fallback_group', 'list_build', 'head_start',
+STEPS = ('search', 'indexer_page', 'list', 'list_filter', 'list_sort', 'regeneration_group', 'list_build', 'head_start',
          'health_batch', 'play_check', 'nzb_fetch', 'unscramble', 'upload', 'import_wait', 'first_byte', 'played',
          'play_failed')
 WHOSE = ('KaijuFlow', 'AltMount', 'indexer', 'Usenet', 'test-only', 'unknown')

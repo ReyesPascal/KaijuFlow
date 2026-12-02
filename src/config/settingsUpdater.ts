@@ -173,10 +173,10 @@ function applySettings(settings: {
   }
 
   if (proxyConfigChanged) {
-    console.log(`🔒 proxy configuration changed; clearing proxy cache, search cache, fallback groups, and in-flight Play entry sessions`);
+    console.log(`🔒 proxy configuration changed; clearing proxy cache, search cache, Regeneration groups, and in-flight Play entry sessions`);
     import('../proxy.js').then(m => m.clearProxyCache()).catch(() => {});
     import('../addon/index.js').then(m => m.clearSearchCache?.()).catch(() => {});
-    import('../play/fallbackManager.js').then(m => m.clearFallbackGroups?.()).catch(() => {});
+    import('../play/regeneration.js').then(m => m.clearRegenerationGroups?.()).catch(() => {});
     import('../play/playEntry.js').then(m => m.cancelAllPlayEntryWalks?.()).catch(() => {});
   }
   if (settings.searchConfig !== undefined) {
@@ -257,7 +257,7 @@ function applySettings(settings: {
   }
 
   // A page loaded before a setting was deleted may still send it (the list-time checks, Auto-queue, backups, the search
-  // methods; the search switches and Zyclops, #335; the old fallback group, #332): it is not saved.
+  // methods; the search switches and Zyclops, #335; the old Regeneration settings, #332): it is not saved.
   dropDeletedSettings({
     healthChecks: configData.healthChecks, play: configData.play, searchConfig: configData.searchConfig,
     indexers: configData.indexers, syncedIndexers: configData.syncedIndexers,

@@ -13,7 +13,7 @@
  * Self-redirect counters (rc, ci) live INSIDE the envelope so they survive
  * iOS truncation along with the rest of the tile state. Sites 1-3 in the
  * stream handler call `incrementRedirectCounter` to bump them on each
- * redirect; site 6 in the WebDAV proxy-error fallback uses
+ * redirect; site 6 in the WebDAV proxy-error Regeneration uses
  * `incrementRedirectCounterOnUrl` against a reconstructed URL.
  */
 
@@ -76,14 +76,14 @@ export type TilePayload = {
   aired?: string;
   /** Content type for category resolution. Travels in the envelope so the
    *  stream handler files TV under the TV category even when no in-memory
-   *  fallback group exists (the Play entry off, group evicted, or
+   *  Regeneration group exists (the Play entry off, group evicted, or
    *  post-restart). */
   ty?: ContentType;
   /** Proxy exit IP captured at search time. Travels in the envelope so the
    *  stream handler can hydrate the sentinel candidate (the Play entry
    *  disabled, missing fbg, expired group) and verifyProxyCircuit still has
    *  a baseline to check against. Same field as `NZBSearchResult.searchExitIp`
-   *  / `FallbackCandidate.searchExitIp`; just routed through the URL. */
+   *  / `RegenerationCandidate.searchExitIp`; just routed through the URL. */
   ip?: string;
 };
 
@@ -130,7 +130,7 @@ export function incrementRedirectCounter(req: Request, ciOverride?: number): URL
 }
 
 /** Variant of incrementRedirectCounter that mutates an arbitrary URL in place.
- *  Used by site 6 (WebDAV proxy-error fallback) where the URL is reconstructed
+ *  Used by site 6 (WebDAV proxy-error Regeneration) where the URL is reconstructed
  *  from the `_fb` query param rather than being the original request URL.
  *  When advanceCi is true, ci is incremented (used for non-404 errors that
  *  should skip the same broken candidate); when false, ci is left as-is. */

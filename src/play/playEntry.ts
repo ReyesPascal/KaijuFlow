@@ -22,9 +22,8 @@ import { mergeLate, shiftPlaces } from './lateSources.js';
 import { getActiveBackend, PrepareCancelledError } from '../backends/index.js';
 import { sourceFailure, isSourceFailure } from '../backends/types.js';
 import { selectTimeoutMs, formatTimeoutSeconds, type TimeoutSet } from './timeoutDefaults.js';
-import type { FallbackCandidate, ReleaseSource, StreamData } from './types.js';
+import type { RegenerationCandidate, ReleaseSource, StreamData } from './types.js';
 import type { PlayConfig } from '../types.js';
-import { renameOldSessionsFile } from '../config/upstreamNames.js';
 import { formatBytes } from '../parsers/metadataParsers.js';
 import { checkSource, isHealthy, enabledHealthCheckProviders } from './playTimeCheck.js';
 import { Walk, WALK_MAX_GRABS, type WalkDecision, type WalkEvent } from './walk.js';
@@ -35,13 +34,13 @@ import { sureFirst, videoProof } from '../parsers/searchFlow.js';
 
 const activeSessions = new Map<string, AbortController>();
 
-// Play-entry-vetted backup metadata for in-session serving (no TTL coupling with fallback groups).
+// Play-entry-vetted backup metadata for in-session serving (no TTL coupling with Regeneration groups).
 export interface PlayBackupStream {
   nzbUrl: string;
   videoPath: string;
   title: string;
   indexerName: string;
-  candidateIndex?: number; // 1-based position from the original ranking — surfaces in midstream-fallback log
+  candidateIndex?: number; // 1-based position from the original ranking — surfaces in the midstream Regeneration log
 }
 
 // Session promises — lobby awaits these to get the resolved stream
@@ -49,7 +48,7 @@ interface DeferredStream {
   promise: Promise<StreamData>;
   resolve: (data: StreamData) => void;
   reject: (err: Error) => void;
-  backupUrls?: Set<string>;   // NZB URLs of verified backups (for fallback loop prioritization)
+  backupUrls?: Set<string>;   // NZB URLs of verified backups (for Regeneration's prioritization)
   backupStreams?: PlayBackupStream[]; // Parallel array with videoPaths — Play entry serves these directly when primary breaks
   lastVettedUrl?: string;      // Last NZB URL pulled into pool (for sequential resume point)
   resolvedData?: StreamData;   // Set on resolve so disk persistence can read settled state
@@ -131,7 +130,6 @@ function saveSessionsToDisk(): void {
   try { fs.writeFileSync(PLAY_SESSIONS_FILE, JSON.stringify(data, null, 2)); } catch {}
 }
 
-renameOldSessionsFile(path.dirname(PLAY_SESSIONS_FILE), path.basename(PLAY_SESSIONS_FILE));
 loadSessionsFromDisk();
 
 /** Get the session promise for a session key (used by stream handler lobby). */
@@ -140,7 +138,7 @@ export function getSessionPromise(sessionKey: string): Promise<StreamData> | nul
 }
 
 /** Get backup URLs, vetted streams, and last vetted URL for a session key. Used by the
- *  fallback loop (backupUrls prioritization) and the Play entry gate (backupStreams direct serve). */
+ *  Regeneration (backupUrls prioritization) and the Play entry gate (backupStreams direct serve). */
 export function getSessionBackups(sessionKey: string): { backupUrls: Set<string>; backupStreams: PlayBackupStream[]; lastVettedUrl?: string } | null {
   const deferred = sessionPromises.get(sessionKey);
   if (!deferred?.backupUrls?.size && !deferred?.backupStreams?.length) return null;
@@ -232,7 +230,7 @@ export function listAsked(sessionKey: string): void {
  * session (a press joins it). `more`: the whole list's candidates, when a slower indexer is still to answer (#301);
  * its new ones join the Walk when they come.
  */
-export function headStart(play: PlayContext, candidates: FallbackCandidate[], settings: PlayConfig, more?: Promise<FallbackCandidate[]>): void {
+export function headStart(play: PlayContext, candidates: RegenerationCandidate[], settings: PlayConfig, more?: Promise<RegenerationCandidate[]>): void {
   if ((candidates.length === 0 && !more) || sessionPromises.has(play.sessionKey)) return;
   console.log(`▶️ Play entry [${play.sessionKey}] Head start: checking its Sources before a press${more ? ' (more to come from a slower indexer)' : ''}`);
   playEntryFromCandidates(play, candidates, settings, more)
@@ -296,9 +294,9 @@ interface SourceRun {
  */
 export async function playEntryFromCandidates(
   play: PlayContext,
-  candidates: FallbackCandidate[],
+  candidates: RegenerationCandidate[],
   settings: PlayConfig,
-  more?: Promise<FallbackCandidate[]>,
+  more?: Promise<RegenerationCandidate[]>,
 ): Promise<void> {
   const { sessionKey, type: contentType, episodesInSeason } = play;
   if (activeSessions.has(sessionKey)) return;
@@ -337,7 +335,7 @@ export async function playEntryFromCandidates(
   try {
     // Opted-out indexers are not walked. Search Flow (#282): the sure Sources are tried first, then the maybe ones.
     const indexerMap = settings.healthCheckIndexers;
-    const eligible = (cs: FallbackCandidate[]) => (indexerMap ? cs.filter(c => indexerMap[c.indexerName] !== false) : cs);
+    const eligible = (cs: RegenerationCandidate[]) => (indexerMap ? cs.filter(c => indexerMap[c.indexerName] !== false) : cs);
     const list = sureFirst(eligible(candidates));
     if (list.length === 0 && !more) {
       console.log(`${tag} No eligible candidates`);
@@ -372,7 +370,7 @@ export async function playEntryFromCandidates(
     const runOf = (index: number): SourceRun => { let r = runs.get(index); if (!r) runs.set(index, r = {}); return r; };
     const name = (index: number) => `#${index + 1} ${list[index].title}`;
     // The Source a Release plays from: the one its grab fetched, or its first (a library hit needs no grab).
-    const played = (index: number): FallbackCandidate => {
+    const played = (index: number): RegenerationCandidate => {
       const c = list[index];
       const s = runs.get(index)?.source;
       return s ? { ...c, nzbUrl: s.nzbUrl, indexerName: s.indexerName, searchExitIp: s.searchExitIp ?? c.searchExitIp } : c;
@@ -558,16 +556,16 @@ export async function playEntryFromCandidates(
     // A stop (a newer list request, a settings change) ends the Walk at once: its checks' connections close now.
     controller.signal.addEventListener('abort', () => { pool?.stop(); post({ type: 'stop' }); }, { once: true });
     // Late Sources (#301): put in the list where the Walk takes them, the library hits after them moved along.
-    const insert = (at: number, late: FallbackCandidate[]) => {
+    const insert = (at: number, late: RegenerationCandidate[]) => {
       if (late.length === 0) return;
       list.splice(at, 0, ...late);
       shiftPlaces(hits, at, late.length);
       post({ type: 'more', at, count: late.length });
     };
-    const takeLate = (whole: FallbackCandidate[]) => {
+    const takeLate = (whole: RegenerationCandidate[]) => {
       if (walk.done) return;
       const fresh = mergeLate(list, sureFirst(eligible(whole)));
-      // A late copy of a Release the Walk grabbed joined its Sources (here, or already in the list's fallback group,
+      // A late copy of a Release the Walk grabbed joined its Sources (here, or already in the list's Regeneration group,
       // whose candidates these are): one whose links were all gone is grabbed again.
       for (const [index, r] of runs) {
         if (r.grabbedOf !== undefined && sourcesOf(list[index]).length > r.grabbedOf) post({ type: 'joined', index });

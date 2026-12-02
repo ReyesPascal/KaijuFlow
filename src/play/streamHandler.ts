@@ -2,7 +2,7 @@
  * Stream Handler
  * Main stream preparation pipeline with 302 redirect to WebDAV proxy.
  * Handles NZB submission -> job polling -> video discovery -> redirect,
- * with automatic fallback on failure and self-redirect to reset Stremio's timer.
+ * with Regeneration on failure and self-redirect to reset Stremio's timer.
  */
 
 import { Request, Response as ExpressResponse } from 'express';
@@ -16,7 +16,7 @@ import { getOrCreateStream, isPreparing, evictReadyByVideoPath, setPrepareFn, cl
 import { recall, keyOf, sourcesOf } from './sourceMemory.js';
 import { logPlayed, logPlayFailed } from '../utils/stepTiming.js';
 import { pressOf, type Press } from '../status/plays.js';
-import { getFallbackGroup } from './fallbackManager.js';
+import { getRegenerationGroup } from './regeneration.js';
 import { getDeliveryLog, WebDav404Error, isPlayEntryActive } from './utils.js';
 import { episodeOf, episodeForTile, playContextOfTile, type PlayContext } from './playContext.js';
 import { claimSession, getSessionPromise, getSessionBackups, playEntryFromCandidates, walkFoundNothing, type PlayBackupStream } from './playEntry.js';
@@ -28,7 +28,7 @@ import { serveVideo } from './delivery.js';
 import { keepAlive } from './keepAlive.js';
 import { ProxyCircuitAbortError } from '../proxy.js';
 import { resolveBaseUrl } from '../utils/urlHelpers.js';
-import type { StreamData, FallbackCandidate, ReleaseSource } from './types.js';
+import type { StreamData, RegenerationCandidate, ReleaseSource } from './types.js';
 
 const pipelineAsync = promisify(pipeline);
 
@@ -39,8 +39,8 @@ setPrepareFn(prepareStream);
 // ============================================================================
 // Streaming Log Throttle
 // ============================================================================
-// During fallback processing, the same stream title may trigger multiple
-// self-redirects and fallback attempts. Track request counts per stream
+// During Regeneration, the same stream title may trigger multiple
+// self-redirects and Regeneration attempts. Track request counts per stream
 // and emit a compact summary every STREAM_LOG_INTERVAL_MS to avoid
 // flooding the console with repetitive log lines.
 
@@ -65,7 +65,7 @@ const DEDUP_CACHE_TTL_MS = 600_000;      // 10 min — covers a typical play ses
 const LOBBY_LOG_THROTTLE_MS = 15_000; // Suppress repeat "Lobby: serving" lines for one video within this window (matches /stream hit throttle)
 // Self-redirects (keepAlive.ts) carry inside the `t` envelope:
 //   rc — redirect count: how many self-redirects have occurred (prevents infinite loops)
-//   ci — candidate index: which fallback candidate to resume at (avoids restarting from 0)
+//   ci — candidate index: which Regeneration candidate to resume at (avoids restarting from 0)
 
 interface StreamLogState {
   requests: number;
@@ -159,7 +159,7 @@ function isClientDisconnect(error: unknown): boolean {
 // Completely outside the cache pipeline — doesn't interfere with library checks.
 
 // It holds the video only: every request is served by the one Delivery (#248, #334).
-interface CachedDelivery { streamData: StreamData; timestamp: number; played: FallbackCandidate }
+interface CachedDelivery { streamData: StreamData; timestamp: number; played: RegenerationCandidate }
 const recentDeliveries = new Map<string, CachedDelivery>();
 
 function cleanupRecentDeliveries(): void {
@@ -289,7 +289,7 @@ export async function prepareStream(playSource: PlaySource, play?: PlayContext, 
   const grabbed = await grabForWalk(playSource, walk, play, logPrefix);
   const fetched: BackendSource = { ...source, nzbUrl: grabbed.nzbUrl, indexerName: grabbed.indexerName, searchExitIp: grabbed.searchExitIp ?? searchExitIp };
   // Play-time check (#190): a Source is checked before the Backend gets it, never handed over unchecked.
-  // It is the only health check since #191, so it runs whatever the fallback setting.
+  // It is the only health check since #191, so it runs whatever the Regeneration setting.
   await requireHealthySource(fetched, logPrefix);
 
   const video = await backend.prepare(fetched, { logPrefix });
@@ -411,8 +411,8 @@ function dedupKey(backend: Backend, candidate: { nzbUrl: string; title: string }
 
 /**
  * Express handler for /play/stream endpoint
- * Supports automatic fallback: if the chosen NZB fails, tries the next candidates
- * from the fallback group until one succeeds or all are exhausted.
+ * Supports Regeneration: if the chosen NZB fails, tries the next candidates
+ * from the Regeneration group until one succeeds or all are exhausted.
  */
 export async function handleStream(
   req: Request,
@@ -436,9 +436,9 @@ export async function handleStream(
   let nzbUrl: string;
   let title: string;
   let indexerName: string;
-  let fallbackGroupId: string | undefined;
+  let regenerationGroupId: string | undefined;
   let contentType: string | undefined;
-  // What this play is for (#246): the play context the list made, from its fallback group, or what the tile carries.
+  // What this play is for (#246): the play context the list made, from its Regeneration group, or what the tile carries.
   let play: PlayContext | undefined;
   let tPackSessionKey: string | undefined;
   let tPackSp: string | undefined;
@@ -450,11 +450,11 @@ export async function handleStream(
   // verifyProxyCircuit has a baseline when the FBG is missing (the Play entry off, no
   // `fbg` in URL, or group TTL expired).
   let tPackSearchExitIp: string | undefined;
-  // The clicked Release's Sources on every indexer (#300), from its fallback group.
+  // The clicked Release's Sources on every indexer (#300), from its Regeneration group.
   let clickedSources: ReleaseSource[] | undefined;
   const isPlayEntryPath = req.params.filename === 'play-entry';
   const payload = parseTilePayload(typeof req.query.t === 'string' ? req.query.t : undefined);
-  fallbackGroupId = payload.fbg;
+  regenerationGroupId = payload.fbg;
   tPackSessionKey = payload.sk;
   tPackRc = payload.rc;
   tPackCi = payload.ci;
@@ -464,13 +464,13 @@ export async function handleStream(
     nzbUrl = '';
     title = '';
     indexerName = '';
-    play = fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.context : undefined;
+    play = regenerationGroupId ? getRegenerationGroup(regenerationGroupId)?.context : undefined;
     contentType = play?.type;
   } else {
-    // Regular result tile. fbg+idx points into the in-memory fallback group;
-    // url/title/indexer ride along as fallbacks for when the group has been
+    // Regular result tile. fbg+idx points into the in-memory Regeneration group;
+    // url/title/indexer ride along as a stand-in for when the group has been
     // evicted (TTL elapsed) so a single-shot resolution is still possible.
-    const group = fallbackGroupId ? getFallbackGroup(fallbackGroupId) : undefined;
+    const group = regenerationGroupId ? getRegenerationGroup(regenerationGroupId) : undefined;
     const cand = payload.idx !== undefined && group ? group.candidates[payload.idx] : undefined;
     nzbUrl = cand?.nzbUrl ?? payload.url ?? '';
     title = cand?.title ?? payload.title ?? '';
@@ -499,26 +499,26 @@ export async function handleStream(
   // file picker in a season pack matches either.
   const isSeasonPackRequest = (tPackSp ?? req.query.sp) === '1';
 
-  // Build the list of candidates to try (primary first, then fallbacks).
+  // Build the list of candidates to try (primary first, then the ones Regeneration tries).
   // Skip the initial candidate when nzbUrl/title are empty (Play entry request case):
   // a sentinel with empty fields would cause prepareStream to scan the library root
   // if it survived past the fbg-expansion block (e.g. when fbg is set but the group
   // has expired).
-  const candidates: FallbackCandidate[] = [];
+  const candidates: RegenerationCandidate[] = [];
   if (nzbUrl && title) {
     candidates.push({ nzbUrl, title, indexerName, isSeasonPack: isSeasonPackRequest, searchExitIp: tPackSearchExitIp, sources: clickedSources });
   }
 
-  const fallbackEnabled = isPlayEntryActive();
+  const regenerationOn = isPlayEntryActive();
 
   // Check whether this request should produce detailed logs.
-  // During fallback processing, a single stream title may generate multiple
+  // During Regeneration, a single stream title may generate multiple
   // self-redirect requests. shouldLogStreamRequest returns true for the
   // first request and then emits a compact summary every 30 s.
   const verbose = shouldLogStreamRequest(title, 'request');
 
-  if (fallbackGroupId && fallbackEnabled) {
-    const group = getFallbackGroup(fallbackGroupId);
+  if (regenerationGroupId && regenerationOn) {
+    const group = getRegenerationGroup(regenerationGroupId);
     if (group) {
       // Walk from clicked index through end of group, then wrap to top through
       // clicked-1 — every untried candidate gets a turn.
@@ -535,12 +535,12 @@ export async function handleStream(
         if (nzbUrl && title) candidates.push({ nzbUrl, title, indexerName, isSeasonPack: isSeasonPackRequest, searchExitIp: tPackSearchExitIp, sources: clickedSources });
         candidates.push(...group.candidates);
       }
-      if (verbose) console.log(`🔄 Fallback group loaded: ${candidates.length} candidates`);
+      if (verbose) console.log(`🔄 Regeneration group loaded: ${candidates.length} candidates`);
     }
   }
 
   // A failed list entry walks on down the whole list (#190), a Walk whose limits (30 grabs) bound it (#255).
-  const maxCandidates = fallbackEnabled ? candidates.length : 1;
+  const maxCandidates = regenerationOn ? candidates.length : 1;
   // rc/ci are read first from the in-`t` envelope (so they survive iOS handoff
   // truncation). safeNum guards against NaN leaking from a malformed in-`t`
   // value (parseTilePayload drops non-numbers, but defense-in-depth here).
@@ -559,7 +559,7 @@ export async function handleStream(
     title: play?.flow ? (play.season !== undefined && play.episode !== undefined
       ? `${play.flow.name}, S${String(play.season).padStart(2, '0')}E${String(play.episode).padStart(2, '0')}`
       : `${play.flow.name}${play.flow.year ? ` (${play.flow.year})` : ''}`) : (candidates[0]?.title || title || 'A title'),
-    releases: [...candidates, ...(fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.candidates ?? [] : [])].map(c => c.title),
+    releases: [...candidates, ...(regenerationGroupId ? getRegenerationGroup(regenerationGroupId)?.candidates ?? [] : [])].map(c => c.title),
     fresh: redirectCount === 0 && candidateStart === 0,
   });
   if (redirectCount > 0 || candidateStart > 0) {
@@ -571,8 +571,8 @@ export async function handleStream(
 
   // Stremio dedup: return cached delivery for subsequent requests on the same stream (within 10 min).
   // Catches seeks, probes, and dupes without re-running library check or re-submitting NZBs.
-  // Only for fresh initial requests; self-redirects (ci > 0) bypass dedup to allow fallback retry.
-  // Cache stores the *resolved* delivery (which may differ from the clicked NZB when fallback-chain
+  // Only for fresh initial requests; self-redirects (ci > 0) bypass dedup to allow Regeneration.
+  // Cache stores the *resolved* delivery (which may differ from the clicked NZB when Regeneration
   // walked past the click), so we don't gate on the clicked NZB's dead state; the cache hit is
   // already a known-good resolution.
   const isFreshRequest = candidateStart === 0;
@@ -606,9 +606,9 @@ export async function handleStream(
     // No session for this title (no Head start: off, stopped by a newer list request, or a player that only
     // asks at play): The Play entry starts here, so the await-flow below picks up the new session promise.
     if (!getSessionPromise(sessionKey)) {
-      const group = fallbackGroupId ? getFallbackGroup(fallbackGroupId) : undefined;
+      const group = regenerationGroupId ? getRegenerationGroup(regenerationGroupId) : undefined;
       if (!group?.candidates?.length) {
-        console.log(`▶️ Play entry pressed but no fallback group (sk=${sessionKey}, fbg=${fallbackGroupId}) — falling through`);
+        console.log(`▶️ Play entry pressed but no Regeneration group (sk=${sessionKey}, fbg=${regenerationGroupId}) — falling through`);
       } else {
         console.log(`▶️ Play entry walk began on the press [${sessionKey}]`);
         // Its Walk reads the list's play context, so it looks for the episode the Head start would have (#246).
@@ -639,7 +639,7 @@ export async function handleStream(
         // The Play entry resolved — deliver the stream
         logLobbyServe(sessionKey, streamData.videoPath);
         if (streamData.sourceTitle) {
-          const fromGroup = fallbackGroupId ? getFallbackGroup(fallbackGroupId)?.candidates.find(c => c.title === streamData.sourceTitle) : undefined;
+          const fromGroup = regenerationGroupId ? getRegenerationGroup(regenerationGroupId)?.candidates.find(c => c.title === streamData.sourceTitle) : undefined;
           logPlayedOnce(req, { title: streamData.sourceTitle, indexerName: fromGroup?.indexerName, flow: fromGroup?.flow, proof: fromGroup?.proof }, streamData.videoPath, press);
         }
         await serveVideo(req, res, streamData);
@@ -649,7 +649,7 @@ export async function handleStream(
         //   1. Primary path went dead mid-session — the Play entry block below
         //      iterates the session's vetted backups and serves the next one.
         //   2. Session promise rejected (all candidates exhausted) — no
-        //      backups to fall back to; the single-attempt path below kicks in.
+        //      backups to regenerate on; the single-attempt path below kicks in.
         // The "primary path no longer available" message already logged the
         // first case; only log here for the second.
         walkFoundNoSource = walkFoundNothing(err);
@@ -674,7 +674,7 @@ export async function handleStream(
     }
     if (usable) {
       const idxTag = usable.candidateIndex !== undefined ? `#${usable.candidateIndex} ` : '';
-      console.log(`▶️ Play entry [${sessionKey}] Primary path no longer available — falling back to backup: ${idxTag}${usable.title} [${usable.indexerName}]`);
+      console.log(`▶️ Play entry [${sessionKey}] Primary path no longer available — Regeneration on backup: ${idxTag}${usable.title} [${usable.indexerName}]`);
       await serveVideo(req, res, usable);
       return;
     }
@@ -685,12 +685,12 @@ export async function handleStream(
       return;
     }
     // Fall-through: after Play-entry-vetted backups exhausted, redirect to the first
-    // untried fallback-group candidate. Encoded as the canonical tile
+    // untried Regeneration group candidate. Encoded as the canonical tile
     // envelope so the handler's user-pick path takes over (presence of
     // url/title/indexer in the payload implies user-pick); sequential
     // iteration walks the rest of the chain in one handleStream invocation,
     // skipping broken candidates via prepareStream's library-pre-check + dedup.
-    const groupForFallthrough = fallbackGroupId ? getFallbackGroup(fallbackGroupId) : undefined;
+    const groupForFallthrough = regenerationGroupId ? getRegenerationGroup(regenerationGroupId) : undefined;
     const triedUrls = playBackups?.backupUrls ?? new Set<string>();
     const nextCandidate = (groupForFallthrough?.candidates ?? []).find(c => !triedUrls.has(c.nzbUrl));
     if (nextCandidate && groupForFallthrough) {
@@ -700,15 +700,15 @@ export async function handleStream(
         url: nextCandidate.nzbUrl,
         title: nextCandidate.title,
         indexer: nextCandidate.indexerName,
-        // Carry the resolved type so an install whose fallback group
+        // Carry the resolved type so an install whose Regeneration group
         // is later evicted still files this candidate under the right category.
         ...(contentType === 'movie' || contentType === 'series' ? { ty: contentType } : {}),
-        ...(fallbackGroupId ? { fbg: fallbackGroupId } : {}),
+        ...(regenerationGroupId ? { fbg: regenerationGroupId } : {}),
         ...(sessionKey ? { sk: sessionKey } : {}),
         ...(nextCandidate.isSeasonPack ? episodeForTile(groupForFallthrough.context) : {}),
       });
       const fallthroughUrl = new URL(`${resolveBaseUrl(req)}${req.baseUrl}/stream/${filename}?t=${fallthroughT}`);
-      console.log(`▶️ Play entry: ${playBackups?.backupStreams?.length ?? 0} Play entry backup(s) exhausted — falling through to fallback group (${remaining} candidate(s) remaining)`);
+      console.log(`▶️ Play entry: ${playBackups?.backupStreams?.length ?? 0} Play entry backup(s) exhausted — falling through to Regeneration group (${remaining} candidate(s) remaining)`);
       res.redirect(302, fallthroughUrl.href);
       return;
     }
@@ -727,7 +727,7 @@ export async function handleStream(
     return;
   }
 
-  const deadSkipKey = fallbackGroupId || nzbUrl;
+  const deadSkipKey = regenerationGroupId || nzbUrl;
   const logDeadSkips = !deadSkipLoggedGroups.has(deadSkipKey);
 
   // Build candidate order.
@@ -736,7 +736,7 @@ export async function handleStream(
   // resume sequential from after the last vetted URL.
   const sessionBackups = sessionKey ? getSessionBackups(sessionKey) : null;
   if (userPick && redirectCount === 0) {
-    console.log(`🎯 User-pick attempt: sk=${sessionKey || 'none'}, fbg=${fallbackGroupId || 'none'}`);
+    console.log(`🎯 User-pick attempt: sk=${sessionKey || 'none'}, fbg=${regenerationGroupId || 'none'}`);
   }
   const candidateOrder: number[] = [];
   if (userPick) {
@@ -757,14 +757,14 @@ export async function handleStream(
   }
 
   /** Serve a Source's video, and remember the delivery for Stremio's next requests of the play (dedup). */
-  const deliver = async (candidate: FallbackCandidate, streamData: StreamData): Promise<void> => {
+  const deliver = async (candidate: RegenerationCandidate, streamData: StreamData): Promise<void> => {
     // A disconnected player got no video, so do not remember the delivery or say it played.
     if (req.socket.destroyed) return;
     // Cache delivery for Stremio request dedup (10 min TTL) — populated BEFORE
     // delivery so concurrent probes from Stremio land on the dedup path instead
     // of triggering another prep.
     // Key on candidates[0] (the URL the client requested) so subsequent client
-    // requests for the same click hit dedup, even when fallback-chain walked
+    // requests for the same click hit dedup, even when Regeneration walked
     // past the click and resolved a later candidate.
     const dedupCandidate = candidates[0] ?? candidate;
     recentDeliveries.set(dedupKey(backend, dedupCandidate, play), { streamData, timestamp: Date.now(), played: candidate });
@@ -791,7 +791,7 @@ export async function handleStream(
   for (const i of candidateOrder) {
     // Stop processing if the client disconnected (user backed out)
     if (req.socket.destroyed) {
-      console.log(`🔌 Client disconnected — stopping fallback loop at [${i + 1}/${maxCandidates}]`);
+      console.log(`🔌 Client disconnected — stopping Regeneration at [${i + 1}/${maxCandidates}]`);
       return;
     }
 

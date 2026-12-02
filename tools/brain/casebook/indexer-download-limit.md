@@ -9,7 +9,7 @@ match:
   - rules: 1
     sign: "fail | nzb_fetch not ok | *limit reached*"
   - rules: 1
-    sign: "fallback | nzb_fetch not ok | *limit reached*"
+    sign: "regeneration | nzb_fetch not ok | *limit reached*"
 confirm: none (no evidence kept)
 fix: "Workaround: ADR 0004 keeps such Sources alive (#51); a Walk skips an indexer that refuses a grab for the rest of that Walk (#243, #255)"
 seen:

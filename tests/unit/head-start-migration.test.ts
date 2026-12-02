@@ -14,7 +14,7 @@ test('an old config on the old default moves to the Head start, once', () => {
   assert.equal((c.play as Record<string, unknown>).whenToResolve, 'on-tile-selection');
 });
 
-test('a config already on the Head start, or with no fallback settings, is only marked', () => {
+test('a config already on the Head start, or with no Regeneration settings, is only marked', () => {
   const on: Record<string, unknown> = { play: { whenToResolve: 'on-results' } };
   assert.equal(migrateToHeadStart(on), true);
   assert.deepEqual(on, { play: { whenToResolve: 'on-results' }, headStartMigrated: true });

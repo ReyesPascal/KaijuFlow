@@ -35,12 +35,12 @@ def froze(meta):
 
 
 def kept_because(outcome):
-    """Why a judged play gets an evidence folder: 'fail', 'nothing to play', 'fallback', 'slow play', or None for a play
-    that went fine (played, on time, with no fallback)."""
+    """Why a judged play gets an evidence folder: 'fail', 'nothing to play', 'regeneration', 'slow play', or None for a
+    play that went fine (played, on time, with no Regeneration)."""
     if outcome.get('outcome') != 'played':
         return outcome.get('outcome')
-    if outcome.get('fallbacks'):
-        return 'fallback'
+    if br.judged_regenerations(outcome):
+        return 'regeneration'
     if outcome.get('slow'):
         return 'slow play'
     return None
