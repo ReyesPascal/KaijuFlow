@@ -190,3 +190,5 @@ Facts (`~/kaijuflow-notes/research/q39-health-signals.md`): 1,102 Health-check v
 
 - **Q39.21 Checks look past where the Hunt stops** (owner: "Yes to all"): after a title's showing, a check health-checks up to 6 more of its Sources, spread down the list in every resolution band, check only (no prepare), and only while each indexer keeps its 30 % reserve of daily grabs. The 6 is the owner's to change.
 - **Q39.22 A signal that clears the bar files one `ready-for-human` ticket** (owner: "Yes to all"): "Health signal ready: <signal> (<titles> titles, <sources> Sources)", under #183, never two open for one signal; the ranking is built there, from Q39.1–Q39.9.
+
+**Filed** (owner: "yes", 2026-12-02): #457 (the health record, blocked by #426) and #458 (the click rules, blocked by #369), both under #183.
