@@ -1,0 +1,1076 @@
+"""The status board (#479): a page on this laptop, open in a browser tab, that says in diagrams what waits on the owner,
+what is running, what is held back and by what, where each open PR stands, each spec's tickets, the Road to the Beta
+(map #484), the latest real-use checks and what happened today. It keeps itself up to date with no AI usage: a plain
+script reads herdr and the notes folder every 15 s and the tracker every two minutes, and redraws the page; the open tab reloads
+itself when the facts change.
+
+    python3 -I tools/brain/statusboard.py serve [--port 8479] [--open]   # serve on http://127.0.0.1:8479/
+    python3 -I tools/brain/statusboard.py once [--out FILE]              # gather once and write the page (default: print)
+    python3 -I tools/brain/statusboard.py install                        # start it at login (a systemd user service)
+
+It reads only: `gh` (one GraphQL batch every two minutes: the build map #183 and the Road #484 with their sub-issues and
+blocking links, open specs, open PRs and their CI, today's merges and closings), `herdr agent list`, the running
+processes' command lines, and ~/kaijuflow-notes (the handoff note, progress files, check folders). No model, no Claude
+session. Served on 127.0.0.1 only; the page holds tracker titles and the note's lines, never a key or a login.
+When a source cannot be read the page says so and keeps that source's last good facts.
+"""
+import argparse
+import datetime
+import hashlib
+import html
+import http.server
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
+import checkkinds  # noqa: E402
+
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+NOTES = os.path.expanduser('~/kaijuflow-notes')
+NOTE = os.path.join(NOTES, 'NEXT_SESSION.md')
+RUNS = os.path.join(NOTES, 'brain-runs')
+PORT = 8479
+BUILD_MAP = 183  # the build map (frontier.DEFAULT_PARENT)
+ROAD_MAP = 484  # the Road to the Beta (Wayfinder map)
+TRACKER_EVERY = 120  # seconds between gh batches: one costs about 23 of GraphQL's 5000 points an hour
+LOCAL_EVERY = 15  # seconds between reads of herdr, processes and notes
+PROGRESS_AGE = 12 * 3600  # a progress file older than this belongs to no running agent
+OWNER_LABELS = {'ready-for-human': 'a live step: needs your go', 'wayfinder:grilling': 'a grilling: you talk it through',
+                'needs-info': 'needs your answer'}
+SERVICE = os.path.expanduser('~/.config/systemd/user/kf-statusboard.service')
+
+
+# ---------------------------------------------------------------------------------------------------------- words
+
+def plain(md):
+    """Markdown to plain words: links to their text, emphasis and code marks dropped, spaces folded."""
+    s = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', md)
+    s = re.sub(r'[*_`]{1,3}', '', s)
+    return ' '.join(s.split())
+
+
+def first_sentence(text, limit=160):
+    s = re.split(r'(?<=[.!?])\s+(?=[A-Z"“(#])', text, maxsplit=1)[0]
+    return s if len(s) <= limit else s[:limit].rstrip() + '…'
+
+
+def purpose(body, limit=160):
+    """What a ticket is for, in one sentence: the first paragraph under a "What" heading, else the first plain paragraph
+    (a "Part of #…" line, lists, tables and code left out)."""
+    text = re.sub(r'<!--.*?-->', '', body or '', flags=re.S)
+    found, heading = [], None
+    for para in re.split(r'\n\s*\n', text):
+        lines = [ln for ln in para.strip().splitlines() if ln.strip()]
+        while lines and lines[0].lstrip().startswith('#'):
+            heading = lines.pop(0).lstrip('#').strip().lower()
+        if not lines or lines[0].lstrip().startswith(('- ', '* ', '|', '```', '>', '1. ')):
+            continue
+        p = plain(' '.join(lines))
+        if len(p.split()) < 3 or re.match(r'(Part of|From the retro|Parent)\b', p):
+            continue
+        found.append((heading or '', p))
+    pick = next((p for h, p in found if h.startswith('what')), None) or (found[0][1] if found else '')
+    return first_sentence(pick, limit) if pick else ''
+
+
+def section_of(body, name):
+    """The text under a `## name` heading of a markdown body, up to the next `## `."""
+    m = re.search(rf'^##\s+{re.escape(name)}\s*$(.*?)(?=^##\s|\Z)', body or '', re.M | re.S)
+    return m.group(1).strip() if m else ''
+
+
+def when(iso):
+    """A UTC ISO time as a datetime in local time (None when unreadable)."""
+    try:
+        return datetime.datetime.fromisoformat(str(iso).replace('Z', '+00:00')).astimezone()
+    except ValueError:
+        return None
+
+
+def hm(iso):
+    t = when(iso)
+    return t.strftime('%H:%M') if t else ''
+
+
+def ago(iso, now_iso):
+    t, now = when(iso), when(now_iso)
+    if not t or not now:
+        return ''
+    m = int((now - t).total_seconds() // 60)
+    return 'just now' if m < 1 else f'{m} min ago' if m < 60 else f'{m // 60} h ago' if m < 48 * 60 else f'{m // 1440} days ago'
+
+
+# ---------------------------------------------------------------------------------------------------------- gather
+
+class GhError(Exception):
+    pass
+
+
+def gh(args, timeout=60):
+    try:
+        done = subprocess.run(['gh', *args], capture_output=True, text=True, timeout=timeout, cwd=REPO_DIR)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise GhError(str(e)) from e
+    if done.returncode:
+        raise GhError((done.stderr or done.stdout).strip()[:200] or f'gh exited {done.returncode}')
+    return done.stdout
+
+
+TICKET = ('number title body state url closedAt labels(first:10){nodes{name}} assignees(first:3){nodes{login}} '
+          'blockedBy(first:10){nodes{number title state}}')
+QUERY = '''query($owner:String!,$name:String!,$build:Int!,$road:Int!,$specs:String!,$info:String!,$merged:String!,
+$closed:String!){
+ repository(owner:$owner,name:$name){
+  build: issue(number:$build){%(t)s subIssues(first:100){nodes{%(t)s}}}
+  road: issue(number:$road){%(t)s subIssues(first:100){nodes{%(t)s}}}
+  pullRequests(states:OPEN,first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title body isDraft
+   headRefName baseRefName mergeable updatedAt url closingIssuesReferences(first:5){nodes{number title}}
+   commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}
+ }
+ specs: search(type:ISSUE,query:$specs,first:10){nodes{...on Issue{%(t)s subIssues(first:50){nodes{%(t)s}}}}}
+ info: search(type:ISSUE,query:$info,first:20){nodes{...on Issue{%(t)s}}}
+ merged: search(type:ISSUE,query:$merged,first:50){nodes{...on PullRequest{number title mergedAt}}}
+ closed: search(type:ISSUE,query:$closed,first:50){nodes{...on Issue{number title closedAt stateReason}}}
+ rateLimit{cost remaining}
+}''' % {'t': TICKET}
+
+
+def normalise_issue(n):
+    """A GraphQL issue as the board reads it (states lower case, nested nodes flattened)."""
+    return {'number': n['number'], 'title': n['title'], 'state': n['state'].lower(),
+            'labels': [lb['name'] for lb in n['labels']['nodes']], 'assignees': [a['login'] for a in n['assignees']['nodes']],
+            'blocked_by': [{'number': b['number'], 'title': b['title'], 'state': b['state'].lower()}
+                           for b in n['blockedBy']['nodes']],
+            'purpose': purpose(n.get('body')), 'body': n.get('body') or '', 'url': n['url'], 'closed_at': n.get('closedAt'),
+            'sub_issues': [normalise_issue(s) for s in (n.get('subIssues') or {}).get('nodes', [])]}
+
+
+def read_tracker(repo, run_gh=gh, today=None):
+    """maps, specs, needs_info, prs and today's merges and closings, in one gh GraphQL call."""
+    owner, name = repo.split('/')
+    today = today or datetime.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    args = ['api', 'graphql', '-f', f'query={QUERY}', '-f', f'owner={owner}', '-f', f'name={name}',
+            '-F', f'build={BUILD_MAP}', '-F', f'road={ROAD_MAP}', '-f', f'specs=repo:{repo} is:issue is:open label:spec',
+            '-f', f'info=repo:{repo} is:issue is:open label:needs-info',
+            '-f', f'merged=repo:{repo} is:pr is:merged merged:>={today}',
+            '-f', f'closed=repo:{repo} is:issue is:closed closed:>={today}']
+    try:
+        answer = json.loads(run_gh(args))
+    except json.JSONDecodeError as e:
+        raise GhError(f'gh did not print JSON ({e})') from e
+    if answer.get('errors') and not answer.get('data'):
+        raise GhError('; '.join(e.get('message', '?') for e in answer['errors'])[:200])
+    data = answer['data']
+    r = data['repository']
+    maps = {str(BUILD_MAP): normalise_issue(r['build'])} if r.get('build') else {}
+    specs = [normalise_issue(n) for n in data['specs']['nodes'] if n]
+    if r.get('road') and not any(s['number'] == ROAD_MAP for s in specs):
+        specs.append(normalise_issue(r['road']))
+    prs = []
+    for p in r['pullRequests']['nodes']:
+        commits = p['commits']['nodes']
+        rollup = commits[0]['commit']['statusCheckRollup'] if commits else None
+        prs.append({'number': p['number'], 'title': p['title'], 'draft': p['isDraft'], 'head': p['headRefName'],
+                    'base': p['baseRefName'], 'mergeable': p['mergeable'], 'ci': rollup['state'] if rollup else None,
+                    'updated': p['updatedAt'], 'purpose': purpose(p.get('body')), 'url': p['url'],
+                    'closes': [{'number': c['number'], 'title': c['title']} for c in p['closingIssuesReferences']['nodes']]})
+    events = [{'when': n['mergedAt'], 'kind': 'merged', 'number': n['number'], 'title': n['title']}
+              for n in data['merged']['nodes'] if n]
+    events += [{'when': n['closedAt'], 'kind': 'closed' if n.get('stateReason') != 'NOT_PLANNED' else 'dropped',
+                'number': n['number'], 'title': n['title']} for n in data['closed']['nodes'] if n]
+    return {'maps': maps, 'specs': specs, 'needs_info': [normalise_issue(n) for n in data['info']['nodes'] if n],
+            'prs': prs, 'today_gh': events, 'rate': data.get('rateLimit')}
+
+
+def read_note(text):
+    """The handoff note's headline (its title's last part), "Next command" and "For the owner" lines."""
+    first = text.splitlines()[0] if text else ''
+    m = re.search(r'\(([^)]*)\)\s*$', first)
+    headline = m.group(1).split(';')[-1].strip() if m else ''
+    code = re.search(r'```[^\n]*\n(.*?)```', section_of(text, 'Next command'), re.S)
+    owner = [plain(m.group(1)) for m in re.finditer(r'^\s*[-*]\s+\*\*For the owner:?\*\*:?\s*(.+)$', text, re.M)]
+    return {'headline': headline, 'next_command': code.group(1).strip() if code else '', 'for_owner': owner}
+
+
+def read_checks(root=RUNS, limit=20):
+    """The newest real-use check folders, newest first: kind, start, verdict and the report's first line."""
+    try:
+        names = sorted(os.listdir(root), reverse=True)
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        folder = os.path.join(root, name)
+        try:
+            with open(os.path.join(folder, 'meta.json')) as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(meta, dict) or meta.get('kind') not in checkkinds.NAMES:
+            continue
+        line = ''
+        try:
+            with open(os.path.join(folder, 'report.md')) as f:
+                line = next((plain(ln) for ln in f if ln.strip() and not ln.startswith('#')), '')
+        except OSError:
+            pass
+        out.append({'folder': name, 'kind': meta['kind'], 'started': meta.get('started') or '',
+                    'verdict': meta.get('verdict'), 'line': line})
+        if len(out) >= limit:
+            break
+    return out
+
+
+SKIP_DIRS = {'.git', 'brain-runs', 'recordings', 'sources', 'node_modules', 'archive'}
+
+
+def read_progress(root=NOTES, max_age_s=PROGRESS_AGE, now=None):
+    """Progress files (`<name>-progress.md`, rules.md "Long agents keep a progress file") changed lately: file, time,
+    last line."""
+    now = now or time.time()
+    out = []
+    for top, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and top.count(os.sep) - root.count(os.sep) < 3]
+        for f in files:
+            if not f.endswith('-progress.md'):
+                continue
+            path = os.path.join(top, f)
+            try:
+                mtime = os.path.getmtime(path)
+                if now - mtime > max_age_s:
+                    continue
+                with open(path, errors='replace') as fh:
+                    lines = [ln for ln in fh.read().splitlines() if ln.strip()]
+            except OSError:
+                continue
+            last = plain(re.sub(r'^\s*([-*]|\d+\.)\s+', '', lines[-1])) if lines else ''
+            out.append({'file': f, 'updated': datetime.datetime.fromtimestamp(mtime, datetime.timezone.utc)
+                        .strftime('%Y-%m-%dT%H:%M:%SZ'), 'last': first_sentence(last, 200)})
+    return sorted(out, key=lambda p: p['updated'], reverse=True)
+
+
+def agents_from(listing, progress):
+    """herdr's agents with each one's task (its terminal title) and its progress file, when one is named after it."""
+    out = []
+    for a in (listing.get('result') or {}).get('agents', []):
+        name = a.get('name') or ''
+        prog = next((p for p in progress if p['file'][:-len('-progress.md')] == name), None) or next(
+            (p for p in progress if name and (name in p['file'] or p['file'][:-len('-progress.md')] in name)), None)
+        out.append({'name': name, 'status': a.get('agent_status') or '', 'task': a.get('terminal_title_stripped') or '',
+                    'cwd': a.get('cwd') or '', 'progress': prog})
+    return out
+
+
+RUNNING = (  # (a piece of a command line, what the board calls it)
+    ('brainrun.py', 'A real-use check (brainrun.py)'),
+    ('tests/integration/run-ci.sh', 'Integration suites'),
+    ('tests/a4/run-ci.sh', 'A4 suites'),
+    ('tools/brain/check.sh', 'Brain tools check'),
+    ('kf-suite-lock', 'A suite waiting its turn (kf-suite-lock)'),
+)
+
+
+def running_now(proc='/proc'):
+    """Checks and suites running now, from the processes' command lines (one line per kind)."""
+    seen = {}
+    try:
+        pids = [p for p in os.listdir(proc) if p.isdigit() and int(p) != os.getpid()]
+    except OSError:
+        return []
+    for pid in pids:
+        try:
+            with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
+                cmd = f.read().replace(b'\0', b' ').decode(errors='replace').strip()
+        except OSError:
+            continue
+        for piece, what in RUNNING:
+            if piece in cmd and what not in seen:
+                detail = cmd.split(piece, 1)[1].strip()[:80] if piece == 'brainrun.py' else ''
+                seen[what] = {'what': what, 'detail': detail}
+    return list(seen.values())
+
+
+def herdr_agents():
+    done = subprocess.run(['herdr', 'agent', 'list'], capture_output=True, text=True, timeout=10)
+    if done.returncode:
+        raise OSError((done.stderr or done.stdout).strip()[:200] or 'herdr agent list failed')
+    return json.loads(done.stdout)
+
+
+def repo_name(run_gh=gh):
+    d = json.loads(run_gh(['repo', 'view', '--json', 'owner,name']))
+    return f"{d['owner']['login']}/{d['name']}"
+
+
+class Gatherer:
+    """gather(): one snapshot of everything the board shows. gh is asked at most once every TRACKER_EVERY seconds; a source that
+    fails keeps its last good facts and adds one line to `errors`."""
+
+    def __init__(self, run_gh=gh, clock=time.time):
+        self.run_gh, self.clock = run_gh, clock
+        self.repo, self.tracker, self.tracker_at, self.tracker_error = None, None, 0.0, None
+
+    def _tracker(self):
+        if self.tracker is not None and self.clock() - self.tracker_at < TRACKER_EVERY:
+            return
+        try:
+            self.repo = self.repo or repo_name(self.run_gh)
+            self.tracker, self.tracker_error = read_tracker(self.repo, self.run_gh), None
+        except (GhError, KeyError, TypeError, ValueError) as e:
+            had = f'; showing {time.strftime("%H:%M", time.localtime(self.tracker_at))}' if self.tracker else ''
+            self.tracker_error = f'GitHub: could not read ({e}){had}'
+        self.tracker_at = self.clock()
+
+    def __call__(self):
+        self._tracker()
+        errors = [self.tracker_error] if self.tracker_error else []
+        progress = read_progress()
+        try:
+            agents = agents_from(herdr_agents(), progress)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+            agents, _ = [], errors.append(f'herdr: could not list the agents ({e})')
+        try:
+            with open(NOTE) as f:
+                note = read_note(f.read())
+        except OSError as e:
+            note, _ = {'headline': '', 'next_command': '', 'for_owner': []}, errors.append(f'Handoff note: {e}')
+        checks = read_checks()
+        t = self.tracker or {'maps': {}, 'specs': [], 'needs_info': [], 'prs': [], 'today_gh': []}
+        midnight = datetime.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        today = list(t['today_gh']) + [
+            {'when': c['started'], 'kind': 'check', 'number': None, 'title': f"{checkkinds.NAMES[c['kind']]}: {c['line']}"}
+            for c in checks if (when(c['started']) or midnight) > midnight]
+        return {'taken': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                'repo': self.repo or '', 'maps': t['maps'], 'specs': t['specs'], 'needs_info': t['needs_info'],
+                'prs': t['prs'], 'today': today, 'agents': agents, 'running': running_now(), 'checks': checks,
+                'note': note, 'errors': errors}
+
+
+# ---------------------------------------------------------------------------------------------------------- the board
+
+def is_spec(t):
+    return 'spec' in t['labels']
+
+
+def open_blockers(t):
+    return [b for b in t['blocked_by'] if b['state'] == 'open']
+
+
+def owner_label(t):
+    return next((OWNER_LABELS[lb] for lb in t['labels'] if lb in OWNER_LABELS), None)
+
+
+def ticket_state(t):
+    """done, blocked, working, owner or ready."""
+    if t['state'] != 'open':
+        return 'done'
+    if open_blockers(t):
+        return 'blocked'
+    if t['assignees']:
+        return 'working'
+    return 'owner' if owner_label(t) else 'ready'
+
+
+STATE_WORDS = {'done': 'done', 'blocked': 'held back', 'working': 'being worked on', 'owner': 'needs you',
+               'ready': 'free to start', 'outside': 'not on this map'}
+
+
+def all_tickets(snap):
+    """Every ticket the snapshot knows, by number: the maps' and specs' sub-issues, the specs, needs-info issues."""
+    out = {}
+
+    def add(t):
+        if t['number'] not in out or not out[t['number']].get('sub_issues'):
+            out[t['number']] = t
+        for s in t.get('sub_issues') or []:
+            if s['number'] not in out:
+                out[s['number']] = s
+    for m in snap.get('maps', {}).values():
+        add(m)
+    for s in snap.get('specs', []):
+        add(s)
+    for t in snap.get('needs_info', []):
+        add(t)
+    return out
+
+
+def pr_stage(pr):
+    """(stage, reasons it is stuck): building (a draft: building, review, fix-up), ci, or merge."""
+    stuck = []
+    if pr['mergeable'] == 'CONFLICTING':
+        stuck.append(f"conflicts with {pr['base']}: needs {pr['base']} merged in")
+    if pr['ci'] in ('FAILURE', 'ERROR'):
+        stuck.append('CI is red')
+    if pr['draft']:
+        return 'building', stuck
+    if pr['ci'] == 'SUCCESS' and pr['mergeable'] != 'CONFLICTING':
+        return 'merge', stuck
+    return ('ci' if pr['ci'] != 'SUCCESS' else 'merge'), stuck
+
+
+def board(snap):
+    """What the page shows, worked out from one snapshot; no I/O."""
+    tickets = all_tickets(snap)
+    work = [t for t in tickets.values() if t['state'] == 'open' and not is_spec(t)]
+    prs_for = {}
+    for pr in snap.get('prs', []):
+        for c in pr['closes']:
+            prs_for.setdefault(c['number'], pr)
+
+    def where(n):
+        """A blocker's own state in a few words."""
+        t = tickets.get(n)
+        pr = prs_for.get(n)
+        if pr:
+            stage, stuck = pr_stage(pr)
+            return f"PR #{pr['number']}: " + ('; '.join(stuck) if stuck else {'building': 'being built',
+                                                                              'ci': 'CI running', 'merge': 'ready to merge'}[stage])
+        if not t:
+            return ''
+        if t['state'] != 'open':
+            return 'done'
+        if is_spec(t) and t.get('sub_issues'):
+            subs = t['sub_issues']
+            return f"a spec: {sum(1 for x in subs if x['state'] != 'open')} of {len(subs)} tickets done"
+        held = open_blockers(t)
+        if held:
+            return 'itself held back by ' + ', '.join(f"#{b['number']}" for b in held)
+        return 'being worked on' if t['assignees'] else (owner_label(t) or 'free to start')
+
+    owner = []
+    for a in snap.get('agents', []):
+        if a['status'] == 'blocked':
+            owner.append({'kind': 'agent', 'head': f"Agent {a['name']} is waiting for your answer",
+                          'text': a['task'], 'hint': 'Its herdr pane holds the question.'})
+    seen = set()
+    for t in sorted(work, key=lambda t: t['number']):
+        if ticket_state(t) == 'owner' and t['number'] not in seen:
+            seen.add(t['number'])
+            owner.append({'kind': 'ticket', 'head': f"#{t['number']} {t['title']}", 'text': t['purpose'],
+                          'hint': owner_label(t), 'url': t['url']})
+    for line in snap.get('note', {}).get('for_owner', []):
+        owner.append({'kind': 'note', 'head': 'From the handoff note', 'text': line, 'hint': ''})
+    nxt = snap.get('note', {}).get('next_command')
+
+    gates = {}
+    for t in work:
+        held = open_blockers(t)
+        if held:
+            key = tuple(sorted(b['number'] for b in held))
+            g = gates.setdefault(key, {'blockers': [{'number': b['number'], 'title': (tickets.get(b['number']) or b)['title'],
+                                                     'where': where(b['number'])} for b in sorted(held, key=lambda b: b['number'])],
+                                       'held': []})
+            g['held'].append(t)
+    held_n = {t['number'] for t in work if open_blockers(t)}
+    spec_of = {sub['number']: s['number'] for s in snap.get('specs', []) if s['number'] != ROAD_MAP
+               for sub in s.get('sub_issues') or []}
+    links = []  # a ticket held only by held tickets of its own spec: a link further along that spec's chain, drawn under Specs
+    for key in list(gates):
+        t = gates[key]['held'][0]
+        if (len(gates[key]['held']) == 1 and all(n in held_n for n in key) and t['number'] in spec_of
+                and all(spec_of.get(n) == spec_of[t['number']] for n in key)):
+            links.append((gates.pop(key)['held'][0], key))
+    gates = sorted(gates.values(), key=lambda g: (-len(g['held']), g['blockers'][0]['number']))
+    for g in gates:
+        g['held'].sort(key=lambda t: t['number'])
+    links.sort(key=lambda link: link[0]['number'])
+    working = sorted((t for t in work if ticket_state(t) == 'working'), key=lambda t: t['number'])
+    free = sorted((t for t in work if ticket_state(t) == 'ready'), key=lambda t: t['number'])
+    yours = sorted((t for t in work if ticket_state(t) == 'owner'), key=lambda t: t['number'])
+
+    prs = []
+    for pr in sorted(snap.get('prs', []), key=lambda p: p['number']):
+        stage, stuck = pr_stage(pr)
+        brings = '; '.join(f"#{c['number']} {c['title']}" for c in pr['closes']) or pr['purpose']
+        prs.append(dict(pr, stage=stage, stuck=stuck, brings=brings))
+    watched = [p for p in prs if p['ci'] in ('PENDING', 'EXPECTED') or (p['stage'] == 'ci' and not p['ci'])]
+
+    road_n = ROAD_MAP
+    specs = [s for s in snap.get('specs', []) if s['number'] not in (road_n, BUILD_MAP) and s.get('sub_issues')
+             and s['state'] == 'open']  # the build map's own tickets are the Held back section
+    road = next((s for s in snap.get('specs', []) if s['number'] == road_n), None)
+    today = []
+    for e in sorted(snap.get('today', []), key=lambda e: e['when'] or ''):
+        e = dict(e, also=[])
+        merge = next((m for m in reversed(today) if m['kind'] == 'merged' and when(m['when']) and when(e['when'])
+                      and abs((when(e['when']) - when(m['when'])).total_seconds()) <= 90), None)
+        if e['kind'] == 'closed' and merge:
+            merge['also'].append(e)
+        else:
+            today.append(e)
+    today.reverse()  # newest first
+    return {'taken': snap.get('taken', ''), 'repo': snap.get('repo', ''), 'errors': snap.get('errors', []),
+            'note': snap.get('note', {}), 'owner': owner, 'next_command': nxt, 'agents': snap.get('agents', []),
+            'running': snap.get('running', []), 'watched': watched, 'gates': gates, 'links': links, 'working': working, 'free': free,
+            'yours': yours, 'prs': prs, 'specs': [spec_graph(s, tickets) for s in specs],
+            'road': road_graph(road, tickets) if road else None, 'checks': snap.get('checks', []), 'today': today}
+
+
+def spec_graph(spec, tickets, all_done=False):
+    """Nodes and edges of a spec: its tickets, plus any open blocker from outside it, blockers on the left. A done
+    ticket is drawn only when it holds an open one back (or every one, with all_done)."""
+    nodes = {t['number']: {'n': t['number'], 'title': t['title'], 'purpose': t['purpose'], 'state': ticket_state(t),
+                           'url': t['url']} for t in spec['sub_issues']}
+    edges = []
+    for t in spec['sub_issues']:
+        for b in t['blocked_by']:
+            if b['number'] not in nodes:
+                if b['state'] != 'open':
+                    continue
+                o = tickets.get(b['number'])
+                nodes[b['number']] = {'n': b['number'], 'title': b['title'], 'purpose': o['purpose'] if o else '',
+                                      'state': ticket_state(o) if o else 'outside', 'url': o['url'] if o else ''}
+            edges.append((b['number'], t['number']))
+    done = sum(1 for t in spec['sub_issues'] if t['state'] != 'open')
+    if not all_done:
+        to_open = {a for a, b in edges if nodes[b]['state'] != 'done'}
+        nodes = {n: v for n, v in nodes.items() if v['state'] != 'done' or n in to_open}
+        edges = [(a, b) for a, b in edges if a in nodes and b in nodes]
+    return {'n': spec['number'], 'title': spec['title'], 'url': spec['url'], 'done': done, 'total': len(spec['sub_issues']),
+            'nodes': list(nodes.values()), 'edges': edges, 'hidden': done - sum(1 for v in nodes.values() if v['state'] == 'done')}
+
+
+def road_graph(road, tickets):
+    """The Road (map #484): its tickets and the open blockers they wait on (followed back through tickets the snapshot
+    knows), the "Not yet specified" pieces, and the Beta at the end."""
+    g = spec_graph(road, tickets, all_done=True)
+    nodes = {n['n']: n for n in g['nodes']}
+    edges = list(g['edges'])
+    todo = [n for n in nodes if n not in {t['number'] for t in road['sub_issues']}]
+    while todo:  # an outside blocker's own open blockers, as far as the snapshot knows them
+        t = tickets.get(todo.pop())
+        for b in open_blockers(t) if t else []:
+            if b['number'] not in nodes:
+                o = tickets.get(b['number'])
+                nodes[b['number']] = {'n': b['number'], 'title': b['title'], 'purpose': o['purpose'] if o else '',
+                                      'state': ticket_state(o) if o else 'outside', 'url': o['url'] if o else ''}
+                todo.append(b['number'])
+            edges.append((b['number'], t['number']))
+    pending = []
+    for m in re.finditer(r'^\s*[-*]\s+\*\*(.+?)\*\*:?\s*(.*)$', section_of(road['body'], 'Not yet specified'), re.M):
+        pending.append({'n': f'todo{len(pending)}', 'title': plain(m.group(1)).rstrip(':'),
+                        'purpose': first_sentence(plain(m.group(2)), 120), 'state': 'pending', 'url': ''})
+    beta = next((first_sentence(plain(p)) for p in re.split(r'\n\s*\n', section_of(road['body'], 'Destination'))
+                 if p.strip().startswith('**The Beta:**')), '')
+    goal = {'n': 'beta', 'title': 'The Beta', 'purpose': re.sub(r'^The Beta:\s*', '', beta), 'state': 'goal', 'url': ''}
+    blocking = {a for a, _ in edges}
+    ends = [n for n, v in nodes.items() if v['state'] != 'done' and n not in blocking]
+    edges += [(n, 'beta') for n in ends] + [(p['n'], 'beta') for p in pending]
+    return dict(g, nodes=list(nodes.values()) + pending + [goal], edges=edges)
+
+
+# ---------------------------------------------------------------------------------------------------------- drawing
+
+def _e(s):
+    return html.escape(str(s if s is not None else ''), quote=True)
+
+
+def wrap(text, width, lines):
+    """Words into at most `lines` lines of about `width` characters, the last one cut with an ellipsis."""
+    out, cur = [], ''
+    for w in str(text).split():
+        if len(cur) + len(w) + (1 if cur else 0) <= width:
+            cur = f'{cur} {w}' if cur else w
+            continue
+        if cur:
+            out.append(cur)
+        cur = w
+        if len(out) == lines:
+            break
+    if cur and len(out) < lines:
+        out.append(cur)
+    used = sum(len(x.split()) for x in out)
+    if used < len(str(text).split()) and out:
+        out[-1] = out[-1][:max(1, width - 1)].rstrip() + '…'
+    return out
+
+
+W, GAP_X, GAP_Y, PAD = 236, 64, 14, 12
+
+
+def layers(nodes, edges):
+    """Longest path from the nodes nothing blocks: each node's column."""
+    ids = [n['n'] for n in nodes]
+    preds = {i: [a for a, b in edges if b == i and a in ids] for i in ids}
+    col, busy = {}, set()
+
+    def depth(i):
+        if i in col:
+            return col[i]
+        if i in busy:  # a loop of blocking links: cut it here
+            return 0
+        busy.add(i)
+        col[i] = max((depth(p) + 1 for p in preds[i]), default=0)
+        busy.discard(i)
+        return col[i]
+    for i in ids:
+        depth(i)
+    return col, preds
+
+
+def dag_svg(nodes, edges, label):
+    """A left-to-right drawing of tickets and their blocking links: each box a ticket with what it is for."""
+    if not nodes:
+        return ''
+    col, preds = layers(nodes, edges)
+    pend = [n['n'] for n in nodes if n['state'] == 'pending']
+    goal = [n['n'] for n in nodes if n['state'] == 'goal']
+    last = max([col[n['n']] for n in nodes if n['state'] not in ('pending', 'goal')], default=-1)
+    for i in pend:  # pieces not yet specified stand just before the destination
+        col[i] = last + 1
+    for i in goal:
+        col[i] = last + (2 if pend else 1)
+    by_col = {}
+    for n in nodes:
+        by_col.setdefault(col[n['n']], []).append(n)
+    pos, boxes = {}, {}
+    for c in sorted(by_col):
+        def rank(n):
+            ps = [pos[p][1] for p in preds[n['n']] if p in pos]
+            return (sum(ps) / len(ps) if ps else -1, str(n['n']))
+        y = PAD
+        for n in sorted(by_col[c], key=rank):
+            done = n['state'] == 'done'
+            title = wrap(n['title'], 27, 2 if done else 3)
+            purp = wrap(n['purpose'], 34, 3) if n['purpose'] and not done else []
+            h = 30 + 17 * len(title) + 15 * len(purp) + 10
+            pos[n['n']] = (PAD + c * (W + GAP_X), y, h)
+            boxes[n['n']] = (title, purp)
+            y += h + GAP_Y
+    width = max(x for x, _, _ in pos.values()) + W + PAD
+    height = max(y + h for _, y, h in pos.values()) + PAD
+    fit = ' fit' if width <= 1700 else ''  # up to about five columns shrink to the page; wider ones scroll
+    out = [f'<svg class="dag{fit}" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" '
+           f'aria-label="{_e(label)}" xmlns="http://www.w3.org/2000/svg">',
+           '<defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
+           'orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="currentColor"/></marker></defs>']
+    state = {n['n']: n['state'] for n in nodes}
+    for a, b in edges:
+        if a not in pos or b not in pos:
+            continue
+        x1, y1, h1 = pos[a]
+        x2, y2, h2 = pos[b]
+        sx, sy, ex, ey = x1 + W, y1 + h1 / 2, x2 - 3, y2 + h2 / 2
+        mid = (sx + ex) / 2
+        open_link = 'done' if state.get(a) == 'done' else 'open'
+        out.append(f'<path class="edge" data-link="{open_link}" d="M{sx:.0f},{sy:.0f} C{mid:.0f},{sy:.0f} {mid:.0f},{ey:.0f} '
+                   f'{ex:.0f},{ey:.0f}" marker-end="url(#arw)"/>')
+    for n in nodes:
+        x, y, h = pos[n['n']]
+        title, purp = boxes[n['n']]
+        numbered = isinstance(n['n'], int)
+        attrs = f'class="node" data-n="{n["n"]}" data-state="{n["state"]}"' if numbered else \
+            f'class="node goal" data-state="{n["state"]}"'
+        head = (f'#{n["n"]} · ' if numbered else '') + {'pending': 'not yet specified', 'goal': 'the destination'}.get(
+            n['state'], STATE_WORDS.get(n['state'], ''))
+        g = [f'<g {attrs}>', f'<title>{_e(n["title"])}{" — " + _e(n["purpose"]) if n["purpose"] else ""}</title>',
+             f'<rect x="{x}" y="{y}" width="{W}" height="{h}" rx="8"/>',
+             f'<text class="nh" x="{x + 12}" y="{y + 20}">{_e(head)}</text>']
+        ty = y + 20
+        for ln in title:
+            ty += 17
+            g.append(f'<text class="nt" x="{x + 12}" y="{ty}">{_e(ln)}</text>')
+        for ln in purp:
+            ty += 15
+            g.append(f'<text class="np" x="{x + 12}" y="{ty}">{_e(ln)}</text>')
+        g.append('</g>')
+        if n.get('url'):
+            g = [f'<a href="{_e(n["url"])}" target="_blank" rel="noopener">'] + g + ['</a>']
+        out.extend(g)
+    out.append('</svg>')
+    return '\n'.join(out)
+
+
+KEY = ('<ul class="key">' + ''.join(f'<li><i data-state="{s}"></i>{w}</li>' for s, w in (
+    ('done', 'done'), ('working', 'being worked on'), ('ready', 'free to start'), ('owner', 'needs you'),
+    ('blocked', 'held back'), ('outside', 'from another map'), ('pending', 'not yet specified'))) + '</ul>')
+
+
+def _card(t, extra=''):
+    return (f'<li class="card" data-state="{ticket_state(t)}" title="{_e(t["purpose"])}"><a href="{_e(t["url"])}" target="_blank" rel="noopener">'
+            f'<b>#{t["number"]}</b> {_e(t["title"])}</a>'
+            + (f'<span class="for">{_e(t["purpose"])}</span>' if t['purpose'] else '') + extra + '</li>')
+
+
+def _owner_html(m):
+    items = ''.join(
+        f'<li class="ask" data-kind="{i["kind"]}">'
+        + (f'<a href="{_e(i["url"])}" target="_blank" rel="noopener"><b>{_e(i["head"])}</b></a>' if i.get('url')
+           else f'<b>{_e(i["head"])}</b>')
+        + (f'<span class="for">{_e(i["text"])}</span>' if i['text'] else '')
+        + (f'<span class="hint">{_e(i["hint"])}</span>' if i['hint'] else '') + '</li>' for i in m['owner'])
+    nxt = (f'<div class="next"><span>What to type next, when no session is running</span><code>{_e(m["next_command"])}'
+           '</code></div>') if m['next_command'] else ''
+    body = f'<ul class="asks">{items}</ul>' if items else '<p class="quiet">Nothing waits on you right now.</p>'
+    return (f'<section id="owner" class="sec owner"><h2>Waits on you <small>{len(m["owner"])}</small></h2>'
+            f'{body}{nxt}</section>')
+
+
+def _now_html(m):
+    agents = ''.join(
+        f'<li class="agent" data-status="{_e(a["status"])}"><span class="dot"></span><b>{_e(a["name"])}</b>'
+        f'<span class="st">{_e(a["status"])}</span><span class="for">{_e(a["task"]) or "no task title yet"}</span>'
+        + (f'<span class="prog">Progress {_e(ago(a["progress"]["updated"], m["taken"]))}: {_e(a["progress"]["last"])}</span>'
+           if a.get('progress') else '') + '</li>' for a in m['agents'])
+    running = ''.join(f'<li class="run"><b>{_e(r["what"])}</b> <span class="for">{_e(r["detail"])}</span></li>'
+                      for r in m['running'])
+    watched = ''.join(f'<li class="run"><b>CI on PR #{p["number"]}</b> <span class="for">{_e(p["title"])}: '
+                      f'{"no check started yet" if not p["ci"] else "running"}</span></li>' for p in m['watched'])
+    return (f'<section id="now" class="sec"><h2>Right now</h2><div class="cols">'
+            f'<div><h3>Agents in herdr <small>{len(m["agents"])}</small></h3>'
+            + (f'<ul class="agents">{agents}</ul>' if agents else '<p class="quiet">No agent is open.</p>') + '</div>'
+            '<div><h3>Checks, suites and CI</h3>'
+            + (f'<ul class="runs">{running}{watched}</ul>' if running or watched else
+               '<p class="quiet">No check, suite or CI is running.</p>') + '</div></div></section>')
+
+
+def _held_html(m):
+    gates = []
+    for g in m['gates']:
+        blk = ''.join(f'<div class="blocker"><b>#{b["number"]}</b> {_e(b["title"])}'
+                      + (f'<span class="hint">{_e(b["where"])}</span>' if b['where'] else '') + '</div>' for b in g['blockers'])
+        held = ''.join(_card(t) for t in g['held'])
+        gates.append(f'<div class="gate" data-blocker="{g["blockers"][0]["number"]}"><div class="gate-l">'
+                     f'<span class="gk">waiting on</span>{blk}</div><div class="arrow" aria-hidden="true"></div>'
+                     f'<div class="gate-r"><span class="gk">{len(g["held"])} held back</span><ul class="cards">{held}</ul>'
+                     '</div></div><!--gate-->')
+    col = (lambda title, ts, note: f'<div class="lane"><h3>{title} <small>{len(ts)}</small></h3>'
+           + (f'<ul class="cards">{"".join(_card(t) for t in ts)}</ul>' if ts else f'<p class="quiet">{note}</p>') + '</div>')
+    return ('<section id="held" class="sec"><h2>Held back, and free to go</h2>'
+            '<p class="lede">Left: what holds work back. Right: what it holds. Below: what can go now, '
+            'independently of everything held back.</p>'
+            + (''.join(gates) or '<p class="quiet">Nothing is held back.</p>')
+            + (f'<p class="links"><span class="gk">{len(m["links"])} more, further along a spec\'s chain (drawn under Specs)</span>'
+               + ' · '.join(f'<a href="{_e(t["url"])}" target="_blank" rel="noopener" title="{_e(t["title"])}"><b>#{t["number"]}'
+                            f'</b></a> waits on ' + ', '.join(f'#{n}' for n in key) for t, key in m['links']) + '</p>'
+               if m['links'] else '')
+            + '<div id="free" class="lanes">' + col('Free: an agent can start', m['free'], 'Nothing free for an agent.')
+            + col('Free: needs you', m['yours'], 'Nothing waits on you here.')
+            + col('Being worked on', m['working'], 'Nobody has claimed a ticket.') + '</div></section>')
+
+
+STAGES = (('building', 'Building · review · fix-up'), ('ci', 'CI'), ('merge', 'Merge'))
+
+
+def _pipeline_html(m):
+    rows = []
+    for p in m['prs']:
+        at = [s for s, _ in STAGES].index(p['stage'])
+        steps = ''.join(f'<span class="step{" at" if i == at else " past" if i < at else ""}">{w}</span>'
+                        for i, (_, w) in enumerate(STAGES))
+        into = f'<span class="hint">into {_e(p["base"])}</span>' if p['base'] != 'main' else ''
+        stuck = ''.join(f'<span class="stuck">Stuck: {_e(s)}</span>' for s in p['stuck'])
+        rows.append(f'<li class="pr" data-pr="{p["number"]}" data-stage="{p["stage"]}"{" data-stuck" if p["stuck"] else ""}>'
+                    f'<a href="{_e(p["url"])}" target="_blank" rel="noopener"><b>PR #{p["number"]}</b> {_e(p["title"])}</a>'
+                    + (f'<span class="for">Brings: {_e(p["brings"])}</span>' if p['brings'] else '')
+                    + f'<div class="steps">{steps}</div>{stuck}<span class="hint">{_e(p["head"])} · pushed or changed '
+                    f'{_e(ago(p["updated"], m["taken"]))}</span>{into}</li>')
+    return ('<section id="pipeline" class="sec"><h2>The pipeline of work</h2>'
+            '<p class="lede">Each open PR: a draft is still being built, reviewed or fixed up; then CI; then the merge.</p>'
+            + (f'<ul class="prs">{"".join(rows)}</ul>' if rows else '<p class="quiet">No PR is open.</p>') + '</section>')
+
+
+def _specs_html(m):
+    figs = ''.join(
+        f'<figure class="graph"><figcaption><a href="{_e(s["url"])}" target="_blank" rel="noopener"><b>#{s["n"]}</b> '
+        f'{_e(s["title"])}</a> <span class="hint">{s["done"]} of {s["total"]} done'
+        + (f'; {s["hidden"]} done tickets that hold nothing back are left out' if s['hidden'] else '') + '</span></figcaption>'
+        f'<div class="scroll">{dag_svg(s["nodes"], s["edges"], s["title"])}</div></figure>' for s in m['specs'])
+    return ('<section id="specs" class="sec"><h2>The specs and their tickets</h2>'
+            '<p class="lede">Arrows run from a ticket to the tickets it holds back.</p>' + KEY
+            + (figs or '<p class="quiet">No open spec has tickets.</p>') + '</section>')
+
+
+def _road_html(m):
+    r = m['road']
+    if not r:
+        return ('<section id="road" class="sec"><h2>The road to the Beta</h2><p class="quiet">The Wayfinder map '
+                f'(#{ROAD_MAP}) could not be read yet.</p></section>')
+    return (f'<section id="road" class="sec"><h2>The road to the Beta</h2>'
+            f'<p class="lede"><a href="{_e(r["url"])}" target="_blank" rel="noopener">Map #{r["n"]}</a>: '
+            f'{r["done"]} of {r["total"]} decided. Arrows run from a ticket to what it holds back, ending at the Beta; '
+            'dashed boxes are pieces not yet specified.</p>' + KEY
+            + f'<div class="scroll">{dag_svg(r["nodes"], r["edges"], "The road to the Beta")}</div></section>')
+
+
+def _checks_html(m):
+    cs = m['checks']
+    strip = ''.join(f'<i data-verdict="{_e(c["verdict"] or "none")}" title="{_e(checkkinds.NAMES[c["kind"]])} '
+                    f'{_e(hm(c["started"]))} {_e(c["line"])}"></i>' for c in reversed(cs))
+    rows = ''.join(f'<li data-verdict="{_e(c["verdict"] or "none")}"><span class="badge">{_e(c["verdict"] or "no verdict")}'
+                   f'</span><b>{_e(checkkinds.NAMES[c["kind"]])}</b> <span class="when">'
+                   f'{_e((when(c["started"]) or datetime.datetime.min).strftime("%b %d %H:%M"))}</span>'
+                   f'<span class="for">{_e(c["line"])}</span></li>' for c in cs[:6])
+    return ('<section id="checks" class="sec"><h2>Checks</h2><p class="lede">The latest real-use checks, oldest on the '
+            'left: green passed, orange failed, grey no verdict.</p>'
+            + (f'<div class="strip">{strip}</div><ul class="checks">{rows}</ul>' if cs else
+               '<p class="quiet">No check folder found.</p>') + '</section>')
+
+
+def _today_html(m):
+    words = {'merged': 'Merged', 'closed': 'Closed', 'dropped': 'Dropped', 'check': 'Check'}
+    rows = ''.join(f'<li data-kind="{e["kind"]}"><time>{_e(hm(e["when"]))}</time><span class="badge">{words[e["kind"]]}</span>'
+                   + (f'<b>#{e["number"]}</b> ' if e['number'] else '') + f'{_e(e["title"])}'
+                   + (('<span class="hint">and closed ' + '; '.join(f'#{c["number"]} {_e(c["title"])}' for c in e['also'])
+                       + '</span>') if e['also'] else '') + '</li>' for e in m['today'])
+    return ('<section id="today" class="sec"><h2>What happened today</h2><p class="lede">Newest first.</p>'
+            + (f'<ol class="today">{rows}</ol>' if rows else '<p class="quiet">Nothing yet today.</p>') + '</section>')
+
+
+CSS = '''
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1419);--ink:light-dark(#0f1419,#e6edf3);--muted:light-dark(#5b6876,#8b98a5);
+--rule:light-dark(#d5dbe1,#2a3440);--accent:#00a2c7;--warn:light-dark(#c2410c,#fb923c);--ok:light-dark(#15803d,#4ade80);
+--panel:light-dark(#f4f7f9,#151c23)}
+*{box-sizing:border-box;min-width:0}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:inherit;text-decoration-color:var(--accent);text-underline-offset:3px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);
+border-bottom:1px solid var(--rule)}
+.nav-in{max-width:1320px;margin:0 auto;padding:0 max(3vw,16px);display:flex;gap:4px 18px;overflow-x:auto;white-space:nowrap}
+.nav a{flex:none;display:inline-block;padding:11px 0;font-size:15px;font-weight:600;text-decoration:none;color:var(--muted);
+border-bottom:2px solid transparent}.nav a:hover{color:var(--ink);border-bottom-color:var(--accent)}
+.page{max-width:1320px;margin:0 auto;padding:24px max(3vw,16px) 64px}
+h1{font-size:clamp(28px,3.6vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;font-weight:800}
+h2{font-size:clamp(22px,2.6vw,30px);letter-spacing:-.015em;margin:0 0 8px;font-weight:800}
+h3{font-size:17px;margin:0 0 8px}small{font-size:.6em;color:var(--muted);font-weight:600;margin-left:.3em}
+.lede{color:var(--muted);margin:0 0 14px;max-width:80ch}.quiet{color:var(--muted);font-style:italic}
+.top{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between}
+.stamp{color:var(--muted);font-size:14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px 22px;margin:16px 0 8px;padding-top:12px;
+border-top:1px solid var(--rule)}.figs b{display:block;font-size:34px;line-height:1;font-weight:800}
+.figs span{font-size:14px;color:var(--muted)}.figs .hot b{color:var(--warn)}
+.errors{border-left:3px solid var(--warn);padding:6px 12px;margin:12px 0;background:var(--panel)}
+.sec{margin-top:48px;border-top:2px solid var(--ink);padding-top:18px}
+.owner{border-top-color:var(--warn)}
+.asks{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:12px}
+.ask{border:1.5px solid var(--warn);border-radius:10px;padding:12px 14px;background:color-mix(in srgb,var(--warn) 7%,transparent)}
+.ask b,.card a b{font-weight:700}.for{display:block;color:var(--ink);opacity:.85;font-size:15px;margin-top:3px;overflow-wrap:anywhere}
+.hint{display:block;color:var(--muted);font-size:13.5px;margin-top:3px}
+.next{margin-top:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}.next span{color:var(--muted);font-size:14px}
+.next code{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:4px 10px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px 36px}
+.agents,.runs{list-style:none;padding:0;margin:0}
+.agent,.run{padding:8px 0;border-bottom:1px solid var(--rule)}
+.agent .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--muted);margin-right:8px}
+.agent[data-status=working] .dot{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 25%,transparent)}
+.agent[data-status=blocked] .dot{background:var(--warn)}.agent[data-status=done] .dot{background:var(--ok)}
+.st{margin-left:8px;font-size:13px;color:var(--muted);border:1px solid var(--rule);border-radius:99px;padding:0 8px}
+.prog{display:block;font-size:13.5px;color:var(--muted);margin-top:2px}
+.gate{display:grid;grid-template-columns:minmax(200px,1fr) 46px minmax(0,2.4fr);align-items:center;margin:0 0 18px;
+padding:14px;background:var(--panel);border-radius:12px}
+.gk{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;margin-bottom:6px}
+.blocker{border:2px solid var(--ink);border-radius:10px;padding:10px 12px;background:var(--bg);margin-bottom:6px}
+.arrow{height:2px;background:var(--muted);position:relative;margin:0 6px}
+.arrow:after{content:"";position:absolute;right:-2px;top:-5px;border:6px solid transparent;border-left:9px solid var(--muted);
+border-right:0}
+.cards{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:8px}
+.card{border:1.5px dashed var(--muted);border-radius:8px;padding:8px 10px;background:var(--bg);font-size:15px}
+.card a{text-decoration:none}.card .for{font-size:13.5px;color:var(--muted)}
+.card[data-state=ready]{border:1.5px solid var(--ink)}.card[data-state=working]{border:1.5px solid var(--accent)}
+.card[data-state=owner]{border:1.5px solid var(--warn)}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;margin-top:22px}
+.lanes .cards{grid-template-columns:1fr}
+@media(max-width:760px){.gate{grid-template-columns:1fr}.arrow{height:22px;width:2px;margin:6px auto}
+.arrow:after{right:-5px;top:auto;bottom:-2px;border:6px solid transparent;border-top:9px solid var(--muted);border-bottom:0}}
+.prs{list-style:none;padding:0;margin:0}.pr{padding:12px 0;border-bottom:1px solid var(--rule)}.pr>a{text-decoration:none}
+.steps{display:flex;gap:4px;margin:8px 0 4px;flex-wrap:wrap}
+.step{font-size:13px;padding:4px 14px 4px 12px;background:var(--panel);color:var(--muted);
+clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%,8px 50%)}
+.step:first-child{clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%)}
+.step.past{color:var(--ink);background:color-mix(in srgb,var(--ok) 18%,transparent)}
+.step.at{color:#fff;background:var(--accent);font-weight:700}
+.pr[data-stuck] .step.at{background:var(--warn)}
+.stuck{display:inline-block;color:var(--warn);font-weight:700;font-size:14px;margin-right:12px}
+.graph{margin:0 0 26px}.graph figcaption{margin-bottom:8px}.scroll{overflow-x:auto;padding-bottom:4px}
+svg.dag{display:block;max-width:none;font-family:inherit;color:var(--muted)}
+svg.dag.fit{max-width:100%;height:auto}@media(max-width:760px){svg.dag.fit{max-width:none}}
+.dag .edge{fill:none;stroke:var(--muted);stroke-width:1.5}.dag .edge[data-link=done]{stroke-dasharray:3 4;opacity:.6}
+.dag rect{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
+.dag .nh{font-size:12px;font-weight:700;fill:var(--muted)}.dag .nt{font-size:14px;font-weight:600;fill:var(--ink)}
+.dag .np{font-size:12px;fill:var(--muted)}
+.dag [data-state=done] rect{fill:var(--panel);stroke:var(--ok)}.dag [data-state=done] .nh{fill:var(--ok)}
+.dag [data-state=working] rect{stroke:var(--accent);stroke-width:2.5}.dag [data-state=working] .nh{fill:var(--accent)}
+.dag [data-state=owner] rect{stroke:var(--warn);stroke-width:2.5}.dag [data-state=owner] .nh{fill:var(--warn)}
+.dag [data-state=blocked] rect{stroke:var(--muted);stroke-dasharray:6 4}
+.dag [data-state=outside] rect{stroke:var(--muted);stroke-dasharray:2 3}
+.dag [data-state=pending] rect{stroke:var(--muted);stroke-dasharray:6 4;fill:var(--panel)}
+.dag [data-state=pending] .nt{font-style:italic}
+.dag [data-state=goal] rect{stroke:var(--accent);stroke-width:3;fill:color-mix(in srgb,var(--accent) 12%,var(--bg))}
+.dag a:hover rect{stroke-width:3}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;list-style:none;padding:0;margin:0 0 14px;font-size:13px;color:var(--muted)}
+.key i{display:inline-block;width:18px;height:12px;border:1.5px solid var(--ink);border-radius:3px;margin-right:6px;vertical-align:-1px}
+.key i[data-state=done]{border-color:var(--ok);background:var(--panel)}.key i[data-state=working]{border:2.5px solid var(--accent)}
+.key i[data-state=owner]{border:2.5px solid var(--warn)}.key i[data-state=blocked]{border:1.5px dashed var(--muted)}
+.key i[data-state=outside]{border:1.5px dotted var(--muted)}.key i[data-state=pending]{border:1.5px dashed var(--muted);background:var(--panel)}
+.strip{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 14px}.strip i{width:22px;height:22px;border-radius:4px;background:var(--rule)}
+.strip i[data-verdict=pass]{background:var(--ok)}.strip i[data-verdict=fail]{background:var(--warn)}
+.checks,.today{list-style:none;padding:0;margin:0}.checks li,.today li{padding:7px 0;border-bottom:1px solid var(--rule)}
+.badge{display:inline-block;font-size:12.5px;font-weight:700;border:1.5px solid var(--muted);border-radius:99px;padding:0 9px;
+margin-right:8px;text-transform:uppercase;letter-spacing:.04em}
+[data-verdict=pass] .badge,[data-kind=merged] .badge,[data-kind=closed] .badge{border-color:var(--ok);color:var(--ok)}
+[data-verdict=fail] .badge{border-color:var(--warn);color:var(--warn)}
+.today time{display:inline-block;width:3.6em;color:var(--muted);font-variant-numeric:tabular-nums}
+.card .for{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.when{color:var(--muted);font-size:14px;margin-left:6px}.today .hint{margin-left:3.6em}
+.links{font-size:14px;color:var(--muted);line-height:1.8}.links a{color:var(--ink)}
+.made{border-top:1px solid var(--rule);color:var(--muted);font-size:14px;padding-top:12px;margin-top:56px}
+'''
+
+RELOAD = '''<script>
+const stamp=%s;
+function y(){const v=sessionStorage.getItem('kf-y');if(v!==null){scrollTo(0,+v);sessionStorage.removeItem('kf-y')}}
+addEventListener('load',y);
+setInterval(async()=>{try{const r=await fetch('/stamp',{cache:'no-store'});const s=await r.json();
+document.getElementById('taken').textContent=s.taken;
+if(s.stamp!==stamp){sessionStorage.setItem('kf-y',scrollY);location.reload()}}catch(e){}},10000);
+</script>'''
+
+
+def page(m, stamp=''):
+    """The whole page: one HTML document, no outside files."""
+    taken = when(m['taken'])
+    held = sum(len(g['held']) for g in m['gates'])
+    figs = (('hot' if m['owner'] else '', len(m['owner']), 'wait on you'),
+            ('', sum(1 for a in m['agents'] if a['status'] == 'working') + len(m['running']), 'agents and checks running'),
+            ('', held, 'tickets held back'), ('', len(m['free']), 'free for an agent'), ('', len(m['prs']), 'open PRs'))
+    errors = ''.join(f'<p>{_e(e)}</p>' for e in m['errors'])
+    nav = ''.join(f'<a href="#{i}">{w}</a>' for i, w in (('owner', 'Waits on you'), ('now', 'Right now'), ('held', 'Held back'),
+                                                         ('pipeline', 'Pipeline'), ('specs', 'Specs'), ('road', 'Road to the Beta'),
+                                                         ('checks', 'Checks'), ('today', 'Today')))
+    head = m['note'].get('headline') or ''
+    return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1"><title>KaijuFlow status board</title>'
+            f'<style>{CSS}</style></head><body><nav class="nav"><div class="nav-in">{nav}</div></nav><div class="page">'
+            f'<header><div class="top"><h1>KaijuFlow status board</h1><span class="stamp">Facts as of '
+            f'<span id="taken">{_e(taken.strftime("%H:%M:%S") if taken else "")}</span>; checks for news every 10 s</span></div>'
+            + (f'<p class="lede">The handoff note says: {_e(head)}</p>' if head else '')
+            + '<div class="figs">' + ''.join(f'<div class="{c}"><b>{n}</b><span>{w}</span></div>' for c, n, w in figs) + '</div>'
+            + (f'<div class="errors">{errors}</div>' if errors else '') + '</header><main>'
+            + _owner_html(m) + _now_html(m) + _held_html(m) + _pipeline_html(m) + _specs_html(m) + _road_html(m)
+            + _checks_html(m) + _today_html(m)
+            + '</main><p class="made">Drawn by tools/brain/statusboard.py from gh, herdr and ~/kaijuflow-notes, with no AI usage.'
+            ' Served on this laptop only.</p></div>' + RELOAD % json.dumps(stamp) + '</body></html>')
+
+
+# ---------------------------------------------------------------------------------------------------------- serving
+
+class Board:
+    """The latest page and its stamp (a hash of the facts, the time left out), redrawn by refresh()."""
+
+    def __init__(self, gather):
+        self.gather, self.lock = gather, threading.Lock()
+        self.html, self.stamp, self.taken = '', '', ''
+
+    def refresh(self):
+        snap = self.gather()
+        m = board(snap)
+        facts = json.dumps({k: v for k, v in snap.items() if k != 'taken'}, sort_keys=True, default=str)
+        stamp = hashlib.sha1(facts.encode()).hexdigest()[:16]
+        doc = page(m, stamp)
+        taken = when(snap['taken'])
+        with self.lock:
+            self.html, self.stamp, self.taken = doc, stamp, taken.strftime('%H:%M:%S') if taken else ''
+
+    def loop(self, every=LOCAL_EVERY):
+        while True:
+            time.sleep(every)
+            try:
+                self.refresh()
+            except Exception as e:  # a bad minute must not stop the board; the next refresh tries again
+                print(f'statusboard: refresh failed: {e!r}', file=sys.stderr)
+
+
+def make_server(state, port=PORT):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            with state.lock:
+                if self.path in ('/', '/index.html'):
+                    body, kind = state.html.encode(), 'text/html; charset=utf-8'
+                elif self.path == '/stamp':
+                    body, kind = json.dumps({'stamp': state.stamp, 'taken': state.taken}).encode(), 'application/json'
+                else:
+                    self.send_error(404)
+                    return
+            self.send_response(200)
+            self.send_header('Content-Type', kind)
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+    return http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler)
+
+
+UNIT = '''[Unit]
+Description=KaijuFlow status board (#479), http://127.0.0.1:{port}/
+
+[Service]
+ExecStart={python} -I {script} serve --port {port}
+WorkingDirectory={repo}
+Environment=PATH={path}
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
+'''
+
+
+def install(port):
+    """Write and start a systemd user service that serves the board from this checkout at login."""
+    os.makedirs(os.path.dirname(SERVICE), exist_ok=True)
+    with open(SERVICE, 'w') as f:
+        f.write(UNIT.format(port=port, python=sys.executable, script=os.path.abspath(__file__), repo=REPO_DIR,
+                            path=os.environ.get('PATH', '/usr/bin:/bin')))
+    for args in (['daemon-reload'], ['enable', '--now', 'kf-statusboard.service'], ['restart', 'kf-statusboard.service']):
+        subprocess.run(['systemctl', '--user', *args], check=True)
+    print(f'statusboard: installed {SERVICE}; serving http://127.0.0.1:{port}/ from {REPO_DIR}')
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    s = sub.add_parser('serve', help='serve the board on 127.0.0.1 and keep it up to date')
+    s.add_argument('--port', type=int, default=PORT)
+    s.add_argument('--open', action='store_true', help='open it in the browser too')
+    o = sub.add_parser('once', help='gather once and write the page')
+    o.add_argument('--out', help='file to write (default: print it)')
+    i = sub.add_parser('install', help='start it at login (systemd user service)')
+    i.add_argument('--port', type=int, default=PORT)
+    a = ap.parse_args(argv)
+    if a.cmd == 'install':
+        install(a.port)
+        return 0
+    state = Board(Gatherer())
+    state.refresh()
+    if a.cmd == 'once':
+        if a.out:
+            with open(a.out, 'w') as f:
+                f.write(state.html)
+        else:
+            sys.stdout.write(state.html)
+        return 0
+    try:
+        server = make_server(state, a.port)
+    except OSError as e:
+        print(f'statusboard: cannot listen on 127.0.0.1:{a.port} ({e}); is it already running? '
+              f'(systemctl --user status kf-statusboard)', file=sys.stderr)
+        return 1
+    threading.Thread(target=state.loop, daemon=True).start()
+    url = f'http://127.0.0.1:{a.port}/'
+    print(f'statusboard: serving {url}', flush=True)
+    if a.open:
+        subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server.serve_forever()
+
+
+if __name__ == '__main__':
+    sys.exit(main())
