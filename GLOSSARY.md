@@ -12,6 +12,28 @@ _Avoid_: KF (in docs), UU fork
 The original project at v1.4.1, which KaijuFlow was forked from and no longer tracks (its own files: `docs/upstream/`). KaijuFlow carries none of its names or branding (#340).
 _Avoid_: upstream's name (when you mean KaijuFlow), original
 
+### Versions and the Beta
+
+**Version**:
+One numbered KaijuFlow published on GitHub, which the Installer installs and the Updater moves to (from #484).
+_Avoid_: release (a Release is one upload of a title), build, drop
+
+**Installer**:
+What puts a Version of KaijuFlow, with its AltMount, on a Linux computer without the owner typing a terminal command (from #484).
+_Avoid_: auto-installer (upstream's scripts), setup (that is first-time setup inside KaijuFlow)
+
+**Updater**:
+What tells the owner a newer Version is out and moves KaijuFlow to it, keeping its settings (from #484).
+_Avoid_: upgrade script, auto-update (when it asks first)
+
+**Beta**:
+The first Version the owner installs from GitHub with the Installer and uses every day, on the laptop and on the TV over home Wi-Fi (from #484).
+_Avoid_: release candidate, v1, "beta" for a test image
+
+**Road**:
+The specs, in build order, that take KaijuFlow from today to the Beta: drawn by the Wayfinder map, shown on the status board (from #484, #479).
+_Avoid_: roadmap, plan, backlog
+
 ### Finding and playing
 
 **Source**:
@@ -20,7 +42,7 @@ _Avoid_: result, release (when you mean one indexer's copy), NZB (when you mean 
 
 **Release**:
 One upload of a title, found as one Source on each indexer that has it. The list shows a Release once, and the Health check checks it once; when one indexer's NZB cannot be fetched, the Release's Source on another indexer is used.
-_Avoid_: duplicate, copy
+_Avoid_: duplicate, copy, release (when you mean a published KaijuFlow: that is a Version)
 
 **Indexer**:
 A Newznab site the owner added to KaijuFlow with its own address and key, which KaijuFlow asks directly for Sources. Every indexer is one the owner holds: KaijuFlow takes no indexers from another app and searches through no other service.
