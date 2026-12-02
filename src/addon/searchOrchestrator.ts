@@ -295,7 +295,7 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
       resolvedIds.set(method, result);
     }));
 
-  for (const i of enabledIndexers) asked.push({ source: i.name, ids: idsAsked(kind, i.caps, imdbId, resolvedIds) });
+  for (const i of enabledIndexers) asked.push({ source: i.name, ids: idsAsked(kind, i.caps, imdbId, resolvedIds), ...(byName ? {} : { byName: false as const }) });
 
   // Indexers that timed out during the main search pass. Scoped to this single
   // indexerSearch invocation so the text-fallback and alt-title retries can
