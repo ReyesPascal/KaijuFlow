@@ -92,6 +92,10 @@ _Avoid_: Best entry, Best (its old name: it read as "highest quality" when it me
 One play's progress down a list: grabbing and checking Sources a few at a time from the top until one is healthy, the list runs out, or the walk stops. A failed grab is replaced once. Why it failed decides what follows (ADR 0004): an indexer that refuses a grab (a limit, an outage, refused credentials) is skipped for the rest of the walk, while a Source the indexer says is gone is a bad Source and the walk moves on. A walk stops after 30 grabs and ends as if the list had run out, so a list of gone Sources can't be walked to its end. A walk ends when any player asks for another title's list: its unfinished grabs and checks stop, unless a press is still waiting on it for its video, and a video already playing goes on. While a slower indexer is still to answer after the list went out (#301), the walk takes its Sources as they come: it does not run out before they do, and it plays no maybe while a sure Source may still come. A Head start begins a walk; a press of Play joins it, and walks on its own only when there is none (On Click, or the Head start was stopped), so the 30 grabs are one walk's whether it began before or at the press. A clicked list entry that fails walks on down the list as a walk too (#255): one Source at a time from the entry, with the same grabs, the same skip of a refusing indexer and its own 30 grabs, kept across the self-redirects of its play. A player is always waiting on it for its video, so another title's list does not stop it. A Source that needs no grab (one the Backend already holds, or remembered ready) is never held back by a walk's limits.
 _Avoid_: pool loop, fallback walk, search (search finds the list; the walk checks it)
 
+**Escape**:
+A play the viewer leaves before its video arrives: backing out, picking another title or closing the Platter. It neither started nor failed, and no check counts it.
+_Avoid_: skip (a skip happens inside a play: a Source that fails its check, an indexer that refuses), cancel, fail
+
 **Regeneration**:
 A play coming back on another Source after an import failed (the played entry's own, or with Play a checked Source that AltMount refused), instead of ending. A Source skipped because its check failed costs no import, so skipping it is no Regeneration. A play that regenerated is counted as played, with its extra seconds in its title to video. It was called the fallback, after upstream's name for it, until 2026-12-01: a rename only.
 _Avoid_: fallback, upstream's name for it, UF
@@ -151,7 +155,7 @@ The first Source in a side's list for a title. Two top picks are the same Source
 _Avoid_: first result, winner
 
 **Fail**:
-A play that gives no video: the viewer presses Play and gets an error, the failure video or a refusal. A video of the wrong title or episode is a fail too, and in a full check so is video that freezes or breaks on a skip while it is watched. Video after a Regeneration is played, not a fail, and so is slow video (a slow play). Speed never makes up for a fail; fails come first, then fast. Fails are counted as plays, and a count names the titles too ("2 titles failed · 4 of 40 plays"); the rule is in `tools/brain/docs/rules.md` ("What is a fail"; a check passes on zero fails, "The verdict and the report").
+A play that gives no video: the viewer presses Play and gets an error, the failure video or a refusal. A video of the wrong title or episode is a fail too, and in a full check so is video that freezes or breaks on a seek (a jump into the middle) while it is watched. Video after a Regeneration is played, not a fail, and so is slow video (a slow play). Speed never makes up for a fail; fails come first, then fast. Fails are counted as plays, and a count names the titles too ("2 titles failed · 4 of 40 plays"); the rule is in `tools/brain/docs/rules.md` ("What is a fail"; a check passes on zero fails, "The verdict and the report").
 _Avoid_: miss (a check miss is a Source the health check passed that the Backend then refused, counted apart), error
 
 **Nothing to play**:
@@ -167,7 +171,7 @@ A real-use check of 5 new titles, cold, ended as soon as each video starts: a fa
 _Avoid_: smoke test, short run (a short run replays a Recording)
 
 **Full check**:
-A real-use check of 20 new titles (half popular, half rare or older, about half TV episodes with some next-episode plays), each watched for a few minutes with a skip into the middle, with a viewer's browsing between plays: the one that shows KaijuFlow really works. Run with `brainrun.py check --full`; its rules are in `tools/brain/docs/rules.md` ("How a title is watched", "How a full check browses").
+A real-use check of 20 new titles (half popular, half rare or older, about half TV episodes with some next-episode plays), each watched for a few minutes with a seek into the middle, with a viewer's browsing between plays: the one that shows KaijuFlow really works. Run with `brainrun.py check --full`; its rules are in `tools/brain/docs/rules.md` ("How a title is watched", "How a full check browses").
 _Avoid_: long run, soak test
 
 **Drill-down**:
