@@ -550,6 +550,29 @@ const scenarios = [
     }),
   },
   {
+    // #412: marks come off Latin letters only, as releases spell them ("Papírový dům" is asked "Papirovy dum"). In
+    // another script the mark is part of the letter: Cyrillic й and ё are letters of their own (not и and е), and Greek
+    // keeps its tonos, so a native name in Cyrillic or Greek goes to the indexer as written.
+    name: 'a show asked by its native name in Cyrillic or Greek keeps the marks of its letters',
+    run: async w => withTvdb(w, async () => {
+      const asked = {};
+      for (const [show, name, native, language] of [
+        ['tt0412002', 'KaijuFlow Hedgehog Yard', 'Мой ёжик', 'rus'],
+        ['tt0412003', 'KaijuFlow Alpha Team', 'Άλφα Ομάδα', 'ell'],
+      ]) {
+        const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-03-0${e}` }));
+        w.cinemeta.addShow(show, { name, year: '2026', episodes });
+        w.tvdb.addShow(show, name, episodes, { name: native, language });
+        const names = w.indexer.names.length;
+        await w.list('series', `${show}:1:2`);
+        asked[native] = w.indexer.names.slice(names).map(n => n.q).filter(q => !q.startsWith(name));
+        assert.ok(asked[native].length > 0, `asked by the native name: ${JSON.stringify(w.indexer.names.slice(names).map(n => n.q))}`);
+        assert.deepEqual(asked[native].filter(q => !q.startsWith(`${native} `)), [], `asked by "${native}" as written`);
+      }
+      return { asked };
+    }),
+  },
+  {
     // #386: a foreign film (TMDB's original language not English) is asked by TMDB's original title from the start,
     // beside its main name, and by its alternative titles within the cap of 3 other names; found-by names where each
     // came from. Pan's Labyrinth: "El laberinto del fauno" (Spanish), then its alternatives in Latin letters, the most
