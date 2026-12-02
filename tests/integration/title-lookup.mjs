@@ -235,27 +235,29 @@ const scenarios = [
     }),
   },
   {
-    // r2-4: remake detection (TVDB's search by the show's name, #336) has its own limit once the name is known, not what
-    // is left of the lookup's 2 s, which is nothing once a source answered late. With Cinemeta answering after its 2 s,
-    // a cold list of a remade show ("KaijuFlow Remake Harbor", 2026, beside a namesake of 1994) still leaves out the
-    // other version's episode.
-    name: 'a remade show\'s cold list leaves out the other version even when a source answered late',
+    // Story 12, owner's pick of 2026-12-02: remake detection (TVDB's search by the show's name, #336) stays inside the
+    // lookup's one 2 s. With Cinemeta answering at 1.8 s and TVDB's search by name slow, the cold list of a remade show
+    // ("KaijuFlow Remake Harbor", 2026, beside a namesake of 1994) does not wait past the limit; the search's late
+    // answer is kept, and the show's next episode leaves out the other version's.
+    name: 'a remade show\'s remake check stays inside the lookup\'s 2 s, and its late answer is kept',
     run: async w => withTvdb(w, async () => {
       const show = 'tt0382301', name = 'KaijuFlow Remake Harbor';
       w.cinemeta.addShow(show, { name, year: '2026', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
       w.tvdb.addShow(show, name, [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-06-0${e}` })));
       w.tvdb.addNamesake(name, '1994');
-      const ours = 'KaijuFlow.Remake.Harbor.2026.S01E01.1080p.WEB.H264-KFRM1', theirs = 'KaijuFlow.Remake.Harbor.1994.S01E01.1080p.WEB.H264-KFRM2';
-      offerNamed(w, `${name} S01E01`, [ours, theirs]);
-      w.cinemeta.source.hold(2500);
-      let streams, ms;
+      const versions = e => [`KaijuFlow.Remake.Harbor.2026.S01E0${e}.1080p.WEB.H264-KFRM${e}A`, `KaijuFlow.Remake.Harbor.1994.S01E0${e}.1080p.WEB.H264-KFRM${e}B`];
+      for (const e of [1, 2]) offerNamed(w, `${name} S01E0${e}`, versions(e));
+      w.cinemeta.source.hold(1800);
+      w.tvdb.holdSearch(3000);
+      let ms;
       const at = Date.now();
-      try { streams = await w.list('series', `${show}:1:1`); ms = Date.now() - at; } finally { w.cinemeta.source.hold(0); }
-      const listed = streams.map(s => JSON.stringify(s));
-      assert.ok(listed.some(s => s.includes('KFRM1')), `this version's episode is listed: ${JSON.stringify(listed)}`);
-      assert.ok(!listed.some(s => s.includes('KFRM2')), `the 1994 version's episode is left out: ${JSON.stringify(listed)}`);
-      assert.ok(ms < 2 * LIMIT_MS + SEARCH_MS, `the list took ${ms} ms`);
-      return { ms, streams: streams.length };
+      try { await w.list('series', `${show}:1:1`); ms = Date.now() - at; } finally { w.cinemeta.source.hold(0); w.tvdb.holdSearch(0); }
+      assert.ok(ms < LIMIT_MS + SEARCH_MS, `the list took ${ms} ms with TVDB's search by name held 3 s`);
+      await new Promise(r => setTimeout(r, 3000 - (Date.now() - at) + 500)); // the search's late answer
+      const listed = (await w.list('series', `${show}:1:2`)).map(s => JSON.stringify(s));
+      assert.ok(listed.some(s => s.includes('KFRM2A')), `this version's episode is listed: ${JSON.stringify(listed)}`);
+      assert.ok(!listed.some(s => s.includes('KFRM2B')), `the 1994 version's episode is left out: ${JSON.stringify(listed)}`);
+      return { ms, next: listed.length };
     }),
   },
   {
