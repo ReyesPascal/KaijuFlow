@@ -10,7 +10,7 @@ import { isSourceFailure } from '../backends/types.js';
 import { isBadGrab } from '../backends/nzbGrab.js';
 import type { WalkLimits } from './walk.js';
 import { config as globalConfig } from '../config/index.js';
-import { clearFallbackGroups } from './fallbackManager.js';
+import { clearRegenerationGroups } from './regeneration.js';
 import { clearDeliveryLog, isPlayEntryActive } from './utils.js';
 import { remember, recall, keyOf, isRemembered, expireRemembered, forgetEntry, memoryStats, type RememberedSource } from './sourceMemory.js';
 
@@ -153,11 +153,11 @@ export async function getOrCreateStream(
   return promise;
 }
 
-/** Clear fallback state and delivery log */
+/** Clear Regeneration state and delivery log */
 export function clearStreamCache(): void {
-  clearFallbackGroups();
+  clearRegenerationGroups();
   clearDeliveryLog();
-  console.log('\u{1F9F9} Pending entries + fallback groups cleared');
+  console.log('\u{1F9F9} Pending entries + Regeneration groups cleared');
 }
 
 /** Delete a single entry by key: a remembered one (ready or dead) or a prepare under way. */

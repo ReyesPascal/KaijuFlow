@@ -14,7 +14,7 @@ const DELETED: Record<string, string[]> = {
   // Backups (#192): only the Source being played is prepared, the next only when it fails. The list entry's attempts
   // cap (#228): a failed list entry walks on through the whole list, as the cap's default did.
   play: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts',
-    // The old fallback group (#332): the main switch (the Play entry is always on), "when a clicked entry
+    // The old Regeneration settings (#332): the main switch (the Play entry is always on), "when a clicked entry
     // fails" (walking on is the only way), the preference mode and both sets of wait times (env only), the Sources
     // checked at once (env only), the articles to sample (fixed at 3) and the archive switch.
     'enabled', 'userPickFallback', 'preferenceMode', 'candidateCount', 'sampleCount', 'archiveInspection',

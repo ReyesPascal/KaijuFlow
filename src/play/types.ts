@@ -20,12 +20,12 @@ export interface ReleaseSource {
   title: string;
   indexerName: string;
   size?: number;
-  /** Proxy exit IP captured when that indexer was searched (see FallbackCandidate.searchExitIp). */
+  /** Proxy exit IP captured when that indexer was searched (see RegenerationCandidate.searchExitIp). */
   searchExitIp?: string;
 }
 
 /** A Release as the Walk plays it: its first Source's fields, and every Source it has (`sources`, #300). */
-export interface FallbackCandidate {
+export interface RegenerationCandidate {
   nzbUrl: string;
   title: string;
   indexerName: string;
@@ -51,8 +51,8 @@ export interface FallbackCandidate {
   foundBy?: string[];
 }
 
-export interface FallbackGroup {
-  candidates: FallbackCandidate[];
+export interface RegenerationGroup {
+  candidates: RegenerationCandidate[];
   /** What a play of this list is for, made once when the list was built (#246). */
   context: PlayContext;
   createdAt: number;

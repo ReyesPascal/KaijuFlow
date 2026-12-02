@@ -1841,7 +1841,7 @@ def write_check_ending(cfg, io, check, started, logbuf):
 
 
 def save_evidence(io, check, every=False):
-    """An evidence folder (evidence.save) for every judged play that failed or fell back (`every`: every judged play), its
+    """An evidence folder (evidence.save) for every judged play that failed or regenerated (`every`: every judged play), its
     path in the play's outcome as `evidence`; a play that went fine gets none. A folder that cannot be written is said in `evidence_error` and the
     check's ending goes on."""
     visits, plays = check.get('visits') or [], check.get('plays') or []

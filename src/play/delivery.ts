@@ -1,7 +1,7 @@
 /**
  * Delivery (GLOSSARY: Delivery): the one serve step of the play route. KaijuFlow serves the video itself, through its
  * buffer, by a 302 to its `/v` video route. There is no other way (#334: pipe and direct are deleted; the inline path,
- * taken only with the fallback off, went when the Play entry became always on, #332).
+ * taken only with Regeneration off, went when the Play entry became always on, #332).
  */
 
 import type { Request, Response as ExpressResponse } from 'express';

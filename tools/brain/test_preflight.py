@@ -658,7 +658,7 @@ class ExpectedSettingsFileTest(unittest.TestCase):
         self.assertEqual(brainrun.load_expected_settings()[3]['settings'], {'indexers[DrunkenSlug].backup': True})
 
     def test_the_committed_file_holds_kaijuflows_head_start_on(self):
-        entry = brainrun.load_expected_settings()[1]  # #185: a fallback counts as played, so KaijuFlow plays as at home
+        entry = brainrun.load_expected_settings()[1]  # #185: a Regeneration counts as played, so KaijuFlow plays as at home
         self.assertEqual((entry['copies'], entry['settings']), (['kaijuflow'], {
             'play.whenToResolve': 'on-results',  # the Head start (#206, "On Search"); the attempts cap is gone (#228)
             # The Play entry has no switch, and the Sources checked at once and the wait times are env only: KaijuFlow

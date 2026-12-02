@@ -3,7 +3,7 @@
  * settings' defaults. There is no setting and no env override: the one action left is Clear cache.
  */
 
-/** How long a stream list's search answer is kept (2.5 hours), and with it the list's fallback group. */
+/** How long a stream list's search answer is kept (2.5 hours), and with it the list's Regeneration group. */
 export const SEARCH_CACHE_TTL_SECONDS = 9000;
 
 /** How long a Source the walk found ready is remembered (3 days). */

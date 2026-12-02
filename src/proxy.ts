@@ -23,7 +23,7 @@ import { configuredBaseUrl } from './utils/urlHelpers.js';
 
 /**
  * Deterministic short hash of a proxy egress IP. Used as the stable stamp on
- * search results, fallback candidates, and URL envelopes. The probe site still
+ * search results, Regeneration candidates, and URL envelopes. The probe site still
  * logs the raw IP for local debugging; only the boundary between "probed
  * value" and "stored value" is hashed, so a leaked URL or shared link does not
  * directly expose the egress IP.
@@ -458,7 +458,7 @@ async function waitForVerify(flight: VerifyFlight, stop?: AbortSignal): Promise<
 // re-stamps. Fire-and-forget so the caller's abort/throw surfaces with no latency.
 function fanOutRotationClears(): void {
   void import('./addon/index.js').then(m => m.clearSearchCache?.()).catch(err => console.warn('🔒 ⚠️ clearSearchCache failed:', err?.message));
-  void import('./play/fallbackManager.js').then(m => m.clearFallbackGroups?.()).catch(err => console.warn('🔒 ⚠️ clearFallbackGroups failed:', err?.message));
+  void import('./play/regeneration.js').then(m => m.clearRegenerationGroups?.()).catch(err => console.warn('🔒 ⚠️ clearRegenerationGroups failed:', err?.message));
   void import('./play/playEntry.js').then(m => m.cancelAllPlayEntryWalks?.()).catch(err => console.warn('🔒 ⚠️ cancelAllPlayEntryWalks failed:', err?.message));
 }
 
@@ -511,7 +511,7 @@ export async function verifyProxyCircuit(targetUrl: string, label: string, index
     // stales every pre-rotation stamp, and the unstamped results are sitting in
     // the search cache. Without the fan-out they replay on every cache hit and
     // stay wedged until TTL; clear downstream so the next search re-stamps fresh.
-    console.error(`🔒 🚫 [${label}] VPN IP baseline unavailable for ${redactOwnHost(hostname)}: ABORTING to protect account, invalidating search + fallback caches; retry from a fresh search`);
+    console.error(`🔒 🚫 [${label}] VPN IP baseline unavailable for ${redactOwnHost(hostname)}: ABORTING to protect account, invalidating search + Regeneration caches; retry from a fresh search`);
     fanOutRotationClears();
     throw new ProxyCircuitAbortError(`Proxy exit IP baseline unavailable for ${redactOwnHost(hostname)} (label: ${label}). Operation [${label}] aborted to prevent account ban. Please retry from a fresh search.`);
   }
@@ -545,7 +545,7 @@ export async function verifyProxyCircuit(targetUrl: string, label: string, index
       const liveHash = hashIp(ip);
       if (liveHash !== expectedIp) {
         // VPN IP changed. Every result carrying the old hash (this search, plus any
-        // persisted fallback groups from before the rotation) would fail the same
+        // persisted Regeneration groups from before the rotation) would fail the same
         // way, so fan out the downstream clears and let the next search re-stamp on
         // the new IP. fanOutRotationClears is fire-and-forget, so the throw below
         // surfaces to the caller immediately without waiting on the clears.
@@ -608,7 +608,7 @@ function startKeepalive(): void {
         const ip = await probeLiveProxyIp();
         const previousIp = exitIpCache.get(PROXY_CACHE_KEY);
         if (previousIp && previousIp !== ip && ip !== PROBE_UNKNOWN) {
-          console.warn(`🔒 ⚠️ VPN IP changed: ${previousIp} → ${ip}, invalidating proxy + search + fallback caches; next search will re-probe`);
+          console.warn(`🔒 ⚠️ VPN IP changed: ${previousIp} → ${ip}, invalidating proxy + search + Regeneration caches; next search will re-probe`);
           exitIpCache.delete(PROXY_CACHE_KEY);
           // Same fan-out as verifyProxyCircuit's rotation branches: clear
           // downstream caches proactively so the next grab finds fresh

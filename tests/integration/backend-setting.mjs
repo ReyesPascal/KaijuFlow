@@ -3,7 +3,7 @@
 // and Source memory settings (#334),
 // the list-time health-check settings (#191), Auto-queue's setting (#226) and the backup settings (#192) are dropped
 // from an old config and from a save by an old page, an old config on the Play entry on a press gets the Head start once (#206),
-// the old fallback group's settings are dropped and an old config with its main switch off plays with the
+// the old Regeneration settings are dropped and an old config with its main switch off plays with the
 // Play entry on (#332), AltMount "test connection"; the config the UI reads and a page's save hold only the Results
 // settings and the Head start (spec #323's reduced shape: AltMount's settings are KaijuFlow's own, ADR 0011).
 // Real config/settings/test routes over HTTP; the Backend is a fake AltMount on loopback.
@@ -43,7 +43,7 @@ try {
   const OLD_LIST_TIME = { enabled: true, mode: 'full', archiveInspection: true, sampleCount: 7, nzbsToInspect: 6, inspectionMethod: 'smart',
     smartBatchSize: 3, smartAdditionalRuns: 1, smartMinHealthy: 1, hideBlocked: true, maxConnections: 12, healthCheckIndexers: { Ninja: false } };
   const healthChecks = { ...OLD_LIST_TIME, providers: [provider], maxTotalConnections: 9, verifyTlsCertificates: false, autoQueueMode: 'top' };
-  // Its fallback settings: the old default, the Play entry on a press (before #206), backups (before #192) and the list entry's attempts cap (before #228).
+  // Its Regeneration settings: the old default, the Play entry on a press (before #206), backups (before #192) and the list entry's attempts cap (before #228).
   // And every setting of the old group (before #332), its main switch off.
   const OLD_GROUP = { enabled: false, userPickFallback: 'uf-lobby', preferenceMode: 'speed', candidateCount: 5, sampleCount: 7, archiveInspection: false,
     priorityMoviesTimeoutSeconds: 60, priorityTvTimeoutSeconds: 20, prioritySeasonPackTimeoutSeconds: 45,
@@ -166,7 +166,7 @@ try {
     for (const k of ['desiredBackups', 'backupProcessingLimit', 'maxAttempts']) assert.equal(k in json.play, false, `${k} in the config the UI reads`);
   });
 
-  await check('an old config loses every setting of the old fallback group and the AltMount prepare cap (#332)', async () => {
+  await check('an old config loses every old Regeneration setting and the AltMount prepare cap (#332)', async () => {
     const d = diskConfig();
     for (const k of Object.keys(OLD_GROUP)) assert.equal(k in d.play, false, `${k} on disk`);
     assert.equal('altmountPrepareTimeout' in d, false, 'the prepare cap on disk');
@@ -183,7 +183,7 @@ try {
       () => buildStreams({ allResults: [result], play: { sessionKey: 'sk-332', type: 'movie' }, now: Date.now() }));
     assert.equal(built.streams.length, 2, 'the Play entry above the one list entry');
     assert.match(new URL(built.streams[0].url).pathname, /\/play\/stream\/play-entry$/, 'the first entry is the Play entry');
-    assert.ok(built.fallbackGroupId, 'a list entry that fails walks on down the list');
+    assert.ok(built.regenerationGroupId, 'a list entry that fails walks on down the list');
   });
 
   await check('a deleted setting sent by an old page is not saved (#191, #226, #192, #228, #332)', async () => {

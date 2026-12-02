@@ -3,7 +3,7 @@
 A quick check (`brainrun.py check --quick`) plays 5 new titles, live, one cold press of Best each, after the Browse pause,
 and stops at the first video. This module holds what it decides from what it saw, with no I/O of its own, so the tests
 can feed it any visit: whether a play is a fail (no video, or the wrong title or episode), a slow play, nothing to play,
-which Sources were check misses and fallbacks, the verdict (pass on zero fails) and report.md with a ready-to-file
+which Sources were check misses and Regenerations, the verdict (pass on zero fails) and report.md with a ready-to-file
 ticket text for each fail and check miss. The rules: tools/brain/docs/rules.md, "Checks and verdicts".
 """
 import os
@@ -386,7 +386,7 @@ def _empty_list(steps, indexers=()):
 
 def judge(visit, names=lambda: (), indexers=()):
     """One visit's outcome: {'outcome': played | fail | nothing to play, 'why', 'release' (the release played, or None),
-    'title_to_video', 'start_s', 'slow', 'fallbacks', 'video', 'check_misses': [{'release', 'reason'}],
+    'title_to_video', 'start_s', 'slow', 'regenerations', 'video', 'check_misses': [{'release', 'reason'}],
     'checked': [{'release', 'ok', 'status'}]}.
 
     `visit` is what the check saw: 'title' (the draw's five fields), 'list_status', 'list_s', 'sources' (Sources in the
@@ -408,7 +408,7 @@ def judge(visit, names=lambda: (), indexers=()):
     title = visit['title']
     out = {'label': title[2], 'id': title[1], 'kind': title[3], 'sources': visit.get('sources') or 0,
            'release': played.get('title') if played else None, 'video': video, 'checked': checked,
-           'fallbacks': len(failed),
+           'regenerations': len(failed),
            'check_misses': [{'release': f.get('title'), 'reason': f.get('reason') or ''} for f in failed if f.get('title') in passed],
            'start_s': play.get('first_byte_s') if video else None, 'title_to_video': None, 'slow': False,
            'allowed_word': None, 'role': visit.get('role')}
@@ -810,8 +810,8 @@ def ticket_texts(check, outcomes):
                 continue
             out.append((f"Check miss: {m['release']}",
                         f"{where}: the health check passed **{m['release']}** for {o['label']} (`{tid}`), and AltMount then "
-                        f"refused it: {m['reason'] or 'no reason given'}. The play {'still came, after a fallback' if o['video'] else 'gave no video'}.\n\n"
-                        'A check miss counts even when a fallback saved the play (tools/brain/docs/rules.md, "What is reported but is not a fail"). '
+                        f"refused it: {m['reason'] or 'no reason given'}. The play {'still came, after a Regeneration' if o['video'] else 'gave no video'}.\n\n"
+                        'A check miss counts even when a Regeneration saved the play (tools/brain/docs/rules.md, "What is reported but is not a fail"). '
                         'The fix is proven by a drill-down on this title.'))
     return out
 
@@ -842,12 +842,13 @@ def allowed_word_lines(outcomes):
     return out
 
 
-def fallbacks_line(outcomes):
-    """The fallbacks of a check in one line: how many, in how many titles, how many ended in video; or that none happened."""
-    fell = [o for o in outcomes if o['fallbacks']]
+def regenerations_line(outcomes):
+    """The Regenerations of a check in one line: how many, in how many titles, how many ended in video; or that none
+    happened. A check from before #443 counts them as `fallbacks` (brainreport.judged_regenerations)."""
+    fell = [o for o in outcomes if br.judged_regenerations(o)]
     if not fell:
-        return 'Fallbacks not tested this time: no play fell back.'
-    return (f"{br.plural(sum(o['fallbacks'] for o in fell), 'fallback')} in {br.plural(len(fell), 'title')}; "
+        return 'Regenerations not tested this time: no play regenerated.'
+    return (f"{br.plural(sum(br.judged_regenerations(o) for o in fell), 'Regeneration')} in {br.plural(len(fell), 'title')}; "
             f"{sum(1 for o in fell if o['video'])} of them ended in video.")
 
 
@@ -863,7 +864,7 @@ def typical_line(outcomes):
 
 
 def render_report(check, outcomes):
-    """report.md of a quick check: pass or fail and the fails first, then slow plays, check misses, fallbacks, nothing to
+    """report.md of a quick check: pass or fail and the fails first, then slow plays, check misses, Regenerations, nothing to
     play, the typical title to video, the allowed words offered (#286), and a ticket text for each fail and check miss.
     Totals only: no title by title, no comparison with an earlier check."""
     lines = [f"# {check_name(check)} {check['started']}", '', headline(check, outcomes), '']
@@ -889,9 +890,9 @@ def render_report(check, outcomes):
     lines += ['', '## Check misses (a Source the health check passed that AltMount refused'
               + (' or that froze' if watched else '') + ')', '']
     lines += [f"- {o['label']}: {m['release']}: {m['reason'] or 'no reason given'}." for o, m in misses] or ['None.']
-    fell = [o for o in outcomes if o['fallbacks']]
-    lines += ['', '## Fallbacks', '', fallbacks_line(outcomes)]
-    lines += [f"- {o['label']}: {br.plural(o['fallbacks'], 'fallback')}, {'ended in video' if o['video'] else 'no video'}." for o in fell]
+    fell = [o for o in outcomes if br.judged_regenerations(o)]
+    lines += ['', '## Regenerations', '', regenerations_line(outcomes)]
+    lines += [f"- {o['label']}: {br.plural(br.judged_regenerations(o), 'Regeneration')}, {'ended in video' if o['video'] else 'no video'}." for o in fell]
     nothing = [o for o in outcomes if o['outcome'] == NOTHING]
     lines += ['', '## Nothing to play', '']
     for o in nothing:

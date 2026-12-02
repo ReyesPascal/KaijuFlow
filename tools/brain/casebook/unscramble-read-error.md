@@ -1,7 +1,7 @@
 ---
 id: unscramble-read-error
 title: Unscramble could not read a Scrambled RAR set, so the scrambled original went up and AltMount refused it.
-kind: fallback
+kind: regeneration
 step: unscramble
 whose: KaijuFlow
 status: fixed awaiting proof
@@ -9,7 +9,7 @@ match:
   - rules: 1
     sign: "check miss | import_wait not ok | *all files failed validation*"
   - rules: 1
-    sign: "fallback | import_wait not ok | *all files failed validation*"
+    sign: "regeneration | import_wait not ok | *all files failed validation*"
   - rules: 1
     sign: "fail | import_wait not ok | *all files failed validation*"
 confirm:

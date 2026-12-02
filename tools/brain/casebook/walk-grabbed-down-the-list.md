@@ -9,7 +9,7 @@ match:
   - rules: 2
     sign: "slow play | first_byte ok | *most time in nzb_fetch*"
   - rules: 1
-    sign: "fallback | nzb_fetch not ok | *"
+    sign: "regeneration | nzb_fetch not ok | *"
 confirm:
   - clue: walk-grabs-over-cap
     answer: yes

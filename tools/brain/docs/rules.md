@@ -128,7 +128,7 @@ A title fails when no video came while some Source passed, was tried or was left
 
 ### What is reported but is not a fail
 
-A slow play (right video after 60 s), a check miss (a Source the health check passed that AltMount refused, or that froze while watched), a fallback, a next-episode play's speed (on its own line, apart from the typical title to video) and nothing to play (every Source checked said no, or every switched-on indexer down) are reported and never fail a title, a title one indexer missed is judged on the list the others gave, and no extra test second-guesses a Source's reason.
+A slow play (right video after 60 s), a check miss (a Source the health check passed that AltMount refused, or that froze while watched), a Regeneration, a next-episode play's speed (on its own line, apart from the typical title to video) and nothing to play (every Source checked said no, or every switched-on indexer down) are reported and never fail a title, a title one indexer missed is judged on the list the others gave, and no extra test second-guesses a Source's reason.
 
 - **Why:** "a slow play is not a fail intnernallty but externally to a user it is a given up" (owner, 2026-11-24); "really no Source" is shown, not assumed (#268 story 13); one indexer's outage is not blamed on a title that had Sources (spec #298, #304).
 - **Enforced by:** `quickcheck.judge`, `_empty_list`, `SLOW_PLAY_S`, `typical_line`; `fullcheck.next_episode_line` (`test_quickcheck.py`, `test_fullcheck.py`).

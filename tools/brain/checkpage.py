@@ -65,7 +65,7 @@ def _totals(outcomes):
             (f'Slow plays (video after {quickcheck.SLOW_PLAY_S} s)', str(sum(1 for o in outcomes if o['slow']))),
             ('Check misses', str(sum(len(o['check_misses']) for o in outcomes))),
             ('Nothing to play', str(count[quickcheck.NOTHING])),
-            ('Fallbacks', quickcheck.fallbacks_line(outcomes)),
+            ('Regenerations', quickcheck.regenerations_line(outcomes)),
             ('Typical title to video', quickcheck.typical_line(outcomes))]
 
 

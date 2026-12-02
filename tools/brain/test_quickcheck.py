@@ -257,16 +257,16 @@ def visit(title=FILM, steps=(), sources=3, best=True, plays=True, first_byte=4.0
 class JudgeTest(unittest.TestCase):
     """quickcheck.judge on the step lines KaijuFlow really writes (the captured Best presses)."""
 
-    def test_best_plays_the_first_healthy_source_and_the_dead_one_is_no_fallback(self):
+    def test_best_plays_the_first_healthy_source_and_the_dead_one_is_no_regeneration(self):
         o = qc.judge(visit(steps=step_lines('kaijuflow-best-dead-first.txt')))
-        self.assertEqual((o['outcome'], o['release'], o['fallbacks'], o['check_misses'], o['title_to_video'], o['slow']),
+        self.assertEqual((o['outcome'], o['release'], o['regenerations'], o['check_misses'], o['title_to_video'], o['slow']),
                          ('played', 'KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP', 0, [], 6.0, False))
         self.assertEqual([(c['release'].split('.')[2], c['status']) for c in o['checked']],
                          [('log-ok', 'verified'), ('log-dead', 'blocked'), ('log-backup', 'verified')])
 
-    def test_a_source_altmount_refused_after_its_check_is_a_check_miss_and_a_fallback_that_ended_in_video(self):
+    def test_a_source_altmount_refused_after_its_check_is_a_check_miss_and_a_regeneration_that_ended_in_video(self):
         o = qc.judge(visit(title=parity_film('hsr-ok'), steps=step_lines('kaijuflow-head-start-refused-first.txt')))
-        self.assertEqual((o['outcome'], o['fallbacks'], o['video']), ('played', 1, True))
+        self.assertEqual((o['outcome'], o['regenerations'], o['video']), ('played', 1, True))
         self.assertEqual(o['check_misses'], [{'release': 'KaijuFlow.PlayTime.hsr-refused.2026.2160p.WEB-DL.H265-GRP',
                                               'reason': 'AltMount could not process the Source: {"error":"NZB processing failed"}'}])
 
@@ -275,7 +275,7 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(o['outcome'], 'fail')
         self.assertEqual(o['why'], 'no video (failure video); AltMount refused KaijuFlow.PlayTime.fbf-400.2026.2160p.WEB-DL.H265-GRP: '
                                    'First byte failed (status 400); the Source is kept')
-        self.assertEqual((o['fallbacks'], len(o['check_misses'])), (1, 1))  # the Head start and the press both tried it
+        self.assertEqual((o['regenerations'], len(o['check_misses'])), (1, 1))  # the Head start and the press both tried it
 
     def test_the_wrong_title_is_a_fail_even_with_video(self):
         title = ['movie', 'tt2096673', 'Inside Out', 'popular-film', '2015-06-17']
@@ -383,7 +383,7 @@ def check_record(**kw):
 
 def outcome(label='A Film', outcome='played', **kw):
     base = {'label': label, 'id': 'tt1', 'kind': 'popular-film', 'sources': 3, 'outcome': outcome, 'why': '', 'release': f'{label}.2026',
-            'video': outcome == 'played', 'checked': [], 'fallbacks': 0, 'check_misses': [], 'start_s': 3.0, 'title_to_video': 5.0,
+            'video': outcome == 'played', 'checked': [], 'regenerations': 0, 'check_misses': [], 'start_s': 3.0, 'title_to_video': 5.0,
             'slow': False}
     return {**base, **kw}
 
@@ -752,7 +752,7 @@ class NumberedReleaseTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
-    def test_a_check_with_no_fail_passes_and_says_fallbacks_were_not_tested(self):
+    def test_a_check_with_no_fail_passes_and_says_regenerations_were_not_tested(self):
         outcomes = [outcome('A', title_to_video=4.0), outcome('B', title_to_video=6.0), outcome('C', title_to_video=5.0),
                     outcome('D', 'nothing to play', why='the list held no Source', video=False, title_to_video=None),
                     outcome('E', title_to_video=9.0, slow=True, start_s=70.0)]
@@ -762,7 +762,7 @@ class ReportTest(unittest.TestCase):
         lines = text.splitlines()
         self.assertEqual(lines[:3], ['# Quick check 2026-11-25T10:00:00.000Z', '', 'Pass: 0 fails in 5 titles.'])
         self.assertIn('- E: video 70.00 s after the press.', text)
-        self.assertIn('Fallbacks not tested this time: no play fell back.', text)
+        self.assertIn('Regenerations not tested this time: no play regenerated.', text)
         self.assertIn('- D: the list held no Source.', text)
         self.assertIn('5.50 s (median of 4 plays with the right video', text)
         self.assertNotIn('Tickets to file', text)
@@ -772,14 +772,17 @@ class ReportTest(unittest.TestCase):
         miss = {'release': 'Rel.Refused.2026', 'reason': 'NZB processing failed'}
         outcomes = [outcome('A'), outcome('B', 'fail', why='no video (failure video)', video=False, title_to_video=None,
                                           checked=[{'release': 'Rel.B.2026', 'ok': True, 'status': 'verified'}]),
-                    outcome('C', fallbacks=1, check_misses=[miss])]
+                    outcome('C', regenerations=1, check_misses=[miss])]
         check = check_record()
         self.assertEqual(qc.verdict(check, outcomes), 'fail')
         text = qc.render_report(check, outcomes)
         self.assertTrue(text.splitlines()[2].startswith('Fail: 1 of 3 titles failed (B).'), text)
         self.assertIn('## Fails\n\n- B: no video (failure video).', text)
         self.assertIn('- C: Rel.Refused.2026: NZB processing failed.', text)
-        self.assertIn('1 fallback in 1 title; 1 of them ended in video.\n- C: 1 fallback, ended in video.', text)
+        self.assertIn('## Regenerations\n\n1 Regeneration in 1 title; 1 of them ended in video.\n- C: 1 Regeneration, ended in video.', text)
+        old = {o['label']: o for o in outcomes}
+        old['C'] = {k: v for k, v in old['C'].items() if k != 'regenerations'} | {'fallbacks': 1}  # judged before #443
+        self.assertEqual(qc.render_report(check, list(old.values())), text)
         self.assertIn('### Quick check fail: B', text)
         self.assertIn('### Check miss: Rel.Refused.2026', text)
         self.assertIn('checked: Rel.B.2026 (verified)', text)

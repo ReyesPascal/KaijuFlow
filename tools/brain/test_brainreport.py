@@ -567,36 +567,36 @@ def played_visit(imports, **kw):
 
 
 class FirstTryTest(unittest.TestCase):
-    """Video served after the top pick's own import failed is a fallback (#143): counted as played since #185, and shown as
+    """Video served after the top pick's own import failed is a Regeneration (#143): counted as played since #185, and shown as
     one."""
 
-    def test_video_after_the_top_picks_import_failed_is_played_after_a_fallback(self):
+    def test_video_after_the_top_picks_import_failed_is_played_after_a_regeneration(self):
         top = 'Chernobyl.S01E02.Please.Remain.Calm.1080p-onlyfaffs.mkv-6632d89ee069de68'
-        fallback = played_visit([{'name': top, 'ok': False, 'seconds': 1.25},
+        regenerated = played_visit([{'name': top, 'ok': False, 'seconds': 1.25},
                                  {'name': 'Chernobyl - S01E02 - Bluray-2160p-fcecc767e7065bed', 'ok': True, 'seconds': 2.0}])
         first_try = played_visit([{'name': top, 'ok': True}])
-        self.assertEqual(br.side_plays([fallback, first_try], 'kaijuflow'), (2, 2))
-        self.assertEqual((br.fallbacks(fallback), br.fallback_s(fallback), br.fallbacks(first_try)), (1, 1.25, 0))
-        self.assertEqual(br.title_to_video(fallback), 10.0)  # its 1.0 s list and 9.0 s start, the fallback's seconds in them
+        self.assertEqual(br.side_plays([regenerated, first_try], 'kaijuflow'), (2, 2))
+        self.assertEqual((br.regenerations(regenerated), br.regeneration_s(regenerated), br.regenerations(first_try)), (1, 1.25, 0))
+        self.assertEqual(br.title_to_video(regenerated), 10.0)  # its 1.0 s list and 9.0 s start, the Regeneration's seconds in them
 
-    def test_the_2026_11_13_baseline_shows_altmount_directs_four_fallbacks_and_none_of_the_others(self):
+    def test_the_2026_11_13_baseline_shows_altmount_directs_four_regenerations_and_none_of_the_others(self):
         visits = baseline_run()['visits']
         self.assertEqual(br.side_plays(visits, 'altmount-addon'), (40, 40))
-        self.assertEqual([(v['phase'], v['round'], v['title']) for v in visits if br.fallbacks(v)],  # every round, one title
+        self.assertEqual([(v['phase'], v['round'], v['title']) for v in visits if br.regenerations(v)],  # every round, one title
                          [(p, r, 'Chernobyl S01E02') for p, r in br.RUN_ORDER])
-        self.assertEqual({v['side'] for v in visits if br.fallbacks(v)}, {'altmount-addon'})
-        # KaijuFlow and upstream queue their next Sources too; a failed one of those is no fallback
+        self.assertEqual({v['side'] for v in visits if br.regenerations(v)}, {'altmount-addon'})
+        # KaijuFlow and upstream queue their next Sources too; a failed one of those is no Regeneration
         self.assertEqual(br.side_plays(visits, 'kaijuflow'), (39, 40))
         self.assertEqual(br.side_plays(visits, 'uu'), (38, 40))
 
-    def test_the_report_counts_a_fallback_as_played_and_shows_it(self):
+    def test_the_report_counts_a_regeneration_as_played_and_shows_it(self):
         text = br.render_report(baseline_run(), ['x'])
-        self.assertIn('| Side | Run | Top pick plays | Fallback | Indexer limit |', text)
+        self.assertIn('| Side | Run | Top pick plays | Regeneration | Indexer limit |', text)
         self.assertIn("| AltMount direct | Cold 1 | 10 of 10 | 1 | 0 | 0 | 0 | 0 | 0 |", text)
         self.assertIn("| KaijuFlow | Cold 1 | 10 of 10 | 0 | 0 | 0 | 0 | 0 | 0 |", text)
         [row] = [r for r in per_title_rows(text)
                  if (r['Title'], r['Side'], r['Run']) == ('Chernobyl S01E02', "AltMount direct", 'Cold 1')]
-        self.assertEqual(row['Result'], 'played after 3 fallbacks')  # this run's failed imports kept no time
+        self.assertEqual(row['Result'], 'played after 3 Regenerations')  # this run's failed imports kept no time
 
 
 T0 = dt('2026-11-10T18:00:00Z').timestamp() * 1000   # epoch ms of the first visit's start
@@ -1028,7 +1028,7 @@ class BestPressFixtureTest(unittest.TestCase):
 class HeadStartRefusalFixtureTest(unittest.TestCase):
     """A refusal during a Head start (#206), from KaijuFlow's own log: captured from the same Parity suite
     (head-start-refusal-log-lines-the-brain-tools-read). AltMount refuses the top pick before the press (its play_failed
-    line), the Head start prepares the next one, and the press plays it (its played line): a fallback, counted as a
+    line), the Head start prepares the next one, and the press plays it (its played line): a Regeneration, counted as a
     press-started one is (spec #183: played, with its extra seconds). The fake AltMount writes no log, so the visit's two imports are given as AltMount's reader gives
     them (altmount_imports, tested on its own capture)."""
     REFUSED, OK = (f'KaijuFlow.PlayTime.{t}.2026.2160p.WEB-DL.H265-GRP' for t in ('hsr-refused', 'hsr-ok'))
@@ -1046,13 +1046,13 @@ class HeadStartRefusalFixtureTest(unittest.TestCase):
         _, v = self.visit()
         self.assertEqual(v['played_source'], self.REFUSED)
 
-    def test_it_counts_as_one_fallback_with_its_extra_seconds(self):
+    def test_it_counts_as_one_regeneration_with_its_extra_seconds(self):
         _, v = self.visit()
         self.assertTrue(br.plays(v))
-        self.assertEqual(br.fallbacks(v), 1)
-        self.assertEqual(br.fallback_s(v), 0.4)
-        self.assertEqual(br.fallback_text(v), 'played after 1 fallback, 0.40 s extra')
-        self.assertIsNone(br.top_pick(v)['size'])  # a fallback's size says nothing about the top pick
+        self.assertEqual(br.regenerations(v), 1)
+        self.assertEqual(br.regeneration_s(v), 0.4)
+        self.assertEqual(br.regeneration_text(v), 'played after 1 Regeneration, 0.40 s extra')
+        self.assertIsNone(br.top_pick(v)['size'])  # a Regeneration's size says nothing about the top pick
 
     def test_the_refusal_is_in_kaijuflows_words(self):
         _, v = self.visit()
@@ -1160,8 +1160,8 @@ def tagged_report(case, changed=None):
 
 
 class KaijuFlowAloneTest(unittest.TestCase):
-    """#185: a run of KaijuFlow alone, its fallback on. A fallback counts as played: `check` and the report say "played
-    after N fallbacks" and the seconds its failed imports took, and those seconds are in its title to video."""
+    """#185: a run of KaijuFlow alone, Regeneration on. A Regeneration counts as played: `check` and the report say "played
+    after N Regenerations" and the seconds its failed imports took, and those seconds are in its title to video."""
 
     CHANGED = {
         ('kaijuflow', 'cold', 1, 'Old Film'): dict(  # its top pick's import failed after 2.5 s; the next Source played
@@ -1174,11 +1174,11 @@ class KaijuFlowAloneTest(unittest.TestCase):
     def setUp(self):
         self.folder = tagged_run_folder(self, self.CHANGED, sides=('kaijuflow',))
 
-    def test_the_report_shows_the_fallback_as_played_with_its_title_to_video(self):
+    def test_the_report_shows_the_regeneration_as_played_with_its_title_to_video(self):
         text = br.render_report(runs.load(self.folder), ['First run.'])
         [row] = [r for r in per_title_rows(text) if (r['Title'], r['Side'], r['Run']) == ('Old Film', 'KaijuFlow', 'Cold 1')]
-        self.assertEqual((row['Title to video'], row['Result']), ('8', 'played after 1 fallback, 2.50 s extra'))
-        self.assertIn('| KaijuFlow | Cold 1 | 4 of 4 | 1 | 0 | 0 | 0 | 0 | 0 |', text)  # played, and shown as a fallback
+        self.assertEqual((row['Title to video'], row['Result']), ('8', 'played after 1 Regeneration, 2.50 s extra'))
+        self.assertIn('| KaijuFlow | Cold 1 | 4 of 4 | 1 | 0 | 0 | 0 | 0 | 0 |', text)  # played, and shown as a Regeneration
         self.assertIn('| KaijuFlow | Cold 2 | 3 of 4 | 0 |', text)
 
 
@@ -1217,7 +1217,7 @@ class TaggedRunTest(unittest.TestCase):
                  {'name': 'Rare Show S01E01.2160p.WEB-DL-GRP', 'ok': False}, {'name': 'Rare.Show.S01E01.720p-OTHER', 'ok': True}]),
              ('kaijuflow-1page', 'cold', 2, 'Matrix'): dict(ok=False)}
 
-    def test_a_title_with_no_video_is_a_fail_counted_per_side_round_and_list_and_a_fallback_is_played(self):
+    def test_a_title_with_no_video_is_a_fail_counted_per_side_round_and_list_and_a_regeneration_is_played(self):
         text = tagged_report(self, self.FAILS)
         rows = self.list_rows(text)
         self.assertEqual(rows['KaijuFlow', 'hard', 'Cold']['Fails'],
@@ -1227,11 +1227,11 @@ class TaggedRunTest(unittest.TestCase):
         self.assertEqual(rows['KaijuFlow', 'easy', 'Cold']['Fails'],
                          '0 titles failed · 0 of 4 plays: 0 of 2 in Cold 1, 0 of 2 in Cold 2')
         self.assertEqual(rows['KaijuFlow, one page per indexer', 'hard', 'Cold']['Fails'],
-                         '0 titles failed · 0 of 4 plays: 0 of 2 in Cold 1, 0 of 2 in Cold 2')  # its fallback played (#185)
+                         '0 titles failed · 0 of 4 plays: 0 of 2 in Cold 1, 0 of 2 in Cold 2')  # its Regeneration played (#185)
         self.assertEqual(rows['KaijuFlow, one page per indexer', 'easy', 'Cold']['Fails'],
                          '1 title failed · 1 of 4 plays: 0 of 2 in Cold 1, 1 of 2 in Cold 2')
-        fallback = self.row(text, 'Rare Show S01E01', 'KaijuFlow, one page per indexer', 'Cold 1')
-        self.assertEqual((fallback['Result'], fallback['Title to video']), ('played after 1 fallback', '3.5'))  # no import time kept
+        regenerated = self.row(text, 'Rare Show S01E01', 'KaijuFlow, one page per indexer', 'Cold 1')
+        self.assertEqual((regenerated['Result'], regenerated['Title to video']), ('played after 1 Regeneration', '3.5'))  # no import time kept
         self.assertEqual(self.row(text, 'Old Film', 'KaijuFlow', 'Warm 1')['Result'], 'plays')
 
     def test_the_report_of_a_tagged_run_opens_on_fails_then_title_to_video_and_start_times_stay_as_detail(self):
@@ -1248,7 +1248,7 @@ class TaggedRunTest(unittest.TestCase):
 
     def test_the_replayed_2026_11_13_run_read_untagged_gives_altmount_direct_40_of_40_and_no_lists(self):
         run = runs.load(run_fixtures.fixture('run-2026-11-13-imports'))
-        self.assertEqual(br.side_plays(run['visits'], 'altmount-addon'), (40, 40))  # four of them after a fallback (#185)
+        self.assertEqual(br.side_plays(run['visits'], 'altmount-addon'), (40, 40))  # four of them after a Regeneration (#185)
         self.assertEqual(br.run_lists(run['visits']), [])
         text = br.render_report(run, ['x'])
         self.assertNotIn(br.LIST_SECTION, text)
@@ -1286,11 +1286,12 @@ if __name__ == '__main__':
     unittest.main()
 
 
-def list_lines(vid, t, ms=120, sort=40, groups=3):
-    """A list request's step lines as KaijuFlow writes them (#249), ending at time t."""
+def list_lines(vid, t, ms=120, sort=40, groups=3, group_step='regeneration_group'):
+    """A list request's step lines as KaijuFlow writes them (#249), ending at time t. `group_step`: the Regeneration
+    group's write, named `fallback_group` before #443."""
     base = {'ok': True, 't': t, 'ref': vid}
     return [dict(base, step='list_filter', ms=30, results=10, kept=8), dict(base, step='list_sort', ms=sort),
-            dict(base, step='fallback_group', ms=5, candidates=8, groups=groups), dict(base, step='list_build', ms=20, streams=9),
+            dict(base, step=group_step, ms=5, candidates=8, groups=groups), dict(base, step='list_build', ms=20, streams=9),
             dict(base, step='head_start', ms=1),
             dict(base, step='list', ms=ms, cache='hit', streams=9, cpu_ms=150, gc_ms=12, gc_n=2, loop_max_ms=8,
                  loop_p99_ms=4, elu=0.93, heap_mb=210)]
@@ -1327,6 +1328,21 @@ class ListWorkTest(unittest.TestCase):
         self.assertIn('Every warm list:', section)
         self.assertEqual(sum(1 for r in section.split('\n') if r.startswith('| Matrix | KaijuFlow | Warm')), 2)
         self.assertIn('- **Group write**:', section)
+
+    def test_the_regeneration_group_write_reads_under_its_name_and_under_its_name_before_443(self):
+        """KaijuFlow writes `regeneration_group` since #443; a run folder from before it holds `fallback_group`, and the
+        report reads both the same."""
+        for name in ('regeneration_group', 'fallback_group'):
+            run = runs_fixture()
+            for v in run['visits']:
+                if v['side'] == 'kaijuflow':
+                    lines = list_lines('tt1', '2026-11-10T18:00:01Z', groups=7, group_step=name)
+                    v['steps'] = br.attribute_steps({'id': 'tt1', 't_start': '2026-11-10T18:00:00Z', 'tries': []}, lines)
+            text = br.render_report(run, [])
+            section = text[text.index("## The list's own work"):]
+            warm2 = next(r for r in section.split('\n') if r.startswith('| KaijuFlow |') and '| Warm 2 |' in r)
+            self.assertEqual(warm2.split(' | ')[7:9], ['5', '7'], f'{name}: the group write and the groups held')
+            self.assertIn('- **Group write**: writing the list\'s Regeneration group', section)
 
     def test_a_run_without_list_lines_has_no_such_section(self):
         self.assertNotIn("The list's own work", br.render_report(runs_fixture(), []))

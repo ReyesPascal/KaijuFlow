@@ -1,4 +1,4 @@
-// The world the Play-time check's suites play in (#190, spec #183): KaijuFlow with its fallback on, the owner's setup.
+// The world the Play-time check's suites play in (#190, spec #183): KaijuFlow with Regeneration on, the owner's setup.
 // The stream list is asked for through the addon's stream route and a fake indexer (as in discovery-stream),
 // then played through the real play routes against fake AltMount; the fake news server is the only
 // health-check provider. Application modules are real; indexer, news server and Backend are fake.

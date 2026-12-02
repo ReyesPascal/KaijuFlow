@@ -19,7 +19,7 @@ import caselog
 import clues
 import diagnosis
 import drill
-from test_diagnosis import DEAD_PACK, INDEXER_DOWN, READ_ERROR, SIC, TWO_REFUSALS, casebook_copy, stored_check
+from test_diagnosis import DEAD_PACK, INDEXER_DOWN, READ_ERROR, SIC, TWO_REFUSALS, casebook_copy, stored_check, variant
 from test_evidence import run_failed_check
 from test_quickcheck import read
 from test_settings import tempdir
@@ -97,6 +97,21 @@ class OpensACaseLogTest(unittest.TestCase):
         self.assertEqual(again['cases'][0]['occurrences'], 2)
 
 
+class OldNamesTest(unittest.TestCase):
+    def test_a_case_log_fingerprinted_as_a_fallback_before_443_is_joined_by_the_same_regeneration(self):
+        regenerated = variant(self, READ_ERROR, {'outcome': 'played', 'why': '', 'regenerations': 1})
+        _, _, cases, _ = after(self, (regenerated,))
+        [(cid, log)] = logs(cases).items()
+        self.assertTrue(log['fingerprint'].startswith('regeneration | '), log['fingerprint'])
+        caselog.save(os.path.join(cases, cid), dict(log, fingerprint='fallback' + log['fingerprint'][len('regeneration'):]))
+
+        after(self, (regenerated,), cases=cases)
+
+        [(again, log)] = logs(cases).items()
+        self.assertEqual(again, cid)
+        self.assertEqual([o['n'] for o in log['occurrences']], [1, 2])
+
+
 class NewMaskingRulesTest(unittest.TestCase):
     def test_a_new_masking_version_fingerprints_the_case_logs_again_so_the_same_failure_joins_its_log(self):
         root, run_dir, cases, _ = after(self, (TWO_REFUSALS,))
@@ -160,7 +175,7 @@ class NoFailureTest(unittest.TestCase):
         os.makedirs(quiet)
         summary = diagnosis.after_check(quiet, root, cases=cases)
         lines = diagnosis.report_section(summary)
-        self.assertEqual(lines[:3], ['## Diagnosis', '', 'None: no play failed or fell back; open Case logs: 1.'])
+        self.assertEqual(lines[:3], ['## Diagnosis', '', 'None: no play failed or regenerated; open Case logs: 1.'])
         self.assertTrue(any(line.startswith('Clues: ') for line in lines))
         self.assertFalse(os.path.exists(os.path.join(quiet, diagnosis.STORED)))
 
@@ -377,7 +392,7 @@ class SolvedTest(CaseWrites):
 
     def conclude(self, **kw):
         write = dict({'write': 'conclude', 'hypothesis': 1, 'title': 'AltMount refused a file the check passed, for '
-                      'its extension.', 'saw': 'The play fell back to the next Source after a wait.',
+                      'its extension.', 'saw': 'The play regenerated on the next Source after a wait.',
                       'cause': "The release's video file has no video extension in its name, so AltMount refuses it.",
                       'whose': 'AltMount', 'step': 'import_wait', 'recipe': RECIPE,
                       'quotes': [{'occurrence': 1, 'file': AM_LOG, 'text': SIC_REFUSED}]}, **kw)

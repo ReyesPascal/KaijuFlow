@@ -145,6 +145,22 @@ class EverySignCanMatchTest(unittest.TestCase):
         self.assertEqual({t['id'] for t in f['leads']}, signs_of('nothing to play'))
 
 
+class RegenerationTest(unittest.TestCase):
+    def test_a_regenerated_play_is_a_regeneration_and_so_is_one_kept_as_a_fallback_before_443(self):
+        # #219's Witcher told as a play that regenerated with no Source of its own failing, as a folder holds it now and as
+        # one from before #443 does (evidence.json's kept_because `fallback`)
+        for kept in ('regeneration', 'fallback'):
+            folder = variant(self, READ_ERROR, {'outcome': 'played', 'why': '', 'regenerations': 1})
+            with open(os.path.join(folder, 'evidence.json')) as f:
+                meta = json.load(f)
+            with open(os.path.join(folder, 'evidence.json'), 'w') as f:
+                json.dump(dict(meta, kept_because=kept), f)
+            with self.subTest(kept_because=kept):
+                [f] = diagnosis.diagnose(folder)['failures']
+                self.assertEqual(f['kind'], 'regeneration')
+                self.assertTrue(f['fingerprint'].startswith('regeneration | '), f['fingerprint'])
+
+
 class WrongTitleTest(unittest.TestCase):
     def test_a_wrong_title_play_with_refused_sources_is_a_failure_of_its_own_beside_theirs(self):
         why = 'the wrong title played: The Witcher S01E02 instead of S01E01'
@@ -291,7 +307,7 @@ class EntriesFrom287Test(unittest.TestCase):
                 self.assertIn(f'found: {name}', [f['says'].split(',')[0] for f in diagnosis.diagnose(folder)['failures']])
 
     def test_an_episode_pick_failure_is_a_lead_for_both_causes_whatever_its_kind(self):
-        for kind in ('check miss', 'fail', 'fallback'):
+        for kind in ('check miss', 'fail', 'regeneration'):
             fp = f'{kind} | import_wait not ok | AltMount returned no ready file for this Source'
             for name in ('altmount-ssee-episode-names', 'yearless-pack-of-another-show'):
                 with self.subTest(kind=kind, entry=name):
@@ -451,7 +467,7 @@ class AfterACheckTest(unittest.TestCase):
         folder = os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check')
         self.assertFalse(os.path.exists(os.path.join(folder, diagnosis.STORED)))
         report = read(folder, 'report.md')
-        self.assertIn('## Diagnosis\n\nNone: no play failed or fell back; open Case logs: 0.\n\nClues: the confirming tests ran 0', report)
+        self.assertIn('## Diagnosis\n\nNone: no play failed or regenerated; open Case logs: 0.\n\nClues: the confirming tests ran 0', report)
         self.assertIn('Fixes: ', report)  # the scoreboard after every check (spec #279)
         self.assertIn('Failures per check by cause (the last 10 checks with a failure):', report)
 

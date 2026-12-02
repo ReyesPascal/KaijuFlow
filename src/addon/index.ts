@@ -28,7 +28,7 @@ import { startProcessTrace } from '../utils/processTrace.js';
 import { config } from '../config/index.js';
 import { SEARCH_CACHE_TTL_SECONDS } from '../config/fixedValues.js';
 import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
-import { clearFallbackGroups, addToFallbackGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, type FallbackCandidate } from '../play/index.js';
+import { clearRegenerationGroups, addToRegenerationGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, type RegenerationCandidate } from '../play/index.js';
 import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
 import { kaijuSearch, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
@@ -63,7 +63,7 @@ export function clearSearchCache(): number {
   const searches = cache.keys().length;
   cache.flushAll();
   pendingLate.clear();
-  clearFallbackGroups();
+  clearRegenerationGroups();
   clearTimeoutEntries();
   clearResolvedSessions();
   return searches;
@@ -353,14 +353,14 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // On-tile-selection turns it off: the Play entry's Walk waits for its press (the lobby in streamHandler.ts).
     const headStartOn = () => isPlayEntryActive() && !!config.play && config.play.whenToResolve !== 'on-tile-selection';
     // `more`: the whole list's candidates, when a slower indexer is still to answer (#301).
-    const startHeadStart = (fallbackCandidates: any[] | undefined, play: PlayContext, more?: Promise<FallbackCandidate[]>) => {
+    const startHeadStart = (regenerationCandidates: any[] | undefined, play: PlayContext, more?: Promise<RegenerationCandidate[]>) => {
       // Head start (#206): the list goes out now; the Play entry's check and prepare begin in the background.
-      if (headStartOn()) timeStepSync({ step: 'head_start' }, () => headStart(play, fallbackCandidates ?? [], config.play!, more));
+      if (headStartOn()) timeStepSync({ step: 'head_start' }, () => headStart(play, regenerationCandidates ?? [], config.play!, more));
     };
 
     // === SHARED: Process from raw results → streams (filter, sort, build) ===
     type TitleMeta = { episodesInSeason?: number; episodeAired?: string; now: number; runtime?: number; flow?: FlowTitle };
-    // The play context (#246): made here, stored with the list's fallback group, read by every play of it.
+    // The play context (#246): made here, stored with the list's Regeneration group, read by every play of it.
     const playOf = (titleMeta: TitleMeta) => makePlayContext({
       manifestKey: requestManifestKey, type, imdbId, season, episode,
       aired: titleMeta.episodeAired, episodesInSeason: titleMeta.episodesInSeason, flow: titleMeta.flow,
@@ -370,17 +370,17 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // list's step lines or logs.
     const keptOf = (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta, play: PlayContext): any[] =>
       applyUserFilters(filterDeadFromRaw(rawResults, play, true), filterDeadFromRaw(deprioritizedPacks, play, true), { quiet: true });
-    // The Walk's candidates of a list's raw results, with no fallback group made (#301: the late Sources).
-    const candidatesFromRaw = (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta, play: PlayContext): FallbackCandidate[] =>
+    // The Walk's candidates of a list's raw results, with no Regeneration group made (#301: the late Sources).
+    const candidatesFromRaw = (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta, play: PlayContext): RegenerationCandidate[] =>
       candidatesOf(keptOf(rawResults, deprioritizedPacks, titleMeta, play));
-    // A list's late Sources (#301): the whole answer's candidates, given to the list's fallback group (its entries keep
+    // A list's late Sources (#301): the whole answer's candidates, given to the list's Regeneration group (its entries keep
     // their places) and returned for the running Walk. The list's own candidates when the answer failed.
     const lateCandidates = (late: Promise<LateRaw | undefined>, titleMeta: (now: number) => TitleMeta, play: PlayContext,
-      fallbackGroupId: string | undefined, fallbackCandidates: FallbackCandidate[] | undefined): Promise<FallbackCandidate[]> =>
+      regenerationGroupId: string | undefined, regenerationCandidates: RegenerationCandidate[] | undefined): Promise<RegenerationCandidate[]> =>
       late.then(raw => {
-        if (!raw) return fallbackCandidates ?? [];
+        if (!raw) return regenerationCandidates ?? [];
         const candidates = candidatesFromRaw(raw.rawResults, raw.deprioritizedPacks, titleMeta(Date.now()), play);
-        if (fallbackGroupId) addToFallbackGroup(fallbackGroupId, candidates);
+        if (regenerationGroupId) addToRegenerationGroup(regenerationGroupId, candidates);
         return candidates;
       });
 
@@ -405,15 +405,15 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       // Source is checked when it is about to be played (Play-time check, #190).
 
       // Build streams
-      // Build streams (and the list's fallback group, written once)
-      const { streams, fallbackCandidates, fallbackGroupId } = timeStepSync({ step: 'list_build' }, () => buildStreams({
+      // Build streams (and the list's Regeneration group, written once)
+      const { streams, regenerationCandidates, regenerationGroupId } = timeStepSync({ step: 'list_build' }, () => buildStreams({
         allResults,
         play,
         now: titleMeta.now,
         runtime: titleMeta.runtime,
       }), out => ({ streams: out.streams.length }));
 
-      return { streams, fallbackCandidates, fallbackGroupId, play };
+      return { streams, regenerationCandidates, regenerationGroupId, play };
     };
 
     // Check cache first (always on, a fixed time: #334)
@@ -426,12 +426,12 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
 
         // Re-apply filters and sort, and build streams with current settings
         const cachedMeta = (at: number): TitleMeta => ({ episodesInSeason: cached._meta.episodesInSeason, episodeAired: cached._meta.episodeAired, now: at, runtime: cached._meta.runtime, flow: cached._meta.flow });
-        const { streams, fallbackCandidates, fallbackGroupId, play } = await processFromRaw(cached.rawResults, cached.deprioritizedPacks || [], cachedMeta(now));
+        const { streams, regenerationCandidates, regenerationGroupId, play } = await processFromRaw(cached.rawResults, cached.deprioritizedPacks || [], cachedMeta(now));
 
         // The cache holds only the fast indexer's answer while a slower one is still out (#301): its Sources join this
-        // list's fallback group and its Walk when they come.
+        // list's Regeneration group and its Walk when they come.
         const late = pendingLate.get(cacheKey);
-        startHeadStart(fallbackCandidates, play, late && lateCandidates(late, cachedMeta, play, fallbackGroupId, fallbackCandidates));
+        startHeadStart(regenerationCandidates, play, late && lateCandidates(late, cachedMeta, play, regenerationGroupId, regenerationCandidates));
         Object.assign(listLine, { cache: 'hit', streams: streams.length });
         return { streams };
       }
@@ -507,12 +507,12 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     const { rawResults, deprioritizedPacks } = rawOf(answer, true);
 
     // === STEP 4: FILTER, SORT, BUILD (user-preference-dependent; no health check, #191) ===
-    const { streams, fallbackCandidates, fallbackGroupId, play } = await processFromRaw(rawResults, deprioritizedPacks, titleMeta(Date.now()));
+    const { streams, regenerationCandidates, regenerationGroupId, play } = await processFromRaw(rawResults, deprioritizedPacks, titleMeta(Date.now()));
     cacheList(rawResults, deprioritizedPacks);
 
     if (answer.late) {
       // Late Sources (#301): every indexer's answer, kept for the next list request of this title (cached; until then
-      // pendingLate, for a list served from the cache meanwhile), given to the running Walk and to the list's fallback
+      // pendingLate, for a list served from the cache meanwhile), given to the running Walk and to the list's Regeneration
       // group (the list's entries keep their places).
       const pending: Promise<LateRaw | undefined> = answer.late.then(late => {
         const raw = rawOf(late, false);
@@ -524,9 +524,9 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
         return undefined;
       }).finally(() => { if (pendingLate.get(cacheKey) === pending) pendingLate.delete(cacheKey); });
       pendingLate.set(cacheKey, pending);
-      startHeadStart(fallbackCandidates, play, lateCandidates(pending, titleMeta, play, fallbackGroupId, fallbackCandidates));
+      startHeadStart(regenerationCandidates, play, lateCandidates(pending, titleMeta, play, regenerationGroupId, regenerationCandidates));
     } else {
-      startHeadStart(fallbackCandidates, play);
+      startHeadStart(regenerationCandidates, play);
     }
 
     // The indexers the list went out without (#301), by name: none when it waited for every one. Whether the backup
@@ -548,7 +548,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
  * Search Flow marks and the viewer's Results filters and sort, waiting for every indexer. It builds no list, keeps
  * nothing in the search cache and starts no Head start: only the top Source's Play-time check follows, by the caller.
  */
-export async function findSources(type: 'movie' | 'series', imdbId: string): Promise<{ title?: string; year?: string; sources: FallbackCandidate[] }> {
+export async function findSources(type: 'movie' | 'series', imdbId: string): Promise<{ title?: string; year?: string; sources: RegenerationCandidate[] }> {
   const { titleInfo, searchCtx } = await resolveTitleAndBuildSearchCtx({
     type, imdbId, season: undefined, episode: undefined, animeId: null, animeResolved: null,
   });

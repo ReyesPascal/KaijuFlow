@@ -9,7 +9,7 @@ match:
   - rules: 2
     sign: "slow play | first_byte ok | *most time in play_check*"
   - rules: 1
-    sign: "fallback | import_wait not ok | *"
+    sign: "regeneration | import_wait not ok | *"
 confirm:
   - clue: other-title-steps-in-visit
     answer: yes

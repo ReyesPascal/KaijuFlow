@@ -10,11 +10,11 @@
 
 [![KaijuFlow CI](https://github.com/ReyesPascal/KaijuFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/ReyesPascal/KaijuFlow/actions/workflows/ci.yml)
 
-Private, self-hosted Usenet discovery, verification, fallback, and original-quality streaming for Stremio and other players.
+Private, self-hosted Usenet discovery, verification, Regeneration, and original-quality streaming for Stremio and other players.
 
 KaijuFlow checks a Source's health, so the title you press is the one that plays, and hands it to AltMount, its one Backend, to stream. Every change is measured on Brain against KaijuFlow's own previous run: first no fails, then the fastest time from title to video.
 
-It started from an upstream MIT-licensed release (v1.4.1): the backend, React UI and media assets, search and indexer integrations, NNTP providers, Smart and Fixed health checks (deleted in #191: KaijuFlow checks a Source when it is played), archive inspection, automatic fallback, caches, installation scripts, and Docker tooling. It streams through AltMount alone; NzbDAV streaming was removed (#188). See [docs/upstream/UPSTREAM.md](docs/upstream/UPSTREAM.md) for provenance and licensing.
+It started from an upstream MIT-licensed release (v1.4.1): the backend, React UI and media assets, search and indexer integrations, NNTP providers, Smart and Fixed health checks (deleted in #191: KaijuFlow checks a Source when it is played), archive inspection, automatic fallback (KaijuFlow's Regeneration), caches, installation scripts, and Docker tooling. It streams through AltMount alone; NzbDAV streaming was removed (#188). See [docs/upstream/UPSTREAM.md](docs/upstream/UPSTREAM.md) for provenance and licensing.
 
 ## Getting started
 
