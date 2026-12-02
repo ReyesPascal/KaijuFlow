@@ -12,7 +12,7 @@ import NodeCache from 'node-cache';
 import { resolveTitleFromTmdb, resolveTvAlternativeTitlesFromTmdb, resolveTitleFromTvdb, resolveEpisodeCountFromTvdb, resolveEpisodeCountFromTvdbId, resolveRuntimeFromTmdb, getCachedPremiereYear, getCachedAlternativeTitles, detectRemake, fetchTvdbRecordById } from '../idResolver.js';
 import { isStylizedTitle } from '../parsers/titleMatching.js';
 import { isAnimeByImdbId, lookupByImdbId, lookupByTvdbId, getKitsuImdbEntries, getManamiByMalId, getManamiByKitsuId } from '../anime/animeDatabase.js';
-import { rankOtherNames, rankForeignNames, isReleaseName, noOtherNames, type OtherName, type OtherNames, type NameAsk } from '../anime/otherNames.js';
+import { rankOtherNames, rankForeignNames, isReleaseName, inLatinLetters, noOtherNames, type OtherName, type OtherNames, type NameAsk } from '../anime/otherNames.js';
 import { anilistSeason, type AnilistEntry } from '../anime/anilist.js';
 import { seasonEntry } from '../anime/animeNumbering.js';
 import type { NameFrom } from './kaijuSearch.js';
@@ -374,6 +374,17 @@ export async function resolveTitle(
         tvdbNativeTitle = tvdbTitle?.nativeTitle;
       }
     }
+  }
+  // The main name is in Latin letters (rules.md "Names are searched in Latin letters only"): when the best place named
+  // the title only in another script (TVDB with no English translation), the first Latin name a place gives takes its
+  // place, Cinemeta's, then TMDB's; the native one is only Search Flow's proof.
+  if (resolvedTitle && !inLatinLetters(resolvedTitle)) {
+    const places: OtherName[] = [{ name: cinemetaTitle, from: cinemetaFrom }, { name: tmdb?.title ?? '', from: 'tmdb' }];
+    const latin = places.find(n => n.name && inLatinLetters(n.name));
+    console.log(`🔤 Main name "${resolvedTitle}" is not in Latin letters: ${latin ? `"${latin.name}" (${latin.from}) instead` : 'no place gives one'}`);
+    tvdbNativeTitle = tvdbNativeTitle ?? resolvedTitle;
+    resolvedTitle = latin?.name ?? null;
+    resolvedFrom = latin?.from ?? resolvedFrom;
   }
   // Strip parenthetical year suffix from resolved title (e.g. "Show (2003)" → "Show")
   // TVDB/TMDB add these for disambiguation but release groups don't use them.
