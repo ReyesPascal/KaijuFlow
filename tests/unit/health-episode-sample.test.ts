@@ -10,15 +10,25 @@ import { configData } from '../../src/config/index.ts';
 import { checkSource } from '../../src/play/playTimeCheck.ts';
 import { buildEpisodePattern } from '../../src/play/utils.ts';
 import { capturedNzbWithNews, nzbWithNews } from './health-nzb.ts';
+import { captureLogs } from './capture-logs.ts';
 
 const savedHealthChecks = configData.healthChecks;
 after(() => { configData.healthChecks = savedHealthChecks; });
+
+/** The Play-time check with its log lines kept off stdout (#354): Node 22's test runner reads a test file's results
+ *  and its plain stdout from one pipe, and plain text next to a result's header can make it fail to read the result
+ *  ("Unable to deserialize cloned data"). */
+async function quietCheck(source: Parameters<typeof checkSource>[0]) {
+  let result!: Awaited<ReturnType<typeof checkSource>>;
+  await captureLogs(async () => { result = await checkSource(source); });
+  return result;
+}
 
 /** The Play-time check of a captured NZB, its fake news server the one health-check provider. */
 async function check(fixture: string, { missing = [] as string[], episodePattern = undefined as string | undefined } = {}) {
   const { url, provider, state } = await capturedNzbWithNews(fixture, { missing });
   configData.healthChecks = { ...savedHealthChecks, providers: [provider] } as typeof savedHealthChecks;
-  const result = await checkSource({ nzbUrl: url, title: fixture, indexerName: 'Parity', episodePattern });
+  const result = await quietCheck({ nzbUrl: url, title: fixture, indexerName: 'Parity', episodePattern });
   return { result, stats: state.stats };
 }
 
@@ -82,7 +92,7 @@ test('a RAR season pack, sampled across its parts, is blocked for the whole NZB 
   const parts = [1, 2, 3].map(n => ({ name: `Show.S01.2160p.WEB-DL-GRP.part${n}.rar`, segs: 3 }));
   const { url, provider } = await nzbWithNews(parts, { served: false });
   configData.healthChecks = { ...savedHealthChecks, providers: [provider] } as typeof savedHealthChecks;
-  const result = await checkSource({ nzbUrl: url, title: 'Show.S01', indexerName: 'Parity', episodePattern: wanted(1, 2) });
+  const result = await quietCheck({ nzbUrl: url, title: 'Show.S01', indexerName: 'Parity', episodePattern: wanted(1, 2) });
   assert.equal(result.status, 'blocked', result.message);
   assert.notEqual(result.episodeOnly, true);
 });

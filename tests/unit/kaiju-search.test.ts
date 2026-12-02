@@ -28,8 +28,10 @@ const rss = (items: string[]) => `<?xml version="1.0"?><rss version="2.0" xmlns:
 const ERROR = `<?xml version="1.0"?><error code="201" description="Incorrect parameter"/>`;
 
 /** One fake indexer: `byId` answers an ID query (keyed by the id param it was asked with), `byName` a name query. It
- *  holds every answer until it has been asked both ways (or 1.5 s passed), so asking one way after the other is seen. */
-function fakeIndexer(name: string, supports: string[], byId: Record<string, string[]>, byName: string[] | Record<string, string[]>, asked: Asked[]) {
+ *  holds every answer until it has been asked both ways (or `waitMs`, 1.5 s, passed: then `late` is called), so asking
+ *  one way after the other is seen. */
+function fakeIndexer(name: string, supports: string[], byId: Record<string, string[]>, byName: string[] | Record<string, string[]>, asked: Asked[],
+  late = () => {}, waitMs = 1500) {
   const held: (() => void)[] = [];
   let sawId = false, sawName = false;
   const release = () => { if (sawId && sawName) held.splice(0).forEach(go => go()); };
@@ -53,7 +55,7 @@ function fakeIndexer(name: string, supports: string[], byId: Record<string, stri
     const answer = () => { res.writeHead(200, { 'Content-Type': 'application/xml' }); res.end(body); };
     held.push(answer);
     release();
-    setTimeout(() => { const i = held.indexOf(answer); if (i >= 0) { held.splice(i, 1); answer(); } }, 1500);
+    setTimeout(() => { const i = held.indexOf(answer); if (i >= 0) { held.splice(i, 1); late(); answer(); } }, waitMs);
   });
   return server;
 }
@@ -94,12 +96,13 @@ const NAME_ONLY = 'The.Matrix.1999.720p.WEB-DL.AAC-ABC';
 
 test('every indexer is asked by ID and by name at once; a Source found both ways is listed once, one only an ID finds and one only a name finds both appear', async () => {
   const asked: Asked[] = [];
-  const url = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BOTH, ID_ONLY] }, [BOTH, NAME_ONLY], asked));
+  // #354: an order, not a time: no answer went out on the fake's fallback (10 s here), only once both ways were asked.
+  let alone = false;
+  const url = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BOTH, ID_ONLY] }, [BOTH, NAME_ONLY], asked, () => { alone = true; }, 10_000));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
 
-  const t0 = Date.now();
   const results = await quiet(() => indexManagerSearch(matrix));
-  assert.ok(Date.now() - t0 < 1400, 'both ways were asked at once: the fake answered as soon as it had seen both');
+  assert.equal(alone, false, 'both ways were asked at once: the fake answered as soon as it had seen both');
 
   assert.deepEqual(asked.map(a => [a.t, a.ids, a.q]).sort(), [['movie', { imdbid: '0133093' }, undefined], ['search', {}, 'The Matrix 1999']]);
   assert.deepEqual(results.map(r => r.title).sort(), [BOTH, NAME_ONLY, ID_ONLY].sort());

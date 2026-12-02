@@ -21,13 +21,16 @@ export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the
  * Without `refuseGrabs` it serves the copies it was given (`copy`, a Release's Source on this indexer, #300): the same
  * NZB as the upload's link on the suite's indexer; a copy set to refuse (`refuse`) answers as `refuseGrabs` does, and a
  * link it does not know answers 404, as an indexer does for a removed NZB.
- * `slow(ms)` makes it answer every search that long after it was asked (0: at once), as a slower indexer does (#301).
+ * `slow(ms)` makes it answer every search that long after it was asked (0: at once), as a slower indexer does (#301);
+ * `Infinity` holds every answer until it is slowed less, which sends the held ones at once, so a test orders events
+ * by it rather than by the clock (#354). Each search's `answered` says when its answer went out.
  */
 async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   const offers = new Map(); // imdb id without "tt" -> [{ title, link, size }]
   const named = new Map(); // a name query's text (`q`) -> [{ title, link, size }] (#380)
   const requests = [];
-  const searches = []; // { imdbid, at }
+  const searches = []; // { imdbid, at, answered }
+  const held = []; // answers of searches held until the indexer is slowed less (see `slow`)
   const grabbedTags = [];
   let delayMs = 0;
   const copies = new Map(); // tag -> { from: the upload's NZB link, refuse?: { status, body? } }
@@ -56,7 +59,8 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
       return;
     }
     requests.push(u.searchParams.get('t'));
-    searches.push({ imdbid: u.searchParams.get('imdbid'), at: Date.now() });
+    const search = { imdbid: u.searchParams.get('imdbid'), at: Date.now(), answered: undefined };
+    searches.push(search);
     const q = u.searchParams.get('q');
     const items = (q === null ? offers.get(u.searchParams.get('imdbid')) : named.get(q)) ?? [];
     const cat = u.searchParams.get('t') === 'tvsearch' ? 5040 : 2040;
@@ -64,14 +68,19 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
     const answer = `<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response total="${items.length}" offset="0"/>` +
       items.map(i => `<item><title>${xml(i.title)}</title><link>${xml(i.link)}</link><pubDate>Sat, 07 Nov 2026 00:00:00 GMT</pubDate>` +
         `<newznab:attr name="size" value="${i.size}"/><newznab:attr name="category" value="${cat}"/></item>`).join('') + '</channel></rss>';
-    if (delayMs > 0) setTimeout(() => res.end(answer), delayMs); else res.end(answer);
+    const send = () => { search.answered = Date.now(); res.end(answer); };
+    if (delayMs === Infinity) held.push(send);
+    else if (delayMs > 0) setTimeout(send, delayMs); else send();
   });
   return {
     url, requests, searches, grabbedTags, nzbLink: tag => `${url}/${tag}.nzb`,
     offer(imdbId, items) { offers.set(imdbId.replace(/^tt/, ''), items); },
     /** Answer the name query `q` (its exact text, e.g. "Show S01E02") with these Sources; others get none (#380). */
     offerByName(q, items) { named.set(q, items); },
-    slow(ms) { delayMs = ms; },
+    slow(ms) {
+      delayMs = ms;
+      if (ms !== Infinity) held.splice(0).forEach(send => send());
+    },
     /** This indexer's copy of an upload whose NZB is at `from`: its own link. `refuse`: answer every grab of it so. */
     copy(tag, from, { refuse } = {}) { copies.set(tag, { from, refuse }); return `${url}/${tag}.nzb`; },
     /** Grabs of this copy answer so from now on (`{ status: 429 }`), or serve again (undefined). */
