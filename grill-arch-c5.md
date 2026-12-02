@@ -27,12 +27,24 @@ Branch `grill-arch-c5`, off `title-lookup-369` (b4d4e56). Round 1 was first aske
 - **Connection split today.** One `ConnectionLimiter` (`src/health/nntpConnection.ts`) holds every Health check's connections and Unscramble's; its cap is `healthCheckConnectionCap()` = `maxTotalConnections` clamped to 1–100. AltMount gets the plan less that cap (`altmountSetup.ts:30`). Unscramble's number of parallel readers (`sourceNzb.ts:89`, the `FirstArticleReader` workers in `src/archive/unscramble.ts:417`) reads the raw `maxTotalConnections`, unclamped. Its connections still go through the one limiter, so nothing is oversubscribed; once #372 moves the checks' cap to the split, this line keeps reading the old field.
 - **What the checks measure.** Every real-use check presses Pulse Hunt (GLOSSARY Top pick), so #379's peaks are Pulse Hunt's Hunt at 3 at once; no check clicks a list entry or runs Try it. How a click hunts does not change what #370's numbers come from, and the limiter caps the Health checks' connections whoever calls.
 
-## Round 1 (asked again in the new words)
+## Round 1 (asked again in the new words; answered 2026-12-02)
 
-1. **Scope**: every way down a list goes through the one Hunt: a clicked entry's hunt-on, a press of Pulse Hunt's backups and fall-through, and Try it. Recommended: yes, all three.
-2. **One showing, one hunt, one 30**: a press of Pulse Hunt whose video is gone and that goes on down the list keeps its hunt's grabs and refusing indexers, not a fresh 30. Recommended: yes.
-3. **A click hunts one Source at a time** (#255). Recommended: yes, keep it.
-4. **The wrap**: a click hunts from the entry to the end, then wraps to the top. Recommended: keep the wrap and write it into GLOSSARY Hunt.
-5. **A failed click's first tries**: Pulse Hunt's ready Source in the clicked entry's resolution band (Q39.10), then the Sources the Head start found healthy in that band (Q39.12), then on down the list from the click. Recommended: yes, in that order.
-6. **The first-Source switch (#192)** stays a click's rule only, written as one of the Hunt's rules. Recommended: yes.
-7. **Unscramble and #372**: Unscramble's reader count reads the checks' cap from the Connection split, named in #372 as a reader, with a test through a showing. Recommended: yes, as a comment on #372.
+Owner, in one message: "Yes. 2. ... I don't know, man. Just keep it 2. I mean, yeah, 2 is yes. Yeah, 3 yes. Or yes, I guess. Yes. 6, yes, but I think we answered that somewhere else. I don't know. Yes". Read as yes to all seven.
+
+1. **Scope** (owner: yes): every way down a list goes through the one Hunt: a clicked entry's hunt-on, a press of Pulse Hunt's backups and fall-through, and Try it.
+2. **One showing, one hunt, one 30** (owner: "2 is yes"): a press of Pulse Hunt whose video is gone goes on down the list in the same hunt, with the grabs and refusing indexers it has left, not a fresh 30. It also keeps the checks' download budget true: rules.md budgets a title's downloads on one hunt's 30 grabs.
+3. **A click hunts one Source at a time** (owner: yes), #255 as it stands.
+4. **The wrap** (owner: yes): a click hunts from the entry to the end, then on from the top to the entry above it. Written into GLOSSARY Hunt.
+5. **A failed click's first tries** (owner: yes): Pulse Hunt's ready Source in the clicked entry's resolution band (Q39.10), then the Sources the Head start found healthy in that band (Q39.12), then on down the list from the click. Written into GLOSSARY Hunt.
+6. **The first-Source switch (#192)** (owner: yes, "I think we answered that somewhere else"): it was, on #192 itself (2026-11-20, "keep it", in `streamHandler.ts`'s comment); here it is placed as a Hunt rule for a click only. Written into GLOSSARY Hunt.
+7. **Unscramble and #372** (owner: yes): comment posted on #372 (https://github.com/ReyesPascal/KaijuFlow/issues/372#issuecomment-7346955916).
+
+GLOSSARY Hunt now says: one showing, one hunt (answer 2); a failed click's order, band first, then from the entry to the end and on from the top (4, 5); the 25 s switch and the way back to the first (6).
+
+## Round 2
+
+8. **Try it in the glossary**: a Hunt is a showing's, and Try it shows nothing. A new **Try it** entry says it hunts as Pulse Hunt does but hands nothing to the Backend, so it is no showing; Hunt stays a showing's. Recommended: yes.
+9. **Try it's hunt is Pulse Hunt's**: a few at a time, sure first, the health ranking of Q39, the 30 grabs, the refusing-indexer skip; it passes on the first healthy Source and stops there. Recommended: yes.
+10. **Try it writes no dead marks**: it skips Sources already marked dead but marks none, because a half-set-up provider can make good Sources look missing. Recommended: yes.
+11. **Order**: #449, then #391 (Try it, the Hunt's first new caller), then #452 (the rename), then candidate 5 (the click and Pulse Hunt's fall-through), then Q39's click rules as Hunt rules. Recommended: yes.
+12. **An Escape ends a click's hunt** as another title's list ends Pulse Hunt's: its unfinished grabs and checks stop, and a prepare already under way finishes (ready next time). Recommended: yes.
