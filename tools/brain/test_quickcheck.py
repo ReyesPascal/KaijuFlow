@@ -971,6 +971,15 @@ class CheckWorld:
     def altmount_file(self, path):
         return None
 
+    def title_facts(self, title):  # TMDB's facts of a title, its soup's (#426): none in this world
+        return None
+
+    def search_flow_version(self, commit):
+        return None
+
+    def search_memory(self):
+        return None
+
     def title_names(self, title):
         if title[1] in self.other_names and self.other_names[title[1]] is None:
             raise pool.TmdbError('TMDB answered HTTP 503 to /find/' + title[1])  # as quickcheck.tmdb_names does

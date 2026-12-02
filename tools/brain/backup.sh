@@ -3,7 +3,8 @@
 # ReyesPascal/kaijuflow-notes (#114). Last step of every real-use check. It needs no
 # recording store and touches no recording (#312: the old recordings were deleted).
 # Secrets (~/kaijuflow-test/*.json) never go in; they live in the owner's
-# password manager.
+# password manager. A check's kept search answers (answers/*.gz, #426) are
+# read uncompressed for them, and no file over GitHub's 100 MB goes in.
 set -euo pipefail
 
 notes="${KF_NOTES:-$HOME/kaijuflow-notes}"
@@ -14,7 +15,7 @@ notes="${KF_NOTES:-$HOME/kaijuflow-notes}"
 for f in "$HOME"/kaijuflow-test/*.json; do
   [ -f "$f" ] || continue
   python3 -I - "$f" "$notes/brain-runs" <<'PY'
-import json, os, sys
+import gzip, json, os, sys, zlib
 src, *dirs = sys.argv[1:]
 skip = {"name", "host", "port", "ssl", "url", "connections", "slug", "reset", "timezone", "drop_params"}
 def walk(o, k=""):
@@ -30,10 +31,28 @@ for d in dirs:
         for n in files:
             p = os.path.join(root, n)
             data = open(p, "rb").read()
+            if n.endswith(".gz"):  # a check's kept answers (#426): look inside
+                try:
+                    data = gzip.decompress(data)
+                except (OSError, EOFError, zlib.error):
+                    pass
             if any(v in data for v in vals):
                 sys.exit(f"A value from {os.path.basename(src)} is in {p}; not backing up.")
 PY
 done
+
+# GitHub refuses a file over 100 MB, even in a free private repo (#426: a check keeps its search answers).
+python3 -I - "$notes" "${KF_BACKUP_MAX_FILE_BYTES:-100000000}" <<'PY'
+import os, sys
+notes, most = sys.argv[1], int(sys.argv[2])
+for root, dirs, files in os.walk(notes):
+    dirs[:] = [d for d in dirs if d != ".git"]
+    for n in files:
+        p = os.path.join(root, n)
+        size = os.path.getsize(p)
+        if size > most:
+            sys.exit(f"{os.path.relpath(p, notes)} is {size} bytes, over the {most} a file may have in the private repo; not backing up.")
+PY
 
 cd "$notes"
 git add -A
