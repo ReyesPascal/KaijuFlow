@@ -258,6 +258,8 @@ test('with the dev switch on, a search line per indexer and way of asking, each 
   const logs = await captureLogs(() => kaijuSearch(matrix));
   const lines = searchLines(logs).map(({ t, ms, ...rest }) => rest);
   assert.deepEqual(lines, [
+    // The title's other names as the search received them (spec #369): none here.
+    { step: 'search', ok: true, title: 'The Matrix', dev: true, other_names: [], at_once: false },
     { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'id:imdb', asked: ['imdb'], count: 2, kept: 2, sure: 2, maybe: 0, results: [
       { release: BOTH, size: 4000000000, flow: 'sure', why: 'the name and year fit' },
       // A maybe by its name the loose rule keeps, which the ID search returned: sure by extra proof (#286).
