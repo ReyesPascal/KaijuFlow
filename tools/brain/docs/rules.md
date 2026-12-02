@@ -381,9 +381,9 @@ At a stopping point the session updates "Next command", pushes the note and runs
 
 ### Alerts and questions
 
-Every stop-and-ask raises `~/.local/bin/kf-alert "<what to type next>"`, and a question goes through AskUserQuestion plus `kf-ask "<question>"`, cleared with `kf-ask clear` once answered.
+A question goes through AskUserQuestion plus `kf-ask "<question>"`, cleared with `kf-ask clear` once answered, and the voice alert `~/.local/bin/kf-alert "<what to type next>"` is raised only when a long run or build stops for the owner, never for a question in a conversation the owner is having.
 
-- **Why:** the owner may be away from the screen (#183: a blocked pane is answered, otherwise `kf-alert`).
+- **Why:** "Sending me alerts for the voice about Wayfinder questions", then "No voice when I'm here" (owner, 2026-12-02, during the Wayfinder's grilling); before that, the owner may be away from the screen (#183: a blocked pane is answered, otherwise `kf-alert`).
 - **Enforced by:** no tool; by hand.
 
 ### An owner's answer is written as given
