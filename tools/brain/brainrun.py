@@ -1292,9 +1292,9 @@ def machine_problems(cfg, io):
 
 
 # A backup indexer (#448, ADR 0014) is asked for a title only when the others found no sure Source, so the allowance
-# budgets it for 1 in BACKUP_PART of the check's titles: their searches and downloads (builder's default; the owner may
-# change it). The preflight's search and the caps fetch still cost it what they cost every indexer.
-BACKUP_PART = 3
+# budgets it for 1 in BACKUP_PART of the check's titles: their searches and downloads (owner's pick, 2026-12-02). The
+# preflight's search and the caps fetch still cost it what they cost every indexer.
+BACKUP_PART = 5
 
 
 def backup_slugs(rep, readable):
@@ -1312,7 +1312,7 @@ def allowance_problems(cfg, io, rep, readable):
     """11. (#270) Every switched-on indexer has what the check may ask of it left in its daily allowance."""
     problems = []
     left, problem = io.allowance_left()
-    if cfg.get('full_check'):  # its titles are every title it may ask for, its downloads charged at 10 each
+    if cfg.get('full_check'):  # its titles are every title it may ask for, its downloads charged at fullcheck.DOWNLOAD_PER_TITLE each
         titles = quickcheck.need(cfg.get('check_titles') or fullcheck.ALLOWANCE_TITLES, fullcheck.DOWNLOAD_PER_TITLE)
     else:
         titles = quickcheck.need(cfg.get('check_titles') or sum(quickcheck.QUICK_KINDS.values()))
