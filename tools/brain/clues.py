@@ -569,9 +569,9 @@ def _episode_runs(named):
     return ', '.join(_ep(s, a) if a == b else f'{_ep(s, a)} to {_ep(s, b)}' for s, a, b in runs)
 
 
-@clue('pack-lacks-episode', "Did AltMount find no file for the requested episode because none of the release's files "
-      'is that episode, in any naming?')
-def pack_lacks_episode(evidence, failure):
+def _no_episode_said(evidence, failure):
+    """{'line': AltMount's last no-match line for the failure's Source, 'want': the (season, episode) it was asked,
+    'files': the files it listed}, or the (answer, facts) to give when there is no such line to read."""
     release = failure.get('release')
     if not release:
         return CANT, ['the failure names no Source, so no AltMount import is tied to it']
@@ -590,7 +590,16 @@ def pack_lacks_episode(evidence, failure):
     asked = WANTED.search(line)
     if not asked:
         return CANT, [line, "AltMount's line gives no season and episode or no available_files to read"]
-    want, files = (int(asked.group(1)), int(asked.group(2))), available_files(asked.group(3))
+    return {'line': line, 'want': (int(asked.group(1)), int(asked.group(2))), 'files': available_files(asked.group(3))}
+
+
+@clue('pack-lacks-episode', "Did AltMount find no file for the requested episode because none of the release's files "
+      'is that episode, in any naming?')
+def pack_lacks_episode(evidence, failure):
+    said = _no_episode_said(evidence, failure)
+    if not isinstance(said, dict):
+        return said
+    line, want, files = said['line'], said['want'], said['files']
     named = {name: episodes_named(name) for name in files}
     hits = [(name, eps[want]) for name, eps in named.items() if want in eps]
     if hits:
@@ -604,6 +613,73 @@ def pack_lacks_episode(evidence, failure):
     if bare:
         they += f', and {bare} name{"s" if bare == 1 else ""} no episode'
     return YES, [line, f"none of AltMount's {_files(len(files))} names {_ep(*want)}; {they}"]
+
+
+# AltMount v0.4.0's matcher (stremioEpisodeSelector.matches, internal/api/nzb_stremio_handlers.go), as KaijuFlow's
+# altMountReadsEpisode ports it (src/health/altmountPassRule.ts): an explicit marker (SxxEyy with its chained episodes,
+# S01E01-E10 being episodes 1 and 10 only, or NxNN) is trusted alone; with none, a season token and an episode token.
+AM_SEASON_EPISODE = re.compile(r's0*(\d{1,2})((?:[ ._-]*e0*\d{1,3})+)', re.I | re.A)
+AM_EPISODE_ONLY = re.compile(r'e0*(\d{1,3})', re.I | re.A)
+AM_X_EPISODE = re.compile(r'(?:^|[^0-9])0*(\d{1,2})x0*(\d{1,3})(?=[^0-9]|$)', re.I | re.A)
+AM_SEASON_CONTEXT = re.compile(r'\b(?:season|series|s)[ ._-]*0*(\d{1,2})', re.I | re.A)
+AM_EPISODE_CONTEXT = re.compile(r'\b(?:episode|ep|e)[ ._-]*0*(\d{1,3})', re.I | re.A)
+VIDEO = re.compile(rf'\.{MEDIA}$', re.I)
+
+
+def altmount_reads_episode(name, season, episode):
+    """True when AltMount v0.4.0's matcher picks the file `name` for `season`, `episode` (altMountReadsEpisode's port)."""
+    explicit = False
+    for m in AM_SEASON_EPISODE.finditer(name):
+        explicit = True
+        if int(m.group(1)) == season and any(int(e) == episode for e in AM_EPISODE_ONLY.findall(m.group(2))):
+            return True
+    for m in AM_X_EPISODE.finditer(name):
+        explicit = True
+        if (int(m.group(1)), int(m.group(2))) == (season, episode):
+            return True
+    if explicit:
+        return False
+    return (any(int(m.group(1)) == season for m in AM_SEASON_CONTEXT.finditer(name))
+            and any(int(m.group(1)) == episode for m in AM_EPISODE_CONTEXT.finditer(name)))
+
+
+def altmount_episodes(name):
+    """The (season, episode) pairs an explicit marker of `name` gives AltMount's matcher (episodesAltMountReads's port)."""
+    out = [(int(m.group(1)), int(e)) for m in AM_SEASON_EPISODE.finditer(name) for e in AM_EPISODE_ONLY.findall(m.group(2))]
+    return out + [(int(m.group(1)), int(m.group(2))) for m in AM_X_EPISODE.finditer(name)]
+
+
+@clue('check-passed-episode-not-in-pack', "Did the Play-time check pass a Source in which no video file is one AltMount's "
+      'matcher reads as the requested episode (a single file of many episodes, or only extras), not named SSEE?')
+def check_passed_episode_not_in_pack(evidence, failure):
+    """KaijuFlow's (#287, Case log check-miss-import-wait-f98e6990): whyPackLacksEpisode (src/health/altmountPassRule.ts,
+    #346) refuses a pack only when two or more of its videos name other episodes of the season, so a release of one
+    video (Star.Wars.Clone.Wars.S01E01-E10...mkv, read as episodes 1 and 10) or of videos that name no episode (only the
+    NCOP and NCED extras) passes the check, and AltMount then finds no file for the episode. A file named SSEE (S0407)
+    is the other cause, AltMount's (altmount-episode-name-unread), and answers no here."""
+    passed = [s for s in _check_lines(evidence, failure.get('release')) if s.get('ok')]
+    if not passed:
+        return NO, [f"the Play-time check did not pass {failure.get('release')}"]
+    said = _no_episode_said(evidence, failure)
+    if not isinstance(said, dict):
+        return said
+    line, (season, episode), files = said['line'], said['want'], said['files']
+    facts = [step_text(passed[-1]), line]
+    videos = [f for f in files if VIDEO.search(f)]
+    if not videos:
+        return CANT, facts + [f"none of AltMount's {_files(len(files))} is a video"]
+    read = next((v for v in videos if altmount_reads_episode(v.rsplit('/', 1)[-1], season, episode)), None)
+    if read:
+        return NO, facts + [f"AltMount's matcher reads {read} as {_ep(season, episode)}, so it was not the file names"]
+    ssee = no_e_file(videos, season, episode)
+    if ssee:
+        return NO, facts + [f'{ssee} names {_ep(season, episode)} with no E: the SSEE cause, AltMount\'s']
+    others = sorted({e for v in videos for s_, e in altmount_episodes(v.rsplit('/', 1)[-1]) if s_ == season})
+    if len(videos) > 1 and others:
+        return NO, facts + [f"{_files(len(videos))} naming {_episode_runs({(season, e) for e in others})}: a pack of other "
+                            'episodes, which the pass rule refuses since #346, not one of its escapes']
+    return YES, facts + [f"none of the {len(videos)} video{'' if len(videos) == 1 else 's'} AltMount listed is read by its "
+                         f"matcher as {_ep(season, episode)}: {', '.join(videos)}"]
 
 
 # --------------------------------------------------------------------------- live read-only Clues (#284)
