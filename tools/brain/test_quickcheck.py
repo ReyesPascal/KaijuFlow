@@ -496,6 +496,19 @@ class RealCheckTest(unittest.TestCase):
         self.assertIn('| NinjaCentral | 20 | 7 | none answered, 20 not answered | 0 of 5 | 0 |', text)
         self.assertIn('| DrunkenSlug | 21 | 9 | 0.49 s typical, 2.14 s slowest | 1 of 5 | 4 |', text)
 
+    def test_the_table_says_how_many_titles_asked_the_backup_indexers(self):
+        # #448: each searched list line says whether the backups were asked and why; a cached list says nothing
+        whys = {'tt0804503:4:5': ('asked', 'no sure Source'), 'tt36583977': ('asked', 'nothing found')}
+        def lines(steps):
+            return [dict(s, backup=whys.get(s.get('ref'), ('not needed',))[0], **({'backup_why': whys[s['ref']][1]} if s.get('ref') in whys else {}))
+                    if s['step'] == 'list' else s for s in steps]
+        check = real_check(lines)
+        self.assertEqual(qc.backup_line(qc.judged(check)), 'The backup indexers were asked for 2 of 5 titles (no sure Source 1, nothing found 1).')
+        self.assertIn('| NinjaCentral | 20 | 7 | 0.42 s typical, 0.69 s slowest | 0 of 5 | 0 |\n\n'
+                      'The backup indexers were asked for 2 of 5 titles (no sure Source 1, nothing found 1).', qc.render_report(check, self.outcomes(check)))
+        self.assertIsNone(qc.backup_line(qc.judged(real_check())))  # no backup indexer: the lines say nothing of one
+        self.assertNotIn('backup', qc.render_report(real_check(), self.outcomes(real_check())))
+
     def test_lists_sent_without_an_indexer_are_read_from_the_list_lines_not_waited_for(self):
         # a check after #301: Mad Men's list says it went out without DrunkenSlug, and a late NinjaCentral page (its own
         # name search, after the list) does not count NinjaCentral as left out
@@ -1492,17 +1505,17 @@ class CheckPreflightTest(unittest.TestCase):
         code, text = run_command(self.cfg, FakeWorld(self.cfg))
         self.assertEqual(code, 0, text)
 
-    def test_a_full_check_charges_ten_downloads_a_title(self):
-        # owner's pick, 2026-11-30: 36 titles at 10 each is 360, under the 450 + 100 a day; searches stay 25 a title (#388)
+    def test_a_full_check_charges_five_downloads_a_title(self):
+        # owner's pick, 2026-12-02 (was 10, 2026-11-30): 36 titles at 5 each is 180; searches stay 25 a title (#388)
         self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 100)})
         full = dict(self.cfg, full_check=True, check_titles=36)
         code, text = run_command(full, FakeWorld(full))
         self.assertEqual(code, 0, text)
-        self.used(450 - 259)  # 259 + 100 = 359 left between the two
+        self.used(450 - 79)  # 79 + 100 = 179 left between the two
         code, text = run_command(full, FakeWorld(full))
         self.assertEqual(code, 1, text)
-        self.assertIn('The indexers have 359 downloads left today between them (drunkenslug 100, ninjacentral 259), '
-                      'and the check may need 360', text)
+        self.assertIn('The indexers have 179 downloads left today between them (drunkenslug 100, ninjacentral 79), '
+                      'and the check may need 180', text)
 
     def test_the_full_checks_preflight_alone_asks_for_the_full_checks_allowance(self):
         self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (901, 100)})  # 36 titles x 25 + 2 = 902 searches (#388)
@@ -1513,6 +1526,41 @@ class CheckPreflightTest(unittest.TestCase):
         self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (902, 100)})
         code, text = run_command(full, FakeWorld(full))
         self.assertEqual(code, 0, text)
+
+    def backup_check(self, limits, backups=('drunkenslug',), used=0):
+        """The full check's preflight on copies whose `backups` have their Backup switch on (#448), with these limits."""
+        td = make_copies(self, backups=backups)
+        put_limits(os.path.join(td, 'indexers.json'), limits)
+        self.td = td
+        if used:
+            self.used(used)
+        full = make_cfg(td, runs_root=self.root, full_check=True)
+        return run_command(full, FakeWorld(full))
+
+    def test_a_backup_indexer_needs_a_fifth_of_the_checks_searches(self):
+        # #448 (owner's pick, 2026-12-02): a backup is asked only on a miss, so it is budgeted for a fifth of the check's
+        # titles: 36 x 25 / 5 = 180 searches, + 2 for the preflight's search and the caps fetch
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (181, 100)})
+        self.assertEqual(code, 1, text)
+        self.assertIn('drunkenslug has 181 searches left today, and the check may need 182 of it as a backup indexer', text)
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (182, 100)})
+        self.assertEqual(code, 0, text)
+
+    def test_a_backup_indexer_needs_a_fifth_of_the_checks_downloads_and_the_others_hold_them_all(self):
+        # a fifth of 36 titles at 5 = 36 downloads for the backup; the others keep today's budget, all 180 between them
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 35)})
+        self.assertEqual(code, 1, text)
+        self.assertIn('drunkenslug has 35 downloads left today, and the check may need 36 of it as a backup indexer', text)
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 100)}, used=450 - 179)
+        self.assertEqual(code, 1, text)
+        self.assertIn('ninjacentral has 179 downloads left today, and the check may need 180', text)
+        self.assertNotIn('between them', text)
+
+    def test_every_indexer_a_backup_is_every_indexer_asked_at_once(self):
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (901, 100)}, backups=('ninjacentral', 'drunkenslug'))
+        self.assertEqual(code, 1, text)
+        self.assertIn('drunkenslug has 901 searches left today, and the check may need 902', text)
+        self.assertNotIn('as a backup', text)
 
     def test_a_drill_down_asks_for_one_titles_allowance(self):
         self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 0)})

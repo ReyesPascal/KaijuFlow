@@ -28,6 +28,8 @@ export interface IndexerRow {
   viaProxy: boolean;
   /** "Asked by IMDb, TVDB, and by name". */
   askedBy: string;
+  /** A backup indexer (#448): asked for a title only when the others found no sure Source. */
+  backup: boolean;
   /** ok: answering; danger: failing (message says why); off: switched off. */
   state: { tone: 'ok' | 'danger' | 'off'; message: string; checkedAt?: string };
   /** What the indexer reported of today's use; absent when it doesn't report. */
@@ -106,7 +108,7 @@ export async function getIndexerTable({ fresh = false, withLookups = true } = {}
   const all = getIndexers();
   const looked = withLookups ? lookupsState(fresh) : Promise.resolve({ tmdb: 'off' as Tone, tvdb: 'off' as Tone });
   const rows = await Promise.all(all.map(async (ix): Promise<IndexerRow> => {
-    const base = { name: ix.name, url: ix.url, host: host(ix.url), enabled: ix.enabled !== false, viaProxy: viaProxy(ix.name), askedBy: askedBy(ix) };
+    const base = { name: ix.name, url: ix.url, host: host(ix.url), enabled: ix.enabled !== false, viaProxy: viaProxy(ix.name), askedBy: askedBy(ix), backup: ix.backup === true };
     if (ix.enabled === false) return { ...base, state: { tone: 'off', message: 'Off' } };
     const s = await stateOf(ix, fresh);
     return { ...base, state: { tone: s.tone, message: s.message, checkedAt: s.checkedAt }, usage: usageOf(ix.name) };
@@ -132,6 +134,13 @@ export function switchIndexer(name: string, on: boolean): Reply {
   if (!find(name)) return notFound(name);
   updateIndexer(name, { enabled: on });
   changed(name);
+  return { ok: true, message: 'Saved' };
+}
+
+/** Make an indexer a backup or not (#448, ADR 0014); it is saved at once. */
+export function markBackup(name: string, on: boolean): Reply {
+  if (!find(name)) return notFound(name);
+  updateIndexer(name, { backup: on });
   return { ok: true, message: 'Saved' };
 }
 

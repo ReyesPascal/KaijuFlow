@@ -26,6 +26,10 @@ _Avoid_: duplicate, copy
 A Newznab site the owner added to KaijuFlow with its own address and key, which KaijuFlow asks directly for Sources. Every indexer is one the owner holds: KaijuFlow takes no indexers from another app and searches through no other service.
 _Avoid_: index manager, synced indexer, Prowlarr, NZBHydra, EasyNews
 
+**Backup indexer**:
+An indexer whose Backup switch is on (the Indexers page; off by default): Kaiju Search asks it for a title only when the other indexers, asked first, found no sure Source the list keeps (only maybes, nothing, an error, "limit reached" or no answer in their time), and then asks it the ingredients they were asked. Once Kaiju Search asks by recipe, the others go through every pinch of the recipe first, and only then the backups go through the same recipe from pinch 1; a blind bake asks every ingredient of the others only, and the backups by this same rule. It is never switched to because another runs low on its allowance. With every indexer a backup, or none, all are asked at once (ADR 0014).
+_Avoid_: fallback indexer, secondary indexer, tier
+
 **Healthy Source**:
 A Source that passed the Health check, so its articles are believed to be available.
 _Avoid_: verified result, good source
@@ -277,7 +281,7 @@ The record of a failure with no proved cause yet: every observation, hypothesis 
 _Avoid_: ticket (a ticket is for a fix), notes, incident
 
 **Kaiju Search**:
-KaijuFlow's whole search: every indexer asked by ID (the IDs each indexer's capabilities list: IMDb, TMDB, TVDB, TVmaze; IMDb when they are unknown, none when they list no ID; KaijuFlow fetches an indexer's capabilities itself when it has none saved, and keeps them) and by name (the title's other names too) at once, the answers merged and each Source listed once with the ingredients that found it, then sorted by Search Flow. The list goes out as soon as one indexer's answer holds a sure Source the list keeps (after its dedup and the user's filters), without waiting for slower indexers; their Sources join their Releases, the running hunt and the title's next list (#301). With no sure Source yet it waits for every indexer, each bounded by its own timeout. There is nothing to set: no search method. It ships in the release; it learns in dev.
+KaijuFlow's whole search: every indexer that is not a backup asked by ID (the IDs each indexer's capabilities list: IMDb, TMDB, TVDB, TVmaze; IMDb when they are unknown, none when they list no ID; KaijuFlow fetches an indexer's capabilities itself when it has none saved, and keeps them) and by name (the title's other names too) at once, the answers merged and each Source listed once with the ingredients that found it, then sorted by Search Flow. The list goes out as soon as one indexer's answer holds a sure Source the list keeps (after its dedup and the user's filters), without waiting for slower indexers; their Sources join their Releases, the running hunt and the title's next list (#301). With no sure Source yet it waits for every indexer, each bounded by its own timeout. When they have all answered (or failed, or timed out) with no sure Source the list keeps, the backup indexers are asked the same ingredients, and the list waits for them in the same way; with a sure Source, no backup is asked (#448, ADR 0014). There is nothing to set but each indexer's Backup switch: no search method. It ships in the release; it learns in dev.
 _Avoid_: Ultimate text search, search method, text search (one ingredient only)
 
 **Title lookup**:

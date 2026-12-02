@@ -223,9 +223,9 @@ async function resolveTitleAndBuildSearchCtx(args: {
   return { titleInfo, searchCtx };
 }
 
-/** What the list's `list` step line says of the list (#249, #301): cached or searched, how many Streams, and the
- *  indexers it went out without. */
-type ListLine = { cache?: 'hit' | 'miss'; streams?: number; not_waited_for?: string[] };
+/** What the list's `list` step line says of the list (#249, #301): cached or searched, how many Streams, the
+ *  indexers it went out without, and whether Kaiju Search asked the backup indexers and why (#448). */
+type ListLine = { cache?: 'hit' | 'miss'; streams?: number; not_waited_for?: string[]; backup?: 'asked' | 'not needed'; backup_why?: string };
 
 // Stream handler - called when user wants to watch something
 builder.defineStreamHandler(({ type, id }) => withStepRef(id, async () => {
@@ -529,8 +529,13 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       startHeadStart(fallbackCandidates, play);
     }
 
-    // The indexers the list went out without (#301), by name: none when it waited for every one.
-    Object.assign(listLine, { cache: 'miss', streams: streams.length, ...(answer.notWaitedFor ? { not_waited_for: answer.notWaitedFor } : {}) });
+    // The indexers the list went out without (#301), by name: none when it waited for every one. Whether the backup
+    // indexers were asked, and why (#448): none said when no indexer is a backup, or every one is.
+    const backup = answer.backup;
+    Object.assign(listLine, {
+      cache: 'miss', streams: streams.length, ...(answer.notWaitedFor ? { not_waited_for: answer.notWaitedFor } : {}),
+      ...(backup ? { backup: backup.backup, ...(backup.backup === 'asked' ? { backup_why: backup.why } : {}) } : {}),
+    });
     return { streams };
   } catch (error) {
     console.error('❌ Stream handler error:', error);
