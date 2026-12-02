@@ -1,0 +1,24 @@
+# Grilling: one rule for what the list keeps, then KaijuFlow's own rules for Hollywood and the search record (2026-12-02)
+
+Candidates 2 and 3 of the architecture review of 2026-12-02 (`~/kaijuflow-notes/arch-review-2026-12-02/index.html`, `notes.md`; page https://claude.ai/artifact/QAeqJroPvVKvtFHy7Tx5YD), against #427 (Hollywood) and #428 (recipes in dashes, the Cookbook). Read on `title-lookup-369` at b4d4e56 (#439 merged in).
+
+Order agreed with the owner: candidate 2 is the foundation; candidate 3 is grilled after it; the builds come after #369's full check and merge.
+
+## Where it starts
+
+- What the list keeps is a fixed order: dedup and pre-filter, Search Flow's marks, dead marks, the viewer's filters and sort, then the Walk's candidates. `src/addon/index.ts` builds it in five places: the full list (`rawOf` + `processFromRaw`), the cache hit, the early list (`listed`, handed to Kaiju Search), the late Sources (`candidatesFromRaw`), and Try it (`findSources`, which skips the dead marks). Kaiju Search, when not handed `listed`, uses a rule of its own: Search Flow's marks alone (`searchOrchestrator.ts:159`).
+- #428's dash rule ("the next dash only when the dashes before it found no sure Source the list keeps"), #391 (Try it walks like Play) and #427 (Hollywood "re-running Search Flow and the early list per recipe") each need the same answer.
+
+## Answers
+
+### Round 1: candidate 2, one rule for what the list keeps
+
+(Asked 2026-12-02; Q1–Q4 asked again in plain words, Q7 added when the owner asked what Try it is for.)
+
+1. **One copy of the sorting** (owner: yes, as reworded): the list, the list served again from the saved search, the early list, the late Sources and Try it all ask one module what the list keeps; Kaiju Search's own rougher check (Search Flow's marks alone, when no list rule is handed to it) goes.
+2. **Try it skips Sources KaijuFlow knows are dead** (owner: yes), as Play does.
+3. **The next dash opens when the list would keep no sure Source** (owner: "this seems pretty obvious... why would you want to stop if you don't have anything to play"): after dead marks and the viewer's filters, the same question as the early list. #448's backup indexers (owner's pick there: "the same test the list uses to go out early") ask the same module.
+4. **A reused search runs the whole sorting** (my call, no change the owner sees; no objection): the cache keeps what Kaiju Search found and the title's facts, and a hit runs the one module.
+5. **No new glossary word** (owner: "5 seems fine"): "a sure Source the list keeps" stays the plain phrase; no term for the module.
+7. **Try it stays, and only as setup's check** (owner: "if you say so. But that's the only thing it should be doing. It shouldn't be anywhere else in our code or playing system"): Try it is the first-time setup's "is this working?" step (#328), fixed by #391 to walk like Play. Play's code serves Try it; nothing in play or search calls Try it (its one caller is setup's route, `server.ts:173`).
+6. **Its own ticket, built first** (owner: "I can't think of a reason not"): a new ticket under spec #425, "One rule for what the list keeps", blocking #428 and #391 (and reaching #448's backup rule, which #448 builds first on today's `listed`), built first once #369 merges; red tests at the callers (Try it skips a Source the list hides as dead; the fresh list, the cache hit, the early list and the late Sources keep the same Sources for one title).
