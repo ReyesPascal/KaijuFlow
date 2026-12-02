@@ -289,11 +289,11 @@ KaijuFlow's whole search: every indexer that is not a backup asked by ID (the ID
 _Avoid_: Ultimate text search, search method, text search (one ingredient only)
 
 **Title lookup**:
-What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through), and from these its cake. Cinemeta, TMDB, TVDB and the anime lists are asked at once, AniList for an anime once TMDB names its original title (and, for an anime the lists do not know, once Cinemeta says it is one), each within 2 s, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out, and its late answer is kept for the title's next request, a replay of the same episode too. Remake detection asks TVDB by the show's name once the name is known, within 2 s of its own.
+What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through), and from these its cake. Its main name is in Latin letters, the first a place gives; a title that no place gives a Latin name has none, and asks every ID ingredient at once instead of its recipe's pinches (not a blind bake). Cinemeta, TMDB, TVDB and the anime lists are asked at once, AniList for an anime once TMDB names its original title (and, for an anime the lists do not know, once Cinemeta says it is one), each within 2 s, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out, and its late answer is kept for the title's next request, a replay of the same episode too. Remake detection asks TVDB by the show's name once the name is known, within 2 s of its own.
 _Avoid_: title resolution, metadata fetch
 
 **Other names**:
-Every name a title is known by besides its main one: alternative and native-language titles, TVDB's short names ("Jimmy Fallon" for *The Tonight Show Starring Jimmy Fallon*), and for anime its romaji, English and alternative titles (from Manami, AniList, TVDB and TMDB), a later season's from AniList's entry for that season. Each keeps where it came from. A title of any cake is asked by at most 3 (the most common first; a foreign title's in Latin letters only), in the pinch its recipe puts them; the rest are only Search Flow's proof; a maybe whose name fits any of them is sure.
+Every name a title is known by besides its main one: alternative and native-language titles, TVDB's short names ("Jimmy Fallon" for *The Tonight Show Starring Jimmy Fallon*), and for anime its romaji, English and alternative titles (from Manami, AniList, TVDB and TMDB), a later season's from AniList's entry for that season. Each keeps where it came from. A title of any cake is asked by at most 3 (the most common first), in the pinch its recipe puts them, and only by names in Latin letters: a native-script name (기생충, 葬送のフリーレン), from any place, is never asked (#369), not even as a last resort. It and the rest are only Search Flow's proof; a maybe whose name fits any of them is sure.
 _Avoid_: aliases, alt titles
 
 **Search memory**:
@@ -301,7 +301,7 @@ What KaijuFlow remembers of how a show's played Sources were found, the other na
 _Avoid_: name cache, preferred alias
 
 **Ingredient**:
-One way Kaiju Search asks an indexer for a title: by one of its IDs, or by one of its names (the main name or an other name, with its episode numbering, or for its whole season: a season search is an ingredient of its own, #428; a film by its name with no year is one too), named as its found-by names it (`id:imdb`, `name:main`, `name:main:season`, `name:main:yearless`, `name:anilist "Kimi no Na wa."`). An ingredient costs the searches it spends from the indexer's daily limit. Called a Way until 2026-12-02; "way" stays plain English.
+One way Kaiju Search asks an indexer for a title: by one of its IDs, or by one of its names in Latin letters (the main name or an other name, with its episode numbering, or for its whole season: a season search is an ingredient of its own, #428; a film by its name with no year is one too), named as its found-by names it (`id:imdb`, `name:main`, `name:main:season`, `name:main:yearless`, `name:anilist "Kimi no Na wa."`). An ingredient costs the searches it spends from the indexer's daily limit. Called a Way until 2026-12-02; "way" stays plain English.
 _Avoid_: Way (the term), method, search type, query (one ingredient may send several queries)
 
 **Cake**:
