@@ -34,6 +34,11 @@ WIRE_S0407 = os.path.join(FIX_EPISODES, '04-the-wire-s04e07')  # files named S04
 SOUL_MATE = os.path.join(FIX_EPISODES, '05-soul-mate-s01e71')  # another show's 8-episode pack: no episode 71 (#287)
 CTRLHD = 'The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD'
 BLOOM = 'Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM'
+FIX_ESCAPES = os.path.join(HERE, 'fixtures', '2026-12-02-pass-rule-escapes')
+STAR_WARS_ONE_FILE = os.path.join(FIX_ESCAPES, '04-star-wars-clone-wars-s01e04')  # one S01E01-E10 file, no E04 (#287)
+RENT_EXTRAS = os.path.join(FIX_ESCAPES, '08-rent-a-girlfriend-s01e41')  # an 'S01' 7z of the NCOP and NCED only (#287)
+IVY = 'Star Wars Clone Wars (2003) S01 1080p WEBRip 10bit EAC3 2 0 x265-iVy'
+TRASH = '[TrashEnthusiast] Rent-a-Girlfriend S01 (BD 1080p HEVC Opus) [Dual-Audio]'
 YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
 HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to play; a yearless search found the film (#287)
 GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
@@ -208,6 +213,7 @@ CLUE_CAPTURES = [
     ('sources-counted-by-name', BY_NAME, None, SOUL_MATE, BLOOM),  # the same two Sources; that fail claims no short count
     ('grab-past-standin', GRAB_PAST, None, LOG_CUT, None),  # every grab there went to the stand-in, DrunkenSlug's too
     ('empty-name-kept-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),  # BLOOM was kept by the plain name search
+    ('check-passed-episode-not-in-pack', STAR_WARS_ONE_FILE, IVY, WIRE_S0407, CTRLHD),  # The Wire's is the SSEE cause
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).

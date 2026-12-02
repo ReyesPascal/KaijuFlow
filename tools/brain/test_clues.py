@@ -24,7 +24,7 @@ import nntp
 import yenc
 from test_evidence import CHECK, FailedPlayWorld
 from test_quickcheck import DRAWN, CheckWorld, check_cfg, read, run_check
-from test_diagnosis import (BLOOM, CTRLHD, DEAD_PACK, GHOST, HEAVENS, HHWEB, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
+from test_diagnosis import (BLOOM, CTRLHD, IVY, RENT_EXTRAS, STAR_WARS_ONE_FILE, TRASH, DEAD_PACK, GHOST, HEAVENS, HHWEB, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
                             WIRE_S0407, casebook_copy)
 from test_search_ping import WRONG_KEY, captured, free_port
 from test_settings import SECRET, make_copies, put_limits, tempdir
@@ -361,6 +361,52 @@ class PackLacksEpisodeTest(unittest.TestCase):
         self.assertEqual(got['answer'], 'no', got['facts'])
         self.assertIn('says no media file matched the requested episode', got['facts'][0])
         self.assertEqual(clues.run('pack-lacks-episode', evidence.read(SOUL_MATE), {'release': None})['answer'], "can't tell")
+
+
+class CheckPassedEpisodeNotInPackTest(unittest.TestCase):
+    """check-passed-episode-not-in-pack on the two pass-rule escapes (fixtures/2026-12-02-pass-rule-escapes/) and on the
+    two other causes of AltMount's no-match (fixtures/2026-12-01-episode-match/), and the matcher's port on names."""
+
+    def ask(self, folder, release):
+        return clues.run('check-passed-episode-not-in-pack', evidence.read(folder), {'release': release})
+
+    def test_one_file_of_ten_episodes_answers_yes(self):
+        got = self.ask(STAR_WARS_ONE_FILE, IVY)
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][0].startswith('[KF-STEP] step=play_check'), got['facts'])
+        self.assertEqual(got['facts'][-1], 'none of the 1 video AltMount listed is read by its matcher as S01E04: '
+                         'Star.Wars.Clone.Wars.S01E01-E10.Chapter.I.-Chapter.X.1080p.WEBRip.10bit.EAC3.2.0.x265-iVy.mkv')
+
+    def test_only_extras_answers_yes(self):
+        got = self.ask(RENT_EXTRAS, TRASH)
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][-1].startswith('none of the 2 videos AltMount listed is read by its matcher as S01E41: '
+                                                    'Extras/[TrashEnthusiast] Rent-a-Girlfriend - NCED'), got['facts'])
+
+    def test_the_ssee_cause_answers_no(self):
+        got = self.ask(WIRE_S0407, CTRLHD)
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertEqual(got['facts'][-1], "The.Wire.S0407.1080p.BluRay.DD5.1.x264-CtrlHD.mkv names S04E07 with no E: "
+                                           "the SSEE cause, AltMount's")
+
+    def test_a_pack_of_other_episodes_answers_no(self):  # the case #346's pass rule refuses
+        got = self.ask(SOUL_MATE, BLOOM)
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertTrue(got['facts'][-1].startswith('8 files naming S01E01 to S01E08: a pack of other episodes'), got['facts'])
+
+    def test_a_source_the_check_did_not_pass_answers_no(self):
+        got = self.ask(STAR_WARS_ONE_FILE, 'Not.A.Source.Of.This.Play')
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_the_port_reads_names_as_altmount_v040_does(self):
+        for name, season, episode, want in (
+                ('Show.S01E01-E10.mkv', 1, 4, False), ('Show.S01E01-E10.mkv', 1, 10, True),
+                ('Show.S01E01E02.mkv', 1, 2, True), ('Show.4x07.mkv', 4, 7, True),
+                ('Show.DD5.1x264.mkv', 1, 264, True),  # as altMountReadsEpisode reads a codec tag too
+                ('Show Season 4 Episode 7.mkv', 4, 7, True), ('The.Wire.S0407.mkv', 4, 7, False),
+                ('Rent-a-Girlfriend - NCOP (BD Remux 1080p FLAC).mkv', 1, 41, False)):
+            with self.subTest(name=name, episode=episode):
+                self.assertEqual(clues.altmount_reads_episode(name, season, episode), want)
 
 
 class YencTest(unittest.TestCase):
