@@ -166,6 +166,29 @@ const scenarios = [
     }),
   },
   {
+    // Spec #369, "Its result grows" (fix-up 3 of review 3, spec a1): the title's other names reach Kaiju Search as one
+    // ordered list, each tagged with where it came from and how it is asked (the asked first, then the names only
+    // proof), and whether they are asked at once: an anime's are; a show's Cinemeta name, beside TVDB's, is not.
+    name: 'Kaiju Search receives the title\'s other names as one ordered list, each tagged',
+    run: async w => withTmdb(w, async () => {
+      const { search } = await withSearchLines(w, () => w.list('series', 'tt22248376:1:11'));
+      const anime = search.find(s => s.other_names);
+      assert.ok(anime, `a search line names the other names: ${JSON.stringify(search.map(s => Object.keys(s)))}`);
+      assert.equal(anime.at_once, true, 'an anime\'s other names are asked at once');
+      const asks = anime.other_names.map(n => n.ask);
+      assert.deepEqual(anime.other_names.filter(n => n.ask === 'asked').map(n => [n.name, n.from]),
+        [['Frieren: Beyond Journey\'s End', 'tmdb'], ['Soso no Frieren', 'tmdb'], ['Soso no Furiren', 'tmdb']], JSON.stringify(anime.other_names));
+      assert.deepEqual(asks, [...asks].sort((a, b) => ['asked', 'short', 'proof'].indexOf(a) - ['asked', 'short', 'proof'].indexOf(b)), 'the asked first, the proof last');
+      assert.ok(asks.includes('proof') && anime.other_names.every(n => n.name && n.from), JSON.stringify(anime.other_names));
+      const show = 'tt0382401';
+      w.cinemeta.addShow(show, { name: 'KaijuFlow Fold Harbor', year: '2026', episodes: [{ season: 1, episode: 1 }] });
+      w.tvdb.addShow(show, 'KaijuFlow Fold Harbor Lights', [{ season: 1, episode: 1, aired: '2026-08-01' }]);
+      const plain = (await withTvdb(w, () => withSearchLines(w, () => w.list('series', `${show}:1:1`)))).search.find(s => s.other_names);
+      assert.deepEqual([plain.at_once, plain.other_names], [false, [{ name: 'KaijuFlow Fold Harbor', from: 'cinemeta', ask: 'asked' }]]);
+      return { anime: anime.other_names, plain: plain.other_names };
+    }),
+  },
+  {
     // #383: TMDB's name is an anime's other name too (no longer skipped for anime): with Cinemeta down and no TVDB key,
     // Frieren's English name is TMDB's, and what it finds says so. (Before any scenario asks TVDB of Frieren: its answer is
     // kept.)

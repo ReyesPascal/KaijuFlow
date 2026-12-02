@@ -38,7 +38,7 @@ import { waysOf, releaseSourcesOf } from './kaijuSearch.js';
 import { buildStreams, candidatesOf } from './streamBuilder.js';
 import { recall } from '../play/sourceMemory.js';
 import { showOf, rememberedWay } from '../play/searchMemory.js';
-import { ASKED_OTHER_NAMES } from '../anime/otherNames.js';
+import { noOtherNames, withRemembered } from '../anime/otherNames.js';
 import type { ReleaseSource } from '../play/types.js';
 import { requestContext } from '../requestContext.js';
 import { parseAnimeId, resolveAnimeId } from '../anime/animeIdResolver.js';
@@ -137,7 +137,7 @@ async function resolveTitleAndBuildSearchCtx(args: {
       priorSeasonsEpisodeCount: undefined,
       absoluteEpisodeNumber: undefined,
       tvdbPriorSeasonsCount: undefined,
-      additionalTitles: undefined,
+      otherNames: noOtherNames(true),
       runtime: undefined,
       episodeName: undefined,
       hasRemake: undefined,
@@ -166,6 +166,7 @@ async function resolveTitleAndBuildSearchCtx(args: {
     titleInfo = await resolveTitle(type, imdbId, season, episode, tvdbIdFromRequest);
     if (animeId) {
       titleInfo.isAnime = true;
+      titleInfo.otherNames.atOnce = true; // an anime's other names are asked at once
     }
   }
 
@@ -176,24 +177,12 @@ async function resolveTitleAndBuildSearchCtx(args: {
     ? animeNumbers({ season, episode, absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber, tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount, priorSeasonsEpisodeCount: titleInfo.priorSeasonsEpisodeCount, tvdbId: showTvdbId })
     : undefined;
   // A later season the Anime-Lists give no own entry for: AniList's season entry in its own numbering (#385).
-  if (numbers && !numbers.own && titleInfo.anilistSeason) numbers.own = { ...titleInfo.anilistSeason, from: 'anilist' };
+  const anilistSeason = titleInfo.otherNames.anilistSeason;
+  if (numbers && !numbers.own && anilistSeason) numbers.own = { ...anilistSeason, from: 'anilist' };
 
-  // Search memory (#387): the way that found the show's last played Source. Its name takes one of the 3 name slots of
-  // a title asked by its other names (an anime, a foreign title, #386), the last one's, even when outside this
-  // episode's top 3 (the name it pushes out stays Search Flow's proof).
+  // Search memory (#387): the way that found the show's last played Source, its name among the names asked.
   const show = type === 'series' ? showOf(imdbId, showTvdbId) : undefined;
   const way = rememberedWay(show);
-  let { additionalTitles, knownNames } = titleInfo;
-  const nameOrigins = { ...(titleInfo.nameOrigins ?? {}) };
-  if (way && way.name !== titleInfo.title) {
-    if ((titleInfo.isAnime || titleInfo.askOtherNames) && !(additionalTitles ?? []).includes(way.name)) {
-      const kept = (additionalTitles ?? []).slice(0, ASKED_OTHER_NAMES - 1);
-      const pushedOut = (additionalTitles ?? []).slice(ASKED_OTHER_NAMES - 1);
-      additionalTitles = [...kept, way.name];
-      knownNames = [...pushedOut, ...(knownNames ?? []).filter(n => n !== way.name)];
-    }
-    nameOrigins[way.name] = way.from;
-  }
 
   const searchCtx: SearchContext = {
     type, imdbId,
@@ -205,14 +194,10 @@ async function resolveTitleAndBuildSearchCtx(args: {
     priorSeasonsEpisodeCount: titleInfo.priorSeasonsEpisodeCount,
     absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber,
     tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount,
-    additionalTitles,
-    ...(Object.keys(nameOrigins).length > 0 ? { nameOrigins } : {}),
+    otherNames: withRemembered(titleInfo.otherNames, titleInfo.title, way),
     isAnime: titleInfo.isAnime,
-    askOtherNames: titleInfo.askOtherNames,
     titleYear: titleInfo.titleYear,
-    searchAliases: titleInfo.searchAliases,
     episodeAired: titleInfo.episodeAired,
-    knownNames,
     animeResolvedIds: animeResolved ?? undefined,
     tvdbIdFromRequest,
     ...(numbers && (numbers.absolute !== undefined || numbers.own) ? { animeNumbers: numbers } : {}),

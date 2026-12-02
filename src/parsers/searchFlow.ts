@@ -15,6 +15,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isTextSearchMatch } from './titleMatching.js';
 import { absoluteOf } from '../anime/animeNumbering.js';
+import { namesAsked, originsOf, type OtherNames } from '../anime/otherNames.js';
+import type { RememberedWay, NameFrom, Numbering } from '../addon/kaijuSearch.js';
 
 /** A title as Search Flow judges a release against it. */
 export interface FlowTitle {
@@ -39,12 +41,12 @@ export interface FlowTitle {
    *  title's names, its own cour's with that cour's name. A release whose name is followed by its number is kept, and
    *  sure (extra proof) unless the number was `counted` from the seasons before it rather than TVDB's own (r2-1). */
   numbers?: FlowNumber[];
-  /** Where each other name came from (the title lookup's `nameOrigins`): Search memory keeps it with the name (#387). */
-  origins?: Record<string, string>;
+  /** Where each other name came from (the title lookup's Other names): Search memory keeps it with the name (#387). */
+  origins?: Record<string, NameFrom>;
   /** The way Search memory holds for the show, as this search asks it (#387): its name and numbering, and for a way by
    *  number the number asked (`episode`; `counted` when not TVDB's own). Its finds are sure unless their name says
    *  another season or episode, the remembered name one of the title's names for that (r2-2). */
-  remembered?: { name: string; numbering: string; episode?: number; counted?: true };
+  remembered?: { name: string; numbering: Numbering; episode?: number; counted?: true };
 }
 
 /** An anime episode's number in one numbering, with the names a release puts before it (`FlowTitle.numbers`). */
@@ -364,19 +366,22 @@ export function yearlessFilmKeeps(name: string, release: string, year?: string, 
 /** What the list path knows of a title (its SearchContext), as Search Flow judges releases against it. */
 export function flowTitleOf(ctx: {
   type: string; title: string; year?: string; season?: number; episode?: number; country?: string; titleYear?: string;
-  additionalTitles?: string[]; searchAliases?: string[]; episodeAired?: string; knownNames?: string[];
-  animeNumbers?: { absolute?: number; counted?: true; own?: { name: string; episode: number } }; nameOrigins?: Record<string, string>;
+  otherNames?: OtherNames; episodeAired?: string;
+  animeNumbers?: { absolute?: number; counted?: true; own?: { name: string; episode: number } };
   absoluteEpisodeNumber?: number; tvdbPriorSeasonsCount?: number; priorSeasonsEpisodeCount?: number;
-  remembered?: { way: { name: string; numbering: string } };
+  remembered?: { way: RememberedWay };
 }): FlowTitle {
-  const otherNames = [...new Set([...(ctx.additionalTitles ?? []), ...(ctx.searchAliases ?? [])].filter(n => n && n !== ctx.title))];
+  const asked = [...namesAsked(ctx.otherNames, 'asked'), ...namesAsked(ctx.otherNames, 'short')];
+  const otherNames = [...new Set(asked.filter(n => n && n !== ctx.title))];
+  const knownNames = namesAsked(ctx.otherNames, 'proof');
+  const origins = originsOf(ctx.otherNames, ctx.title, ctx.remembered?.way);
   return {
     type: ctx.type === 'series' ? 'series' : 'movie',
     name: ctx.title, otherNames, year: ctx.year, season: ctx.season, episode: ctx.episode, aired: ctx.episodeAired,
     country: ctx.country, titleYear: ctx.titleYear,
-    ...(ctx.knownNames?.length ? { knownNames: ctx.knownNames.filter(n => n && n !== ctx.title && !otherNames.includes(n)) } : {}),
-    ...(numbersOf(ctx, otherNames)),
-    ...(ctx.nameOrigins && Object.keys(ctx.nameOrigins).length > 0 ? { origins: ctx.nameOrigins } : {}),
+    ...(knownNames.length ? { knownNames: knownNames.filter(n => n && n !== ctx.title && !otherNames.includes(n)) } : {}),
+    ...(numbersOf(ctx, otherNames, knownNames)),
+    ...(Object.keys(origins).length > 0 ? { origins } : {}),
     ...(rememberedOf(ctx)),
   };
 }
@@ -400,10 +405,10 @@ function rememberedOf(ctx: Parameters<typeof flowTitleOf>[0]): Pick<FlowTitle, '
 
 /** An anime episode's numbers with the names each goes with (#384): counted straight through with every name of the
  *  title (`counted` when not TVDB's own, r2-1), its own cour's episode with the cour's name. */
-function numbersOf(ctx: Parameters<typeof flowTitleOf>[0], otherNames: string[]): Pick<FlowTitle, 'numbers'> {
+function numbersOf(ctx: Parameters<typeof flowTitleOf>[0], otherNames: string[], knownNames: string[]): Pick<FlowTitle, 'numbers'> {
   const { absolute, counted, own } = ctx.animeNumbers ?? {};
   const numbers: FlowNumber[] = [
-    ...(absolute !== undefined ? [{ names: [ctx.title, ...otherNames, ...(ctx.knownNames ?? [])].filter(Boolean), episode: absolute, numbering: 'absolute' as const, ...(counted ? { counted } : {}) }] : []),
+    ...(absolute !== undefined ? [{ names: [ctx.title, ...otherNames, ...knownNames].filter(Boolean), episode: absolute, numbering: 'absolute' as const, ...(counted ? { counted } : {}) }] : []),
     ...(own ? [{ names: [own.name], episode: own.episode, numbering: 'own' as const }] : []),
   ];
   return numbers.length > 0 ? { numbers } : {};

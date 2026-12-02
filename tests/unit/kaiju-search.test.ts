@@ -85,7 +85,7 @@ beforeEach(() => {
   configData.devDiagnostics = false;
 });
 
-const matrix: SearchContext = { type: 'movie', imdbId: 'tt0133093', title: 'The Matrix', year: '1999', isAnime: false, additionalTitles: [] };
+const matrix: SearchContext = { type: 'movie', imdbId: 'tt0133093', title: 'The Matrix', year: '1999', isAnime: false };
 const BOTH = 'The.Matrix.1999.1080p.BluRay.x264-GRP';
 const ID_ONLY = 'TheMatrix.1999.2160p.UHD.Remux-XYZ'; // the strict rule does not fit its name: a maybe only the ID finds
 const NAME_ONLY = 'The.Matrix.1999.720p.WEB-DL.AAC-ABC';
@@ -106,11 +106,11 @@ test('every indexer is asked by ID and by name at once; a Source found both ways
   assert.deepEqual(found, { [BOTH]: ['id:imdb', 'name:main'], [ID_ONLY]: ['id:imdb'], [NAME_ONLY]: ['name:main'] });
 });
 
-// Found-by names the exact way (#380): the ID kind, or the name with where it came from (`nameOrigins`, the title
-// lookup's) and, for an episode, its numbering: in its season (SxxEyy) or counted straight through (absolute).
+// Found-by names the exact way (#380): the ID kind, or the name with where it came from (its tag in the title lookup's
+// Other names) and, for an episode, its numbering: in its season (SxxEyy) or counted straight through (absolute).
 const frieren: SearchContext = {
   type: 'series', imdbId: 'tt22248376', title: 'Frieren', season: 1, episode: 5, isAnime: true,
-  additionalTitles: ['Sousou no Frieren'], nameOrigins: { 'Sousou no Frieren': 'cinemeta' },
+  otherNames: { list: [{ name: 'Sousou no Frieren', from: 'cinemeta', ask: 'asked' }], atOnce: true },
 };
 const BY_MAIN = 'Frieren.S01E05.1080p.WEB-DL.AAC2.0.H.264-VARYG';
 const BY_OTHER = 'Sousou.no.Frieren.S01E05.1080p.WEB-DL.AAC2.0.H.264-SubsPlease';
@@ -128,7 +128,7 @@ test('an episode found only by its number counted straight through is named by t
   const straight = 'Frieren.E15.1080p.WEB-DL.AAC2.0.H.264-VARYG';
   const url = await listen(fakeIndexer('Ninja', [], {}, { 'Frieren E15': [straight] }, []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
-  const results = await quiet(() => indexerSearch({ ...frieren, season: 2, episode: 3, absoluteEpisodeNumber: 15, isAnime: false, additionalTitles: [] }));
+  const results = await quiet(() => indexerSearch({ ...frieren, season: 2, episode: 3, absoluteEpisodeNumber: 15, isAnime: false, otherNames: undefined }));
   assert.deepEqual(results.map(r => [r.title, r.foundBy]), [[straight, ['name:main:absolute']]]);
 });
 
@@ -219,7 +219,7 @@ test('a name search keeps a release the strict rule passes though the loose rule
   const wrong = 'Jack.Reacher.Never.Go.Back.2016.1080p.BluRay.x264-SPARKS';
   const url = await listen(fakeIndexer('Ninja', [], {}, [reacher, wrong], asked));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
-  const results = await quiet(() => indexerSearch({ type: 'series', imdbId: 'tt9288030', title: 'Reacher', year: '2022', season: 1, episode: 1, isAnime: false, additionalTitles: [] }));
+  const results = await quiet(() => indexerSearch({ type: 'series', imdbId: 'tt9288030', title: 'Reacher', year: '2022', season: 1, episode: 1, isAnime: false }));
   assert.deepEqual(asked.map(a => [a.t, a.q]), [['search', 'Reacher S01E01']], 'caps that list no ID: asked by name only');
   assert.deepEqual(results.map(r => r.title), [reacher]);
 });
@@ -230,9 +230,9 @@ test('a name search keeps a release that fits another TMDB/TVDB name of the titl
   const german = 'Blow.Out.Der.Tod.loescht.alle.Spuren.1981.German.EAC3.DL.1080p.BluRay.x265-VECTOR'; // neither rule on "Blow Out"
   const url = await listen(fakeIndexer('Ninja', [], {}, [german], []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
-  const blowOut: SearchContext = { type: 'movie', imdbId: 'tt0082085', title: 'Blow Out', year: '1981', isAnime: false, additionalTitles: [] };
+  const blowOut: SearchContext = { type: 'movie', imdbId: 'tt0082085', title: 'Blow Out', year: '1981', isAnime: false };
   assert.deepEqual(await quiet(() => indexerSearch(blowOut)), [], 'without the other name it is dropped');
-  const results = await quiet(() => indexerSearch({ ...blowOut, knownNames: ['Blow Out - Der Tod löscht alle Spuren'] }));
+  const results = await quiet(() => indexerSearch({ ...blowOut, otherNames: { list: [{ name: 'Blow Out - Der Tod löscht alle Spuren', from: 'tmdb', ask: 'proof' }], atOnce: false } }));
   assert.deepEqual(results.map(r => r.title), [german]);
 });
 
@@ -280,7 +280,7 @@ test('with the dev switch on, a line whenever the strict rule alone would have l
   const joker = 'Joker 1080p WEB-DL DD5.1 H264 (2019) NL Subs'; // the shared table's obscure real release: loose only
   const url = await listen(fakeIndexer('Ninja', [], {}, [joker], []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
-  const joke: SearchContext = { type: 'movie', imdbId: 'tt7286456', title: 'Joker', year: '2019', isAnime: false, additionalTitles: [] };
+  const joke: SearchContext = { type: 'movie', imdbId: 'tt7286456', title: 'Joker', year: '2019', isAnime: false };
   const lines = searchLines(await captureLogs(() => kaijuSearch(joke)));
   assert.deepEqual(lines.filter(l => l.strict_alone).map(({ t, ms, ...rest }) => rest), [
     { step: 'search', ok: true, title: 'Joker', dev: true, strict_alone: 'nothing', kept: 1, sure: 0, maybe: 1 },

@@ -18,6 +18,7 @@ import type { IndexerCaps } from '../types.js';
 import { indexerContentKey } from './dedup.js';
 import { asRead } from '../config/capsMigration.js';
 import type { ReleaseSource } from '../play/types.js';
+import { originsOf, type OtherNames } from '../anime/otherNames.js';
 
 /** A way of asking an indexer: by one of its IDs, or by name (`text`, the searchers' own word for it). */
 export type SearchWay = 'imdb' | 'tmdb' | 'tvdb' | 'tvmaze' | 'text';
@@ -72,8 +73,8 @@ export interface MemoryAsked { asked: () => boolean; answered: () => boolean }
 
 /** Run a title's search with its names' origins, and the way Search memory holds for it, known to `nameWay` inside it.
  *  `fn` is told whether a query asked the remembered way and whether every request was answered. */
-export function withNames<T>(ctx: { title: string; nameOrigins?: Record<string, NameFrom>; remembered?: RememberedWay }, fn: (memory: MemoryAsked) => T): T {
-  const store: Naming = { main: ctx.title, origins: ctx.nameOrigins ?? {}, remembered: ctx.remembered, asked: false, searchers: [] };
+export function withNames<T>(ctx: { title: string; otherNames?: OtherNames; remembered?: RememberedWay }, fn: (memory: MemoryAsked) => T): T {
+  const store: Naming = { main: ctx.title, origins: originsOf(ctx.otherNames, ctx.title, ctx.remembered), remembered: ctx.remembered, asked: false, searchers: [] };
   return naming.run(store, () => fn({ asked: () => store.asked, answered: () => store.searchers.every(s => s.allAnswered()) }));
 }
 
