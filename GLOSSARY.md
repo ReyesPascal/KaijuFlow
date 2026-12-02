@@ -285,7 +285,7 @@ What KaijuFlow remembers of how a show's played Sources were found, the other na
 _Avoid_: name cache, preferred alias
 
 **Way**:
-One way Kaiju Search asks an indexer for a title: by one of its IDs, or by one of its names (the main name or an other name, with its episode numbering), named as its found-by names it (`id:imdb`, `name:main`, `name:anilist "Kimi no Na wa."`). A way costs the searches it spends from the indexer's daily limit.
+One way Kaiju Search asks an indexer for a title: by one of its IDs, or by one of its names (the main name or an other name, with its episode numbering, or for its whole season: a season search is a way of its own), named as its found-by names it (`id:imdb`, `name:main`, `name:main:season`, `name:anilist "Kimi no Na wa."`). A way costs the searches it spends from the indexer's daily limit.
 _Avoid_: method, search type, query (one way may send several queries)
 
 **Soup**:

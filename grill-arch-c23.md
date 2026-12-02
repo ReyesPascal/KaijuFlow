@@ -20,5 +20,14 @@ Order agreed with the owner: candidate 2 is the foundation; candidate 3 is grill
 3. **The next dash opens when the list would keep no sure Source** (owner: "this seems pretty obvious... why would you want to stop if you don't have anything to play"): after dead marks and the viewer's filters, the same question as the early list. #448's backup indexers (owner's pick there: "the same test the list uses to go out early") ask the same module.
 4. **A reused search runs the whole sorting** (my call, no change the owner sees; no objection): the cache keeps what Kaiju Search found and the title's facts, and a hit runs the one module.
 5. **No new glossary word** (owner: "5 seems fine"): "a sure Source the list keeps" stays the plain phrase; no term for the module.
-7. **Try it stays, and only as setup's check** (owner: "if you say so. But that's the only thing it should be doing. It shouldn't be anywhere else in our code or playing system"): Try it is the first-time setup's "is this working?" step (#328), fixed by #391 to walk like Play. Play's code serves Try it; nothing in play or search calls Try it (its one caller is setup's route, `server.ts:173`).
 6. **Its own ticket, built first** (owner: "I can't think of a reason not"): a new ticket under spec #425, "One rule for what the list keeps", blocking #428 and #391 (and reaching #448's backup rule, which #448 builds first on today's `listed`), built first once #369 merges; red tests at the callers (Try it skips a Source the list hides as dead; the fresh list, the cache hit, the early list and the late Sources keep the same Sources for one title).
+7. **Try it stays, and only as setup's check** (owner: "if you say so. But that's the only thing it should be doing. It shouldn't be anywhere else in our code or playing system"): Try it is the first-time setup's "is this working?" step (#328), fixed by #391 to walk like Play. Play's code serves Try it; nothing in play or search calls Try it (its one caller is setup's route, `server.ts:173`).
+
+### Round 2: candidate 3, KaijuFlow's own rules for Hollywood and the search record
+
+(Asked 2026-12-02.)
+
+8. **The brain tools ask KaijuFlow, never copy it** (owner: "8 seems yes", then asked why the two cannot talk normally: round 3): when a tool needs what KaijuFlow would have done, it runs KaijuFlow's code or reads KaijuFlow's step lines. The record reads each request's way and dash and the title's soup from the step lines; a Hollywood score belongs to the KaijuFlow version it ran on, and rescoring is running it again. The check's right-title judge keeps its own copy (rules.md "What is a fail"), not changed here.
+9. **A season search is its own way** (owner: yes): KaijuFlow asks a whole season by name ("One Piece S23") as the way `name:main:season`, its step lines name it, a recipe can move or cut it. Settles #436 on KaijuFlow's side. GLOSSARY **Way** updated.
+10. **Hollywood runs KaijuFlow on the stored answers, not a full test copy** (owner: "sounds good for A", then asked why Hollywood can't just be KaijuFlow: round 3).
+
