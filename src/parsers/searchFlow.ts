@@ -64,10 +64,26 @@ export type FlowVerdict = FlowMark | { flow: 'dropped'; why: string };
 
 // --------------------------------------------------------------------------- the strict rule (quickcheck.right_title)
 
+/** A name as lower-case ASCII, accents and apostrophes gone, `&` read as `and`: what `words` splits. */
+function plain(text: string): string {
+  const ascii = String(text ?? '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase();
+  return ascii.replace(/['`]/g, '').replace(/&/g, ' and ');
+}
+
 /** A name as lower-case words, accents, apostrophes and punctuation gone, `&` read as `and`. */
 function words(text: string): string[] {
-  const ascii = String(text ?? '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase();
-  return ascii.replace(/['`]/g, '').replace(/&/g, ' and ').match(/[a-z0-9]+/g) ?? [];
+  return plain(text).match(/[a-z0-9]+/g) ?? [];
+}
+
+/** What stands before each of `words(text)`: the punctuation and spaces since the word before it. */
+function gaps(text: string): string[] {
+  const s = plain(text);
+  let end = 0;
+  return [...s.matchAll(/[a-z0-9]+/g)].map(m => {
+    const gap = s.slice(end, m.index);
+    end = m.index! + m[0].length;
+    return gap;
+  });
 }
 
 /** Whether the words `needle` appear in `hay` one after another. */
@@ -138,6 +154,26 @@ function after(rel: string[], name: string[]): number[] {
   return out;
 }
 
+const AKAS = [[], ['aka'], ['a', 'k', 'a']]; // what may join two of a title's names
+
+/**
+ * Whether a name that starts at release word i starts a name of its own, not the end of a longer one (#417: `Call.Me.by
+ * .Your.Name.2017` is not Your Name, `Taxi.Whats.Your.Name.2016` neither). It does when it is the first word, comes
+ * after a bracket or quote (`[pcela] Your Name.`, `}Akira`), after a dash with a space beside it (`req 96401 -
+ * Pushing.Daisies`), after a one-word group tag joined by a dash (`MegaMTBB-Kimi no Na wa`, `4kdvs-the.hitcher`), or
+ * after another of the title's names, with or without `aka` (`Kimi.no.na.wa.aka.Your.Name`, `A.K.A`,
+ * `Thief.Der.Einzelgaenger`), that name starting its own.
+ */
+function startsOwn(rel: string[], gap: string[], i: number, names: string[][]): boolean {
+  if (i === 0 || /[[\](){}"]|\s-|-\s/.test(gap[i]) || (i === 1 && gap[i].includes('-'))) return true;
+  return AKAS.some(aka => (aka.length === 0 || holdsAt(rel, aka, i - aka.length))
+    && names.some(n => holdsAt(rel, n, i - aka.length - n.length) && startsOwn(rel, gap, i - aka.length - n.length, names)));
+}
+
+/** Whether the words `needle` stand in `hay` from word i. */
+const holdsAt = (hay: string[], needle: string[], i: number) =>
+  needle.length > 0 && i >= 0 && needle.every((w, k) => hay[i + k] === w);
+
 const yearOf = (word: string | undefined): number | undefined => (full(YEAR, word) ? Number(word) : undefined);
 
 /** The year that dates a film whose name ends before word j, past any FILM_TAGS and resolutions. */
@@ -165,7 +201,8 @@ function episodeStart(rel: string[], j: number): boolean {
 const two = (n: number) => String(n).padStart(2, '0');
 
 /**
- * The strict rule: whether the release is the title, with why not. A film's name is followed by a year within one of
+ * The strict rule: whether the release is the title, with why not. The name starts a name of its own, not the end of a
+ * longer one (`startsOwn`, #417). A film's name is followed by a year within one of
  * its year, past only edition, language and video tags; an episode's show name by its marker (its episode, its season
  * when the release is a season pack, or its air date), past only show tags, years and TVDB numbers. The title's other
  * names are tried when its name does not fit. Answers word for word as quickcheck.right_title does (`ok` and `why`);
@@ -177,8 +214,12 @@ export function strictMatch(release: string, title: FlowTitle): { ok: boolean; w
   const { name } = title;
   let tried = [name, ...(title.otherNames ?? []).filter(Boolean)];
   tried = [...tried, ...tried.filter(n => umlauts(n) !== n).map(umlauts)]; // Einzelgänger as released: Einzelgaenger
-  const spots = tried.flatMap(n => after(rel, words(n)));
-  if (spots.length === 0) return { ok: false, why: `the name "${name}" is not in it` };
+  const names = tried.map(words);
+  const found = names.flatMap(n => after(rel, n).map(j => ({ j, n })));
+  if (found.length === 0) return { ok: false, why: `the name "${name}" is not in it` };
+  const gap = gaps(release);
+  const spots = found.filter(({ j, n }) => startsOwn(rel, gap, j - n.length, names)).map(({ j }) => j);
+  if (spots.length === 0) return { ok: false, why: `the name "${name}" is part of a longer name` };
   if (title.type === 'movie') {
     const year = /^\d{4}/.test(title.year ?? '') ? Number(title.year!.slice(0, 4)) : undefined;
     const years = spots.map(j => filmYear(rel, j)).filter((y): y is number => y !== undefined);
