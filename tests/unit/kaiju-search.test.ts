@@ -9,8 +9,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import express from 'express';
 import { configData } from '../../src/config/index.ts';
-import { indexManagerSearch, kaijuSearch, easynewsSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
-import axios from 'axios';
+import { indexManagerSearch, kaijuSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
 import { mergeFound, type FoundBy } from '../../src/addon/kaijuSearch.ts';
 import { parseStepLine } from '../../src/utils/stepTiming.ts';
 import { fetchIndexerCaps } from '../../src/parsers/newznabClient.ts';
@@ -370,32 +369,6 @@ test('through NZBHydra, a Source is named by the ID it was found by and by its n
       { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season "Sousou no Frieren"'] });
   } finally {
     Object.assign(configData, savedManager);
-  }
-});
-
-// EasyNews (#380): its search (JSON, the query in `gps`) is sent to a loopback fake; it has no ID search, so each
-// Source is named by the name it was asked by and the episode's numbering.
-test('from EasyNews, a Source is named by its name\'s origin and numbering', async () => {
-  const byQuery: Record<string, string[]> = { 'Sousou no Frieren S01E05': [BY_OTHER], 'Frieren E15': [BY_MAIN] };
-  const url = await listen(http.createServer((req, res) => {
-    const named = byQuery[new URL(req.url ?? '', 'http://x').searchParams.get('gps') ?? ''] ?? [];
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ dlFarm: 'f', dlPort: '443', downURL: 'https://dl.invalid', numPages: 1,
-      data: named.map(n => ({ hash: `h${n.length}`, fn: n, ext: 'mkv', size: 4000000000, runtime: 1440, subject: n })) }));
-  }));
-  const redirect = axios.interceptors.request.use(cfg => ({ ...cfg, url: cfg.url?.replace('https://members.easynews.com/2.0/search/solr-search/', url) }));
-  const savedEasy = { easynewsEnabled: configData.easynewsEnabled, easynewsUsername: configData.easynewsUsername, easynewsPassword: configData.easynewsPassword };
-  Object.assign(configData, { easynewsEnabled: true, easynewsUsername: 'u', easynewsPassword: 'p' });
-  try {
-    // the main name finds nothing, so the other name is asked (the zero-result retry; the switches are fixed, #335)
-    const results = await quiet(() => easynewsSearch(frieren));
-    assert.deepEqual(results.map(r => [r.title, r.foundBy]), [[`${BY_OTHER}.mkv`, ['name:cinemeta:season "Sousou no Frieren"']]]);
-    // an episode no name finds in its season is asked by its number counted straight through
-    const straight = await quiet(() => easynewsSearch({ ...frieren, episode: 6, absoluteEpisodeNumber: 15, additionalTitles: [] }));
-    assert.deepEqual(straight.map(r => [r.title, r.foundBy]), [[`${BY_MAIN}.mkv`, ['name:main:absolute']]]);
-  } finally {
-    axios.interceptors.request.eject(redirect);
-    Object.assign(configData, savedEasy);
   }
 });
 

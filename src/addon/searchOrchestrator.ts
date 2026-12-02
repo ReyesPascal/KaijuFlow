@@ -1,8 +1,7 @@
 /**
  * Search Orchestrator
  *
- * Runs index manager searches (Prowlarr, NZBHydra, or Newznab) and
- * EasyNews searches in parallel, returning combined raw results.
+ * Runs index manager searches (Prowlarr, NZBHydra, or Newznab), returning combined raw results.
  */
 
 import { config } from '../config/index.js';
@@ -13,10 +12,9 @@ import { trackQuery } from '../statsTracker.js';
 import { resolveExternalId } from '../idResolver.js';
 import { ProwlarrSearcher } from '../searchers/prowlarrSearcher.js';
 import { NzbhydraSearcher } from '../searchers/nzbhydraSearcher.js';
-import { EasynewsSearcher } from '../searchers/easynewsSearcher.js';
 import { UsenetIndexer, type IndexerCaps } from '../types.js';
 import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, asking, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type NameFrom, type RememberedWay } from './kaijuSearch.js';
-import { withFlowTitle, withSearchIndexer, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
+import { withFlowTitle, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
 import { absoluteOf, type AnimeNumbers } from '../anime/animeNumbering.js';
@@ -133,29 +131,28 @@ export function indexManagerSearch(ctx: SearchContext, onAnswer?: OnAnswer): Pro
  */
 export type OnAnswer = (sources: any[], waitingFor: string[]) => boolean;
 
-/** What Kaiju Search found: the indexers' Releases and EasyNews's results. */
-export interface KaijuAnswer { indexer: any[]; easynews: any[] }
+/** What Kaiju Search found: the indexers' Releases. */
+export interface KaijuAnswer { indexer: any[] }
 
 /** Kaiju Search's answer for the list. `late`: every indexer's answer, when the list goes out before the slower ones
  *  (`notWaitedFor`, by name) have answered (#301); the Releases already listed come first in it, in their order. */
 export interface KaijuListAnswer extends KaijuAnswer { late?: Promise<KaijuAnswer>; notWaitedFor?: string[] }
 
 /**
- * Kaiju Search (#285): the indexers' and EasyNews's search at once, both inside the title's Search Flow. The indexers'
+ * Kaiju Search (#285): every indexer's search at once, inside the title's Search Flow. The indexers'
  * Sources come back as Releases (#299, `mergeReleases`): an upload several indexers have is listed once, with its
  * Source on each. With the dev switch on, a `search` line when the strict rule alone would have left nothing of what
- * both found.
+ * they found.
  *
  * The list deadline (#301): the search answers as soon as an indexer's answer holds a sure Source (Search Flow's sure)
  * while others are still to answer; their Sources come in `late`, merged into the Releases. Otherwise it waits for
- * every indexer, each bounded by its own timeout. EasyNews is always waited for. Prowlarr and NZBHydra ask every indexer in one call: they answer once.
+ * every indexer, each bounded by its own timeout. Prowlarr and NZBHydra ask every indexer in one call: they answer once.
  * `listed`: what the list would hold of the Releases so far, marked by Search Flow (the list's dedup and the user's
  * filters applied, spec #298's review P7), so a sure Source the list drops does not send it out early; without it,
  * every Release counts.
  */
 export async function kaijuSearch(ctx: SearchContext, opts: { listed?: (releases: any[]) => { flow?: string }[] } = {}): Promise<KaijuListAnswer> {
   const title = flowTitleOf(ctx);
-  const easy = easynewsSearch(ctx);
   let goOut!: (out: { soFar: any[]; notWaitedFor: string[] }) => void;
   const early = new Promise<{ soFar: any[]; notWaitedFor: string[] }>(resolve => { goOut = resolve; });
   let gone = false;
@@ -169,15 +166,15 @@ export async function kaijuSearch(ctx: SearchContext, opts: { listed?: (releases
     }
     return false;
   });
-  const all: Promise<KaijuAnswer> = Promise.all([sources, easy]).then(([found, easynews]) => {
+  const all: Promise<KaijuAnswer> = sources.then(found => {
     const indexer = mergeReleases(found);
-    if (devSwitchOn()) logStrictAlone(searchLog(ctx), markSources([...indexer, ...easynews], title));
-    return { indexer, easynews };
+    if (devSwitchOn()) logStrictAlone(searchLog(ctx), markSources(indexer, title));
+    return { indexer };
   });
   all.catch(() => {});
   const first = await Promise.race([early.then(out => ({ out })), all.then(answer => ({ answer }))]);
   if ('answer' in first) return first.answer;
-  return { indexer: mergeReleases(mergeFound(first.out.soFar)), easynews: await easy, late: all, notWaitedFor: first.out.notWaitedFor };
+  return { indexer: mergeReleases(mergeFound(first.out.soFar)), late: all, notWaitedFor: first.out.notWaitedFor };
 }
 
 /** A dev `search` step line for this title (names and numbers only). */
@@ -399,7 +396,7 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     // fallback, absolute fallback, alt-title retry) appends its lines into this
     // map keyed by indexer name. A single flush at the end of the Newznab branch
     // produces ONE `═══ <indexer> ═══` cluster per indexer containing every phase
-    // that fired, matching the single-cluster shape used by Prowlarr/NZBHydra/EasyNews.
+    // that fired, matching the single-cluster shape used by Prowlarr/NZBHydra.
     const indexerLines = new Map<string, LogEntry[]>();
     const accumulate = (name: string, lines: LogEntry[]) => {
       const existing = indexerLines.get(name) ?? [];
@@ -825,62 +822,9 @@ async function askIndexManager(ctx: SearchContext, asked: AskedIndexer[], onAnsw
     // Single end-of-search flush per indexer: every phase that fired for an
     // indexer (main pass + parallel-alt + alias + absolute + alt-title retry)
     // accumulated into one buffer and now renders as ONE `═══ <indexer> ═══`
-    // cluster, matching Prowlarr/NZBHydra/EasyNews single-cluster shape.
+    // cluster, matching Prowlarr/NZBHydra single-cluster shape.
     for (const [name, lines] of indexerLines) flushBuffer(lines, name);
 
     return mergeFound(results);
-  }
-}
-
-/**
- * Search EasyNews (runs in parallel with index manager search).
- */
-export function easynewsSearch(ctx: SearchContext): Promise<any[]> {
-  if (!config.easynewsEnabled || !config.easynewsUsername || !config.easynewsPassword) return Promise.resolve([]);
-  const title = flowTitleOf(ctx);
-  const dev = devSwitchOn();
-  return withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, () => withSearchIndexer('EasyNews', async () => {
-    const results = await askEasynews(ctx);
-    if (dev) logSearchLines(searchLog(ctx), [{ source: 'EasyNews', ids: [] }], markSources(results, title), droppedBy(), 'EasyNews');
-    return results;
-  })), dev);
-}
-
-async function askEasynews(ctx: SearchContext): Promise<any[]> {
-  if (!config.easynewsEnabled || !config.easynewsUsername || !config.easynewsPassword) {
-    return [];
-  }
-
-  const { type, title, year, country, season, episode, episodesInSeason, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount, additionalTitles, titleYear, searchAliases, episodeAired } = ctx;
-  const easynewsStartTime = Date.now();
-  const easynewsTimeoutEnabled = config.searchTimeoutOverride !== undefined ? true : config.easynewsTimeoutEnabled;
-  const easynewsTimeoutSeconds = config.searchTimeoutOverride ?? config.easynewsTimeout;
-  const searcher = new EasynewsSearcher(
-    config.easynewsUsername,
-    config.easynewsPassword,
-    config.easynewsPagination ? config.easynewsMaxPages : 1,
-    easynewsTimeoutEnabled, easynewsTimeoutSeconds,
-  );
-
-  try {
-    const { result: results, lines } = await withBuffer(async (): Promise<any[]> => {
-      let r: any[] = [];
-      if (type === 'movie') {
-        r = await searcher.searchMovie(title, year, country, additionalTitles, titleYear, searchAliases);
-      } else if (type === 'series' && season !== undefined && episode !== undefined) {
-        r = await searcher.searchTVShow(title, season, episode, episodesInSeason, year, country, additionalTitles, titleYear, priorSeasonsEpisodeCount, absoluteEpisodeNumber, tvdbPriorSeasonsCount, searchAliases, episodeAired);
-      }
-      return r;
-    });
-    flushBuffer(lines, 'EasyNews');
-
-    const responseTime = Date.now() - easynewsStartTime;
-    trackQuery('EasyNews', true, responseTime, results.length);
-    return results;
-  } catch (error) {
-    const responseTime = Date.now() - easynewsStartTime;
-    trackQuery('EasyNews', false, responseTime, 0, error instanceof Error ? error.message : 'Unknown error');
-    console.error('❌ EasyNews search failed:', error);
-    return [];
   }
 }

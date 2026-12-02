@@ -352,7 +352,7 @@ def _bare(url):
 def read_indexers(test_dir):
     """{side: [{"name", "url", "enabled"}] or None when the config cannot be read}; no keys, no queries.
 
-    Also lists any other route to an indexer that is switched on (Easynews, Prowlarr), under its own name.
+    Also lists any other route to an indexer that is switched on (AltMount's Prowlarr), under its own name.
     """
     out = {}
     for side, rel in JSON_CONFIGS.items():
@@ -362,8 +362,6 @@ def read_indexers(test_dir):
             continue
         rows = [{"name": str(i.get("name", "?")), "url": _bare(i.get("url", "")), "enabled": bool(i.get("enabled"))}
                 for i in data.get("indexers", []) if isinstance(i, dict)]
-        if data.get("easynewsEnabled"):
-            rows.append({"name": "Easynews", "url": "(Easynews)", "enabled": True})
         out[side] = rows
     for side in YAML_CONFIGS:
         text = _read_text(os.path.join(test_dir, side, "config/config.yaml"))

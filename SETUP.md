@@ -16,7 +16,7 @@ By the end you will have created your account, connected an indexer, setup NzbDA
 
 | For | You need |
 |---|---|
-| Searching (pick one) | A Newznab-compatible indexer URL + API key, **or** a configured Prowlarr / NZBHydra2 instance **or** an Easynews account|
+| Searching (pick one) | A Newznab-compatible indexer URL + API key, **or** a configured Prowlarr / NZBHydra2 instance|
 | Title resolution (recommended) | A free [TMDB API key](https://www.themoviedb.org/settings/api) and [TVDB API key](https://thetvdb.com/api-information) |
 | Streaming | Your [NzbDAV](https://github.com/nzbdav-dev/nzbdav) API key and WebDAV username/password (see [Step 3](#step-3-setup-and-connect-nzbdav)) |
 | Health checks (optional) | Your Usenet provider's NNTP host, port, username, and password |
@@ -29,7 +29,7 @@ By the end you will have created your account, connected an indexer, setup NzbDA
    - **localhost**: `http://localhost:1337`
    - **LAN / VPS**: the HTTPS hostname from your install, e.g. `https://uu.<yourSubDomain>.duckdns.org`
 2. On first launch you will see a **Create your account to get started** screen. Enter a **Username**, a **Password**, and confirm the password, then click **Create Account**.
-3. You'll then be asked to **Configure Index Manager** (see [Step 2](#step-2-set-up-your-indexers)). Configure an indexer using Newznab, Prowlarr, NZBHydra2, or configure your Easynews account.
+3. You'll then be asked to **Configure Index Manager** (see [Step 2](#step-2-set-up-your-indexers)). Configure an indexer using Newznab, Prowlarr or NZBHydra2.
 3. You'll then land on the **Dashboard**. It is a grid of cards, clicking a card opens that section in an overlay menu. The two top tabs are **Dashboard** and **Install**.
 
 ---
@@ -56,11 +56,7 @@ In the shared **Search Settings** above, add your **TMDB API Key** and **TVDB AP
 2. Enter the instance **URL** and **API Key** (NZBHydra also has optional username/password if its auth is enabled).
 3. Click **Sync** to pull in your indexer list, then enable the ones you want.
 
-### EasyNews (optional)
-
-EasyNews can be enabled from the Index Manager as an additional source: toggle **Enable EasyNews**, enter your username and password, choose **DDL** or **NZB** mode, and click **Test EasyNews**.
-
-> The Dashboard shows an empty state until at least one indexer, manager, or Easynews is configured. The **Install** tab also stays gated.
+> The Dashboard shows an empty state until at least one indexer or manager is configured. The **Install** tab also stays gated.
 
 ---
 
@@ -134,7 +130,6 @@ Beyond the indexer(s) you added in [Step 2](#step-2-set-up-your-indexers):
   - Enable **both delete tiles**.
   - Under **Delete All results**, set **Pack scope** to **Pack**.
 - Enable the **Complete** chip for series packs.
-- If you use EasyNews, set its **Timeout** to **7 seconds**.
 
 ### The Play entry (strongly recommended)
 

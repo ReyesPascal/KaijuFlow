@@ -55,6 +55,22 @@ const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', '
   // false would empty every list for good. The addon is always on. Its card order went with the same Dashboard.
   'addonEnabled', 'cardOrder'];
 
+/**
+ * Top-level settings of the search services KaijuFlow no longer has (ADR 0013: it searches only the owner's own
+ * indexers). The only place their names stay, so an old config that still holds them loads without them.
+ */
+const REMOVED_SERVICES = [
+  // The search service removed in #438.
+  'easynewsEnabled', 'easynewsUsername', 'easynewsPassword', 'easynewsPagination', 'easynewsMaxPages',
+  'easynewsTimeoutEnabled', 'easynewsTimeout', 'easynewsMode', 'easynewsHealthCheck'];
+
+/** Drop the removed services' settings from a loaded config; the names it dropped, in REMOVED_SERVICES's order. */
+export function dropRemovedServices(c: Record<string, unknown>): string[] {
+  const dropped = REMOVED_SERVICES.filter(k => k in c);
+  for (const k of dropped) delete c[k];
+  return dropped;
+}
+
 /** Env vars of the deleted settings: set, they are ignored (startup says so). */
 export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_BACKUPS', 'ULTIMATE_FALLBACK_BACKUP_PROCESSING_LIMIT',
   'ULTIMATE_FALLBACK_MAX_ATTEMPTS',

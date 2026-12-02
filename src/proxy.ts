@@ -77,19 +77,9 @@ function isProxyEnabled(): boolean {
 
 /**
  * Check whether proxy is enabled for a specific indexer.
- * One case force-bypasses the HTTP proxy at every layer (search, grab,
- * the Walk's grab, health-check):
- *  - The built-in EasyNews indexer: its searcher, /nzb route, and /resolve
- *    route all call easynews.com directly with no proxy agent attached. The
- *    HTTP proxy is never on the wire for EasyNews traffic, so verifyProxyCircuit
- *    must take the bypass branch instead of firing the "missing baseline"
- *    fan-out on every grab. Guarded by `!indexer` so a user who happens to
- *    name a custom Newznab indexer "EasyNews" is not silently bypassed.
  */
 function isProxyEnabledForIndexer(indexerName: string): boolean {
   if (config.proxyMode === 'disabled' || !config.proxyMode) return false;
-  const indexer = config.indexers?.find(i => i.name === indexerName);
-  if (!indexer && indexerName.toLowerCase() === 'easynews') return false;
   const indexerMap = config.proxyIndexers;
   if (!indexerMap) return true; // default: all indexers proxied
   return indexerMap[indexerName] !== false;

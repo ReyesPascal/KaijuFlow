@@ -69,7 +69,7 @@ Retain [A3 v0.1](../A3_STATIC_ARCHITECTURE.md) as a preliminary 13-subsystem map
 
 Use Vitest or Node's test runner; add protocol-level fakes where practical (not just mocked internal methods). No live credentials/NZBs/media or real provider requests; default deny external network.
 
-- Indexers: Newznab, Prowlarr, NZBHydra, EasyNews and metadata/title/episode cases including error, timeout, dedup, sorting, ranking and rules.
+- Indexers: Newznab, Prowlarr, NZBHydra and metadata/title/episode cases including error, timeout, dedup, sorting, ranking and rules.
 - Verification: Smart batch budget, min-healthy early stop, Fixed top-N, bypass modes, pool and backup provider ordering, article `STAT`, zero/missing samples, concurrency, cancellation, timed-out/reconnected sockets and teardown.
 - Archives: generated safe RAR4/RAR5/7z/ZIP, malformed headers, encrypted/multipart/obfuscated cases and segment boundaries.
 - Caches and recovery: pending→ready/dead, TTL, concurrent same-title, persistence/restart/corruption, proxy circuit changes, the Play entry ordering and cancellations.

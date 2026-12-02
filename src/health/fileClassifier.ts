@@ -130,12 +130,12 @@ export function isCompressedArchive(subject: string): boolean {
     return true;
   }
 
-  // Obfuscated hash filenames with numeric extensions (hex or alphanumeric, e.g. EasyNews)
+  // Obfuscated hash filenames with numeric extensions (hex or alphanumeric)
   if (/^[a-z0-9]{16,}\.\d+$/.test(filename)) {
     return true;
   }
 
-  // Fully obfuscated hash filenames with no extension (hex or alphanumeric, e.g. EasyNews)
+  // Fully obfuscated hash filenames with no extension (hex or alphanumeric)
   if (/^[a-z0-9]{16,}$/.test(filename)) {
     return true;
   }

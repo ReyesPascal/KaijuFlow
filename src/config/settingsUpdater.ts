@@ -61,15 +61,6 @@ function applySettings(settings: {
   useTextSearch?: boolean;
   filters?: any;
   syncedIndexers?: SyncedIndexer[];
-  easynewsEnabled?: boolean;
-  easynewsUsername?: string;
-  easynewsPassword?: string;
-  easynewsPagination?: boolean;
-  easynewsMaxPages?: number;
-  easynewsTimeoutEnabled?: boolean;
-  easynewsTimeout?: number;
-  easynewsMode?: 'ddl' | 'nzb';
-  easynewsHealthCheck?: boolean;
   autoPlay?: AutoPlayConfig;
   entryStyle?: unknown;
   /** An old page's drag-to-build layout (before #337): saved as its nearest entry style. */
@@ -202,39 +193,6 @@ function applySettings(settings: {
   }
   if (settings.syncedIndexers !== undefined) {
     configData.syncedIndexers = settings.syncedIndexers;
-  }
-  if (settings.easynewsEnabled !== undefined) {
-    configData.easynewsEnabled = settings.easynewsEnabled;
-  }
-  if (settings.easynewsUsername !== undefined) {
-    configData.easynewsUsername = settings.easynewsUsername;
-  }
-  if (settings.easynewsPassword !== undefined) {
-    configData.easynewsPassword = settings.easynewsPassword;
-  }
-  if (settings.easynewsPagination !== undefined) {
-    configData.easynewsPagination = settings.easynewsPagination;
-  }
-  if (settings.easynewsMaxPages !== undefined) {
-    configData.easynewsMaxPages = settings.easynewsMaxPages;
-  }
-  if (settings.easynewsTimeoutEnabled !== undefined || settings.easynewsTimeout !== undefined) {
-    const prevEnabled = configData.easynewsTimeoutEnabled;
-    const prevSeconds = configData.easynewsTimeout;
-    if (settings.easynewsTimeoutEnabled !== undefined && typeof settings.easynewsTimeoutEnabled === 'boolean') {
-      configData.easynewsTimeoutEnabled = settings.easynewsTimeoutEnabled;
-    }
-    if (settings.easynewsTimeout !== undefined) {
-      const nextSeconds = coerceTimeoutSeconds(settings.easynewsTimeout);
-      if (nextSeconds !== undefined) configData.easynewsTimeout = nextSeconds;
-    }
-    logTimeoutChange('EasyNews', prevEnabled, prevSeconds, configData.easynewsTimeoutEnabled, configData.easynewsTimeout);
-  }
-  if (settings.easynewsMode !== undefined) {
-    configData.easynewsMode = settings.easynewsMode;
-  }
-  if (settings.easynewsHealthCheck !== undefined) {
-    configData.easynewsHealthCheck = settings.easynewsHealthCheck;
   }
   if (settings.healthChecks !== undefined) {
     // Preserve providers if not included (providers are managed via CRUD endpoints)

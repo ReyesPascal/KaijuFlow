@@ -20,7 +20,7 @@ interface SettingsDeps {
 /**
  * The settings the pages read (spec #323 "Settings API": the reduced shape): the Results settings and the Head start.
  * Connection settings (keys, providers, indexers, AltMount) are saved only by their test-then-save calls, and the
- * hidden Prowlarr, NZBHydra and EasyNews settings stay on disk, never sent to the browser.
+ * hidden Prowlarr and NZBHydra settings stay on disk, never sent to the browser.
  */
 function buildConfigResponse(config: Config) {
   return {

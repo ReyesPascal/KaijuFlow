@@ -1,6 +1,6 @@
 # A3-ROUTE-002 — TypeScript AST extraction
 
-Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. Source AST only: not runtime or complete semantic symbol resolution.
+Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. Source AST only: not runtime or complete semantic symbol resolution. The rows of a search service removed since (ADR 0013) are left out; the counts are as extracted.
 
 ## Counts
 
@@ -39,7 +39,6 @@ Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. S
 | `ui/src/components/overlays/CacheTTLOverlay.tsx:128` | inline@onClick | DELETE | `/api/search-cache` | yes |
 | `ui/src/components/overlays/IndexManagerOverlay.tsx:439` | inline@onChange | POST | `/api/prowlarr/sync` | yes |
 | `ui/src/components/overlays/IndexManagerOverlay.tsx:457` | inline@onChange | POST | `/api/nzbhydra/sync` | yes |
-| `ui/src/components/overlays/IndexManagerOverlay.tsx:1367` | inline@onClick | POST | `/api/easynews/test` | yes |
 | `ui/src/components/overlays/IndexManagerOverlay.tsx:1449` | inline@onClick | POST | `/api/prowlarr/sync` | yes |
 | `ui/src/components/overlays/IndexManagerOverlay.tsx:1786` | inline@onClick | POST | `/api/nzbhydra/sync` | yes |
 | `ui/src/components/overlays/IndexManagerOverlay.tsx:2125` | inline@onClick | PUT | ``/api/indexers/${encodeURIComponent(indexer.name)}`` | no |
@@ -96,8 +95,6 @@ Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. S
 | `src/routes/auth.ts:53` | POST | `/auth/setup` |
 | `src/routes/auth.ts:75` | POST | `/auth/login` |
 | `src/routes/auth.ts:95` | GET | `/favicon` |
-| `src/routes/easynewsProxy.ts:25` | GET | `/resolve` |
-| `src/routes/easynewsProxy.ts:108` | GET | `/nzb` |
 | `src/routes/externalApis.ts:15` | POST | `/test-tmdb` |
 | `src/routes/externalApis.ts:51` | POST | `/test-tvdb` |
 | `src/routes/healthCheck.ts:30` | POST | `/test` |
@@ -117,7 +114,6 @@ Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. S
 | `src/routes/integrations.ts:42` | POST | `/prowlarr/sync` |
 | `src/routes/integrations.ts:125` | POST | `/nzbhydra/sync` |
 | `src/routes/integrations.ts:288` | POST | `/zyclops/test` |
-| `src/routes/integrations.ts:317` | POST | `/easynews/test` |
 | `src/routes/integrations.ts:350` | PUT | `/synced-indexers/:id` |
 | `src/routes/integrations.ts:364` | PUT | `/synced-indexers` |
 | `src/routes/integrations.ts:374` | POST | `/synced-indexers/reorder` |
@@ -177,10 +173,8 @@ Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. S
 - src/server.ts:178 app.use('/api/logs', createLogRoutes({ getLogBuffer, subscribeToLogs, }))
 - src/server.ts:183 app.use('/api/rules', createRulesRoutes())
 - src/server.ts:197 stremioRouter.use(getRouter(addon))
-- src/server.ts:205 app.use('/stremio/:manifestKey/easynews', validateManifestKey, easynewsRoutes)
 - src/server.ts:206 app.use('/stremio/:manifestKey/nzbdav', validateManifestKey, nzbdavRoutes)
 - src/server.ts:207 app.use('/stremio/:manifestKey', validateManifestKey, contextMiddleware('/stremio'), stremioRouter)
-- src/server.ts:210 app.use('/:manifestKey/easynews', validateManifestKey, easynewsRoutes)
 - src/server.ts:211 app.use('/:manifestKey/nzbdav', validateManifestKey, nzbdavRoutes)
 - src/server.ts:212 app.use('/:manifestKey', validateManifestKey, contextMiddleware(''), stremioRouter)
 
