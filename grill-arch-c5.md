@@ -94,3 +94,18 @@ Put as 21 (replaces 16 and 17 until answered); 18–20 still open.
 19. **"Play" in #370 and #373** (owner: "They switch play to plain video words, and video is playing. I'm pretty sure the glossary's gotten rid of that stuff."): the glossary did drop "a play" as a noun (GLOSSARY Showing, _Avoid_ "play (the noun)"), but #370 and its tickets #371–#376 were written before and still use it, mostly for a video being watched. Comments posted with the word map: #370 (https://github.com/ReyesPascal/KaijuFlow/issues/370#issuecomment-7347169994: "while a video is playing", "two videos at once", "one video's minimum", "per showing" where a press-to-video time is meant, Health check) and #373 (https://github.com/ReyesPascal/KaijuFlow/issues/373#issuecomment-7347170472: the page line "Applies when no video is playing").
 
 Still open: 18, 20, 21.
+
+### Round 4, the rest answered (2026-12-02)
+
+Owner: "to all. to all. Yes! all."
+
+21. **Try it is a showing with no Player** (owner: yes): Pulse Hunt's hunt down The Matrix's list, the first healthy Source handed to AltMount, the video's first bytes waited for, hunting on when AltMount refuses; it says only what it proved and fails only when Pulse Hunt would. #391 to be rewritten so. GLOSSARY **Try it** added.
+16. Therefore **no**: Try it's dead and ready marks are kept as any showing's (the provider has passed its test before Try it opens).
+17. Answered by 21: the GLOSSARY Try it entry says it is a showing with no Player, setup's only.
+18. **A Source left preparing keeps its dead mark** (owner: yes): one the 25 s switch left, or one preparing at an Escape, that then fails for its own reason is marked dead (ADR 0004).
+20. **One ticket for candidate 5** (owner: yes): "A failed click and Pulse Hunt's fall-through hunt with the Hunt", no spec, blocked by #391 and #452; red tests in the play-time world; Q39's click rules in Q39's own ticket after it; no ADR.
+
+## Round 5 (what 21 opens)
+
+22. **How long Try it waits**: a showing has no time limit of KaijuFlow's. Try it uses the one number there is, the Slow showing's 60 s: past it the page says it is still waiting for the video, and a video that then arrives passes, named slow. No new number. Recommended: yes.
+23. **Try it's showing is seen as any other**: the Status page shows it, Search memory learns from it, and its step lines are a showing's, marked as Try it's. Recommended: yes.
