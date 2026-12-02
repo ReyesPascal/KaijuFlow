@@ -649,7 +649,7 @@ export async function handleStream(
         //   1. Primary path went dead mid-session — the Play entry block below
         //      iterates the session's vetted backups and serves the next one.
         //   2. Session promise rejected (all candidates exhausted) — no
-        //      backups to fall back to; the single-attempt path below kicks in.
+        //      backups to regenerate on; the single-attempt path below kicks in.
         // The "primary path no longer available" message already logged the
         // first case; only log here for the second.
         walkFoundNoSource = walkFoundNothing(err);
@@ -674,7 +674,7 @@ export async function handleStream(
     }
     if (usable) {
       const idxTag = usable.candidateIndex !== undefined ? `#${usable.candidateIndex} ` : '';
-      console.log(`▶️ Play entry [${sessionKey}] Primary path no longer available — falling back to backup: ${idxTag}${usable.title} [${usable.indexerName}]`);
+      console.log(`▶️ Play entry [${sessionKey}] Primary path no longer available — Regeneration on backup: ${idxTag}${usable.title} [${usable.indexerName}]`);
       await serveVideo(req, res, usable);
       return;
     }

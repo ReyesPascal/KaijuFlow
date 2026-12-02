@@ -571,7 +571,7 @@ def report_section(summary, error=None):
         return lines + [f'Diagnosis could not run: {error}.']
     if not summary or 'counts' not in summary:
         open_ = (summary or {}).get('open_cases')
-        lines.append('None: no play failed or fell back' + ('.' if open_ is None else f'; open Case logs: {open_}.'))
+        lines.append('None: no play failed or regenerated' + ('.' if open_ is None else f'; open Case logs: {open_}.'))
         return lines + ([''] + scoreboard.report_lines(summary['scoreboard']) if (summary or {}).get('scoreboard') else [])
     c = summary['counts']
     open_ = summary.get('open_cases')

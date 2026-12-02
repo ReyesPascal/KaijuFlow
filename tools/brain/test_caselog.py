@@ -175,7 +175,7 @@ class NoFailureTest(unittest.TestCase):
         os.makedirs(quiet)
         summary = diagnosis.after_check(quiet, root, cases=cases)
         lines = diagnosis.report_section(summary)
-        self.assertEqual(lines[:3], ['## Diagnosis', '', 'None: no play failed or fell back; open Case logs: 1.'])
+        self.assertEqual(lines[:3], ['## Diagnosis', '', 'None: no play failed or regenerated; open Case logs: 1.'])
         self.assertTrue(any(line.startswith('Clues: ') for line in lines))
         self.assertFalse(os.path.exists(os.path.join(quiet, diagnosis.STORED)))
 
@@ -392,7 +392,7 @@ class SolvedTest(CaseWrites):
 
     def conclude(self, **kw):
         write = dict({'write': 'conclude', 'hypothesis': 1, 'title': 'AltMount refused a file the check passed, for '
-                      'its extension.', 'saw': 'The play fell back to the next Source after a wait.',
+                      'its extension.', 'saw': 'The play regenerated on the next Source after a wait.',
                       'cause': "The release's video file has no video extension in its name, so AltMount refuses it.",
                       'whose': 'AltMount', 'step': 'import_wait', 'recipe': RECIPE,
                       'quotes': [{'occurrence': 1, 'file': AM_LOG, 'text': SIC_REFUSED}]}, **kw)
