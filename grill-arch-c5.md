@@ -133,3 +133,13 @@ Most popular films pass about half their checks or better. With Try it hunting u
 ## Round 6
 
 24. **Try it's title becomes The Super Mario Bros. Movie (2023)**: 302 Sources, every one of 15 Health checks passed, family-friendly; The Matrix (1999) is R-rated and its top Source was the one taken down. Recommended: yes; written into #391.
+
+24. **Try it's title is The Super Mario Bros. Movie (2023)** (owner: "C4, yes", read as 24): written into GLOSSARY Try it; to go into #391.
+
+The frontier is empty. Waiting for the owner's confirmation of a shared understanding before any of the work below.
+
+## The work, once confirmed
+
+1. **File the candidate 5 ticket** (no spec; ready-for-agent; blocked by #391 and #452): "A failed click and Pulse Hunt's fall-through hunt with the Hunt". Body: answers 1–6, 15, 18 and 20; red tests in the play-time world, at the stream list and a press, never at the Hunt's inside: (a) a showing of Pulse Hunt whose video is gone makes at most 30 grabs in all (60 today); (b) a failed click hunts one Source at a time from the entry to the end, then from the top to the entry above it; (c) an Escape stops a click's grabs and checks, and a prepare under way finishes ready; (d) the 25 s switch and the way back to the first Source; (e) a Source that fails for its own reason after its hunt moved on is marked dead. Q39's click rules (Q39.10, Q39.12) come after it, in Q39's own ticket, as Hunt rules.
+2. **Rewrite #391** (still blocked by #449): Try it is a showing with no Player of The Super Mario Bros. Movie (2023); Pulse Hunt's hunt; the first healthy Source handed to AltMount and its video's first bytes waited for, hunting on when AltMount refuses; it says only what it proved and fails only when Pulse Hunt would; 60 s, then "still waiting", a late video passes named slow; seen by the Status page and Search memory, step lines marked as Try it's; its dead and ready marks kept as any showing's. Red tests: the top Source fails its check and the second plays (Try it names it, one skipped); AltMount refuses the first healthy one and the next plays; every Source failing fails with Pulse Hunt's words; past 60 s the page says it is still waiting.
+3. **A PR** of this branch into `title-lookup-369`, as #453 and #456 were: GLOSSARY Hunt and Try it, and this file.

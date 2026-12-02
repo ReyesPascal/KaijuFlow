@@ -101,7 +101,7 @@ One showing's progress down a list: grabbing and checking Sources a few at a tim
 _Avoid_: walk, pool loop, fallback walk, search (search finds the list; the hunt checks it)
 
 **Try it**:
-Setup's last step before Install: KaijuFlow searches a well-known title (The Matrix, 1999) and shows it with no Player, as a press of Pulse Hunt would: it hunts down the list, hands the first healthy Source to the Backend and waits for its video, hunting on when the Backend refuses one. It says only what it proved (the video arrived, from which Source, how many were skipped), and it fails only when Pulse Hunt would. Its dead and ready marks are kept as any showing's. It is setup's only: nothing in search or showing calls it. Until #391 it checked the top Source alone and handed nothing to the Backend.
+Setup's last step before Install: KaijuFlow searches a well-known family film (The Super Mario Bros. Movie, 2023) and shows it with no Player, as a press of Pulse Hunt would: it hunts down the list, hands the first healthy Source to the Backend and waits for its video, hunting on when the Backend refuses one. It says only what it proved (the video arrived, from which Source, how many were skipped), and it fails only when Pulse Hunt would. Its dead and ready marks are kept as any showing's. It is setup's only: nothing in search or showing calls it. Until #391 it checked the top Source alone and handed nothing to the Backend.
 _Avoid_: test play, demo, smoke test
 
 **Escape**:
