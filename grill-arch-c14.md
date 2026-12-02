@@ -31,7 +31,19 @@ Round 1 was first asked in the old words. grill-arch-c23 finished meanwhile and 
 
 ## Settled
 
-(none yet)
+### Round 1, in the new words (answered 2026-12-02)
+
+1. **Order and home** (owner: yes): candidates 4 and 1 are tickets under spec #425, both blocking #428. Build order #369 → #449 → candidate 4 → candidate 1 → #428 → #427.
+2. **Candidate 1 changes no behaviour** (owner: yes): ingredients become values and today's search becomes data (pinch 1 = today's main pass; the four "nothing found" blocks = later pinches on today's "found nothing at all" rule; backups as #448 built them); every suite green unchanged. #428 swaps in the real pinch rule and the starting recipe.
+3. **The yearless film is its own ingredient**, `name:main:yearless` (owner: yes), in pinch 3 of the film cakes in the starting recipe. GLOSSARY **Ingredient** updated.
+4. **A recipe names ingredients without a title's own words** (owner: yes): `name:anilist` stands for every AniList name a title is asked by; an ID ingredient is skipped on an indexer that cannot search by that ID; a title's ingredients are its cake's recipe filled in from the title. GLOSSARY **Recipe** updated.
+5. **Backups after the whole recipe** (owner: "5A"): the main indexers go through every pinch first; only when the list would keep no sure Source do the backup indexers go through the same recipe from pinch 1. For #428, and a note for #448's ADR 0014.
+6. **The other three "nothing found" blocks** (owner: yes): TVDB's short names and the one-name-at-a-time retry join pinch 2 (the other names), asked together, with no stop at the first find; the straight-through number joins pinch 3.
+7. **The two dead switches go** (owner: yes): `parallelAlternateTitleSearch` and `seriesPackKeywords`, deleted in candidate 1.
+8. **The Title lookup decides the cake** (owner: "yeah, I guess so"): once, at its end; the recipe, step lines, list cache and Search memory read that one. GLOSSARY **Cake** and **Title lookup** updated.
+9. **One list of Other names** (owner: yes): each name keeps its origin and is asked or proof only; TVDB's short names are other names; at most 3 asked, most common first, for every cake. GLOSSARY **Other names** updated.
+10. **Search memory's ingredient joins pinch 1 beside the recipe's** (owner: yes): it takes no name's slot and pushes none to proof; named by both, it is asked once. GLOSSARY **Search memory** updated.
+11. **The Other names' code names change in candidate 4** (owner: yes): `additionalTitles`, `searchAliases`, `knownNames`, `nameOrigins` become one list named for Other names; `titleResolver.ts` renamed for the Title lookup.
 
 ## Round 1, in the new words (asked 2026-12-02)
 
@@ -39,4 +51,4 @@ Q1 order and home; Q2 candidate 1 changes no behaviour; Q3 the yearless film is 
 
 ## Open
 
-All of round 1.
+- **Q12** (the owner asked what the Title lookup's definition is now, thinking of a new word): asked again in round 2.

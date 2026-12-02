@@ -281,27 +281,27 @@ KaijuFlow's whole search: every indexer asked by ID (the IDs each indexer's capa
 _Avoid_: Ultimate text search, search method, text search (one ingredient only)
 
 **Title lookup**:
-What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through). Cinemeta, TMDB, TVDB and the anime lists are asked at once, AniList for an anime once TMDB names its original title (and, for an anime the lists do not know, once Cinemeta says it is one), each within 2 s, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out, and its late answer is kept for the title's next request, a replay of the same episode too. Remake detection asks TVDB by the show's name once the name is known, within 2 s of its own.
+What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through), and from these its cake. Cinemeta, TMDB, TVDB and the anime lists are asked at once, AniList for an anime once TMDB names its original title (and, for an anime the lists do not know, once Cinemeta says it is one), each within 2 s, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out, and its late answer is kept for the title's next request, a replay of the same episode too. Remake detection asks TVDB by the show's name once the name is known, within 2 s of its own.
 _Avoid_: title resolution, metadata fetch
 
 **Other names**:
-Every name a title is known by besides its main one: alternative and native-language titles, and for anime its romaji, English and alternative titles (from Manami, AniList, TVDB and TMDB), a later season's from AniList's entry for that season. An anime or a foreign title is asked by at most 3 (the most common first; a foreign title's in Latin letters only), the rest are only Search Flow's proof; a maybe whose name fits any of them is sure.
+Every name a title is known by besides its main one: alternative and native-language titles, TVDB's short names ("Jimmy Fallon" for *The Tonight Show Starring Jimmy Fallon*), and for anime its romaji, English and alternative titles (from Manami, AniList, TVDB and TMDB), a later season's from AniList's entry for that season. Each keeps where it came from. A title of any cake is asked by at most 3 (the most common first; a foreign title's in Latin letters only), in the pinch its recipe puts them; the rest are only Search Flow's proof; a maybe whose name fits any of them is sure.
 _Avoid_: aliases, alt titles
 
 **Search memory**:
-What KaijuFlow remembers of how a show's played Sources were found, the other name and the numbering (in its season, counted straight through, or in an anime's own cour), so the show's next episode always asks by that ingredient and tries what it finds first: its finds are sure unless their name says another season or episode. One miss (that ingredient was asked and answered and found nothing, or its Source failed) forgets it; an indexer that did not answer is no miss.
+What KaijuFlow remembers of how a show's played Sources were found, the other name and the numbering (in its season, counted straight through, or in an anime's own cour), so the show's next episode always asks by that ingredient, in pinch 1 beside the recipe's (taking no other name's place, and asked once if the recipe has it too), and tries what it finds first: its finds are sure unless their name says another season or episode. One miss (that ingredient was asked and answered and found nothing, or its Source failed) forgets it; an indexer that did not answer is no miss.
 _Avoid_: name cache, preferred alias
 
 **Ingredient**:
-One way Kaiju Search asks an indexer for a title: by one of its IDs, or by one of its names (the main name or an other name, with its episode numbering, or for its whole season: a season search is an ingredient of its own, #428), named as its found-by names it (`id:imdb`, `name:main`, `name:main:season`, `name:anilist "Kimi no Na wa."`). An ingredient costs the searches it spends from the indexer's daily limit. Called a Way until 2026-12-02; "way" stays plain English.
+One way Kaiju Search asks an indexer for a title: by one of its IDs, or by one of its names (the main name or an other name, with its episode numbering, or for its whole season: a season search is an ingredient of its own, #428; a film by its name with no year is one too), named as its found-by names it (`id:imdb`, `name:main`, `name:main:season`, `name:main:yearless`, `name:anilist "Kimi no Na wa."`). An ingredient costs the searches it spends from the indexer's daily limit. Called a Way until 2026-12-02; "way" stays plain English.
 _Avoid_: Way (the term), method, search type, query (one ingredient may send several queries)
 
 **Cake**:
-A kind of title that one recipe is for: anime series, anime film, foreign series, foreign film, series, film, daily. Called a Soup, briefly a Dish, until 2026-12-02.
+A kind of title that one recipe is for: anime series, anime film, foreign series, foreign film, series, film, daily. The Title lookup decides a title's cake, once, and everything after it reads that one. Called a Soup, briefly a Dish, until 2026-12-02.
 _Avoid_: Soup, Dish, title kind, category
 
 **Recipe**:
-A cake's ingredients in pinches, the order Kaiju Search asks them in: pinch 1 always, each later pinch only when the pinches before it found no sure Source the list keeps.
+A cake's ingredients in pinches, the order Kaiju Search asks them in: pinch 1 always, each later pinch only when the pinches before it found no sure Source the list keeps. A recipe names its ingredients without any title's own words: `name:anilist` stands for every AniList name a title is asked by, and an ID ingredient is skipped on an indexer that cannot search by that ID. A title's ingredients are its cake's recipe filled in from that title.
 _Avoid_: search plan, playbook
 
 **Pinch**:
