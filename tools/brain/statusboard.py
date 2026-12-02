@@ -41,7 +41,7 @@ TRACKER_EVERY = 120  # seconds between gh batches: one costs about 23 of GraphQL
 LOCAL_EVERY = 15  # seconds between reads of herdr, processes and notes
 PROGRESS_AGE = 12 * 3600  # a progress file older than this belongs to no running agent
 OWNER_LABELS = {'ready-for-human': 'a live step: needs your go', 'wayfinder:grilling': 'a grilling: you talk it through',
-                'needs-info': 'needs your answer'}
+                'needs-info': 'needs your answer', 'needs-triage': 'needs sorting (triage)'}
 SERVICE = os.path.expanduser('~/.config/systemd/user/kf-statusboard.service')
 
 
@@ -55,21 +55,27 @@ def plain(md):
 
 
 def first_sentence(text, limit=160):
-    s = re.split(r'(?<=[.!?])\s+(?=[A-Z"“(#])', text, maxsplit=1)[0]
+    """The first sentence of three words or more (a lone label such as "KaijuFlow." is skipped), cut at `limit`."""
+    parts = re.split(r'(?<=[.!?])\s+(?=[A-Z"“(#])', text)
+    s = next((x for x in parts if len(x.split()) >= 3), parts[0])
     return s if len(s) <= limit else s[:limit].rstrip() + '…'
 
 
 def purpose(body, limit=160):
-    """What a ticket is for, in one sentence: the first paragraph under a "What" heading, else the first plain paragraph
-    (a "Part of #…" line, lists, tables and code left out)."""
+    """What a ticket is for, in one sentence: the first paragraph under a "What" heading (or that list's first item),
+    else the first plain paragraph (a "Part of #…" line, other lists, tables and code left out)."""
     text = re.sub(r'<!--.*?-->', '', body or '', flags=re.S)
     found, heading = [], None
     for para in re.split(r'\n\s*\n', text):
         lines = [ln for ln in para.strip().splitlines() if ln.strip()]
         while lines and lines[0].lstrip().startswith('#'):
             heading = lines.pop(0).lstrip('#').strip().lower()
-        if not lines or lines[0].lstrip().startswith(('- ', '* ', '|', '```', '>', '1. ')):
+        if not lines or lines[0].lstrip().startswith(('|', '```', '>')):
             continue
+        if lines[0].lstrip().startswith(('- ', '* ', '1. ')):
+            if not (heading or '').startswith('what'):
+                continue
+            lines = [re.sub(r'^\s*([-*]|1\.)\s+', '', lines[0])]
         p = plain(' '.join(lines))
         if len(p.split()) < 3 or re.match(r'(Part of|From the retro|Parent)\b', p):
             continue
@@ -123,8 +129,8 @@ def gh(args, timeout=60):
 
 TICKET = ('number title body state url closedAt labels(first:10){nodes{name}} assignees(first:3){nodes{login}} '
           'blockedBy(first:10){nodes{number title state}}')
-QUERY = '''query($owner:String!,$name:String!,$build:Int!,$road:Int!,$specs:String!,$info:String!,$merged:String!,
-$closed:String!){
+QUERY = '''query($owner:String!,$name:String!,$build:Int!,$road:Int!,$specs:String!,$info:String!,$loose:String!,
+$merged:String!,$closed:String!){
  repository(owner:$owner,name:$name){
   build: issue(number:$build){%(t)s subIssues(first:100){nodes{%(t)s}}}
   road: issue(number:$road){%(t)s subIssues(first:100){nodes{%(t)s}}}
@@ -134,6 +140,7 @@ $closed:String!){
  }
  specs: search(type:ISSUE,query:$specs,first:10){nodes{...on Issue{%(t)s subIssues(first:50){nodes{%(t)s}}}}}
  info: search(type:ISSUE,query:$info,first:20){nodes{...on Issue{%(t)s}}}
+ loose: search(type:ISSUE,query:$loose,first:40){nodes{...on Issue{%(t)s}}}
  merged: search(type:ISSUE,query:$merged,first:50){nodes{...on PullRequest{number title mergedAt}}}
  closed: search(type:ISSUE,query:$closed,first:50){nodes{...on Issue{number title closedAt stateReason}}}
  rateLimit{cost remaining}
@@ -151,12 +158,14 @@ def normalise_issue(n):
 
 
 def read_tracker(repo, run_gh=gh, today=None):
-    """maps, specs, needs_info, prs and today's merges and closings, in one gh GraphQL call."""
+    """maps, specs, others (needs-info issues and open issues on no map), prs and today's merges and closings, in one gh
+    GraphQL call."""
     owner, name = repo.split('/')
     today = today or datetime.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
     args = ['api', 'graphql', '-f', f'query={QUERY}', '-f', f'owner={owner}', '-f', f'name={name}',
             '-F', f'build={BUILD_MAP}', '-F', f'road={ROAD_MAP}', '-f', f'specs=repo:{repo} is:issue is:open label:spec',
             '-f', f'info=repo:{repo} is:issue is:open label:needs-info',
+            '-f', f'loose=repo:{repo} is:issue is:open no:parent-issue -label:spec',
             '-f', f'merged=repo:{repo} is:pr is:merged merged:>={today}',
             '-f', f'closed=repo:{repo} is:issue is:closed closed:>={today}']
     try:
@@ -183,7 +192,8 @@ def read_tracker(repo, run_gh=gh, today=None):
               for n in data['merged']['nodes'] if n]
     events += [{'when': n['closedAt'], 'kind': 'closed' if n.get('stateReason') != 'NOT_PLANNED' else 'dropped',
                 'number': n['number'], 'title': n['title']} for n in data['closed']['nodes'] if n]
-    return {'maps': maps, 'specs': specs, 'needs_info': [normalise_issue(n) for n in data['info']['nodes'] if n],
+    others = {n['number']: normalise_issue(n) for n in data['info']['nodes'] + data['loose']['nodes'] if n}
+    return {'maps': maps, 'specs': specs, 'others': list(others.values()),
             'prs': prs, 'today_gh': events, 'rate': data.get('rateLimit')}
 
 
@@ -193,7 +203,8 @@ def read_note(text):
     m = re.search(r'\(([^)]*)\)\s*$', first)
     headline = m.group(1).split(';')[-1].strip() if m else ''
     code = re.search(r'```[^\n]*\n(.*?)```', section_of(text, 'Next command'), re.S)
-    owner = [plain(m.group(1)) for m in re.finditer(r'^\s*[-*]\s+\*\*For the owner:?\*\*:?\s*(.+)$', text, re.M)]
+    owner = [plain(m.group(2)) if m.group(1).lower().rstrip(':') == 'for the owner' else plain(f'{m.group(1)} {m.group(2)}')
+             for m in re.finditer(r'^\s*[-*]\s+\*\*([^*]*\bfor the owner\b[^*]*?):?\*\*:?\s*(.+)$', text, re.M | re.I)]
     return {'headline': headline, 'next_command': code.group(1).strip() if code else '', 'for_owner': owner}
 
 
@@ -266,12 +277,11 @@ def agents_from(listing, progress):
     return out
 
 
-RUNNING = (  # (a piece of a command line, what the board calls it)
-    ('brainrun.py', 'A real-use check (brainrun.py)'),
-    ('tests/integration/run-ci.sh', 'Integration suites'),
-    ('tests/a4/run-ci.sh', 'A4 suites'),
-    ('tools/brain/check.sh', 'Brain tools check'),
-    ('kf-suite-lock', 'A suite waiting its turn (kf-suite-lock)'),
+RUNNING = (  # (a pattern of a command line, what the board calls it)
+    (re.compile(r'^\S*python3?\S* .*brainrun\.py (check|drill)\b(.*)'), 'A real-use check (brainrun.py)'),
+    (re.compile(r'^\S*bash \S*tests/integration/run-ci\.sh'), 'Integration suites'),
+    (re.compile(r'^\S*bash \S*tests/a4/run-ci\.sh'), 'A4 suites'),
+    (re.compile(r'^\S*bash \S*tools/brain/check\.sh'), 'Brain tools check'),
 )
 
 
@@ -288,10 +298,10 @@ def running_now(proc='/proc'):
                 cmd = f.read().replace(b'\0', b' ').decode(errors='replace').strip()
         except OSError:
             continue
-        for piece, what in RUNNING:
-            if piece in cmd and what not in seen:
-                detail = cmd.split(piece, 1)[1].strip()[:80] if piece == 'brainrun.py' else ''
-                seen[what] = {'what': what, 'detail': detail}
+        for pattern, what in RUNNING:
+            m = pattern.search(cmd)
+            if m and what not in seen:
+                seen[what] = {'what': what, 'detail': ' '.join(m.groups()).strip()[:80] if m.groups() else ''}
     return list(seen.values())
 
 
@@ -311,43 +321,47 @@ class Gatherer:
     """gather(): one snapshot of everything the board shows. gh is asked at most once every TRACKER_EVERY seconds; a source that
     fails keeps its last good facts and adds one line to `errors`."""
 
-    def __init__(self, run_gh=gh, clock=time.time):
-        self.run_gh, self.clock = run_gh, clock
-        self.repo, self.tracker, self.tracker_at, self.tracker_error = None, None, 0.0, None
+    def __init__(self, run_gh=gh, clock=time.time, list_agents=None, note=NOTE, notes=NOTES, runs=RUNS, proc='/proc'):
+        self.run_gh, self.clock, self.list_agents = run_gh, clock, list_agents or herdr_agents
+        self.note, self.notes, self.runs, self.proc = note, notes, runs, proc
+        self.repo, self.tracker, self.tried_at, self.read_at, self.tracker_error = None, None, None, None, None
 
     def _tracker(self):
-        if self.tracker is not None and self.clock() - self.tracker_at < TRACKER_EVERY:
+        if self.tried_at is not None and self.clock() - self.tried_at < TRACKER_EVERY:
             return
+        self.tried_at = self.clock()
         try:
             self.repo = self.repo or repo_name(self.run_gh)
-            self.tracker, self.tracker_error = read_tracker(self.repo, self.run_gh), None
+            self.tracker, self.read_at, self.tracker_error = read_tracker(self.repo, self.run_gh), self.tried_at, None
         except (GhError, KeyError, TypeError, ValueError) as e:
-            had = f'; showing {time.strftime("%H:%M", time.localtime(self.tracker_at))}' if self.tracker else ''
+            had = f'; showing what it said at {time.strftime("%H:%M", time.localtime(self.read_at))}' if self.tracker else ''
             self.tracker_error = f'GitHub: could not read ({e}){had}'
-        self.tracker_at = self.clock()
 
     def __call__(self):
         self._tracker()
         errors = [self.tracker_error] if self.tracker_error else []
-        progress = read_progress()
+        progress = read_progress(self.notes, now=self.clock())
+        agents = []
         try:
-            agents = agents_from(herdr_agents(), progress)
+            agents = agents_from(self.list_agents(), progress)
         except (OSError, ValueError, subprocess.TimeoutExpired) as e:
-            agents, _ = [], errors.append(f'herdr: could not list the agents ({e})')
+            errors.append(f'herdr: could not list the agents ({e})')
+        note = {'headline': '', 'next_command': '', 'for_owner': []}
         try:
-            with open(NOTE) as f:
+            with open(self.note) as f:
                 note = read_note(f.read())
         except OSError as e:
-            note, _ = {'headline': '', 'next_command': '', 'for_owner': []}, errors.append(f'Handoff note: {e}')
-        checks = read_checks()
-        t = self.tracker or {'maps': {}, 'specs': [], 'needs_info': [], 'prs': [], 'today_gh': []}
-        midnight = datetime.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+            errors.append(f'Handoff note: {e}')
+        checks = read_checks(self.runs)
+        t = self.tracker or {'maps': {}, 'specs': [], 'others': [], 'prs': [], 'today_gh': []}
+        now = datetime.datetime.fromtimestamp(self.clock()).astimezone()
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
         today = list(t['today_gh']) + [
             {'when': c['started'], 'kind': 'check', 'number': None, 'title': f"{checkkinds.NAMES[c['kind']]}: {c['line']}"}
             for c in checks if (when(c['started']) or midnight) > midnight]
-        return {'taken': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-                'repo': self.repo or '', 'maps': t['maps'], 'specs': t['specs'], 'needs_info': t['needs_info'],
-                'prs': t['prs'], 'today': today, 'agents': agents, 'running': running_now(), 'checks': checks,
+        return {'taken': now.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                'repo': self.repo or '', 'maps': t['maps'], 'specs': t['specs'], 'others': t['others'],
+                'prs': t['prs'], 'today': today, 'agents': agents, 'running': running_now(self.proc), 'checks': checks,
                 'note': note, 'errors': errors}
 
 
@@ -377,11 +391,13 @@ def ticket_state(t):
 
 
 STATE_WORDS = {'done': 'done', 'blocked': 'held back', 'working': 'being worked on', 'owner': 'needs you',
-               'ready': 'free to start', 'outside': 'not on this map'}
+               'ready': 'free to start', 'outside': 'from another map', 'pending': 'not yet specified',
+               'goal': 'the destination'}  # the one home of a box's state words: graphs, key and cards
 
 
 def all_tickets(snap):
-    """Every ticket the snapshot knows, by number: the maps' and specs' sub-issues, the specs, needs-info issues."""
+    """Every ticket the snapshot knows, by number: the maps' and specs' sub-issues, the specs, and the others (needs-info
+    issues and open issues on no map)."""
     out = {}
 
     def add(t):
@@ -394,7 +410,7 @@ def all_tickets(snap):
         add(m)
     for s in snap.get('specs', []):
         add(s)
-    for t in snap.get('needs_info', []):
+    for t in snap.get('others', []):
         add(t)
     return out
 
@@ -511,20 +527,24 @@ def board(snap):
             'road': road_graph(road, tickets) if road else None, 'checks': snap.get('checks', []), 'today': today}
 
 
+def node(t, n=None, title=''):
+    """A box of a graph: a ticket the snapshot knows, or a number and title from a blocking link only ("outside")."""
+    if t:
+        return {'n': t['number'], 'title': t['title'], 'purpose': t['purpose'], 'state': ticket_state(t), 'url': t['url']}
+    return {'n': n, 'title': title, 'purpose': '', 'state': 'outside', 'url': ''}
+
+
 def spec_graph(spec, tickets, all_done=False):
     """Nodes and edges of a spec: its tickets, plus any open blocker from outside it, blockers on the left. A done
     ticket is drawn only when it holds an open one back (or every one, with all_done)."""
-    nodes = {t['number']: {'n': t['number'], 'title': t['title'], 'purpose': t['purpose'], 'state': ticket_state(t),
-                           'url': t['url']} for t in spec['sub_issues']}
+    nodes = {t['number']: node(t) for t in spec['sub_issues']}
     edges = []
     for t in spec['sub_issues']:
         for b in t['blocked_by']:
             if b['number'] not in nodes:
                 if b['state'] != 'open':
                     continue
-                o = tickets.get(b['number'])
-                nodes[b['number']] = {'n': b['number'], 'title': b['title'], 'purpose': o['purpose'] if o else '',
-                                      'state': ticket_state(o) if o else 'outside', 'url': o['url'] if o else ''}
+                nodes[b['number']] = node(tickets.get(b['number']), b['number'], b['title'])
             edges.append((b['number'], t['number']))
     done = sum(1 for t in spec['sub_issues'] if t['state'] != 'open')
     if not all_done:
@@ -546,9 +566,7 @@ def road_graph(road, tickets):
         t = tickets.get(todo.pop())
         for b in open_blockers(t) if t else []:
             if b['number'] not in nodes:
-                o = tickets.get(b['number'])
-                nodes[b['number']] = {'n': b['number'], 'title': b['title'], 'purpose': o['purpose'] if o else '',
-                                      'state': ticket_state(o) if o else 'outside', 'url': o['url'] if o else ''}
+                nodes[b['number']] = node(tickets.get(b['number']), b['number'], b['title'])
                 todo.append(b['number'])
             edges.append((b['number'], t['number']))
     pending = []
@@ -666,8 +684,7 @@ def dag_svg(nodes, edges, label):
         numbered = isinstance(n['n'], int)
         attrs = f'class="node" data-n="{n["n"]}" data-state="{n["state"]}"' if numbered else \
             f'class="node goal" data-state="{n["state"]}"'
-        head = (f'#{n["n"]} · ' if numbered else '') + {'pending': 'not yet specified', 'goal': 'the destination'}.get(
-            n['state'], STATE_WORDS.get(n['state'], ''))
+        head = (f'#{n["n"]} · ' if numbered else '') + STATE_WORDS.get(n['state'], '')
         g = [f'<g {attrs}>', f'<title>{_e(n["title"])}{" — " + _e(n["purpose"]) if n["purpose"] else ""}</title>',
              f'<rect x="{x}" y="{y}" width="{W}" height="{h}" rx="8"/>',
              f'<text class="nh" x="{x + 12}" y="{y + 20}">{_e(head)}</text>']
@@ -686,9 +703,8 @@ def dag_svg(nodes, edges, label):
     return '\n'.join(out)
 
 
-KEY = ('<ul class="key">' + ''.join(f'<li><i data-state="{s}"></i>{w}</li>' for s, w in (
-    ('done', 'done'), ('working', 'being worked on'), ('ready', 'free to start'), ('owner', 'needs you'),
-    ('blocked', 'held back'), ('outside', 'from another map'), ('pending', 'not yet specified'))) + '</ul>')
+KEY = ('<ul class="key">' + ''.join(f'<li><i data-state="{s}"></i>{STATE_WORDS[s]}</li>' for s in (
+    'done', 'working', 'ready', 'owner', 'blocked', 'outside', 'pending')) + '</ul>')
 
 
 def _card(t, extra=''):
@@ -749,7 +765,7 @@ def _held_html(m):
                + ' · '.join(f'<a href="{_e(t["url"])}" target="_blank" rel="noopener" title="{_e(t["title"])}"><b>#{t["number"]}'
                             f'</b></a> waits on ' + ', '.join(f'#{n}' for n in key) for t, key in m['links']) + '</p>'
                if m['links'] else '')
-            + '<div id="free" class="lanes">' + col('Free: an agent can start', m['free'], 'Nothing free for an agent.')
+            + '<div id="free" class="lanes">' + col('The frontier: an agent can start', m['free'], 'Nothing free for an agent.')
             + col('Free: needs you', m['yours'], 'Nothing waits on you here.')
             + col('Being worked on', m['working'], 'Nobody has claimed a ticket.') + '</div></section>')
 
@@ -804,7 +820,7 @@ def _checks_html(m):
                     f'{_e(hm(c["started"]))} {_e(c["line"])}"></i>' for c in reversed(cs))
     rows = ''.join(f'<li data-verdict="{_e(c["verdict"] or "none")}"><span class="badge">{_e(c["verdict"] or "no verdict")}'
                    f'</span><b>{_e(checkkinds.NAMES[c["kind"]])}</b> <span class="when">'
-                   f'{_e((when(c["started"]) or datetime.datetime.min).strftime("%b %d %H:%M"))}</span>'
+                   f'{_e(when(c["started"]).strftime("%b %d %H:%M") if when(c["started"]) else "start unknown")}</span>'
                    f'<span class="for">{_e(c["line"])}</span></li>' for c in cs[:6])
     return ('<section id="checks" class="sec"><h2>Checks</h2><p class="lede">The latest real-use checks, oldest on the '
             'left: green passed, orange failed, grey no verdict.</p>'
@@ -960,7 +976,7 @@ def page(m, stamp=''):
 
 # ---------------------------------------------------------------------------------------------------------- serving
 
-class Board:
+class LivePage:
     """The latest page and its stamp (a hash of the facts, the time left out), redrawn by refresh()."""
 
     def __init__(self, gather):
@@ -986,14 +1002,18 @@ class Board:
                 print(f'statusboard: refresh failed: {e!r}', file=sys.stderr)
 
 
-def make_server(state, port=PORT):
+def make_server(live, port=PORT):
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            with state.lock:
+            host = (self.headers.get('Host') or '').rsplit(':', 1)[0]
+            if host not in ('127.0.0.1', 'localhost'):  # another site's page reaching it through a renamed address
+                self.send_error(403)
+                return
+            with live.lock:
                 if self.path in ('/', '/index.html'):
-                    body, kind = state.html.encode(), 'text/html; charset=utf-8'
+                    body, kind = live.html.encode(), 'text/html; charset=utf-8'
                 elif self.path == '/stamp':
-                    body, kind = json.dumps({'stamp': state.stamp, 'taken': state.taken}).encode(), 'application/json'
+                    body, kind = json.dumps({'stamp': live.stamp, 'taken': live.taken}).encode(), 'application/json'
                 else:
                     self.send_error(404)
                     return
@@ -1049,22 +1069,22 @@ def main(argv=None):
     if a.cmd == 'install':
         install(a.port)
         return 0
-    state = Board(Gatherer())
-    state.refresh()
+    live = LivePage(Gatherer())
+    live.refresh()
     if a.cmd == 'once':
         if a.out:
             with open(a.out, 'w') as f:
-                f.write(state.html)
+                f.write(live.html)
         else:
-            sys.stdout.write(state.html)
+            sys.stdout.write(live.html)
         return 0
     try:
-        server = make_server(state, a.port)
+        server = make_server(live, a.port)
     except OSError as e:
         print(f'statusboard: cannot listen on 127.0.0.1:{a.port} ({e}); is it already running? '
               f'(systemctl --user status kf-statusboard)', file=sys.stderr)
         return 1
-    threading.Thread(target=state.loop, daemon=True).start()
+    threading.Thread(target=live.loop, daemon=True).start()
     url = f'http://127.0.0.1:{a.port}/'
     print(f'statusboard: serving {url}', flush=True)
     if a.open:
