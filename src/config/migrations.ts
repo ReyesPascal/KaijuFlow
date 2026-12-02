@@ -8,7 +8,6 @@
  *  - Legacy gluetunUrl/proxyMode:'gluetun' → proxyUrl/proxyMode:'http'
  *  - One-time filter/sort reset (v1.3.0)
  *  - An old stream display layout → its nearest entry style (#337)
- *  - Upstream's names renamed (upstreamNames.ts, #340)
  *  - The removed search services' settings dropped (ADR 0013), not saved
  *  - Deleted settings dropped (deletedSettingsMigration.ts), the search methods (#285), the search switches and Zyclops (#335) among them,
  *    and the settings fixed in #334 (delivery, buffers, User-Agents, search cache, Source memory)
@@ -22,17 +21,6 @@ import { dropDeletedSettings, dropRemovedServices, DELETED_ENV, FIXED_ENV } from
 import { foldResultsSettings } from './resultsSettings.js';
 import { foldEntryStyle, ENTRY_STYLE_NAMES } from './entryStyle.js';
 import { migrateToHeadStart } from './headStartMigration.js';
-import { renameOldPlayKey, readRenamedEnv } from './upstreamNames.js';
-
-// Upstream's names (#340): an old config's group loads under `play`, and an old env name under its new one, before
-// any migration below reads them.
-{
-  if (renameOldPlayKey(configData as unknown as Record<string, unknown>)) {
-    saveConfigFile(configData);
-    console.log('✅ Renamed the config key ultimateFallback to play (#340)');
-  }
-  for (const line of readRenamedEnv()) console.warn(line);
-}
 
 // The search services KaijuFlow no longer has (ADR 0013): an old config's settings of them are dropped on load and
 // not written back here (a later save writes the config without them).
