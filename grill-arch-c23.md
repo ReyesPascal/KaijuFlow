@@ -170,3 +170,12 @@ Answered from the code first: the Head start's hunt already ends at its first he
 
 - **Q39.12 When a clicked entry's video arrives, the Head start stops its unfinished grabs and checks, and keeps what it learned**: the ready Source, the dead marks and the healthy verdicts so far; a switch to another entry or a failed video uses them first (owner: "I kind of agree with that, but also it should save what it already knows works in case the person wants to switch to a different video … Or if it fails … then it can … switch", then "Yes to all").
 - **Q39.13 A healthy verdict lives only as long as the title's session**, not across restarts as ready and dead Sources do: a post can be taken down after its check (owner: "Yes to all").
+
+### Round 5
+
+Facts (`~/kaijuflow-notes/research/q39-health-signals.md`): 1,102 Health-check verdicts over 59 titles, about 40 % fail; 400 of 441 fails are archives KaijuFlow cannot play (header unreadable 195, encrypted 119, no video 49, RAR4 or nested 29), missing articles 23, gone links 0. Age is the one promising signal but rests on 229 verdicts of 20 titles, two of them over half and pulling opposite ways; indexer shows no difference; obfuscated names cannot be tested (n=4); every stored answer says `password=0`, the 119 encrypted ones too; file count, poster and group are in every stored answer, unmeasured.
+
+- **Q39.14 "Likely dead" means likely to fail its Health check, for any reason** (owner: "14, yes").
+- **Q39.15 Measure first; the Hunt's order stays until the numbers are in** (owner: "Yes, and you can use some type of system like the clues, system and a casebook and all that if you want, if that makes sense"): how it is built, round 6.
+- **Q39.16 A signal enters the ranking only when it holds the same direction over at least 30 titles and 150 Sources, and still holds with the two biggest titles taken out** (owner: "Just try 16 like you have it").
+- **Q39.17 The measuring is one ticket under the map #183, blocked by #426** (owner: "17b").
