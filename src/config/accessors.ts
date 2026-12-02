@@ -186,36 +186,9 @@ export const config: Config = {
   get nzbhydraTimeout() {
     return configData.nzbhydraTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
   },
-  get easynewsEnabled() {
-    return envBool('EASYNEWS_ENABLED') ?? configData.easynewsEnabled ?? false;
-  },
-  get easynewsUsername() {
-    return envStr('EASYNEWS_USERNAME') || configData.easynewsUsername || '';
-  },
-  get easynewsPassword() {
-    return envStr('EASYNEWS_PASSWORD') || configData.easynewsPassword || '';
-  },
-  get easynewsPagination() {
-    return configData.easynewsPagination || false;
-  },
-  get easynewsMaxPages() {
-    return configData.easynewsMaxPages || 3;
-  },
-  get easynewsTimeoutEnabled() {
-    return configData.easynewsTimeoutEnabled ?? true;
-  },
-  get easynewsTimeout() {
-    return configData.easynewsTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
-  },
   get searchTimeoutOverride() {
     const raw = envInt('SEARCH_TIMEOUT');
     return raw !== undefined ? Math.max(1, Math.min(45, raw)) : undefined;
-  },
-  get easynewsMode() {
-    return configData.easynewsMode || 'nzb';
-  },
-  get easynewsHealthCheck() {
-    return configData.easynewsHealthCheck ?? true;
   },
   get play(): PlayConfig {
     const saved = configData.play;

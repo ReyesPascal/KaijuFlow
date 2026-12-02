@@ -52,15 +52,6 @@ export interface ConfigData {
    * in a container with no BASE_URL; owner, 2026-12-01). It counts as BASE_URL does; BASE_URL wins when both are set.
    */
   baseUrl?: string;
-  easynewsEnabled?: boolean;
-  easynewsUsername?: string;
-  easynewsPassword?: string;
-  easynewsPagination?: boolean;
-  easynewsMaxPages?: number;
-  easynewsTimeoutEnabled?: boolean;
-  easynewsTimeout?: number;
-  easynewsMode?: 'ddl' | 'nzb';
-  easynewsHealthCheck?: boolean;
   proxyMode?: 'disabled' | 'http';
   proxyUrl?: string;
   proxyIndexers?: Record<string, boolean>;
@@ -193,7 +184,6 @@ const ENV_OVERRIDES: readonly string[] = [
   'SEARCH_TIMEOUT',
   'PROWLARR_URL', 'PROWLARR_API_KEY',
   'NZBHYDRA_URL', 'NZBHYDRA_API_KEY', 'NZBHYDRA_USERNAME', 'NZBHYDRA_PASSWORD',
-  'EASYNEWS_ENABLED', 'EASYNEWS_USERNAME', 'EASYNEWS_PASSWORD',
   'PROXY_MODE', 'PROXY_URL',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',
@@ -212,10 +202,8 @@ if (active.length > 0) {
   const prowSec = configData.prowlarrTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
   const hydraEnabled = configData.nzbhydraTimeoutEnabled ?? true;
   const hydraSec = configData.nzbhydraTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
-  const enEnabled = configData.easynewsTimeoutEnabled ?? true;
-  const enSec = configData.easynewsTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
   const fmt = (on: boolean, s: number) => on ? `${s}s` : 'disabled';
-  console.log(`⏱️  Search timeouts — Prowlarr: ${fmt(prowEnabled, prowSec)}, NZBHydra: ${fmt(hydraEnabled, hydraSec)}, EasyNews: ${fmt(enEnabled, enSec)} (Newznab: per-indexer, default ${DEFAULT_INDEXER_TIMEOUT_SECONDS}s, max 45s)`);
+  console.log(`⏱️  Search timeouts — Prowlarr: ${fmt(prowEnabled, prowSec)}, NZBHydra: ${fmt(hydraEnabled, hydraSec)} (Newznab: per-indexer, default ${DEFAULT_INDEXER_TIMEOUT_SECONDS}s, max 45s)`);
   const searchTimeoutRaw = process.env.SEARCH_TIMEOUT;
   if (searchTimeoutRaw && Number.isFinite(parseInt(searchTimeoutRaw, 10))) {
     const clamped = Math.max(1, Math.min(45, parseInt(searchTimeoutRaw, 10)));

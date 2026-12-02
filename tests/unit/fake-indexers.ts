@@ -45,14 +45,13 @@ export async function quiet<T>(fn: () => Promise<T>): Promise<T> {
   return out as T;
 }
 
-const saved = { indexManager: configData.indexManager, indexers: configData.indexers, searchConfig: configData.searchConfig, devDiagnostics: configData.devDiagnostics, easynewsEnabled: configData.easynewsEnabled };
+const saved = { indexManager: configData.indexManager, indexers: configData.indexers, searchConfig: configData.searchConfig, devDiagnostics: configData.devDiagnostics };
 after(() => Object.assign(configData, saved));
-/** The settings every Kaiju Search test starts from: Newznab, no title lookup keys, no EasyNews (the search switches are fixed, #335). */
+/** The settings every Kaiju Search test starts from: Newznab, no title lookup keys (the search switches are fixed, #335). */
 export function plainSettings(): void {
   configData.indexManager = 'newznab';
   configData.searchConfig = {};
   configData.devDiagnostics = false;
-  configData.easynewsEnabled = false;
 }
 
 /** Two indexers, NinjaCentral first (the owner's order), each asked by name only; `slugDelayMs` makes DrunkenSlug

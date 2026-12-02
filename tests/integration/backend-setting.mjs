@@ -96,7 +96,7 @@ try {
   });
 
   // Spec #323 "Settings API: it holds the reduced settings shape"; review round: it still sent the browser the hidden
-  // Prowlarr, NZBHydra, EasyNews and AltMount credentials and the old card order.
+  // Prowlarr, NZBHydra and AltMount credentials and the old card order.
   await check('the config the UI reads holds only what the pages show: the Results settings and the Head start', async () => {
     const { json } = await call('GET', '/api/config');
     assert.deepEqual(Object.keys(json).sort(), ['entryStyle', 'filters', 'headStartDownloads', 'play']);
@@ -192,7 +192,7 @@ try {
     const { buildStreams } = await import(root + '/dist/addon/streamBuilder.js');
     const result = { title: 'Synthetic.Movie.2026.1080p.WEB-DL.x264-KF', link: 'http://indexer.example/nzb/1', indexerName: 'Direct', size: 2e9 };
     const built = requestContext.run({ baseUrl: 'http://kf.example', pathPrefix: '', manifestKey: 'm' },
-      () => buildStreams({ allResults: [result], healthResults: new Map(), play: { sessionKey: 'sk-332', type: 'movie' }, now: Date.now() }));
+      () => buildStreams({ allResults: [result], play: { sessionKey: 'sk-332', type: 'movie' }, now: Date.now() }));
     assert.equal(built.streams.length, 2, 'the Play entry above the one list entry');
     assert.match(new URL(built.streams[0].url).pathname, /\/play\/stream\/play-entry$/, 'the first entry is the Play entry');
     assert.ok(built.fallbackGroupId, 'a list entry that fails walks on down the list');

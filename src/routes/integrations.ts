@@ -1,9 +1,8 @@
 /**
- * Integration routes — Prowlarr & NZBHydra sync; EasyNews test
+ * Integration routes — Prowlarr & NZBHydra sync
  *
  * Prowlarr:  POST /api/prowlarr/sync
  * NZBHydra:  POST /api/nzbhydra/sync
- * EasyNews:  POST /api/easynews/test
  * Synced indexer management (shared by Prowlarr & NZBHydra):
  *   PUT  /api/synced-indexers/:id
  *   PUT  /api/synced-indexers
@@ -15,7 +14,6 @@ import axios from 'axios';
 import type { Config, IndexerCaps, SyncedIndexer } from '../types.js';
 import { capsOfReply } from '../parsers/newznabClient.js';
 import { CAPS_VERSION } from '../config/capsMigration.js';
-import { userAgent } from '../userAgent.js';
 
 interface IntegrationDeps {
   config: Config;
@@ -213,39 +211,6 @@ export function createIntegrationRoutes(deps: IntegrationDeps): Router {
       res.json({ indexers: synced, total: indexerList.length });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
-    }
-  });
-
-  // === EasyNews Integration ===
-
-  router.post('/easynews/test', async (req, res) => {
-    try {
-      const username = req.body.username ?? config.easynewsUsername;
-      const password = req.body.password ?? config.easynewsPassword;
-      if (!username || !password) {
-        return res.status(400).json({ success: false, message: 'EasyNews username and password are required' });
-      }
-
-      // Just verify credentials with an authenticated request — no search performed
-      const authHeader = 'Basic ' + Buffer.from(`${username}:${password}`).toString('base64');
-      const ua = userAgent();
-      const response = await axios.get('https://members.easynews.com/', {
-        headers: {
-          Authorization: authHeader,
-          'User-Agent': ua,
-        },
-        timeout: 15000,
-        maxRedirects: 5,
-      });
-
-      // If we got here without a 401, credentials are valid
-      res.json({ success: true, message: 'Authenticated successfully' });
-    } catch (error: any) {
-      if (error.response?.status === 401) {
-        res.status(502).json({ success: false, message: 'Authentication failed \u2014 check your username and password' });
-      } else {
-        res.status(500).json({ success: false, message: error.message });
-      }
     }
   });
 

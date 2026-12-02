@@ -60,13 +60,13 @@ export interface IndexerCaps {
 // Default timeout for indexer search requests (seconds). 15s balances
 // responsiveness on fast networks with headroom for slower indexers;
 // users can raise the per-indexer value (max 45s) or the top-level
-// Prowlarr/NZBHydra/EasyNews override.
+// Prowlarr/NZBHydra override.
 export const DEFAULT_INDEXER_TIMEOUT_SECONDS = 15;
 
 // Raw result origin discriminator.
-export type ResultOrigin = 'indexer' | 'easynews';
+export type ResultOrigin = 'indexer';
 
-// Shape used by dedup, sort, score, and stream-builder. Indexer/EasyNews searchers
+// Shape used by dedup, sort, score, and stream-builder. The indexer searchers
 // return loosely-typed objects today; this interface documents the contract.
 export interface RawResult {
   origin: ResultOrigin;
@@ -86,7 +86,6 @@ export interface RawResult {
   language?: string;
   isSeasonPack?: boolean;
   duration?: string;
-  easynewsMeta?: any;
 }
 
 // The title lookups' keys. The search switches that sat beside them are fixed (config/searchSwitches.ts, #335).
@@ -129,16 +128,6 @@ export interface Config {
   altmountApiKey?: string;
   altmountCategory: string;                   // Accessor default 'kaijuflow'
   altmountPrepareTimeout: number;             // Seconds, accessor default 300; env only (ALTMOUNT_PREPARE_TIMEOUT, #332)
-  easynewsEnabled?: boolean;
-  easynewsUsername?: string;
-  easynewsPassword?: string;
-  easynewsPagination?: boolean;  // Enable paginated search (default false)
-  easynewsMaxPages?: number;     // Additional pages when pagination enabled (1-10, default 3)
-  // Accessor applies defaults — always defined at runtime.
-  easynewsTimeoutEnabled: boolean;
-  easynewsTimeout: number;
-  easynewsMode?: 'ddl' | 'nzb'; // DDL = direct download/stream, NZB = send to download client
-  easynewsHealthCheck?: boolean; // Include EasyNews NZB results in health checks (default true)
   searchTimeoutOverride?: number; // SEARCH_TIMEOUT env var override (seconds, 1-120)
 }
 
@@ -263,15 +252,6 @@ export interface NZBSearchResult {
     grabs?: string;     // How many times downloaded
     files?: string;     // Number of files
   };
-  duration?: number;                   // Duration in seconds (EasyNews, or from Newznab runtime attribute)
+  duration?: number;                   // Duration in seconds, when a searcher gives one (none does today; Search Flow's runtime proof reads it)
   searchExitIp?: string;               // Proxy exit IP at search time. Used by verifyProxyCircuit to detect search/grab IP mismatch. In-memory only, never persisted.
-  easynewsMeta?: {      // EasyNews direct download metadata (only present for EasyNews results)
-    hash: string;
-    filename: string;
-    ext: string;
-    dlFarm: string;
-    dlPort: string;
-    downURL: string;
-    sig?: string;        // Signature required for NZB download via dl-nzb API
-  };
 }
