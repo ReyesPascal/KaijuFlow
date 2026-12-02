@@ -61,12 +61,25 @@ def need(titles, download_per_title=NEED_PER_TITLE['download']):
 
 # --------------------------------------------------------------------------- the right title
 
+def _plain(text):
+    """A name as lower-case ASCII, accents and apostrophes gone, `&` read as `and`: what `words` splits."""
+    text = unicodedata.normalize('NFKD', str(text or '')).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r"['’`]", '', text).replace('&', ' and ')
+
+
 def words(text):
     """A name as lower-case words, accents, apostrophes and punctuation gone, `&` read as `and`:
     "Amélie's.Café.&.Bar.2001" -> ['amelies', 'cafe', 'and', 'bar', '2001']."""
-    text = unicodedata.normalize('NFKD', str(text or '')).encode('ascii', 'ignore').decode().lower()
-    text = re.sub(r"['’`]", '', text).replace('&', ' and ')
-    return re.findall(r'[a-z0-9]+', text)
+    return re.findall(r'[a-z0-9]+', _plain(text))
+
+
+def _gaps(text):
+    """What stands before each of `words(text)`: the punctuation and spaces since the word before it."""
+    s, end, out = _plain(text), 0, []
+    for m in re.finditer(r'[a-z0-9]+', s):
+        out.append(s[end:m.start()])
+        end = m.end()
+    return out
 
 
 def _holds(hay, needle):
@@ -131,6 +144,29 @@ def _after(rel, name):
     return [i + n for i in range(len(rel) - n + 1) if n and rel[i:i + n] == name]
 
 
+AKAS = ([], ['aka'], ['a', 'k', 'a'])  # what may join two of a title's names
+
+
+def _holds_at(hay, needle, i):
+    """Whether the words `needle` stand in `hay` from word i."""
+    return bool(needle) and i >= 0 and hay[i:i + len(needle)] == needle
+
+
+def _starts_own(rel, gap, i, names):
+    """Whether a name that starts at release word i starts a name of its own, not the end of a longer one (#417:
+    `Call.Me.by.Your.Name.2017` is not Your Name, `Taxi.Whats.Your.Name.2016` neither). It does when it is the first
+    word, comes after a bracket or quote (`[pcela] Your Name.`, `}Akira`), after a dash with a space beside it (`req 96401
+    - Pushing.Daisies`), after a one-word group tag joined by a dash (`MegaMTBB-Kimi no Na wa`, `4kdvs-the.hitcher`), or
+    after another of the title's names, with or without `aka` (`Kimi.no.na.wa.aka.Your.Name`, `A.K.A`,
+    `Thief.Der.Einzelgaenger`), that name starting its own."""
+    if i == 0 or re.search(r'[\[\](){}"]|\s-|-\s', gap[i]) or (i == 1 and '-' in gap[i]):
+        return True
+    return any((not aka or _holds_at(rel, aka, i - len(aka)))
+               and any(_holds_at(rel, n, i - len(aka) - len(n)) and _starts_own(rel, gap, i - len(aka) - len(n), names)
+                       for n in names)
+               for aka in AKAS)
+
+
 def _year(word):
     return int(word) if re.fullmatch(r'(19|20)\d\d', word or '') else None
 
@@ -165,7 +201,8 @@ def right_title(release, title, names=()):
     [type, id, label, kind, date]; `names` are other names of it (TMDB's original and alternative titles), tried when the
     label's name does not fit.
 
-    A film's name is followed by a year within one of its release year (releases are dated by their own release), past
+    The name starts a name of its own, not the end of a longer one (`_starts_own`, #417: `Call.Me.by.Your.Name.2017`
+    is not Your Name). A film's name is followed by a year within one of its release year (releases are dated by their own release), past
     only edition, language and video tags (FILM_TAGS), so a sequel or a longer film around it does not count. An episode's
     show name is followed by its marker, past only show tags, years and TVDB numbers (SHOW_TAGS); the marker
     is its episode (S01E02, 1x02, in a range S01E01-E03), or its season when the release is a season pack (KaijuFlow picks
@@ -177,9 +214,14 @@ def right_title(release, title, names=()):
     name = m.group(1) if m else label
     tried = [name, *names]
     tried += [n.translate(UMLAUTS) for n in tried if n.translate(UMLAUTS) != n]  # Einzelgänger as released: Einzelgaenger
-    spots = [j for n in tried for j in _after(rel, words(n))]
-    if not spots:
+    names = [words(n) for n in tried]
+    found = [(j, n) for n in names for j in _after(rel, n)]
+    if not found:
         return False, f'the name "{name}" is not in it'
+    gap = _gaps(release)
+    spots = [j for j, n in found if _starts_own(rel, gap, j - len(n), names)]
+    if not spots:
+        return False, f'the name "{name}" is part of a longer name'
     if title_type == 'movie':
         year = int(date[:4]) if re.match(r'\d{4}', date or '') else None
         years = [y for y in (_film_year(rel, j) for j in spots) if y]
