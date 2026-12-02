@@ -56,3 +56,9 @@ Order agreed with the owner: candidate 2 is the foundation; candidate 3 is grill
 Side notes from the session (not decisions): a Casebook status for an entry whose code is gone (e.g. `several-sources-prepared`, Auto-queue deleted in #226) was offered as a ticket; the native-audio-with-English-subs default was offered for `docs/kaijuflow/ideas/` (subtitles are often not in the release name: needs the file's track list).
 
 23. **Glazed becomes Wrong flavor** (owner: "Wrong flavor", after "salted" read like a ruined bake): a Source of the wrong title marked sure; it may play perfectly, it is just not what was asked for. Spelled as the owner wrote it.
+17. **Tickets and the pull request** (owner: yes): as listed above.
+18. **The check's judge decides wrong flavor, and is named Nigella** (owner: yes; after Nigella Lawson): Hollywood lists each recipe's sure Sources, Nigella marks the wrong titles. She grows only by proven cases added through review: the shared table of release names and the allowed words.
+20. **Hollywood's scores** (owner: yes): in the private notes repo beside the check folders (the KaijuFlow repo is public), one scoreboard per dish, never overwritten (a rescore adds), each score naming the KaijuFlow version and Nigella's table version; the first thing #427 builds.
+21. **Player becomes Platter** (owner: yes): the app a viewer watches in (Stremio, or another that speaks its addon protocol); "Stremio" only for Stremio's own behaviour.
+22. **Soup becomes Dish** (owner: yes); **Dash becomes the salt word** (owner: "I don't like layer. Let's change it to salted"; Seasoning was turned down for colliding with a TV season): its exact form asked in the next question.
+24. **Rename now** (owner: "why not"): GLOSSARY on this branch, spec #425 and its tickets with answer 17, a dated note on ADR 0012, a small ticket for the brain tools ("soup" in 4 files).
