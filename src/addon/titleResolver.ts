@@ -411,14 +411,8 @@ export async function resolveTitle(
     // Normal case: Cinemeta differs from resolved, keep it as fallback
     additionalTitles = [cinemetaTitle];
   }
-  // When force-English replaced a non-English TVDB title, append the original
-  // native-language form as an additional alt. parallelAlternateTitleSearch then
-  // fans English + native concurrently; sequential alt-title retry uses native
-  // on zero-result fallback. nativeTitle is only set when an actual substitution
-  // occurred, so the !== title guard is sufficient (no normalize dedup needed).
-  if (tvdbNativeTitle && tvdbNativeTitle !== title) {
-    additionalTitles = additionalTitles ? [...additionalTitles, tvdbNativeTitle] : [tvdbNativeTitle];
-  }
+  // When force-English replaced a non-English TVDB title, the native-language name is never asked (rules.md "Names
+  // are searched in Latin letters only"): it is only Search Flow's proof, among the known names below.
   if (resolvedTitle && resolvedTitle !== cinemetaTitle && title === resolvedTitle) {
     if (isAnime && additionalTitles?.length) {
       console.log(`🎯 Anime search titles: "${resolvedTitle}" + "${cinemetaTitle}"`);
@@ -476,7 +470,7 @@ export async function resolveTitle(
   // Search Flow's extra proof (#286): every other name TVDB and TMDB give the title, beside the names searched by.
   const searched = new Set([title, ...(additionalTitles ?? []), ...(searchAliases ?? [])]);
   const known = [...(tvdbAliases ?? []), ...(type === 'movie' ? tmdb?.alternativeTitles ?? [] : [])];
-  const knownNames: string[] = [...new Set(known)].filter(n => n && !searched.has(n));
+  const knownNames: string[] = [...new Set([...known, ...(tvdbNativeTitle ? [tvdbNativeTitle] : [])])].filter(n => n && !searched.has(n));
 
   // Where each other name came from (#380): the first place that gave it.
   const nameOrigins: Record<string, NameFrom> = {};
