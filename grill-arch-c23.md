@@ -149,3 +149,10 @@ Started from Q39 with `/mattpocock-skills:grill-with-docs`. Facts: `~/kaijuflow-
 - **Q39.3 Sure before maybe stays** (owner: "3 yes"): health ranking reorders within the sure Sources, then within the maybes.
 - **Q39.4 Health reorders only within the same resolution** (owner: "for a a", read as Q4 (a)).
 - **Q39.5 Fixed rules measured in dev, shipped through a reviewed PR; no learning on the viewer's machine** (owner: "for a a", read as Q5 (a)).
+
+### Round 2
+
+- **Q39.6 Quick means seconds from a Source's grab to its video**, measured per Source in the check folders (owner: "6 yes").
+- **Q39.7 Most likely not dead goes first; quick breaks ties** (owner: "the one that they think is going to be the most likely to not be dead should be the first, right? That's the whole point of this app"). Replaces the recommended single expected-seconds score.
+- **Q39.8 Ranking applies to Pulse Hunt and its Head start** (owner: "Yeah, I agree"); a clicked entry that fails hunts on in list order. The owner asked what a click does to the Head start and what a failed click shows: answered from the code in round 3.
+- **Q39.9 Inside a resolution band, nothing outranks likely dead** (owner: "if it's likely dead, then nothing outranks that. Just because it's got a different codec or something that's popular or better").
