@@ -64,6 +64,7 @@ import peaks  # noqa: E402
 import pool  # noqa: E402
 import quickcheck  # noqa: E402
 import retired  # noqa: E402
+import searches  # noqa: E402
 import searchrecord  # noqa: E402
 import testbed  # noqa: E402
 from common import DEFAULT_TEST_DIR  # noqa: E402
@@ -1471,6 +1472,7 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
             'altmount_pool': altmount_pool,
             'steps': quickcheck.visit_steps(steps, vid, since), 'found': quickcheck.found_by_indexer(steps, vid, since),
             'ways': quickcheck.found_by_way(steps, vid, since), 'unread_steps': unread,
+            'sure_sources': searches.title_sources(steps, vid, since),  # #420: distinct sure Sources, every way
             'imports': [i for i in br.altmount_imports(be_text) if lo <= br.parse_ts(i['start']) <= hi],
             'limit': br.limit_event(kf_text + '\n' + be_text, cfg['indexers'])}
 
@@ -1741,6 +1743,8 @@ def write_check_ending(cfg, io, check, started, logbuf):
         check['kept'] = searchrecord.keep(check, io, lambda i: br.parse_step_lines(plays[i]['kf_text']) if i < len(plays) else [])
     except Exception as e:  # noqa: BLE001  (the check's report and verdict come first)
         check['kept'], check['kept_error'] = None, br.scrub_text(f'{type(e).__name__}: {e}')
+    # each title's queries (#420): from the request log just kept, else the stand-in's log and the store, still open
+    searches.add_queries(check['visits'], run_dir, [io.check_answers()])
     try:  # Diagnosis runs by itself on a check with a failure (#283), the live read-only Clues first (#284); its report
         # section says if it could not
         # a proved KaijuFlow cause files its fix ticket, unless the check is a dry run (#288)
