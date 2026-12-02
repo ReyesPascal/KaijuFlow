@@ -54,3 +54,5 @@ Order agreed with the owner: candidate 2 is the foundation; candidate 3 is grill
 19. **"Player" is the glossary word:** an app that asks KaijuFlow for a title's list and plays its Streams (Stremio, or another app that speaks its addon protocol); "Stremio" only where Stremio's own behaviour is meant.
 
 Side notes from the session (not decisions): a Casebook status for an entry whose code is gone (e.g. `several-sources-prepared`, Auto-queue deleted in #226) was offered as a ticket; the native-audio-with-English-subs default was offered for `docs/kaijuflow/ideas/` (subtitles are often not in the release name: needs the file's track list).
+
+23. **Glazed becomes Wrong flavor** (owner: "Wrong flavor", after "salted" read like a ruined bake): a Source of the wrong title marked sure; it may play perfectly, it is just not what was asked for. Spelled as the owner wrote it.
