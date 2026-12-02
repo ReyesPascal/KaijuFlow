@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import threading
+import unicodedata
 import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
@@ -431,21 +432,25 @@ class CheckPassedEpisodeNotInPackTest(unittest.TestCase):
     def test_a_pack_of_other_episodes_answers_no(self):  # the case #346's pass rule refuses
         got = self.ask(SOUL_MATE, BLOOM)
         self.assertEqual(got['answer'], 'no', got['facts'])
-        self.assertTrue(got['facts'][-1].startswith('8 files naming S01E01 to S01E08: a pack of other episodes'), got['facts'])
+        self.assertTrue(got['facts'][-1].startswith('8 files: No file of the pack is S01E71: its files name S01E01 to S01E08; '
+                                                    'a pack of other episodes'), got['facts'])
 
     def test_a_source_the_check_did_not_pass_answers_no(self):
         got = self.ask(STAR_WARS_ONE_FILE, 'Not.A.Source.Of.This.Play')
         self.assertEqual(got['answer'], 'no', got['facts'])
 
-    def test_the_port_reads_names_as_altmount_v040_does(self):
-        for name, season, episode, want in (
-                ('Show.S01E01-E10.mkv', 1, 4, False), ('Show.S01E01-E10.mkv', 1, 10, True),
-                ('Show.S01E01E02.mkv', 1, 2, True), ('Show.4x07.mkv', 4, 7, True),
-                ('Show.DD5.1x264.mkv', 1, 264, True),  # as altMountReadsEpisode reads a codec tag too
-                ('Show Season 4 Episode 7.mkv', 4, 7, True), ('The.Wire.S0407.mkv', 4, 7, False),
-                ('Rent-a-Girlfriend - NCOP (BD Remux 1080p FLAC).mkv', 1, 41, False)):
-            with self.subTest(name=name, episode=episode):
-                self.assertEqual(clues.altmount_reads_episode(name, season, episode), want)
+    def test_the_answer_is_kaijuflows_own_pass_rule_run_not_a_copy(self):  # ADR 0015
+        import kaijuflow_code
+        ran, real = [], kaijuflow_code.call
+
+        def recorded(module, function, calls):
+            ran.append((module, function))
+            return real(module, function, calls)
+        with mock.patch.object(kaijuflow_code, 'call', recorded):
+            self.assertEqual(self.ask(SOUL_MATE, BLOOM)['answer'], 'no')
+        self.assertEqual(sorted(set(ran)), [('health/altmountPassRule', 'altMountReadsEpisode'),
+                                            ('health/altmountPassRule', 'whyPackLacksEpisode')])
+        self.assertFalse(hasattr(clues, 'altmount_reads_episode') or hasattr(clues, 'altmount_episodes'))
 
 
 class YencTest(unittest.TestCase):
@@ -837,6 +842,83 @@ class YearlessMatchTest(unittest.TestCase):
         ev, f = made_play(self, 'Film Name', lines, [('nc', 'api ' + q, rss())])  # DrunkenSlug's answer not kept
         got = asked(ev, f, {'nc': rss('Film.Name.1080p.WEB-DL-GRP'), 'ds': rss()})
         self.assertEqual(got['answer'], 'yes', got['facts'])
+
+
+def made_episode_play(case, label, imdb, other_names, lines, kept=()):
+    """An evidence folder of an episode's play that had nothing to play: KaijuFlow's search line naming the title's
+    other names (`other_names`, as the title lookup tagged them), its stand-in `lines` and `kept` answers."""
+    ev, failure = made_play(case, label, lines, kept)
+    m = re.match(r'^(.*) S(\d+)E(\d+)$', label)
+    meta = dict(ev.meta, title=['series', f'{imdb}:{int(m.group(2))}:{int(m.group(3))}', label, 'popular-episode', None])
+    with open(os.path.join(ev.folder, 'evidence.json'), 'w') as f:
+        json.dump(meta, f)
+    with open(os.path.join(ev.folder, 'steps.jsonl'), 'w') as f:
+        f.write(json.dumps({'step': 'search', 'ms': 0, 'ok': True, 'ref': f'{imdb}:1:2', 'title': m.group(1),
+                            'other_names': other_names, 'at_once': False}) + '\n')
+    ev = evidence.read(ev.folder)
+    return ev, diagnosis.failures(ev)[0]
+
+
+NATIVE = '주간 합창'  # TVDB's native name of a show KaijuFlow asks by its English one (rules.md, Latin only)
+CHORUS = [{'name': NATIVE, 'from': 'native', 'ask': 'proof'}]
+
+
+def asked_native(ev, failure, answers, seen=None):
+    """The Clue posted-under-native-name on a made play, each indexer answering from `answers` {slug: body}."""
+    def search(slug, params):
+        if seen is not None:
+            seen.append((slug, params))
+        return (200, answers[slug]) if slug in answers else None
+    return clues.run_live_search('posted-under-native-name', ev, failure, search)
+
+
+class PostedUnderNativeNameTest(unittest.TestCase):
+    """#477: a title KaijuFlow never asks by its native name (rules.md "Names are searched in Latin letters only") is
+    searched live by it, composed, on the indexers its play asked; yes when that finds a release of the right title and
+    episode the play's own searches did not, no when it finds nothing or only wrong ones."""
+    Q = 'cat=5000&extended=1&q=KaijuFlow Weekly Chorus S01E02&t=search'
+
+    def play(self, other_names=CHORUS):
+        return made_episode_play(self, 'KaijuFlow Weekly Chorus S01E02', 'tt0412001', other_names,
+                                 [record('nc', self.Q)], [('nc', 'api ' + self.Q, rss())])
+
+    def test_a_release_of_the_episode_posted_under_the_native_name_is_yes(self):
+        ev, f = self.play()
+        seen = []
+        got = asked_native(ev, f, {'nc': rss(f'{NATIVE}.S01E02.1080p.WEB-DL.AAC2.0.H.264-KFKR', category='5040')}, seen)
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertEqual(seen, [('nc', {'t': 'search', 'q': NATIVE, 'extended': '1', 'limit': '100'})])
+        self.assertIn(f'nc: {NATIVE}.S01E02.1080p.WEB-DL.AAC2.0.H.264-KFKR (category Movies, 5040; 1.0 GB)', got['facts'])
+
+    def test_the_native_name_is_sent_composed(self):
+        ev, f = self.play([{'name': unicodedata.normalize('NFD', NATIVE), 'from': 'native', 'ask': 'proof'}])
+        seen = []
+        asked_native(ev, f, {'nc': rss()}, seen)
+        self.assertEqual(seen[0][1]['q'], NATIVE)
+
+    def test_only_other_episodes_or_other_shows_is_no(self):
+        ev, f = self.play()
+        junk = rss(f'{NATIVE}.S01E03.1080p.WEB-DL-KFKR', f'{NATIVE} 2.S01E02.1080p.WEB-DL-KFKR', 'E02', 'Other.Show.S01E02-X')
+        got = asked_native(ev, f, {'nc': junk})
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_an_empty_answer_is_no(self):
+        ev, f = self.play()
+        got = asked_native(ev, f, {'nc': rss()})
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_a_release_the_plays_own_search_found_is_not_counted(self):
+        right = f'{NATIVE}.S01E02.1080p.WEB-DL-KFKR'
+        ev, f = made_episode_play(self, 'KaijuFlow Weekly Chorus S01E02', 'tt0412001', CHORUS,
+                                  [record('nc', self.Q)], [('nc', 'api ' + self.Q, rss(right))])
+        got = asked_native(ev, f, {'nc': rss(right)})
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_a_title_with_no_native_name_is_not_searched(self):
+        ev, f = self.play([{'name': 'Chorus Weekly', 'from': 'tvdb', 'ask': 'proof'}])
+        seen = []
+        got = asked_native(ev, f, {'nc': rss()}, seen)
+        self.assertEqual((got['answer'], seen), ('no', []), got['facts'])
 
 
 class LiveSearchAfterACheckTest(unittest.TestCase):

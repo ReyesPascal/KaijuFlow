@@ -18,7 +18,7 @@ async function wholeSearch(ctx: SearchContext) {
   return answer.late ? await answer.late : answer;
 }
 
-const girlfriends: SearchContext = { type: 'series', imdbId: 'tt0247102', title: 'Girlfriends', year: '2000', season: 4, episode: 4, isAnime: false, additionalTitles: [] };
+const girlfriends: SearchContext = { type: 'series', imdbId: 'tt0247102', title: 'Girlfriends', year: '2000', season: 4, episode: 4, isAnime: false };
 const SQUALOR = 'Girlfriends.S04E04.You.Aint.Gotta.Go.Home.But.You.Know.the.Rest.WEB-DL.DDP2.0.H.264-squalor';
 const REGRET = 'Girlfriends.S04E04.720p.HDTV.x264-REGRET';
 

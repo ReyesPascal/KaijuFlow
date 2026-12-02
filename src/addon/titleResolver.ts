@@ -12,7 +12,7 @@ import NodeCache from 'node-cache';
 import { resolveTitleFromTmdb, resolveTvAlternativeTitlesFromTmdb, resolveTitleFromTvdb, resolveEpisodeCountFromTvdb, resolveEpisodeCountFromTvdbId, resolveRuntimeFromTmdb, getCachedPremiereYear, getCachedAlternativeTitles, detectRemake, fetchTvdbRecordById } from '../idResolver.js';
 import { isStylizedTitle } from '../parsers/titleMatching.js';
 import { isAnimeByImdbId, lookupByImdbId, lookupByTvdbId, getKitsuImdbEntries, getManamiByMalId, getManamiByKitsuId } from '../anime/animeDatabase.js';
-import { rankOtherNames, rankForeignNames, isReleaseName, type OtherName } from '../anime/otherNames.js';
+import { rankOtherNames, rankForeignNames, isReleaseName, inLatinLetters, noOtherNames, type OtherName, type OtherNames, type NameAsk } from '../anime/otherNames.js';
 import { anilistSeason, type AnilistEntry } from '../anime/anilist.js';
 import { seasonEntry } from '../anime/animeNumbering.js';
 import type { NameFrom } from './kaijuSearch.js';
@@ -37,18 +37,10 @@ export interface ResolvedTitleInfo {
   absoluteEpisodeNumber?: number;
   /** Cumulative episode count across prior aired seasons from TVDB (excludes S0 specials). Tier-2 source when canonical isn't set. */
   tvdbPriorSeasonsCount?: number;
-  /** Additional title variants for text search (e.g. Cinemeta title when different from resolved) */
-  additionalTitles?: string[];
-  /** Where each other name searched by (`additionalTitles`, `searchAliases`) came from: what found a Source names it
-   *  (#380, Kaiju Search's FoundBy). The names not searched by (`knownNames`) too: Search memory keeps one a played
-   *  release is named by with its origin (#387). */
-  nameOrigins?: Record<string, NameFrom>;
-  /** An anime's later season or cour as AniList names it (#385): its entry's romaji and the episode in it, asked in that
-   *  numbering ("Sousou no Frieren 2nd Season 05"). */
-  anilistSeason?: { name: string; episode: number };
-  /** Whether Kaiju Search asks by the other names (`additionalTitles`) from the start, beside the main name, rather than
-   *  only when the main name finds nothing: a foreign title's TMDB names (#386). An anime's always are. */
-  askOtherNames?: boolean;
+  /** The title's Other names (GLOSSARY; spec #369, "Its result grows"): one ordered list, each name tagged with where
+   *  it came from (what found a Source names it, #380; Search memory keeps it with the name, #387) and how Kaiju Search
+   *  asks by it, and beside it whether they are asked at once and an anime's later season as AniList names it (#385). */
+  otherNames: OtherNames;
   /** Whether this content is detected as anime (Animation + Japan) */
   isAnime: boolean;
   /** Estimated runtime in seconds (from TMDB/TVDB/Cinemeta) for bitrate estimation */
@@ -59,11 +51,6 @@ export interface ResolvedTitleInfo {
   hasRemake?: boolean;
   /** Year extracted from parenthetical suffix in resolved title, e.g. "2003" from "Show (2003)" */
   titleYear?: string;
-  /** English aliases from TVDB whose normalized form is a strict substring of the resolved title and substantially shorter (< 70% length). Used as a zero-result UTS fallback for shows whose release groups publish under a shortened name. */
-  searchAliases?: string[];
-  /** Other TMDB/TVDB names of the title the search does not ask by: TVDB's aliases and TMDB's alternative titles of a
-   *  film. A release that fits one is kept and sure (Search Flow's extra proof, #286). */
-  knownNames?: string[];
   /** Air date of the targeted episode in `YYYY-MM-DD` form, when TVDB has it. Used by the alias fallback to send date-formatted queries (e.g. `Jimmy Fallon 2024.05.21`) for shows whose releases are dated rather than season/episode-numbered. */
   episodeAired?: string;
   /** When a source of this lookup missed its limit (#382): resolves once each has answered or failed, true when one
@@ -77,8 +64,31 @@ const LOOKUP_LIMIT_MS = 2000;
 
 /** Answers that came after their limit, kept for the title's next request (24 h, as the lookups' own caches). */
 const lateAnswers = new NodeCache({ stdTTL: 86400, useClones: false });
+/** One source's ask still running: its answer, and whether it came after its limit (kept then for the next request). */
+interface Running<T> { answer: Promise<T | undefined>; late: boolean }
 /** The asks still running, so a request that comes meanwhile joins one rather than asking again. */
-const running = new Map<string, { answer: Promise<unknown>; late: boolean }>();
+const running = new Map<string, Running<unknown>>();
+
+/** Start asking one source (`id` is `<source>:<key>`), kept in `running` until it answers; a failure is no answer, and
+ *  an answer that came late is kept for the title's next request. */
+function startAsk<T>(source: string, key: string, id: string, ask: () => Promise<T | null | undefined>): Running<T> {
+  const started: Running<T> = {
+    answer: ask().then(v => v ?? undefined, (error: Error) => {
+      console.warn(`⚠️  Title lookup: ${source} failed for ${key}: ${error?.message ?? error}`);
+      return undefined;
+    }),
+    late: false,
+  };
+  running.set(id, started);
+  void started.answer.then(v => {
+    running.delete(id);
+    if (started.late && v !== undefined) {
+      lateAnswers.set(id, v);
+      console.log(`⏱️  Title lookup: ${source} answered late for ${key}; kept for the title's next request`);
+    }
+  });
+  return started;
+}
 
 /** The sources of one title lookup that missed their limit (#382), and each one's answer: true when it brought facts. */
 interface Missed { sources: Set<string>; answers: Promise<boolean>[] }
@@ -95,26 +105,8 @@ async function askSource<T>(source: string, key: string, deadline: number, ask: 
     console.log(`⏱️  Title lookup: ${source}'s late answer for ${key} used`);
     return kept;
   }
-  let ask_ = running.get(id) as { answer: Promise<T | undefined>; late: boolean } | undefined;
-  if (!ask_) {
-    const entry: { answer: Promise<T | undefined>; late: boolean } = {
-      answer: ask().then(v => v ?? undefined, (error: Error) => {
-        console.warn(`⚠️  Title lookup: ${source} failed for ${key}: ${error?.message ?? error}`);
-        return undefined;
-      }),
-      late: false,
-    };
-    running.set(id, entry);
-    void entry.answer.then(v => {
-      running.delete(id);
-      if (entry.late && v !== undefined) {
-        lateAnswers.set(id, v);
-        console.log(`⏱️  Title lookup: ${source} answered late for ${key}; kept for the title's next request`);
-      }
-    });
-    ask_ = entry;
-  }
-  const entry = ask_;
+  // The ask already running for this source and key, joined; else a new one.
+  const entry = (running.get(id) as Running<T> | undefined) ?? startAsk(source, key, id, ask);
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise<undefined>(resolve => {
     timer = setTimeout(() => {
@@ -273,7 +265,7 @@ export async function resolveTitle(
     ]);
     if (!record) {
       console.warn(`⚠️  TVDB record not found for tvdb:${tvdbIdHint}`);
-      return { title: '', cinemetaTitle: '', isAnime: false, ...lateFactsOf(missed) };
+      return { title: '', cinemetaTitle: '', isAnime: false, otherNames: noOtherNames(false), ...lateFactsOf(missed) };
     }
     year = record.year;
     resolvedTitle = record.title;
@@ -388,6 +380,17 @@ export async function resolveTitle(
       }
     }
   }
+  // The main name is in Latin letters (rules.md "Names are searched in Latin letters only"): when the best place named
+  // the title only in another script (TVDB with no English translation), the first Latin name a place gives takes its
+  // place, Cinemeta's, then TMDB's; the native one is only Search Flow's proof.
+  if (resolvedTitle && !inLatinLetters(resolvedTitle)) {
+    const places: OtherName[] = [{ name: cinemetaTitle, from: cinemetaFrom }, { name: tmdb?.title ?? '', from: 'tmdb' }];
+    const latin = places.find(n => n.name && inLatinLetters(n.name));
+    console.log(`🔤 Main name "${resolvedTitle}" is not in Latin letters: ${latin ? `"${latin.name}" (${latin.from}) instead` : 'no place gives one'}`);
+    tvdbNativeTitle = tvdbNativeTitle ?? resolvedTitle;
+    resolvedTitle = latin?.name ?? null;
+    resolvedFrom = latin?.from ?? resolvedFrom;
+  }
   // Strip parenthetical year suffix from resolved title (e.g. "Show (2003)" → "Show")
   // TVDB/TMDB add these for disambiguation but release groups don't use them.
   // Same strip applies to the native-language title since the disambiguating
@@ -424,14 +427,8 @@ export async function resolveTitle(
     // Normal case: Cinemeta differs from resolved, keep it as fallback
     additionalTitles = [cinemetaTitle];
   }
-  // When force-English replaced a non-English TVDB title, append the original
-  // native-language form as an additional alt. parallelAlternateTitleSearch then
-  // fans English + native concurrently; sequential alt-title retry uses native
-  // on zero-result fallback. nativeTitle is only set when an actual substitution
-  // occurred, so the !== title guard is sufficient (no normalize dedup needed).
-  if (tvdbNativeTitle && tvdbNativeTitle !== title) {
-    additionalTitles = additionalTitles ? [...additionalTitles, tvdbNativeTitle] : [tvdbNativeTitle];
-  }
+  // When force-English replaced a non-English TVDB title, the native-language name is never asked (rules.md "Names
+  // are searched in Latin letters only"): it is only Search Flow's proof, among the known names below.
   if (resolvedTitle && resolvedTitle !== cinemetaTitle && title === resolvedTitle) {
     if (isAnime && additionalTitles?.length) {
       console.log(`🎯 Anime search titles: "${resolvedTitle}" + "${cinemetaTitle}"`);
@@ -451,16 +448,15 @@ export async function resolveTitle(
   }
 
   // Detect remakes — check if another show shares the same title (for text search filtering). TVDB's search by the
-  // name is asked once the name is known, within a limit of its own (r2-4): what is left of the lookup's 2 s is
-  // nothing once a source answered late. Not waited for when TVDB itself missed its limit in this lookup, so a slow
-  // TVDB costs its 2 s once; its late answer is kept for the title's next request, as every source's.
+  // name is asked once the name is known, within what is left of the lookup's one 2 s (story 12, owner's pick of
+  // 2026-12-02): a slow search costs the list nothing past the limit, and its late answer is kept for the title's next
+  // request, as every source's.
   // Empty/whitespace title can happen when both Cinemeta and TVDB fail to
   // resolve; without the trim guard, detectRemake('') hits TMDB with an empty
   // query and returns a 400.
   // Remake detection is always on (fixed, #336).
-  const tvdbMissed = missed.sources.has('TVDB') || missed.sources.has('TVDB episodes');
   const hasRemake = (type === 'series' && title?.trim())
-    ? await askSource('TVDB remakes', title.toLowerCase(), tvdbMissed ? deadline : Date.now() + LOOKUP_LIMIT_MS, () => detectRemake(title), missed)
+    ? await askSource('TVDB remakes', title.toLowerCase(), deadline, () => detectRemake(title), missed)
     : undefined;
 
   // Step 7: Substring-shortcut alias filter for the zero-result UTS fallback.
@@ -490,7 +486,7 @@ export async function resolveTitle(
   // Search Flow's extra proof (#286): every other name TVDB and TMDB give the title, beside the names searched by.
   const searched = new Set([title, ...(additionalTitles ?? []), ...(searchAliases ?? [])]);
   const known = [...(tvdbAliases ?? []), ...(type === 'movie' ? tmdb?.alternativeTitles ?? [] : [])];
-  const knownNames: string[] = [...new Set(known)].filter(n => n && !searched.has(n));
+  const knownNames: string[] = [...new Set([...known, ...(tvdbNativeTitle ? [tvdbNativeTitle] : [])])].filter(n => n && !searched.has(n));
 
   // Where each other name came from (#380): the first place that gave it.
   const nameOrigins: Record<string, NameFrom> = {};
@@ -504,6 +500,8 @@ export async function resolveTitle(
   // The names not asked by too (Search Flow's proof): Search memory keeps a played release's name with its origin (#387).
   for (const alias of tvdbAliases ?? []) from(alias, 'tvdb');
   if (type === 'movie') for (const alt of tmdb?.alternativeTitles ?? []) from(alt, 'tmdb');
+  // Kept for a foreign title's names before its TMDB names took their place (#386): they stay proof, from where they came.
+  const firstOrigins = { ...nameOrigins };
 
   // An anime is asked by its top 3 other names, the rest only Search Flow's proof (#383): every place's names, TVDB's
   // and TMDB's too. They take the place of the other names above (and of TVDB's native name and aliases, which an
@@ -534,12 +532,12 @@ export async function resolveTitle(
   // A foreign title (TMDB's original language not English: a film, or a show TVDB gave no answer for) is asked by
   // TMDB's original title and alternative titles from the start, within the cap of 3 other names, the rest only Search
   // Flow's proof (#386). They take the place of the other names above, which become proof too.
-  let askOtherNames = false;
+  let foreignAsked = false;
   if (!isAnime && title && tvdbIdHint === undefined && isForeign(tmdb?.original) && (type === 'movie' || !tvdbNames)) {
     const { asked, known } = rankForeignNames(title, tmdb!.original!.title, tmdb!.alternativeTitles ?? []);
     if (asked.length > 0) {
       const before = [...(additionalTitles ?? []), ...(searchAliases ?? [])];
-      askOtherNames = true;
+      foreignAsked = true;
       additionalTitles = asked.map(n => n.name);
       searchAliases = undefined;
       rankedOrigins(nameOrigins, asked, known);
@@ -549,6 +547,15 @@ export async function resolveTitle(
     }
   }
 
+  // The other names in one ordered list, each with where it came from and how it is asked (spec #369).
+  const tagged = (names: string[] | undefined, ask: NameAsk) => (names ?? []).map(name => ({ name, from: nameOrigins[name] ?? firstOrigins[name], ask }));
+  const otherNames: OtherNames = {
+    list: [...tagged(additionalTitles, 'asked'), ...tagged(searchAliases, 'short'), ...tagged(knownNames, 'proof')],
+    atOnce: isAnime || foreignAsked,
+    ...(title && !inLatinLetters(title) ? { nameless: true as const } : {}),
+    ...(isAnime && type === 'series' && anilist?.romaji && anilistAt && anilistAt.before > 0 && isReleaseName(anilist.romaji)
+      ? { anilistSeason: { name: anilist.romaji, episode: anilistAt.episode } } : {}),
+  };
   return {
     title,
     cinemetaTitle,
@@ -559,19 +566,13 @@ export async function resolveTitle(
     priorSeasonsEpisodeCount,
     absoluteEpisodeNumber,
     tvdbPriorSeasonsCount,
-    additionalTitles,
-    ...(Object.keys(nameOrigins).length > 0 ? { nameOrigins } : {}),
-    ...(isAnime && type === 'series' && anilist?.romaji && anilistAt && anilistAt.before > 0 && isReleaseName(anilist.romaji)
-      ? { anilistSeason: { name: anilist.romaji, episode: anilistAt.episode } } : {}),
-    ...(askOtherNames ? { askOtherNames } : {}),
+    otherNames,
     isAnime,
     runtime,
     episodeName,
     hasRemake,
     titleYear,
-    searchAliases,
     episodeAired,
-    ...(knownNames.length > 0 ? { knownNames } : {}),
     ...lateFactsOf(missed),
   };
 }

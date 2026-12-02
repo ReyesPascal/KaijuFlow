@@ -166,6 +166,29 @@ const scenarios = [
     }),
   },
   {
+    // Spec #369, "Its result grows" (fix-up 3 of review 3, spec a1): the title's other names reach Kaiju Search as one
+    // ordered list, each tagged with where it came from and how it is asked (the asked first, then the names only
+    // proof), and whether they are asked at once: an anime's are; a show's Cinemeta name, beside TVDB's, is not.
+    name: 'Kaiju Search receives the title\'s other names as one ordered list, each tagged',
+    run: async w => withTmdb(w, async () => {
+      const { search } = await withSearchLines(w, () => w.list('series', 'tt22248376:1:11'));
+      const anime = search.find(s => s.other_names);
+      assert.ok(anime, `a search line names the other names: ${JSON.stringify(search.map(s => Object.keys(s)))}`);
+      assert.equal(anime.at_once, true, 'an anime\'s other names are asked at once');
+      const asks = anime.other_names.map(n => n.ask);
+      assert.deepEqual(anime.other_names.filter(n => n.ask === 'asked').map(n => [n.name, n.from]),
+        [['Frieren: Beyond Journey\'s End', 'tmdb'], ['Soso no Frieren', 'tmdb'], ['Soso no Furiren', 'tmdb']], JSON.stringify(anime.other_names));
+      assert.deepEqual(asks, [...asks].sort((a, b) => ['asked', 'short', 'proof'].indexOf(a) - ['asked', 'short', 'proof'].indexOf(b)), 'the asked first, the proof last');
+      assert.ok(asks.includes('proof') && anime.other_names.every(n => n.name && n.from), JSON.stringify(anime.other_names));
+      const show = 'tt0382401';
+      w.cinemeta.addShow(show, { name: 'KaijuFlow Fold Harbor', year: '2026', episodes: [{ season: 1, episode: 1 }] });
+      w.tvdb.addShow(show, 'KaijuFlow Fold Harbor Lights', [{ season: 1, episode: 1, aired: '2026-08-01' }]);
+      const plain = (await withTvdb(w, () => withSearchLines(w, () => w.list('series', `${show}:1:1`)))).search.find(s => s.other_names);
+      assert.deepEqual([plain.at_once, plain.other_names], [false, [{ name: 'KaijuFlow Fold Harbor', from: 'cinemeta', ask: 'asked' }]]);
+      return { anime: anime.other_names, plain: plain.other_names };
+    }),
+  },
+  {
     // #383: TMDB's name is an anime's other name too (no longer skipped for anime): with Cinemeta down and no TVDB key,
     // Frieren's English name is TMDB's, and what it finds says so. (Before any scenario asks TVDB of Frieren: its answer is
     // kept.)
@@ -235,27 +258,29 @@ const scenarios = [
     }),
   },
   {
-    // r2-4: remake detection (TVDB's search by the show's name, #336) has its own limit once the name is known, not what
-    // is left of the lookup's 2 s, which is nothing once a source answered late. With Cinemeta answering after its 2 s,
-    // a cold list of a remade show ("KaijuFlow Remake Harbor", 2026, beside a namesake of 1994) still leaves out the
-    // other version's episode.
-    name: 'a remade show\'s cold list leaves out the other version even when a source answered late',
+    // Story 12, owner's pick of 2026-12-02: remake detection (TVDB's search by the show's name, #336) stays inside the
+    // lookup's one 2 s. With Cinemeta answering at 1.8 s and TVDB's search by name slow, the cold list of a remade show
+    // ("KaijuFlow Remake Harbor", 2026, beside a namesake of 1994) does not wait past the limit; the search's late
+    // answer is kept, and the show's next episode leaves out the other version's.
+    name: 'a remade show\'s remake check stays inside the lookup\'s 2 s, and its late answer is kept',
     run: async w => withTvdb(w, async () => {
       const show = 'tt0382301', name = 'KaijuFlow Remake Harbor';
       w.cinemeta.addShow(show, { name, year: '2026', episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
       w.tvdb.addShow(show, name, [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-06-0${e}` })));
       w.tvdb.addNamesake(name, '1994');
-      const ours = 'KaijuFlow.Remake.Harbor.2026.S01E01.1080p.WEB.H264-KFRM1', theirs = 'KaijuFlow.Remake.Harbor.1994.S01E01.1080p.WEB.H264-KFRM2';
-      offerNamed(w, `${name} S01E01`, [ours, theirs]);
-      w.cinemeta.source.hold(2500);
-      let streams, ms;
+      const versions = e => [`KaijuFlow.Remake.Harbor.2026.S01E0${e}.1080p.WEB.H264-KFRM${e}A`, `KaijuFlow.Remake.Harbor.1994.S01E0${e}.1080p.WEB.H264-KFRM${e}B`];
+      for (const e of [1, 2]) offerNamed(w, `${name} S01E0${e}`, versions(e));
+      w.cinemeta.source.hold(1800);
+      w.tvdb.holdSearch(3000);
+      let ms;
       const at = Date.now();
-      try { streams = await w.list('series', `${show}:1:1`); ms = Date.now() - at; } finally { w.cinemeta.source.hold(0); }
-      const listed = streams.map(s => JSON.stringify(s));
-      assert.ok(listed.some(s => s.includes('KFRM1')), `this version's episode is listed: ${JSON.stringify(listed)}`);
-      assert.ok(!listed.some(s => s.includes('KFRM2')), `the 1994 version's episode is left out: ${JSON.stringify(listed)}`);
-      assert.ok(ms < 2 * LIMIT_MS + SEARCH_MS, `the list took ${ms} ms`);
-      return { ms, streams: streams.length };
+      try { await w.list('series', `${show}:1:1`); ms = Date.now() - at; } finally { w.cinemeta.source.hold(0); w.tvdb.holdSearch(0); }
+      assert.ok(ms < LIMIT_MS + SEARCH_MS, `the list took ${ms} ms with TVDB's search by name held 3 s`);
+      await new Promise(r => setTimeout(r, 3000 - (Date.now() - at) + 500)); // the search's late answer
+      const listed = (await w.list('series', `${show}:1:2`)).map(s => JSON.stringify(s));
+      assert.ok(listed.some(s => s.includes('KFRM2A')), `this version's episode is listed: ${JSON.stringify(listed)}`);
+      assert.ok(!listed.some(s => s.includes('KFRM2B')), `the 1994 version's episode is left out: ${JSON.stringify(listed)}`);
+      return { ms, next: listed.length };
     }),
   },
   {
@@ -507,10 +532,11 @@ const scenarios = [
     },
   },
   {
-    // #409: a show whose TVDB name has no Latin letter or digit (Weekly Idol, 주간 아이돌) is asked by that name counted
-    // straight through when nothing else was found. The indexer matches on the episode tag alone; a release named only
-    // that tag, or another show's name in the same script, is not the show (each name is empty to the Latin name rule).
-    name: 'a show asked by its native name counted straight through keeps no release named only the episode tag',
+    // #409, rules.md "Names are searched in Latin letters only": a show whose TVDB name has no Latin letter or digit
+    // (Weekly Idol, 주간 아이돌) is never asked by that name, counted straight through or otherwise, even when nothing
+    // else was found. An indexer asked so matched on the episode tag alone; a release named only that tag, or another
+    // show's name in the same script, is not the show (each name is empty to the Latin name rule).
+    name: 'a show is never asked by its native name, and keeps no release named only the episode tag',
     run: async w => withTvdb(w, async () => {
       const show = 'tt0409001';
       const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-02-0${e}` }));
@@ -523,40 +549,22 @@ const scenarios = [
       const names = w.indexer.names.length;
       const streams = await w.list('series', `${show}:1:2`);
       const asked = w.indexer.names.slice(names).map(n => n.q.normalize('NFC'));
-      assert.ok(asked.includes('주간 무대 E02'), `asked by the native name counted straight through: ${JSON.stringify(asked)}`);
+      assert.deepEqual(asked.filter(q => /\p{Script=Hangul}/u.test(q)), [], `never asked by the native name: ${JSON.stringify(asked)}`);
       assert.deepEqual(streams.map(s => s.behaviorHints?.filename ?? s.title ?? s.name), [], 'no Source named only the episode tag or another show');
       return { asked };
     }),
   },
   {
-    // #412: a native name goes to the indexer composed (NFC), as the viewer would type it. Decomposed into jamo,
-    // DrunkenSlug drops the name and searches the episode tag alone (quick check 2026-12-01T150139Z: "주간 아이돌 E118"
-    // as jamo answered 351 E118 releases of other shows, and its "E118" Bleach pack failed in AltMount).
-    name: 'a show asked by its native name sends the name composed, not split into letters',
+    // Rules.md "Names are searched in Latin letters only" (review 4 spec a3, the Latin-only grilling of 2026-12-02): a
+    // show TVDB names in Hangul, Cyrillic or Greek, with an English translation that finds nothing, sends no query in
+    // that script (it was asked as the last resort once the main name found nothing). Its native name stays among the
+    // other names, from `native`, only Search Flow's proof. (The parallel alternate-title switch that asked it at once
+    // is fixed off, #335: no setting reaches it.)
+    name: 'a show TVDB names in another script is never asked by that name, which is only proof',
     run: async w => withTvdb(w, async () => {
-      const show = 'tt0412001';
-      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-03-0${e}` }));
-      w.cinemeta.addShow(show, { name: 'KaijuFlow Weekly Chorus', year: '2026', episodes });
-      w.tvdb.addShow(show, 'KaijuFlow Weekly Chorus', episodes, { name: '주간 합창', language: 'kor' });
-      // The fake indexer answers only the composed query, as a real one matching Hangul text would.
-      w.indexer.offerByName('주간 합창 E02', []);
-      const names = w.indexer.names.length;
-      await w.list('series', `${show}:1:2`);
-      const raw = w.indexer.names.slice(names).map(n => n.q).filter(q => q.includes('E02') && !/Chorus/.test(q));
-      assert.ok(raw.length > 0, `asked by the native name: ${JSON.stringify(w.indexer.names.slice(names).map(n => n.q))}`);
-      assert.deepEqual(raw.filter(q => q !== q.normalize('NFC')).map(q => [q, q.length]), [], 'every native-name query is composed (NFC)');
-      assert.ok(raw.includes('주간 합창 E02'), `asked by the composed name: ${JSON.stringify(raw)}`);
-      return { raw };
-    }),
-  },
-  {
-    // #412: marks come off Latin letters only, as releases spell them ("Papírový dům" is asked "Papirovy dum"). In
-    // another script the mark is part of the letter: Cyrillic й and ё are letters of their own (not и and е), and Greek
-    // keeps its tonos, so a native name in Cyrillic or Greek goes to the indexer as written.
-    name: 'a show asked by its native name in Cyrillic or Greek keeps the marks of its letters',
-    run: async w => withTvdb(w, async () => {
-      const asked = {};
+      const seen = {};
       for (const [show, name, native, language] of [
+        ['tt0412001', 'KaijuFlow Weekly Chorus', '주간 합창', 'kor'],
         ['tt0412002', 'KaijuFlow Hedgehog Yard', 'Мой ёжик', 'rus'],
         ['tt0412003', 'KaijuFlow Alpha Team', 'Άλφα Ομάδα', 'ell'],
       ]) {
@@ -564,13 +572,80 @@ const scenarios = [
         w.cinemeta.addShow(show, { name, year: '2026', episodes });
         w.tvdb.addShow(show, name, episodes, { name: native, language });
         const names = w.indexer.names.length;
-        await w.list('series', `${show}:1:2`);
-        asked[native] = w.indexer.names.slice(names).map(n => n.q).filter(q => !q.startsWith(name));
-        assert.ok(asked[native].length > 0, `asked by the native name: ${JSON.stringify(w.indexer.names.slice(names).map(n => n.q))}`);
-        assert.deepEqual(asked[native].filter(q => !q.startsWith(`${native} `)), [], `asked by "${native}" as written`);
+        const { search } = await withSearchLines(w, () => w.list('series', `${show}:1:2`));
+        const asked = w.indexer.names.slice(names).map(n => n.q);
+        assert.ok(asked.length > 0 && asked.every(q => q.startsWith(name)), `asked by "${name}" only: ${JSON.stringify(asked)}`);
+        const other = search.find(l => l.other_names)?.other_names ?? [];
+        assert.deepEqual(other.filter(n => n.name === native), [{ name: native, from: 'native', ask: 'proof' }], JSON.stringify(other));
+        seen[native] = asked;
       }
-      return { asked };
+      return seen;
     }),
+  },
+  {
+    // Rules.md "Names are searched in Latin letters only", its guard: a name in another script that reaches the list
+    // from any place (here Cinemeta names the show in Hangul, beside TVDB's English name, so it is an other name asked
+    // once the main name finds nothing) never leaves for an indexer; one step line names each query dropped.
+    name: 'a non-Latin name in the list from any place sends no query',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0477001', native = '주간 수영';
+      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-04-0${e}` }));
+      w.cinemeta.addShow(show, { name: native, year: '2026', episodes });
+      w.tvdb.addShow(show, 'KaijuFlow Weekly Swim', episodes);
+      const names = w.indexer.names.length;
+      const { search } = await withSearchLines(w, () => w.list('series', `${show}:1:2`));
+      const asked = w.indexer.names.slice(names).map(n => n.q);
+      const other = search.find(l => l.other_names)?.other_names ?? [];
+      assert.ok(other.some(n => n.name === native && n.ask === 'asked'), `the Hangul name is in the list, to be asked: ${JSON.stringify(other)}`);
+      assert.deepEqual(asked.filter(q => /\p{Script=Hangul}/u.test(q)), [], `no Hangul query: ${JSON.stringify(asked)}`);
+      const dropped = search.filter(l => l.never_asked).map(l => l.never_asked);
+      assert.ok(dropped.length > 0 && dropped.every(q => q.startsWith(native)), `each dropped query named: ${JSON.stringify(dropped)}`);
+      return { asked, dropped };
+    }),
+  },
+  {
+    // Rules.md "Names are searched in Latin letters only": the main name is in Latin letters. TVDB names this show only
+    // in Hangul (no English translation); Cinemeta's name is in Latin letters, so the list asks by Cinemeta's name, and
+    // the Hangul one is only Search Flow's proof (from `native`), never asked.
+    name: 'a show TVDB names only in Hangul is asked by Cinemeta\'s Latin name',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0477002', native = '주간 합창', name = 'KaijuFlow Weekly Chorus';
+      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-05-0${e}` }));
+      w.cinemeta.addShow(show, { name, year: '2026', episodes });
+      w.tvdb.addShow(show, native, episodes);
+      const names = w.indexer.names.length;
+      const { search } = await withSearchLines(w, () => w.list('series', `${show}:1:2`));
+      const asked = w.indexer.names.slice(names).map(n => n.q);
+      assert.equal(asked[0], `${name} S01E02`, `asked first by Cinemeta's name: ${JSON.stringify(asked)}`);
+      assert.deepEqual(asked.filter(q => /\p{Script=Hangul}/u.test(q)), [], JSON.stringify(asked));
+      assert.deepEqual(search.filter(l => l.never_asked), [], 'no Hangul query was even made');
+      const other = search.find(l => l.other_names)?.other_names ?? [];
+      assert.deepEqual(other.filter(n => n.name === native), [{ name: native, from: 'native', ask: 'proof' }], JSON.stringify(other));
+      return { asked, other };
+    }),
+  },
+  {
+    // Rules.md "Names are searched in Latin letters only": a title no place gives a Latin name (Cinemeta, TMDB and TVDB
+    // all name it in Hangul) has no name ingredient: it asks every ID ingredient it has, at once (IMDb, TVDB and TMDB on
+    // an indexer whose caps list them), and no name, not even one dropped at the guard.
+    name: 'a show no place names in Latin letters asks every ID at once and no name',
+    run: async w => withTmdb(w, () => withTvdb(w, async () => {
+      const show = 'tt0477003', native = '주간 낚시';
+      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-06-0${e}` }));
+      w.cinemeta.addShow(show, { name: native, year: '2026', episodes });
+      w.tvdb.addShow(show, native, episodes);
+      w.tmdb.addShow(show, { like: 'tt10919420', id: 990477, name: native, original: native, firstAired: '2026-06-01' });
+      const saved = w.configData.indexers;
+      w.configData.indexers = [{ ...saved[0], caps: { version: 2, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid', 'tvdbid', 'tmdbid'] } }];
+      const names = w.indexer.names.length;
+      let search;
+      try { ({ search } = await withSearchLines(w, () => w.list('series', `${show}:1:2`))); } finally { w.configData.indexers = saved; }
+      assert.deepEqual(w.indexer.names.slice(names), [], 'no name query');
+      assert.deepEqual(search.filter(l => l.never_asked), [], 'no name query made to be dropped');
+      const ways = search.filter(l => l.source === 'Parity' && l.way).map(l => l.way).sort();
+      assert.deepEqual(ways, ['id:imdb', 'id:tmdb', 'id:tvdb'], `every ID asked, no name: ${JSON.stringify(ways)}`);
+      return { ways };
+    })),
   },
   {
     // #413 (diagnosis): a show whose name is 1-3 letters (QI) asked counted straight through when nothing else was
@@ -759,6 +834,23 @@ const scenarios = [
       assert.ok(seen.names.includes(`${name} 03`), `asked by its number from the start, as an anime: ${JSON.stringify(seen.names)}`);
       assert.ok(seen.names.includes(`${romaji} S01E03`) && seen.names.includes(`${romaji} 03`), `asked by AniList's romaji: ${JSON.stringify(seen.names)}`);
       assert.deepEqual(seen.ways[`name:anilist:absolute "${romaji}"`]?.map(([r]) => r), [fansub], JSON.stringify(seen.ways));
+      return seen;
+    }),
+  },
+  {
+    // Story 21 (review 4, spec c3): AniList's entry is taken only when the Japanese title, the year (±1) and TV or film all
+    // agree. With no year from TMDB (its first air date empty), nothing agrees on the year: no AniList names.
+    name: 'an anime whose TMDB answer has no year gets no AniList names',
+    run: async w => withTmdb(w, async () => {
+      const id = 'tt0410102', name = 'KaijuFlow Yearless Blade', romaji = 'Kaijuu Flow no Nendo', native = 'カイジュウフローの年度';
+      w.cinemeta.addShow(id, { name, year: '2026', country: 'Japan', genres: ['Animation', 'Action'], episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
+      w.tmdb.addShow(id, { like: 'tt13616990', id: 990102, name, original: native, firstAired: '' });
+      w.anilist.copy(127230, 990102, { title: { romaji, english: name, native }, startDate: { year: 2026, month: 10, day: 5 }, seasonYear: 2026, synonyms: [], relations: { edges: [] } });
+      const undo = w.anilist.answerSearch(native, [990102]);
+      let seen;
+      try { seen = await searched(w, 'series', `${id}:1:2`); } finally { undo(); }
+      assert.ok(!seen.names.some(n => n.startsWith(romaji)), `not asked by AniList's romaji: ${JSON.stringify(seen.names)}`);
+      assert.ok(!Object.keys(seen.ways).some(way => way.includes(':anilist')), JSON.stringify(Object.keys(seen.ways)));
       return seen;
     }),
   },

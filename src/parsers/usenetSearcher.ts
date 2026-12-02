@@ -16,7 +16,8 @@ import { getAxiosProxyConfig, probeSearchExitIp } from '../proxy.js';
 import { parseNewznabXmlWithMeta, NewznabErrorReply } from './newznabClient.js';
 import { stripDiacritics, tagSeasonPack, normalizeTitle, extractTitleFromRelease, runSeriesPackQueries, buildSeriesPackPaginationMaxPages, buildSeasonPackPaginationMaxPages, extractSeasonTokens } from './titleMatching.js';
 import { slog, withSubBuffer } from './searchLogger.js';
-import { timeIndexerPage } from '../utils/stepTiming.js';
+import { timeIndexerPage, logStep } from '../utils/stepTiming.js';
+import { inLatinLetters } from '../anime/otherNames.js';
 import { noteApiLimits } from '../indexers/usage.js';
 
 // Return the proxy exit IP only when pre- and post-request probes agree.
@@ -52,6 +53,14 @@ export class UsenetSearcher {
   private firstFailure: string | undefined;
 
   constructor(private indexer: UsenetIndexer) {}
+
+  /** A request of this search got no answer (Search memory's miss, r2-3): true when it timed out, false when it failed. */
+  private missedAnswer(error: { code?: string }): boolean {
+    this.unanswered = true;
+    if (error?.code !== 'ECONNABORTED') return false;
+    this.timedOut = true;
+    return true;
+  }
 
   /** Whether every request of this search was answered (none timed out or failed): only then did a way that found
    *  nothing miss, so Search memory forgets it (r2-3). */
@@ -111,6 +120,12 @@ export class UsenetSearcher {
   }
 
   async search(query: string, category?: string, paginationOverride?: { enabled: boolean; maxPages: number }): Promise<NZBSearchResult[]> {
+    // Every name query leaves for the indexer here, and only in Latin letters (rules.md "Names are searched in Latin
+    // letters only"): one with another script's letter is dropped, with a step line naming it.
+    if (!inLatinLetters(query)) {
+      logStep({ step: 'search', ms: 0, source: this.indexer.name, never_asked: query, why: 'not in Latin letters' });
+      return [];
+    }
     try {
       const effectiveUrl = this.indexer.url;
 
@@ -185,9 +200,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
-            this.unanswered = true;
-            if (pageError.code === 'ECONNABORTED') {
-              this.timedOut = true;
+            if (this.missedAnswer(pageError)) {
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
             }
             slog(`   ⚠️  Pagination page ${page} failed: ${pageError.message}`);
@@ -198,9 +211,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
-      this.unanswered = true;
-      if (error.code === 'ECONNABORTED') {
-        this.timedOut = true;
+      if (this.missedAnswer(error)) {
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
         this.noteFailure(error);
@@ -319,9 +330,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
-            this.unanswered = true;
-            if (pageError.code === 'ECONNABORTED') {
-              this.timedOut = true;
+            if (this.missedAnswer(pageError)) {
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
             }
             slog(`   ⚠️  Pagination page ${page} failed: ${pageError.message}`);
@@ -332,9 +341,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
-      this.unanswered = true;
-      if (error.code === 'ECONNABORTED') {
-        this.timedOut = true;
+      if (this.missedAnswer(error)) {
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
         this.noteFailure(error);
@@ -610,9 +617,7 @@ export class UsenetSearcher {
           for (const result of results) result.searchExitIp = searchExitIp;
         }
       } catch (error: any) {
-        this.unanswered = true;
-        if (error.code === 'ECONNABORTED') {
-          this.timedOut = true;
+        if (this.missedAnswer(error)) {
           slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
           // results stays []; outer flow continues to pagination + season-pack
         } else {
@@ -652,9 +657,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
-            this.unanswered = true;
-            if (pageError.code === 'ECONNABORTED') {
-              this.timedOut = true;
+            if (this.missedAnswer(pageError)) {
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
             }
             slog(`   ⚠️  Pagination page ${page} failed: ${pageError.message}`);
@@ -719,9 +722,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
-      this.unanswered = true;
-      if (error.code === 'ECONNABORTED') {
-        this.timedOut = true;
+      if (this.missedAnswer(error)) {
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
         this.noteFailure(error);

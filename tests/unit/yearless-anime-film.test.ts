@@ -69,7 +69,8 @@ beforeEach(() => {
 // The title as the play's search had it (evidence/02-..., kaijuflow-test.log): TMDB's name, Cinemeta's as the other.
 const HEAVENS: SearchContext = {
   type: 'movie', imdbId: 'tt51165610', title: 'Battle Through the Heavens: The Battle of Two Emperors', year: '2026',
-  country: 'China', isAnime: false, additionalTitles: ['Battle Through the Heavens Movie Duel of the Two Dou Emperors'],
+  country: 'China', isAnime: false,
+  otherNames: { list: [{ name: 'Battle Through the Heavens Movie Duel of the Two Dou Emperors', from: 'cinemeta', ask: 'asked' }], atOnce: false },
 };
 
 test('#345: the film posted with no year, no IMDb id and in TV > Anime is found by the movie search', async () => {

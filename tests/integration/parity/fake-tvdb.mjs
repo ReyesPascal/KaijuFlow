@@ -9,7 +9,8 @@
 // episodes pages; a show a scenario adds under the same IMDb id comes first. A request the captures do not hold for a
 // captured show or film answers 500 naming it: capture it.
 // Contract: { url, key, addShow(imdbId, name, episodes[{ season, episode, aired, absolute? }], native?), addNamesake(name, year)
-// (TVDB's search by name finds another show of that name), hide(imdbId) (TVDB finds no show
+// (TVDB's search by name finds another show of that name), holdSearch(ms) (its search by name answers that late; 0 at
+// once), hide(imdbId) (TVDB finds no show
 // under it, captured or added, until the returned undo), asked[], logins[] (each login's body) }. TVDB_SUBSCRIBER is a subscriber key that logs in only with its PIN (#327).
 
 const TOKEN = 'synthetic-tvdb-token';
@@ -61,6 +62,7 @@ export async function createFakeTvdb(listen, captures = {}) {
   const asked = [];
   const logins = []; // each login's body, as sent
   let nextId = 900001;
+  let searchHoldMs = 0; // holdSearch
   const url = await listen(async (req, res) => {
     // KaijuFlow can go away mid-request (a suite stops it with SIGKILL): an unanswered read must not end the suite.
     const chunks = [];
@@ -94,6 +96,7 @@ export async function createFakeTvdb(listen, captures = {}) {
     // A search by name (KaijuFlow's remake detection, #336): the added shows of that name and their namesakes, as TVDB's
     // SearchResult (its documented layout: no capture holds one, as the key is the owner's); none for any other name.
     if (path === '/v4/search') {
+      if (searchHoldMs > 0) await new Promise(r => setTimeout(r, searchHoldMs));
       const query = (u.searchParams.get('query') ?? '').toLowerCase();
       const found = [...shows.values()].filter(s => s.name.toLowerCase() === query).map(s => ({ id: s.id, name: s.name, year: '2026' }))
         .concat(namesakes.filter(n => n.name.toLowerCase() === query));
@@ -139,5 +142,7 @@ export async function createFakeTvdb(listen, captures = {}) {
     /** Another show of this name from `year`, which TVDB's search by name finds beside an added one (a remake's
      *  namesake). An added show is from 2026. */
     addNamesake(name, year) { namesakes.push({ id: nextId++, name, year }); },
+    /** TVDB's search by name (remake detection) answers `ms` late from now on; 0, at once. */
+    holdSearch(ms) { searchHoldMs = ms; },
   };
 }

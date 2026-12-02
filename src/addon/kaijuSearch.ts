@@ -18,6 +18,7 @@ import type { IndexerCaps } from '../types.js';
 import { indexerContentKey } from './dedup.js';
 import { asRead } from '../config/capsMigration.js';
 import type { ReleaseSource } from '../play/types.js';
+import { originsOf, type OtherNames } from '../anime/otherNames.js';
 
 /** A way of asking an indexer: by one of its IDs, or by name (`text`, the searchers' own word for it). */
 export type SearchWay = 'imdb' | 'tmdb' | 'tvdb' | 'tvmaze' | 'text';
@@ -72,8 +73,8 @@ export interface MemoryAsked { asked: () => boolean; answered: () => boolean }
 
 /** Run a title's search with its names' origins, and the way Search memory holds for it, known to `nameWay` inside it.
  *  `fn` is told whether a query asked the remembered way and whether every request was answered. */
-export function withNames<T>(ctx: { title: string; nameOrigins?: Record<string, NameFrom>; remembered?: RememberedWay }, fn: (memory: MemoryAsked) => T): T {
-  const store: Naming = { main: ctx.title, origins: ctx.nameOrigins ?? {}, remembered: ctx.remembered, asked: false, searchers: [] };
+export function withNames<T>(ctx: { title: string; otherNames?: OtherNames; remembered?: RememberedWay }, fn: (memory: MemoryAsked) => T): T {
+  const store: Naming = { main: ctx.title, origins: originsOf(ctx.otherNames, ctx.title, ctx.remembered), remembered: ctx.remembered, asked: false, searchers: [] };
   return naming.run(store, () => fn({ asked: () => store.asked, answered: () => store.searchers.every(s => s.allAnswered()) }));
 }
 
@@ -210,8 +211,9 @@ export function mergeReleases<T extends { title?: string; size?: number; indexer
 
 // --------------------------------------------------------------------------- the dev switch's search lines (#285)
 
-/** One indexer as a search asked it: its name, and the IDs it was asked by (none when it was asked by name only). */
-export interface AskedIndexer { source: string; ids: SearchWay[] }
+/** One indexer as a search asked it: its name, the IDs it was asked by (none when it was asked by name only), and
+ *  `byName` false when it was asked by no name (a title with no Latin name). */
+export interface AskedIndexer { source: string; ids: SearchWay[]; byName?: false }
 
 type Marked = { title: string; size?: number; flow: 'sure' | 'maybe'; flowWhy: string; proof?: string; indexerName?: string; foundBy?: FoundBy[] };
 
@@ -233,7 +235,7 @@ export function logSearchLines(
   log: (fields: Record<string, unknown>) => void,
   asked: AskedIndexer[], marked: Marked[], dropped: Map<string, Map<string, string>>,
 ): void {
-  for (const { source, ids } of asked) {
+  for (const { source, ids, byName } of asked) {
     const mine = marked.filter(r => r.indexerName === source);
     const waysOfR = (r: Marked): FoundBy[] => (r.foundBy?.length ? r.foundBy : ['name']);
     for (const id of ids) {
@@ -246,7 +248,7 @@ export function logSearchLines(
     const plain = mine.filter(r => waysOfR(r).includes('name'));
     const keptAny = new Set(mine.map(r => r.title)); // a release one query dropped and another kept stayed
     const drops = new Map([...(dropped.get(source) ?? [])].filter(([release]) => !keptAny.has(release)));
-    if (plain.length > 0 || drops.size > 0 || named.length === 0) line(log, source, 'name', ['name'], plain, drops);
+    if (plain.length > 0 || drops.size > 0 || (named.length === 0 && byName !== false)) line(log, source, 'name', ['name'], plain, drops);
   }
 }
 

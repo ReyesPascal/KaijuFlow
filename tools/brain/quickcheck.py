@@ -254,11 +254,13 @@ def right_title(release, title, names=()):
 
 def way_names(ways, label_name):
     """The names these ways of searching asked by (`name "Kanojo, Okarishimasu"`, `name:anilist:absolute "…"`), the
-    main name's (`name:main:season`, a bare `name`) as `label_name`; ID ways ask by none."""
+    main name's (`name:main:season`, a bare `name`) as `label_name`; ID ways ask by none. A way Search memory holds asks
+    by its name as the `name…` way it remembers (`memory:anilist:absolute "…"`, `memory:main:absolute`; `nameWay`)."""
     out = []
     for way in ways:
-        quoted = re.match(r'name(?::\S*)?\s+"(.*)"$', way)
-        name = quoted.group(1) if quoted else label_name if re.match(r'name(:main(:\S*)?)?$', way) else None
+        quoted = re.match(r'(?:name(?::\S*)?|memory:\S+)\s+"(.*)"$', way)
+        main = re.match(r'name(:main(:\S*)?)?$', way) or re.match(r'memory:main:\S+$', way)
+        name = quoted.group(1) if quoted else label_name if main else None
         if name and name not in out:
             out.append(name)
     return out

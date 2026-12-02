@@ -27,7 +27,7 @@ The owner's words: "how am I supposed to know? Because the results didn't really
 
 ## Note, 2026-12-02: the words were renamed
 
-This ADR keeps the words it was decided in. The owner renamed them in the grilling `grill-arch-c23.md` (answers 22–46); GLOSSARY.md holds the new ones:
+This ADR keeps the words it was decided in. The owner renamed them in the grilling `~/kaijuflow-notes/grill-arch-c23.md` (answers 22–46); GLOSSARY.md holds the new ones:
 
 - way → **Ingredient**; dash → **Pinch**; soup → **Cake**;
 - champion, championed → **Trophied** (said of a cake's recipe in the Cookbook); Star Baker → **Showstopper**;

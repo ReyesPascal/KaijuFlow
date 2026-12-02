@@ -74,7 +74,7 @@ beforeEach(() => {
   setCapsKeeper({ keep: keepInMemory, now: () => clock });
 });
 
-const matrix: SearchContext = { type: 'movie', imdbId: 'tt0133093', title: 'The Matrix', year: '1999', isAnime: false, additionalTitles: [] };
+const matrix: SearchContext = { type: 'movie', imdbId: 'tt0133093', title: 'The Matrix', year: '1999', isAnime: false };
 const indexer = (name: string, url: string, caps?: IndexerCaps): UsenetIndexer => ({ name, url, apiKey: 'k', enabled: true, ...(caps ? { caps } : {}) });
 
 test("a search never waits on a caps fetch: an indexer with unknown caps is asked by IMDb at once, and the caps fetched meanwhile are kept for later searches", async () => {
@@ -130,7 +130,7 @@ test("an episode is asked by TMDB when the indexer's TV caps list tmdbid: the sh
   configData.indexers = [indexer('DrunkenSlug', await listen(fakeIndexer(DS_CAPS, asked)),
     { version: CAPS_VERSION, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid', 'tmdbid', 'season', 'ep'] })];
   await quiet(() => indexerSearch({ type: 'series', imdbId: 'tt0903747', title: 'Breaking Bad', year: '2008', season: 1,
-    episode: 6, isAnime: false, additionalTitles: [], animeResolvedIds: { tmdbTvId: '1396' } }));
+    episode: 6, isAnime: false, animeResolvedIds: { tmdbTvId: '1396' } }));
   assert.deepEqual(asked.filter(a => a.t === 'tvsearch' && Object.keys(a.ids).length).map(a => [a.ids, a.episode] as const)
     .sort((a, b) => Object.keys(a[0])[0].localeCompare(Object.keys(b[0])[0])), [[{ imdbid: '0903747' }, 'S1E6'], [{ tmdbid: '1396' }, 'S1E6']]);
 });
@@ -158,7 +158,7 @@ async function tmdbIdsAskedFor(episode: SearchContext): Promise<string[]> {
 
 test("an anime episode is asked by TMDB only with the show's TV TMDB id, never with a film's", async () => {
   const episode: SearchContext = { type: 'series', imdbId: 'tt0388629', title: 'One Piece', year: '1999', season: 1, episode: 6,
-    isAnime: true, additionalTitles: [] };
+    isAnime: true };
   assert.deepEqual(await tmdbIdsAskedFor({ ...episode, animeResolvedIds: { tmdbId: '12345' } }), [], 'a film TMDB id alone: not asked by TMDB');
   assert.deepEqual(await tmdbIdsAskedFor({ ...episode, animeResolvedIds: { tmdbId: '12345', tmdbTvId: '37854' } }), ['37854'],
     'asked by the TV id');
