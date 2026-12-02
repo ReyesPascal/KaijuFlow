@@ -55,12 +55,11 @@ try {
     userAgents: { indexerSearch: 'Custom/1.0', nzbDownload: 'Custom/1.0', webdavOperations: 'Custom/1.0', general: 'Custom/1.0' },
     cacheEnabled: false, cacheTTL: 60, filterDeadNzbs: false, healthyNzbDbMode: 'storage', healthyNzbDbTTL: 60, healthyNzbDbMaxSizeMB: 1,
     deadNzbDbMode: 'time', deadNzbDbTTL: 60, deadNzbDbMaxSizeMB: 1 };
-  const old = { ...FIXED, indexManager: 'newznab',
+  const old = { ...FIXED,
     altmountUrl: fake, altmountApiKey: GOOD, altmountPrepareTimeout: 120, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, ultimateFallback,
-    // Its search methods (before #285), on a synced and a direct indexer and in the search settings.
+    // Its search methods (before #285), on an indexer and in the search settings.
     indexers: [{ name: 'Direct', url: 'http://direct.example/api', apiKey: 'k', enabled: true, ...OLD_METHODS }],
-    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'synthetic-tmdb' }, useTextSearch: true,
-    syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, enabledForHealthCheck: false, ...OLD_METHODS }] };
+    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'synthetic-tmdb' }, useTextSearch: true };
   fs.mkdirSync(root + '/config', { recursive: true });
   fs.writeFileSync(configFile, JSON.stringify(old));
 
@@ -95,8 +94,8 @@ try {
     for (const k of Object.keys(NZBDAV_KEYS)) assert.equal(json[k], undefined, k);
   });
 
-  // Spec #323 "Settings API: it holds the reduced settings shape"; review round: it still sent the browser the hidden
-  // Prowlarr, NZBHydra and AltMount credentials and the old card order.
+  // Spec #323 "Settings API: it holds the reduced settings shape"; review round: it still sent the browser hidden
+  // credentials (AltMount's among them) and the old card order.
   await check('the config the UI reads holds only what the pages show: the Results settings and the Head start', async () => {
     const { json } = await call('GET', '/api/config');
     assert.deepEqual(Object.keys(json).sort(), ['entryStyle', 'filters', 'headStartDownloads', 'play']);
@@ -107,12 +106,11 @@ try {
     const before = diskConfig();
     const put = await call('PUT', '/api/settings', {
       searchConfig: { tmdbApiKey: 'untested-key' }, healthChecks: { providers: [] }, altmountUrl: dead, altmountApiKey: 'untested',
-      prowlarrApiKey: 'x', cardOrder: ['a'], indexers: [], entryStyle: 'compact',
+      cardOrder: ['a'], indexers: [], entryStyle: 'compact',
     });
     assert.equal(put.status, 200, JSON.stringify(put.json));
     const d = diskConfig();
     for (const k of ['searchConfig', 'healthChecks', 'altmountUrl', 'altmountApiKey', 'indexers']) assert.deepEqual(d[k], before[k], k);
-    assert.equal('prowlarrApiKey' in d, 'prowlarrApiKey' in before);
     assert.equal(d.entryStyle, 'compact', 'the page\'s own setting is saved');
   });
 
@@ -155,14 +153,12 @@ try {
     for (const k of Object.keys(OLD_LIST_TIME)) assert.equal(d.healthChecks[k], undefined, k);
     assert.deepEqual(d.healthChecks.providers, [provider]);
     assert.equal(d.healthChecks.maxTotalConnections, 9); assert.equal(d.healthChecks.verifyTlsCertificates, false);
-    assert.equal(d.syncedIndexers[0].enabledForHealthCheck, undefined); assert.equal(d.syncedIndexers[0].enabledForSearch, true);
   });
 
   await check('an old config loses the search methods, on every indexer and in the search settings; the rest is kept (#285)', async () => {
     const d = diskConfig();
     for (const k of Object.keys(OLD_METHODS)) {
       assert.equal(k in d.indexers[0], false, `indexers[0].${k} on disk`);
-      assert.equal(k in d.syncedIndexers[0], false, `syncedIndexers[0].${k} on disk`);
     }
     for (const k of ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime']) assert.equal(k in d.searchConfig, false, `searchConfig.${k}`);
     assert.equal('useTextSearch' in d, false);

@@ -71,18 +71,9 @@ export interface Recalled {
 // mark of one episode. The episode pattern is the play's SxxExx (episodeOf), never the file pattern, which for a dated
 // episode also names its aired date (#247: written under one and read under the other, a ready Source was never found).
 
-/** Strip the volatile `link` query param from Prowlarr download URLs (`/{indexerId}/download?apikey=…&link=…`): a
- *  dynamic token that changes every search. Then collapse the `.nzb&` malformation some Newznab indexers emit. */
+/** Collapse the `.nzb&` malformation some Newznab indexers emit. */
 function normalizeUrl(url: string): string {
-  let normalized = url;
-  try {
-    const parsed = new URL(url);
-    if (parsed.pathname.match(/\/\d+\/download\/?$/)) {
-      parsed.searchParams.delete('link');
-      normalized = parsed.toString();
-    }
-  } catch { /* not a URL: kept as it is */ }
-  return normalized.replace(/\.nzb&/, '.nzb?');
+  return url.replace(/\.nzb&/, '.nzb?');
 }
 
 const episodePatternOf = (play: PlayContext | undefined): string | undefined => episodeOf(play).episodePattern;

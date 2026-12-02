@@ -1,6 +1,6 @@
 # A3-ROUTE-002 — TypeScript AST extraction
 
-Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. Source AST only: not runtime or complete semantic symbol resolution. The rows of a search service removed since (ADR 0013) are left out; the counts are as extracted.
+Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. Source AST only: not runtime or complete semantic symbol resolution. The rows of the search services removed since (ADR 0013) are left out; the counts are as extracted.
 
 ## Counts
 
@@ -28,7 +28,6 @@ Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. S
 | `ui/src/App.tsx:278` | handleAddIndexer | POST | `/api/indexers` | yes |
 | `ui/src/App.tsx:330` | handleReorderIndexer | POST | `/api/indexers/reorder` | yes |
 | `ui/src/App.tsx:365` | saveIndexerOrder | POST | `/api/indexers/reorder` | yes |
-| `ui/src/App.tsx:394` | handleReorderSyncedIndexer | POST | `/api/synced-indexers/reorder` | yes |
 | `ui/src/App.tsx:416` | handleTestIndexer | POST | `/api/indexers/test-new` | yes |
 | `ui/src/App.tsx:427` | handleTestIndexer | POST | ``/api/indexers/${encodeURIComponent(indexerName)}/test?q=${encodeURIComponent(query)}`` | no |
 | `ui/src/components/DashboardTab.tsx:127` | DashboardTab | GET(default) | `/api/nzbdav/cache` | yes |
@@ -37,10 +36,6 @@ Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. S
 | `ui/src/components/InstallTab.tsx:84` | handleDelete | DELETE | ``/api/manifests/${id}`` | no |
 | `ui/src/components/InstallTab.tsx:95` | handleRename | PUT | ``/api/manifests/${id}`` | no |
 | `ui/src/components/overlays/CacheTTLOverlay.tsx:128` | inline@onClick | DELETE | `/api/search-cache` | yes |
-| `ui/src/components/overlays/IndexManagerOverlay.tsx:439` | inline@onChange | POST | `/api/prowlarr/sync` | yes |
-| `ui/src/components/overlays/IndexManagerOverlay.tsx:457` | inline@onChange | POST | `/api/nzbhydra/sync` | yes |
-| `ui/src/components/overlays/IndexManagerOverlay.tsx:1449` | inline@onClick | POST | `/api/prowlarr/sync` | yes |
-| `ui/src/components/overlays/IndexManagerOverlay.tsx:1786` | inline@onClick | POST | `/api/nzbhydra/sync` | yes |
 | `ui/src/components/overlays/IndexManagerOverlay.tsx:2125` | inline@onClick | PUT | ``/api/indexers/${encodeURIComponent(indexer.name)}`` | no |
 | `ui/src/components/overlays/LogsOverlay.tsx:20` | LogsOverlay | GET(default) | `/api/logs` | yes |
 | `ui/src/components/overlays/LogsOverlay.tsx:24` | LogsOverlay | GET-or-protocol | ``/api/logs/stream${token ? `?token=${token}` : ''}`` | no |
@@ -111,12 +106,7 @@ Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. S
 | `src/routes/indexers.ts:271` | POST | `/test-new` |
 | `src/routes/indexers.ts:325` | POST | `/reorder` |
 | `src/routes/indexers.ts:342` | POST | `/caps` |
-| `src/routes/integrations.ts:42` | POST | `/prowlarr/sync` |
-| `src/routes/integrations.ts:125` | POST | `/nzbhydra/sync` |
 | `src/routes/integrations.ts:288` | POST | `/zyclops/test` |
-| `src/routes/integrations.ts:350` | PUT | `/synced-indexers/:id` |
-| `src/routes/integrations.ts:364` | PUT | `/synced-indexers` |
-| `src/routes/integrations.ts:374` | POST | `/synced-indexers/reorder` |
 | `src/routes/logs.ts:20` | GET | `/` |
 | `src/routes/logs.ts:24` | GET | `/stream` |
 | `src/routes/manifests.ts:23` | GET | `/` |
@@ -164,7 +154,6 @@ Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. S
 - src/server.ts:104 app.use('/api', requireAuth)
 - src/server.ts:107 app.use('/api/manifests', createManifestRoutes({ getManifests, createManifest, updateManifest, regenerateManifest, deleteManifest, }))
 - src/server.ts:131 app.use('/api/indexers', createIndexerRoutes({ config, getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, fetchIndexerCaps, pro)
-- src/server.ts:143 app.use('/api', createIntegrationRoutes({ config, updateSettings, reorderSyncedIndexers, getLatestVersions, }))
 - src/server.ts:150 app.use('/api', createSettingsRoutes({ config, updateSettings, fetchLatestVersions, getLatestVersions, testProxyConnection, clearSearchCache, }))
 - src/server.ts:159 app.use('/api/nzbdav', createNzbdavRoutes(nzbdavDeps))
 - src/server.ts:161 app.use('/api/health-check', createHealthCheckRoutes({ getProviders, addProvider, updateProvider, deleteProvider, reorderProviders, }))

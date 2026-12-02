@@ -31,13 +31,11 @@ const DELETED: Record<string, string[]> = {
     'enableRemakeFiltering', 'allowMultiEpisodeFiles'],
 };
 
-/** Settings deleted from every indexer entry (direct `indexers` and synced `syncedIndexers`), and why. */
-const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
+/** Settings deleted from every indexer entry, and why. */
+const DELETED_PER_INDEXER: Record<'indexers', string[]> = {
   // The per-indexer search methods (Kaiju Search, #285). Zyclops, deleted (#335). The logo, which pointed at the old
   // app's favicon proxy (#341, #340).
   indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'zyclops', 'logo'],
-  // The per-indexer list-time check choice (#191), the search methods (#285) and the logo (#340).
-  syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'logo'],
 };
 
 /** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), the priority
@@ -60,6 +58,11 @@ const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', '
  * indexers). The only place their names stay, so an old config that still holds them loads without them.
  */
 const REMOVED_SERVICES = [
+  // The index managers removed in #439: the choice of one, Prowlarr's and NZBHydra's settings, and the indexers synced
+  // from either.
+  'indexManager', 'prowlarrUrl', 'prowlarrApiKey', 'prowlarrTimeoutEnabled', 'prowlarrTimeout',
+  'nzbhydraUrl', 'nzbhydraApiKey', 'nzbhydraUsername', 'nzbhydraPassword', 'nzbhydraTimeoutEnabled', 'nzbhydraTimeout',
+  'syncedIndexers',
   // The search service removed in #438.
   'easynewsEnabled', 'easynewsUsername', 'easynewsPassword', 'easynewsPagination', 'easynewsMaxPages',
   'easynewsTimeoutEnabled', 'easynewsTimeout', 'easynewsMode', 'easynewsHealthCheck'];

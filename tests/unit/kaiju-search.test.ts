@@ -7,14 +7,12 @@ import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
-import express from 'express';
 import { configData } from '../../src/config/index.ts';
-import { indexManagerSearch, kaijuSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
+import { indexerSearch, kaijuSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
 import { mergeFound, type FoundBy } from '../../src/addon/kaijuSearch.ts';
 import { parseStepLine } from '../../src/utils/stepTiming.ts';
 import { fetchIndexerCaps } from '../../src/parsers/newznabClient.ts';
 import { CAPS_VERSION } from '../../src/config/capsMigration.ts';
-import { createIntegrationRoutes } from '../../src/routes/integrations.ts';
 import { captureLogs } from './capture-logs.ts';
 
 interface Asked { indexer: string; t: string; ids: Record<string, string>; q?: string }
@@ -80,10 +78,9 @@ async function listen(server: http.Server): Promise<string> {
 }
 after(() => servers.forEach(s => s.close()));
 
-const saved = { indexManager: configData.indexManager, indexers: configData.indexers, searchConfig: configData.searchConfig, devDiagnostics: configData.devDiagnostics };
+const saved = { indexers: configData.indexers, searchConfig: configData.searchConfig, devDiagnostics: configData.devDiagnostics };
 after(() => Object.assign(configData, saved));
 beforeEach(() => {
-  configData.indexManager = 'newznab';
   configData.searchConfig = {};
   configData.devDiagnostics = false;
 });
@@ -100,7 +97,7 @@ test('every indexer is asked by ID and by name at once; a Source found both ways
   const url = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BOTH, ID_ONLY] }, [BOTH, NAME_ONLY], asked, () => { alone = true; }, 10_000));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
 
-  const results = await quiet(() => indexManagerSearch(matrix));
+  const results = await quiet(() => indexerSearch(matrix));
   assert.equal(alone, false, 'both ways were asked at once: the fake answered as soon as it had seen both');
 
   assert.deepEqual(asked.map(a => [a.t, a.ids, a.q]).sort(), [['movie', { imdbid: '0133093' }, undefined], ['search', {}, 'The Matrix 1999']]);
@@ -122,7 +119,7 @@ test('a Source found by an other name is named by where that name came from, and
   const url = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BY_MAIN] },
     { 'Frieren S01E05': [BY_MAIN], 'Sousou no Frieren S01E05': [BY_OTHER] }, []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q', 'imdbid'] } }];
-  const results = await quiet(() => indexManagerSearch(frieren));
+  const results = await quiet(() => indexerSearch(frieren));
   assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
     { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season "Sousou no Frieren"'] });
 });
@@ -131,7 +128,7 @@ test('an episode found only by its number counted straight through is named by t
   const straight = 'Frieren.E15.1080p.WEB-DL.AAC2.0.H.264-VARYG';
   const url = await listen(fakeIndexer('Ninja', [], {}, { 'Frieren E15': [straight] }, []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
-  const results = await quiet(() => indexManagerSearch({ ...frieren, season: 2, episode: 3, absoluteEpisodeNumber: 15, isAnime: false, additionalTitles: [] }));
+  const results = await quiet(() => indexerSearch({ ...frieren, season: 2, episode: 3, absoluteEpisodeNumber: 15, isAnime: false, additionalTitles: [] }));
   assert.deepEqual(results.map(r => [r.title, r.foundBy]), [[straight, ['name:main:absolute']]]);
 });
 
@@ -143,7 +140,7 @@ test('the ID search asks with every ID the indexer supports; an indexer whose ca
     { name: 'Both', url: both, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid', 'tmdbid'], tvSearchParams: [] } },
     { name: 'Plain', url: plain, apiKey: 'k', enabled: true },
   ];
-  const results = await quiet(() => indexManagerSearch({ ...matrix, animeResolvedIds: { tmdbId: '603' } }));
+  const results = await quiet(() => indexerSearch({ ...matrix, animeResolvedIds: { tmdbId: '603' } }));
 
   const idAsks = asked.filter(a => a.t === 'movie').map(a => [a.indexer, a.ids]).sort();
   assert.deepEqual(idAsks, [['Both', { imdbid: '0133093' }], ['Both', { tmdbid: '603' }], ['Plain', { imdbid: '0133093' }]]);
@@ -183,7 +180,7 @@ test('an indexer whose caps say a kind of search is not available (available="no
   assert.equal(fetched.version, CAPS_VERSION, 'marked as read by this reader: its empty list means not available');
   configData.indexers = [{ name: 'NoIds', url: noIds, apiKey: 'k', enabled: true, caps: fetched }];
 
-  const results = await quiet(() => indexManagerSearch(matrix));
+  const results = await quiet(() => indexerSearch(matrix));
 
   assert.deepEqual(asked.map(a => [a.t, a.ids]), [['search', {}]]);
   assert.deepEqual(results.map(r => r.title), [NAME_ONLY]);
@@ -194,7 +191,7 @@ test('caps saved before caps were marked read (legacy, no version) read an empty
   const url = await listen(fakeIndexer('Legacy', ['imdbid'], { imdbid: [BOTH] }, [NAME_ONLY], asked));
   // the old parser stored unreadable caps (a Newznab <error>, no <searching> block) as empty lists
   configData.indexers = [{ name: 'Legacy', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: [], tvSearchParams: [] } }];
-  await quiet(() => indexManagerSearch(matrix));
+  await quiet(() => indexerSearch(matrix));
   assert.deepEqual(asked.filter(a => a.t === 'movie').map(a => a.ids), [{ imdbid: '0133093' }]);
 });
 
@@ -210,34 +207,8 @@ test('caps that cannot be read stay unknown, so the indexer is still asked by IM
   const asked: Asked[] = [];
   const url = await listen(fakeIndexer('Unread', ['imdbid'], { imdbid: [BOTH] }, [NAME_ONLY], asked));
   configData.indexers = [{ name: 'Unread', url, apiKey: 'k', enabled: true, caps: fetched }];
-  await quiet(() => indexManagerSearch(matrix));
+  await quiet(() => indexerSearch(matrix));
   assert.deepEqual(asked.filter(a => a.t === 'movie').map(a => a.ids), [{ imdbid: '0133093' }]);
-});
-
-test('an NZBHydra sync whose caps reply holds no <searching> block keeps its indexers\' caps unknown', async () => {
-  const noSearching = DS_CAPS.replace(/<searching>[\s\S]*<\/searching>/, '');
-  const hydra = await listen(http.createServer((req, res) => {
-    if (req.url?.startsWith('/api/stats/indexers')) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify([{ indexerName: 'DrunkenSlug', state: 'ENABLED' }]));
-    }
-    res.writeHead(200, { 'Content-Type': 'text/xml;charset=UTF-8' });
-    res.end(noSearching);
-  }));
-  const saved: unknown[] = [];
-  const app = express();
-  app.use(express.json());
-  app.use(createIntegrationRoutes({ config: { ...configData, syncedIndexers: [] } as never,
-    updateSettings: s => saved.push(s), reorderSyncedIndexers: () => {} }));
-  const server = app.listen(0, '127.0.0.1');
-  await new Promise(r => server.once('listening', r));
-  servers.push(server);
-  const res = await quiet(() => fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/nzbhydra/sync`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url: hydra.replace(/\/api$/, ''), apiKey: 'k' }) }));
-  assert.equal(res.status, 200);
-  // No logo: the favicon proxy it pointed at went with the old app (#341, #340).
-  assert.deepEqual(saved, [{ syncedIndexers: [{ id: 'DrunkenSlug', name: 'DrunkenSlug', enabledForSearch: true, capabilities: undefined }] }]);
 });
 
 // Search Flow decides what a name search keeps (#282 decision 4, done here): the loose rule keeps, and a release the
@@ -248,7 +219,7 @@ test('a name search keeps a release the strict rule passes though the loose rule
   const wrong = 'Jack.Reacher.Never.Go.Back.2016.1080p.BluRay.x264-SPARKS';
   const url = await listen(fakeIndexer('Ninja', [], {}, [reacher, wrong], asked));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
-  const results = await quiet(() => indexManagerSearch({ type: 'series', imdbId: 'tt9288030', title: 'Reacher', year: '2022', season: 1, episode: 1, isAnime: false, additionalTitles: [] }));
+  const results = await quiet(() => indexerSearch({ type: 'series', imdbId: 'tt9288030', title: 'Reacher', year: '2022', season: 1, episode: 1, isAnime: false, additionalTitles: [] }));
   assert.deepEqual(asked.map(a => [a.t, a.q]), [['search', 'Reacher S01E01']], 'caps that list no ID: asked by name only');
   assert.deepEqual(results.map(r => r.title), [reacher]);
 });
@@ -260,8 +231,8 @@ test('a name search keeps a release that fits another TMDB/TVDB name of the titl
   const url = await listen(fakeIndexer('Ninja', [], {}, [german], []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
   const blowOut: SearchContext = { type: 'movie', imdbId: 'tt0082085', title: 'Blow Out', year: '1981', isAnime: false, additionalTitles: [] };
-  assert.deepEqual(await quiet(() => indexManagerSearch(blowOut)), [], 'without the other name it is dropped');
-  const results = await quiet(() => indexManagerSearch({ ...blowOut, knownNames: ['Blow Out - Der Tod löscht alle Spuren'] }));
+  assert.deepEqual(await quiet(() => indexerSearch(blowOut)), [], 'without the other name it is dropped');
+  const results = await quiet(() => indexerSearch({ ...blowOut, knownNames: ['Blow Out - Der Tod löscht alle Spuren'] }));
   assert.deepEqual(results.map(r => r.title), [german]);
 });
 
@@ -321,68 +292,14 @@ test('with the dev switch on, a line whenever the strict rule alone would have l
   assert.deepEqual(sure.filter(l => l.strict_alone), [], 'a sure Source: strict alone leaves it');
 });
 
-// Through Prowlarr (#380): its per-indexer Newznab proxy answers the ID search, its aggregate search (JSON) the name
-// queries, each by its query text; found-by names each way exactly, as in Newznab mode.
-function fakeProwlarr(byId: string[], byQuery: Record<string, string[]>) {
-  return http.createServer((req, res) => {
-    const u = new URL(req.url ?? '', 'http://x');
-    if (u.pathname === '/api/v1/search') {
-      const named = byQuery[u.searchParams.get('query') ?? ''] ?? [];
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(named.map(title => ({ title, downloadUrl: `http://prowlarr.invalid/${title.length}`, size: 4000000000,
-        publishDate: '2024-01-01T00:00:00Z', indexer: 'Ninja', indexerId: 1, categories: [{ id: 5000, name: 'TV' }] }))));
-      return;
-    }
-    const ids = [...u.searchParams.keys()].filter(k => /id$/.test(k));
-    res.writeHead(200, { 'Content-Type': 'application/xml' });
-    res.end(rss(ids.length > 0 ? byId.map(r => item(r, `p-${r.length}`)) : []));
-  });
-}
-
-test('through Prowlarr, a Source is named by the ID it was found by and by its name\'s origin and numbering', async () => {
-  const url = await listen(fakeProwlarr([BY_MAIN], { 'Frieren S01E05': [BY_MAIN], 'Sousou no Frieren S01E05': [BY_OTHER] }));
-  const savedManager = { prowlarrUrl: configData.prowlarrUrl, prowlarrApiKey: configData.prowlarrApiKey, syncedIndexers: configData.syncedIndexers };
-  Object.assign(configData, { indexManager: 'prowlarr', prowlarrUrl: url.replace(/\/api$/, ''), prowlarrApiKey: 'k',
-    syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: { version: CAPS_VERSION, movieSearchParams: ['q'], tvSearchParams: ['q', 'imdbid'] } }] });
-  try {
-    const results = await quiet(() => indexManagerSearch(frieren));
-    assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
-      { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season "Sousou no Frieren"'] });
-  } finally {
-    Object.assign(configData, savedManager);
-  }
-});
-
-// Through NZBHydra (#380): one Newznab endpoint, the indexer named in each item's `indexername` attribute.
-test('through NZBHydra, a Source is named by the ID it was found by and by its name\'s origin and numbering', async () => {
-  const hydraItem = (title: string) => item(title, `h-${title.length}`).replace('</item>', '<newznab:attr name="indexername" value="Ninja"/></item>');
-  const byQuery: Record<string, string[]> = { 'Frieren S01E05': [BY_MAIN], 'Sousou no Frieren S01E05': [BY_OTHER] };
-  const url = await listen(http.createServer((req, res) => {
-    const p = new URL(req.url ?? '', 'http://x').searchParams;
-    const found = p.get('t') === 'search' ? byQuery[p.get('q') ?? ''] ?? [] : p.get('imdbid') ? [BY_MAIN] : [];
-    res.writeHead(200, { 'Content-Type': 'application/xml' });
-    res.end(rss(found.map(hydraItem)));
-  }));
-  const savedManager = { nzbhydraUrl: configData.nzbhydraUrl, nzbhydraApiKey: configData.nzbhydraApiKey, syncedIndexers: configData.syncedIndexers };
-  Object.assign(configData, { indexManager: 'nzbhydra', nzbhydraUrl: url.replace(/\/api$/, ''), nzbhydraApiKey: 'k',
-    syncedIndexers: [{ id: 'Ninja', name: 'Ninja', enabledForSearch: true, capabilities: { version: CAPS_VERSION, movieSearchParams: ['q'], tvSearchParams: ['q', 'imdbid'] } }] });
-  try {
-    const results = await quiet(() => indexManagerSearch(frieren));
-    assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
-      { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season "Sousou no Frieren"'] });
-  } finally {
-    Object.assign(configData, savedManager);
-  }
-});
-
-// Prowlarr's per-indexer Newznab proxy (the ID search) and its aggregate search (the name search) hand out a different
-// download link for the same release, and write its date differently (RFC-822, ISO-8601): it is still one Source.
-test('one release found by ID through Prowlarr\'s Newznab proxy and by name through its aggregate search is listed once', () => {
+// An indexer's ID search and its name search can hand out a different download link for the same release, and write its
+// date differently (RFC-822, ISO-8601): it is still one Source.
+test('one release an indexer hands out under two links and two date formats, by ID and by name, is listed once', () => {
   const release = { title: BOTH, size: 4000000000, indexerName: 'NinjaCentral', category: 'Movies', attributes: {} };
   const merged = mergeFound([
-    { ...release, link: 'http://prowlarr:9696/1/download?apikey=x&link=AAA&file=a', pubDate: 'Mon, 01 Jan 2024 00:00:00 +0000', foundBy: ['id:imdb'] as FoundBy[] },
-    { ...release, link: 'http://prowlarr:9696/1/download?apikey=x&link=BBB&file=a', pubDate: '2024-01-01T00:00:00Z', foundBy: ['name:main'] as FoundBy[] },
-    { ...release, title: NAME_ONLY, link: 'http://prowlarr:9696/1/download?apikey=x&link=CCC&file=b', pubDate: '2024-01-01T00:00:00Z', foundBy: ['name:main'] as FoundBy[] },
+    { ...release, link: 'http://idx.invalid/1/download?apikey=x&link=AAA&file=a', pubDate: 'Mon, 01 Jan 2024 00:00:00 +0000', foundBy: ['id:imdb'] as FoundBy[] },
+    { ...release, link: 'http://idx.invalid/1/download?apikey=x&link=BBB&file=a', pubDate: '2024-01-01T00:00:00Z', foundBy: ['name:main'] as FoundBy[] },
+    { ...release, title: NAME_ONLY, link: 'http://idx.invalid/1/download?apikey=x&link=CCC&file=b', pubDate: '2024-01-01T00:00:00Z', foundBy: ['name:main'] as FoundBy[] },
   ]);
   assert.deepEqual(merged.map(r => [r.title, r.foundBy]), [[BOTH, ['id:imdb', 'name:main']], [NAME_ONLY, ['name:main']]]);
 });

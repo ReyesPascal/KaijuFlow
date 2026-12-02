@@ -11,7 +11,7 @@ import express from 'express';
 import cors from 'cors';
 import addonSDK from 'stremio-addon-sdk';
 import addon, { clearSearchCache, addonManifest, findSources } from './addon/index.js';
-import { config, getIndexers, addIndexer, reorderSyncedIndexers, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
+import { config, getIndexers, addIndexer, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
 import { runStaleIndexerStatsCleanup } from './statsTracker.js';
 import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
 import { proxyFetch } from './proxy.js';
@@ -37,7 +37,6 @@ const { version: APP_VERSION } = _require('../package.json');
 import { createAuthRoutes, createAccountRoutes } from './routes/auth.js';
 import { createIndexerRoutes } from './routes/indexers.js';
 import { createIndexerTableRoutes } from './routes/indexerTable.js';
-import { createIntegrationRoutes } from './routes/integrations.js';
 import { createSettingsRoutes } from './routes/settings.js';
 import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
@@ -92,7 +91,6 @@ app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     indexers: config.indexers.length,
-    syncedIndexers: (config.syncedIndexers || []).length,
     animeDbLoaded: animeDb.loaded,
     animeDbLastRefresh: animeDb.lastRefresh,
     animeDbMappings: animeDb.totalMappings,
@@ -135,12 +133,6 @@ app.use('/api/indexers', createIndexerRoutes({
   addIndexer,
   fetchIndexerCaps,
   proxyFetch,
-}));
-
-app.use('/api', createIntegrationRoutes({
-  config,
-  updateSettings,
-  reorderSyncedIndexers,
 }));
 
 app.use('/api', createSettingsRoutes({
@@ -291,12 +283,11 @@ process.on('SIGINT', () => {
   app.listen(PORT, () => {
     console.log(`\n\u{1F680} KaijuFlow is running!\n`);
     console.log(`\u{1F3A8} Configuration UI: http://localhost:${PORT}`);
-    console.log(`\u{1F4CB} Configured indexers: ${config.indexers.length} Newznab, ${(config.syncedIndexers || []).length} synced`);
+    console.log(`\u{1F4CB} Configured indexers: ${config.indexers.length} Newznab`);
     console.log(`\u{1F512} Auth: ${hasAnyUsers() ? 'Configured' : 'Setup required (first run)'}\n`);
 
-    const totalSources = config.indexers.length + (config.syncedIndexers || []).length;
-    if (totalSources === 0) {
-      console.warn('\u26A0\uFE0F  No indexers configured! Please add indexers via the UI or configure Prowlarr/NZBHydra\n');
+    if (config.indexers.length === 0) {
+      console.warn('\u26A0\uFE0F  No indexers configured! Please add indexers on the Indexers page\n');
     }
 
   });

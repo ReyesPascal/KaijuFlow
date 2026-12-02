@@ -56,7 +56,7 @@ try {
     res.writeHead(200, { 'Content-Type': 'text/xml;charset=UTF-8' });
     res.end(t === 'caps' ? CAPS : '<rss><channel></channel></rss>');
   });
-  fs.writeFileSync(configFile, JSON.stringify({ indexManager: 'newznab', cacheEnabled: true, cacheTTL: 9000, indexers: [
+  fs.writeFileSync(configFile, JSON.stringify({ cacheEnabled: true, cacheTTL: 9000, indexers: [
     { name: 'Fake', url: `http://127.0.0.1:${indexerPort}/api`, apiKey: 'synthetic-indexer-key', enabled: true },
     { name: 'Off', url: `http://127.0.0.1:${indexerPort}/off/api`, apiKey: 'synthetic-indexer-key', enabled: false }] }, null, 2));
   const port = await freePort(); // a free port for the server
@@ -76,7 +76,7 @@ try {
   // A check's order: nothing listens on the indexer's address while KaijuFlow starts.
   const laterPort = await freePort();
   const laterAsked = [];
-  fs.writeFileSync(configFile, JSON.stringify({ indexManager: 'newznab', cacheEnabled: true, cacheTTL: 9000, indexers: [
+  fs.writeFileSync(configFile, JSON.stringify({ cacheEnabled: true, cacheTTL: 9000, indexers: [
     { name: 'Later', url: `http://127.0.0.1:${laterPort}/api`, apiKey: 'synthetic-indexer-key', enabled: true }] }, null, 2));
   fs.writeFileSync(root + '/config/users.json', JSON.stringify({ jwtSecret: 'synthetic-secret', users: [{ id: 'u1',
     username: 'synthetic', passwordHash: 'x', manifests: [{ id: 'synthetic-manifest', name: 'Main', createdAt: '2026-11-30T00:00:00Z' }],

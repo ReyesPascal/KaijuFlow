@@ -59,8 +59,7 @@ export interface IndexerCaps {
 
 // Default timeout for indexer search requests (seconds). 15s balances
 // responsiveness on fast networks with headroom for slower indexers;
-// users can raise the per-indexer value (max 45s) or the top-level
-// Prowlarr/NZBHydra override.
+// users can raise the per-indexer value (max 45s).
 export const DEFAULT_INDEXER_TIMEOUT_SECONDS = 15;
 
 // Raw result origin discriminator.
@@ -101,7 +100,6 @@ export interface Config {
   /** The dev switch (#280): diagnostic lines and fields, for the owner's test copies only; off in a release. */
   devDiagnostics: boolean;
   indexers: UsenetIndexer[];
-  indexManager: 'newznab' | 'prowlarr' | 'nzbhydra';
   proxyMode?: 'disabled' | 'http';  // Proxy mode for indexer requests
   proxyUrl?: string;           // HTTP proxy URL (e.g. http://localhost:8888)
   proxyIndexers?: Record<string, boolean>;  // Per-indexer proxy toggle
@@ -111,19 +109,6 @@ export interface Config {
   play?: PlayConfig; // How KaijuFlow plays: the Play entry, the Head start, walking on
   autoPlay?: AutoPlayConfig;   // Auto-play / binge group settings
   entryStyle?: EntryStyle;     // How each stream list entry reads (#337; absent: Detailed)
-  syncedIndexers?: SyncedIndexer[]; // Indexers synced from Prowlarr or NZBHydra
-  prowlarrUrl?: string;
-  prowlarrApiKey?: string;
-  // Accessor applies defaults — always defined at runtime even when absent from config.json.
-  prowlarrTimeoutEnabled: boolean;
-  prowlarrTimeout: number;
-  nzbhydraUrl?: string;
-  nzbhydraApiKey?: string;
-  nzbhydraUsername?: string;
-  nzbhydraPassword?: string;
-  // Accessor applies defaults — always defined at runtime.
-  nzbhydraTimeoutEnabled: boolean;
-  nzbhydraTimeout: number;
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory: string;                   // Accessor default 'kaijuflow'
@@ -212,30 +197,6 @@ export interface UsersData {
   users: User[];
   /** False when this KaijuFlow has no sign-in (setup's "No sign-in", or turned off on Account). Absent: on. */
   signIn?: boolean;
-}
-
-// Synced indexer from Prowlarr or NZBHydra (distinct from manually-added UsenetIndexer)
-export interface SyncedIndexer {
-  id: string;                       // Prowlarr numeric ID (as string) or NZBHydra indexer name
-  name: string;                     // Display name from remote service
-  enabledForSearch: boolean;        // Include in searches
-  capabilities?: IndexerCaps;       // The IDs Kaiju Search asks it by (#285)
-  pagination?: boolean;             // Enable paginated search (default false)
-  additionalPages?: number;         // Additional pages to fetch when pagination enabled (1-10, default 3)
-}
-
-// Prowlarr API search result shape
-export interface ProwlarrSearchResult {
-  title: string;
-  downloadUrl: string;
-  size: number;
-  publishDate: string;
-  indexer: string;
-  indexerId: number;
-  categories: { id: number; name: string }[];
-  imdbId?: number;
-  tmdbId?: number;
-  tvdbId?: number;
 }
 
 // Raw search result from Newznab API

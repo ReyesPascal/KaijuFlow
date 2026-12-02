@@ -1,6 +1,6 @@
 /**
  * Stats Tracker
- * Tracks indexer performance statistics similar to Prowlarr
+ * Tracks indexer performance statistics
  */
 
 import fs from 'fs';

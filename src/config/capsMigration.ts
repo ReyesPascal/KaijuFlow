@@ -18,21 +18,18 @@ export function asRead(caps: IndexerCaps | undefined): IndexerCaps | undefined {
   return out;
 }
 
-/** Every Newznab indexer's `caps` and synced indexer's `capabilities` in a config read as this version reads them
+/** Every Newznab indexer's `caps` in a config read as this version reads them
  *  (asRead). Whether anything changed. */
 export function migrateLegacyCaps(c: Record<string, unknown>): boolean {
   let changed = false;
-  const fix = (rows: unknown, field: 'caps' | 'capabilities') => {
-    if (!Array.isArray(rows)) return;
-    for (const row of rows as Record<string, unknown>[]) {
-      const caps = row?.[field] as IndexerCaps | undefined;
+  if (Array.isArray(c.indexers)) {
+    for (const row of c.indexers as Record<string, unknown>[]) {
+      const caps = row?.caps as IndexerCaps | undefined;
       if (caps && typeof caps === 'object' && caps.version === undefined) {
-        row[field] = asRead(caps);
+        row.caps = asRead(caps);
         changed = true;
       }
     }
-  };
-  fix(c.indexers, 'caps');
-  fix(c.syncedIndexers, 'capabilities');
+  }
   return changed;
 }
