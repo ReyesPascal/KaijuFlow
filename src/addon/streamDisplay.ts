@@ -22,8 +22,8 @@ export interface StreamDisplayData {
   audioTag: string;
   releaseGroup: string;
   indexer: string;
-  statusBadge: string;
-  providersLine: string;
+  /** A badge before the resolution: the entry style previews' own (a list's Sources carry none: unchecked, #191). */
+  statusBadge?: string;
   edition: string;
   language: string;
   age: string;
@@ -62,7 +62,7 @@ export function buildStreamDisplay(data: StreamDisplayData, style: EntryStyle = 
   if (data.age) metaSpecs.push(`📅 ${data.age}`);
   const metaLine = `  ${metaSpecs.join('  ')}`;
   const bitrateLine = data.bitrate ? `  📊 ${data.bitrate}` : null;
-  const streamTitle = [titleLine, editionLangLine, sizeCodecLine, tagLine, metaLine, data.providersLine || null, bitrateLine]
+  const streamTitle = [titleLine, editionLangLine, sizeCodecLine, tagLine, metaLine, bitrateLine]
     .filter(Boolean).join('\n');
   return { name: streamName, title: streamTitle };
 }

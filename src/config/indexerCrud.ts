@@ -2,10 +2,10 @@
  * Indexer CRUD Operations
  *
  * Provides create, read, update, delete, and reorder operations
- * for both regular indexers and synced indexers.
+ * for KaijuFlow's own indexers (ADR 0013).
  */
 
-import type { UsenetIndexer, SyncedIndexer } from '../types.js';
+import type { UsenetIndexer } from '../types.js';
 import { changeConfig, configData, saveConfigFile } from './schema.js';
 
 export function getIndexers(): UsenetIndexer[] {
@@ -85,17 +85,6 @@ export function reorderIndexers(indexers: UsenetIndexer[]): void {
 
     // Update the order
     configData.indexers = indexers;
-    saveConfigFile(configData);
-  });
-}
-
-export function reorderSyncedIndexers(syncedIndexers: SyncedIndexer[]): void {
-  return changeConfig(() => {
-    const existing = configData.syncedIndexers || [];
-    if (syncedIndexers.length !== existing.length) {
-      throw new Error('Synced indexer count mismatch');
-    }
-    configData.syncedIndexers = syncedIndexers;
     saveConfigFile(configData);
   });
 }

@@ -199,15 +199,15 @@ export function resolveAnimeId(parsed: ParsedAnimeId): ResolvedAnimeIds | null {
   const fribb = lookupFribb(parsed.prefix, parsed.id);
 
   // Extract all cross-mapped IDs from Fribb
-  const imdbId = fribb?.imdb_id || undefined;
-  const tmdbId = fribb?.themoviedb_id ? String(fribb.themoviedb_id) : undefined;
-  const tvdbId = fribb?.thetvdb_id ? String(fribb.thetvdb_id) : undefined;
+  const imdbId = fribb?.imdbIds[0];
+  const tmdbId = fribb?.tmdbMovieId ? String(fribb.tmdbMovieId) : undefined;
+  const tvdbId = fribb?.tvdbId ? String(fribb.tvdbId) : undefined;
 
   // Supplement missing IDs from other databases
   const numId = parseInt(parsed.id, 10);
   let supplementImdb = imdbId;
   let supplementTmdb = tmdbId;
-  let tmdbTvId: string | undefined;
+  let tmdbTvId: string | undefined = fribb?.tmdbTvId ? String(fribb.tmdbTvId) : undefined;
   let supplementTvdb = tvdbId;
 
   // Kitsu-IMDB: most direct anime IMDB source

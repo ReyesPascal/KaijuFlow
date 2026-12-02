@@ -67,7 +67,7 @@ try {
   const cinemeta = await listen((req, res) => { res.writeHead(404); res.end(); });
 
   const caps = { version: 2, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid', 'season', 'ep'] };
-  const base = { indexManager: 'newznab', cacheEnabled: true, cacheTTL: 9000, play: { enabled: false } };
+  const base = { cacheEnabled: true, cacheTTL: 9000, play: { enabled: false } };
   const fresh = { ...base, searchConfig: { tvdbApiKey: TVDB_KEY },
     indexers: [{ name: 'Fake', url: indexer + '/api', apiKey: 'synthetic-indexer-key', enabled: true, caps }] };
   // Every search switch off its default, the dead anime title switch, and Zyclops on the indexer.

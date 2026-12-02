@@ -28,6 +28,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TICKET_WHEN = ('open', 'reopened')  # a KaijuFlow cause with no fix under way; `proved fixed` is a comeback
 COMEBACK = 'proved fixed'
 NOTE = '(Diagnosis, #288)'
+# Causes whose fix is the owner's decision, not a fix an agent builds: their ticket asks the owner (`ready-for-human`),
+# named after the play (#477: rules.md "Names are searched in Latin letters only").
+OWNER_DECIDES = {'posted-under-native-name': 'Reconsider Latin-only: {labels} is posted under its native name'}
+HUMAN = 'ready-for-human'
 
 
 def marker(entry_id):
@@ -85,10 +89,19 @@ def plan(plays, book):
 
 
 def ticket_text(row, sections, check):
-    """(title, body) of one fix ticket."""
-    title = ('Fix, a comeback: ' if row['comeback'] else 'Fix: ') + row['title'].rstrip('.') + ' ' + marker(row['entry'])
-    lines = ['## Parent', f"#{MAP} (the map). Filed by Diagnosis (spec #279) after the check `{check}`: a proved "
-             f"KaijuFlow cause, `{LABEL}`. Build it and review it the usual way; it merges on green.", '',
+    """(title, body, label) of one fix ticket: `ready-for-agent`, or `ready-for-human` for a cause whose fix is the
+    owner's decision (OWNER_DECIDES)."""
+    labels = ', '.join(dict.fromkeys(str(p['label']) for p in row['proved_in']))
+    owner = OWNER_DECIDES.get(row['entry'])
+    if owner:
+        title = owner.format(labels=labels) + ' ' + marker(row['entry'])
+        parent = (f"#{MAP} (the map). Filed by Diagnosis (spec #279) after the check `{check}`: a proved cause whose fix "
+                  f"is the owner's decision, `{HUMAN}`: nothing in KaijuFlow changes until the owner says yes here.")
+    else:
+        title = ('Fix, a comeback: ' if row['comeback'] else 'Fix: ') + row['title'].rstrip('.') + ' ' + marker(row['entry'])
+        parent = (f"#{MAP} (the map). Filed by Diagnosis (spec #279) after the check `{check}`: a proved KaijuFlow cause, "
+                  f"`{LABEL}`. Build it and review it the usual way; it merges on green.")
+    lines = ['## Parent', parent, '',
              '## The cause', '', row['title'], '', sections['Cause'], '',
              '## What the viewer saw', '', sections['What the viewer saw'], '']
     if row['comeback']:
@@ -101,7 +114,10 @@ def ticket_text(row, sections, check):
         lines += [f"  - `{c['clue']}` answered {c['answer']} (wanted {c['wanted']})" + (f": {c['fact']}" if c['fact'] else '')
                   for c in p['clues']]
     drills = list(dict.fromkeys(p['drill'] for p in row['proved_in'] if p['drill']))
-    labels = ', '.join(dict.fromkeys(str(p['label']) for p in row['proved_in']))
+    if owner:
+        lines += ['', f"The Casebook entry: `tools/brain/casebook/{row['file']}`.", '', '## The decision', '',
+                  sections['Fix'], '', f'- [ ] The owner says yes or no on asking {labels} by its native name.']
+        return title, '\n'.join(lines) + '\n', HUMAN
     lines += ['', f"The Casebook entry: `tools/brain/casebook/{row['file']}`.", '',
               '## Proving the fix', '', 'Once the fix is merged, a Drill-down on the failed title proves it (#272); the '
               'entry moves to `proved fixed` only after the Drill-down plays with no new failure'
@@ -111,10 +127,10 @@ def ticket_text(row, sections, check):
     lines += ['', '## Acceptance criteria', '',
               '- [ ] The cause is fixed, with a test that reaches the code that uses the change.',
               f'- [ ] A Drill-down on {labels} plays with no new failure.']
-    return title, '\n'.join(lines) + '\n'
+    return title, '\n'.join(lines) + '\n', LABEL
 
 
-def file_ticket(title, body, mark, tracker):
+def file_ticket(title, body, mark, tracker, label=LABEL):
     """What happened to one ticket: `filed` (its number), `already` (an open ticket names the entry), `error`."""
     out = {'filed': None, 'dry_run': tracker is None}
     if tracker is None:
@@ -123,7 +139,7 @@ def file_ticket(title, body, mark, tracker):
         have = tracker.find(mark)
         if have:
             return dict(out, filed=have, already=True)
-        ref, problem = tracker.file(title, body)
+        ref, problem = tracker.file(title, body) if label == LABEL else tracker.file(title, body, label)
         out['filed'] = ref
         if problem:
             out['error'] = problem
@@ -141,12 +157,12 @@ def after_check(run_dir, plays, book=casebook.FOLDER, tracker=None):
     for row in rows:
         if row['action'] != 'ticket':
             continue
-        title, body = ticket_text(row, sections[row['entry']], check)
+        title, body, label = ticket_text(row, sections[row['entry']], check)
         rel = os.path.join(DIR, row['entry'] + '.md')
         os.makedirs(os.path.join(run_dir, DIR), exist_ok=True)
         with open(os.path.join(run_dir, rel), 'w') as f:
             f.write(f'# {title}\n\n{body}')
-        row['ticket'] = dict(title=title, file=rel, **file_ticket(title, body, marker(row['entry']), tracker))
+        row['ticket'] = dict(title=title, file=rel, **file_ticket(title, body, marker(row['entry']), tracker, label))
     return rows
 
 
@@ -291,10 +307,10 @@ class GitHub:
                                     '--json', 'number,title', '--limit', '100') or '[]')
         return next((f"#{i['number']}" for i in found if text in i['title']), None)
 
-    def file(self, title, body):
-        """Files one `ready-for-agent` ticket and puts it under the map: (`#123`, None), or (`#123`, the problem) when it
-        was filed but not put under the map."""
-        url = self._gh('issue', 'create', '--title', title, '--body', body, '--label', LABEL).strip().splitlines()[-1]
+    def file(self, title, body, label=LABEL):
+        """Files one ticket, `ready-for-agent` unless `label` says otherwise, and puts it under the map: (`#123`, None),
+        or (`#123`, the problem) when it was filed but not put under the map."""
+        url = self._gh('issue', 'create', '--title', title, '--body', body, '--label', label).strip().splitlines()[-1]
         n = int(url.rstrip('/').rsplit('/', 1)[1])
         try:
             db = self._gh('api', f'repos/{{owner}}/{{repo}}/issues/{n}', '--jq', '.id').strip()

@@ -1291,27 +1291,56 @@ def machine_problems(cfg, io):
     return power, problems
 
 
+# A backup indexer (#448, ADR 0014) is asked for a title only when the others found no sure Source, so the allowance
+# budgets it for 1 in BACKUP_PART of the check's titles: their searches and downloads (owner's pick, 2026-12-02). The
+# preflight's search and the caps fetch still cost it what they cost every indexer.
+BACKUP_PART = 5
+
+
+def backup_slugs(rep, readable):
+    """The slugs (testbed.indexer_slug, as rep['enabled'] has them) of the switched-on backup indexers (#448) of the
+    readable copies, but none when every switched-on indexer of a copy is one: then they are all asked at once, as with
+    none."""
+    out = set()
+    for s in readable:
+        on = [r for r in rep['indexers'].get(s) or [] if r['enabled']]
+        if any(not r.get('backup') for r in on):
+            out |= {testbed.indexer_slug(r) for r in on if r.get('backup')}
+    return out
+
+
 def allowance_problems(cfg, io, rep, readable):
     """11. (#270) Every switched-on indexer has what the check may ask of it left in its daily allowance."""
     problems = []
     left, problem = io.allowance_left()
-    if cfg.get('full_check'):  # its titles are every title it may ask for, its downloads charged at 10 each
-        want = quickcheck.need(cfg.get('check_titles') or fullcheck.ALLOWANCE_TITLES, fullcheck.DOWNLOAD_PER_TITLE)
+    if cfg.get('full_check'):  # its titles are every title it may ask for, its downloads charged at fullcheck.DOWNLOAD_PER_TITLE each
+        titles = quickcheck.need(cfg.get('check_titles') or fullcheck.ALLOWANCE_TITLES, fullcheck.DOWNLOAD_PER_TITLE)
     else:
-        want = quickcheck.need(cfg.get('check_titles') or sum(quickcheck.QUICK_KINDS.values()))
-    want['search'] += PING_SEARCHES + CAPS_SEARCHES  # check 12's search, and KaijuFlow's caps fetch
+        titles = quickcheck.need(cfg.get('check_titles') or sum(quickcheck.QUICK_KINDS.values()))
+    extra = PING_SEARCHES + CAPS_SEARCHES  # check 12's search, and KaijuFlow's caps fetch
+    want = {**titles, 'search': titles['search'] + extra}
+    # A backup's part of the titles, rounded up (#448).
+    as_backup = {'search': -(-titles['search'] // BACKUP_PART) + extra, 'download': -(-titles['download'] // BACKUP_PART)}
+    backups = backup_slugs(rep, readable)
     if problem:
         problems.append(problem)  # the key file's limits are missing or wrong: the sentence names the command
     else:
-        # Every title is searched on every indexer, so each needs the check's searches; the Walk's grabs are shared
-        # (at most 30 per title in all, from whichever indexer has the Source), so the indexers together must hold the
-        # check's downloads (owner's pick on #286, 2026-11-24, when DrunkenSlug's 100 a day joined NinjaCentral).
+        # Every title is searched on every indexer but a backup, so each needs the check's searches; the Walk's grabs are
+        # shared (at most 30 per title in all, from whichever indexer has the Source), so the indexers together must hold
+        # the check's downloads (owner's pick on #286, 2026-11-24, when DrunkenSlug's 100 a day joined NinjaCentral). A
+        # backup holds its part of both itself, and is left out of the others' downloads (#448).
         downloads = {}
         for slug in sorted({slug for s in readable for slug in rep['enabled'][s]}):
             have = left.get(allowance.norm(slug))
             if have is None:
                 problems.append(f'The key file has no daily limits for {slug}, so its allowance cannot be checked: add them '
                                 f'({allowance.add_command(slug)}).')
+                continue
+            if slug in backups:
+                for kind in allowance.KINDS:
+                    if have[kind] < as_backup[kind]:
+                        problems.append(f'{slug} has {have[kind]} {allowance.KIND_NAMES[kind]} left today, and the check may need '
+                                        f'{as_backup[kind]} of it as a backup indexer: wait for its reset (brainrun.py usage shows the allowance).')
                 continue
             downloads[slug] = have['download']
             for kind in allowance.KINDS:
@@ -1419,19 +1448,42 @@ def check_visit_answer(got, play, pause_s=0, sleep=time.sleep):
 
 
 PLAYED_WAIT_S, PLAYED_POLL_S = 5.0, 0.25  # how long a visit whose press brought video waits for its played line (#295)
+# How long a visit waits for its search lines once the rest is read (#416): one indexer's request timeout (15 s), the
+# time a page still asked for when the list went out without that indexer (#301) can take.
+SEARCH_WAIT_S = 15.0
+
+
+def _search_pending(text, vid, since):
+    """Whether this visit's search lines are still to come (#416): the dev switch on (a step line of the visit says
+    `"dev": true`), its list searched (not KaijuFlow's cache) and no `search` line for it yet. Kaiju Search writes them
+    only once its whole search ends, which can be after the played line."""
+    steps = br.parse_step_lines(text)
+    mine = quickcheck.visit_steps(steps, vid, since)
+    if not any(s.get('dev') is True for s in mine):
+        return False
+    listed = next((s for s in mine if s.get('step') == 'list'), None)
+    if listed is None or listed.get('cache') == 'hit':
+        return False
+    lo = br.parse_ts(since)
+    return not any(s.get('step') == 'search' and s.get('ref') == vid and br.parse_ts(s.get('t') or since) >= lo for s in steps)
 
 
 def played_log(io, vid, since, wait):
     """KaijuFlow's log from `since`. After a press that brought video (`wait`), it is read again every PLAYED_POLL_S
-    until it holds that press's `played` line, for at most PLAYED_WAIT_S; then it is what is there. KaijuFlow writes the
-    line before serving, but Docker can store it a few ms after the visit ends (#295: Girlfriends S04E04, 17 ms)."""
-    text, waited = io.logs(KF_CONTAINER, since), 0.0
-    while wait and waited < PLAYED_WAIT_S and not any(
-            s['step'] == 'played' for s in quickcheck.visit_steps(br.parse_step_lines(text), vid, since)):
-        io.sleep(PLAYED_POLL_S)
-        waited += PLAYED_POLL_S
-        text = io.logs(KF_CONTAINER, since)
-    return text
+    until it holds that press's `played` line, for at most PLAYED_WAIT_S; KaijuFlow writes the line before serving, but
+    Docker can store it a few ms after the visit ends (#295: Girlfriends S04E04, 17 ms). Then, while the visit's search
+    lines are still to come (_search_pending), it is read again every PLAYED_POLL_S for at most SEARCH_WAIT_S (#416:
+    Jujutsu Kaisen S03E03's search ended after its play). Then it is what is there."""
+    def read_while(text, pending, most_s):
+        waited = 0.0
+        while waited < most_s and pending(text):
+            io.sleep(PLAYED_POLL_S)
+            waited += PLAYED_POLL_S
+            text = io.logs(KF_CONTAINER, since)
+        return text
+    text = read_while(io.logs(KF_CONTAINER, since), lambda text: wait and not any(
+        s['step'] == 'played' for s in quickcheck.visit_steps(br.parse_step_lines(text), vid, since)), PLAYED_WAIT_S)
+    return read_while(text, lambda text: _search_pending(text, vid, since), SEARCH_WAIT_S)
 
 
 def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None):
@@ -1444,7 +1496,8 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
 
     Its lines are read from 1 s before it started, but never from before `after` (the previous title's end, an ISO time):
     a `played` line names no title, and the next title starts as soon as one ends, with no pause between them. After a
-    press that brought video, KaijuFlow's log is read once it holds the press's `played` line (played_log, #295). A full
+    press that brought video, KaijuFlow's log is read once it holds the press's `played` line (played_log, #295), and
+    once it holds the visit's search lines, for a bounded time (#416). A full
     check's play is then watched (`watch`, fullcheck.WATCHED or STOPPED_EARLY: RealIO.check_visit).
     While it runs, AltMount's pool metrics are read (`pool`, peaks.Poller, every cfg['altmount_poll_s']) and the visit
     keeps their peak (`altmount_pool`, #379; None with no pool)."""

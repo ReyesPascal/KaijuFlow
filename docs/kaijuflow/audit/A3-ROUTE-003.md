@@ -1,6 +1,6 @@
 # A3-ROUTE-003 — React cross-module callback binding audit
 
-Status: completed **bounded source-only/type-aware pass**, with unresolved transitive/dynamic edges explicitly retained. Date: November 7, 2026. Application source pin: c83a3c733b6394eb140a1c0a1dc500010a9f22e5. This is NOT proof of all 603 JSX event-to-HTTP paths or runtime reachability.
+Status: completed **bounded source-only/type-aware pass**, with unresolved transitive/dynamic edges explicitly retained. Date: November 7, 2026. Application source pin: c83a3c733b6394eb140a1c0a1dc500010a9f22e5. This is NOT proof of all 603 JSX event-to-HTTP paths or runtime reachability. The rows of the search services removed since (ADR 0013) are left out.
 
 ## Reproducible static analysis
 
@@ -22,8 +22,6 @@ Status: completed **bounded source-only/type-aware pass**, with unresolved trans
 | PlayEntryOverlay.tsx:149-152,750-754 | handleProvidersChange -> ProviderManager.onProvidersChange | setHealthChecks(prev => ({...prev,providers})) | Source linkage |
 | ProviderManager.tsx:160-184,232 | drag/drop -> handleProviderDrop -> onProvidersChange, then apiFetch | POST /api/health-check/providers/reorder; UI updates BEFORE response | No response.ok check in reorder handler. Non-2xx may leave optimistic state; runtime not tested |
 | ProviderManager.tsx:69-145 | add, edit, delete and toggle provider callbacks | POST/PUT/DELETE /api/health-check/providers, state updates conditional on response.ok | Distinct from reorder behavior; error UX not measured |
-| App.tsx:716,385-405; IndexManagerOverlay.tsx:1529,1537,1866,1874 | handleReorderSyncedIndexer passed as prop, called by click handlers | setSyncedIndexers(newOrder), POST /api/synced-indexers/reorder immediately | Error logs but no rollback in this source; test pending |
-| useAppConfig.ts:513-518 | setSyncedIndexers changes invoke a separate effect | Debounced 500ms PUT /api/settings with syncedIndexers | Two write paths exist; ordering/idempotence not tested |
 | App.tsx:75 and named set* props; useAppConfig.ts:283-351 | Overlay setters -> independent 300/500ms effects -> saveSettings | PUT /api/settings; on success response.json then setConfig(data) | Network responses are not globally serialized; stale-response clobber is a plausible test hypothesis, NOT an observed failure |
 | useAppConfig.ts:340-347 | healthChecks effect excludes providers | PUT /api/settings with healthChecks non-provider fields | Explicitly excludes provider CRUD, avoiding claim that this effect saves provider list |
 | useAppConfig.ts:520-542 | edit form change via hook/overlay | 500ms PUT /api/indexers/{name}, followed by fetchIndexers on success | Dynamic encoded name; last-request winner untested |

@@ -34,7 +34,6 @@ try {
     if(u.pathname==='/search') {res.setHeader('Content-Type','application/xml');res.end(`<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response total="1" offset="0"/><item><title>${title}</title><link>${nzbLink}</link><pubDate>Sat, 07 Nov 2026 00:00:00 GMT</pubDate><newznab:attr name="size" value="${advertisedSize}"/><newznab:attr name="category" value="2040"/></item></channel></rss>`);return;}
     res.writeHead(404);res.end();
   });
-  configData.easynewsHealthCheck=false;
   const {parseNewznabXmlWithMeta}=await load('parsers/newznabClient');
   const parsed=await parseNewznabXmlWithMeta(await (await fetch(fake+'/search')).text());
   assert.equal(parsed.total,1);assert.equal(parsed.results[0].title,title);assert.equal(parsed.results[0].size,advertisedSize);
@@ -51,7 +50,7 @@ try {
   const base=await listen(app);
   const {requestContext}=await load('requestContext');
   const {buildStreams}=await load('addon/streamBuilder');
-  const built=requestContext.run({baseUrl:base,pathPrefix:'/stremio',manifestKey:'synthetic-manifest'},()=>buildStreams({allResults:filtered,healthResults:new Map(),play:{sessionKey:'',type:'movie'},now:Date.now()}));
+  const built=requestContext.run({baseUrl:base,pathPrefix:'/stremio',manifestKey:'synthetic-manifest'},()=>buildStreams({allResults:filtered,play:{sessionKey:'',type:'movie'},now:Date.now()}));
   assert.equal(built.streams.length,1);
   const tile=built.streams[0];const url=new URL(tile.url);
   assert.equal(url.origin,base);assert.match(url.pathname,/\/stremio\/synthetic-manifest\/play\/stream\//);

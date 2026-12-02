@@ -23,7 +23,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 import { parseStringPromise } from 'xml2js';
 import type {
-  FribbEntry, KitsuImdbEntry, ManamiEntry,
+  FribbEntry, FribbRawEntry, KitsuImdbEntry, ManamiEntry,
   AnitraktMovieEntry, AnitraktTvEntry, AnimeListEntry,
   AnimeDatabaseStatus
 } from './types.js';
@@ -61,9 +61,12 @@ interface AnimeIndexes {
   manamiByMal: Map<number, ManamiEntry>;
   manamiByKitsu: Map<number, ManamiEntry>;
   manamiByAnilist: Map<number, ManamiEntry>;
+  manamiByAnidb: Map<number, ManamiEntry>;
   anitraktMoviesByMal: Map<number, AnitraktMovieEntry>;
   anitraktTvByMal: Map<number, AnitraktTvEntry[]>;
   animeListsByAnidb: Map<number, AnimeListEntry>;
+  /** Every Anime-Lists entry of a TVDB show (its seasons, cours, films and specials). */
+  animeListsByTvdb: Map<number, AnimeListEntry[]>;
 }
 
 function createEmptyIndexes(): AnimeIndexes {
@@ -71,9 +74,9 @@ function createEmptyIndexes(): AnimeIndexes {
     fribbByKitsu: new Map(), fribbByMal: new Map(), fribbByAnilist: new Map(),
     fribbByAnidb: new Map(), fribbByImdb: new Map(), fribbByTmdb: new Map(), fribbByTvdb: new Map(),
     kitsuImdbByKitsu: new Map(),
-    manamiByMal: new Map(), manamiByKitsu: new Map(), manamiByAnilist: new Map(),
+    manamiByMal: new Map(), manamiByKitsu: new Map(), manamiByAnilist: new Map(), manamiByAnidb: new Map(),
     anitraktMoviesByMal: new Map(), anitraktTvByMal: new Map(),
-    animeListsByAnidb: new Map(),
+    animeListsByAnidb: new Map(), animeListsByTvdb: new Map(),
   };
 }
 
@@ -145,17 +148,44 @@ function saveToDisk(filename: string, data: any): void {
 
 // ─── Indexing (all write to a new indexes object, not the active one) ───────
 
-function indexFribb(entries: FribbEntry[], idx: AnimeIndexes): number {
-  for (const e of entries) {
+/** The first id of a value Fribb gives as one id or a list of them. */
+function firstId(v: number | number[] | undefined): number | undefined {
+  const id = Array.isArray(v) ? v[0] : v;
+  return typeof id === 'number' && id > 0 ? id : undefined;
+}
+
+/** Read a Fribb entry in either layout (types.ts, FribbRawEntry). */
+export function readFribbEntry(e: FribbRawEntry): FribbEntry {
+  const imdb = Array.isArray(e.imdb_id) ? e.imdb_id : e.imdb_id ? [e.imdb_id] : [];
+  const tmdb = e.themoviedb_id;
+  const tmdbMovieId = typeof tmdb === 'number' ? firstId(tmdb) : firstId(tmdb?.movie);
+  const tmdbTvId = typeof tmdb === 'object' && tmdb ? firstId(tmdb.tv) : undefined;
+  return {
+    anidb_id: e.anidb_id, anilist_id: e.anilist_id, kitsu_id: e.kitsu_id, mal_id: e.mal_id, type: e.type, season: e.season,
+    imdbIds: imdb.filter(id => typeof id === 'string' && /^tt\d+$/.test(id)),
+    tvdbId: firstId(e.tvdb_id ?? e.thetvdb_id),
+    tmdbMovieId,
+    tmdbTvId,
+  };
+}
+
+/** A key's first entry is kept: Fribb lists an anime's seasons in order under one IMDb or TVDB id, the first season first. */
+function setFirst<K, V>(map: Map<K, V>, key: K, value: V): void {
+  if (!map.has(key)) map.set(key, value);
+}
+
+function indexFribb(raw: FribbRawEntry[], idx: AnimeIndexes): number {
+  for (const r of raw) {
+    const e = readFribbEntry(r);
     if (e.kitsu_id) idx.fribbByKitsu.set(e.kitsu_id, e);
     if (e.mal_id) idx.fribbByMal.set(e.mal_id, e);
     if (e.anilist_id) idx.fribbByAnilist.set(e.anilist_id, e);
     if (e.anidb_id) idx.fribbByAnidb.set(e.anidb_id, e);
-    if (e.imdb_id) idx.fribbByImdb.set(e.imdb_id, e);
-    if (e.themoviedb_id) idx.fribbByTmdb.set(e.themoviedb_id, e);
-    if (e.thetvdb_id) idx.fribbByTvdb.set(e.thetvdb_id, e);
+    for (const imdb of e.imdbIds) setFirst(idx.fribbByImdb, imdb, e);
+    if (e.tmdbMovieId) setFirst(idx.fribbByTmdb, e.tmdbMovieId, e);
+    if (e.tvdbId) setFirst(idx.fribbByTvdb, e.tvdbId, e);
   }
-  return entries.length;
+  return raw.length;
 }
 
 function indexKitsuImdb(entries: KitsuImdbEntry[], idx: AnimeIndexes): number {
@@ -181,6 +211,8 @@ function indexManami(entries: ManamiEntry[], idx: AnimeIndexes): number {
       if (kitsuId) idx.manamiByKitsu.set(kitsuId, e);
       const anilistId = extractIdFromUrl(src, 'anilist');
       if (anilistId) idx.manamiByAnilist.set(anilistId, e);
+      const anidbId = extractIdFromUrl(src, 'anidb');
+      if (anidbId) idx.manamiByAnidb.set(anidbId, e);
     }
   }
   return entries.length;
@@ -211,7 +243,7 @@ function indexAnimeLists(raw: any, idx: AnimeIndexes): number {
   for (const e of entries) {
     const anidbId = parseInt(e.anidbid, 10);
     if (!anidbId) continue;
-    idx.animeListsByAnidb.set(anidbId, {
+    const entry: AnimeListEntry = {
       anidbId,
       tvdbId: e.tvdbid ? parseInt(e.tvdbid, 10) : undefined,
       defaultTvdbSeason: e.defaulttvdbseason !== undefined ? parseInt(e.defaulttvdbseason, 10) : undefined,
@@ -222,7 +254,9 @@ function indexAnimeLists(raw: any, idx: AnimeIndexes): number {
       tmdbId: e.tmdbid ? parseInt(e.tmdbid, 10) : undefined,
       imdbId: e.imdbid || undefined,
       name: e.name || undefined,
-    });
+    };
+    idx.animeListsByAnidb.set(anidbId, entry);
+    if (entry.tvdbId) idx.animeListsByTvdb.set(entry.tvdbId, [...(idx.animeListsByTvdb.get(entry.tvdbId) ?? []), entry]);
   }
   return idx.animeListsByAnidb.size;
 }
@@ -287,7 +321,7 @@ export async function initAnimeDatabase(): Promise<void> {
 
   const results = await Promise.all([
     loadAndIndex('Fribb', 'fribb.json',
-      () => downloadJson<FribbEntry[]>(SOURCES.fribb, 'Fribb'),
+      () => downloadJson<FribbRawEntry[]>(SOURCES.fribb, 'Fribb'),
       indexFribb, 'fribb', newDb),
 
     loadAndIndex('Manami', 'manami.json',
@@ -414,6 +448,16 @@ export function getAnitraktTvByMalId(malId: number): AnitraktTvEntry[] {
 
 export function getAnimeListByAnidbId(anidbId: number): AnimeListEntry | undefined {
   return db.animeListsByAnidb.get(anidbId);
+}
+
+/** Every Anime-Lists entry of a TVDB show. */
+export function getAnimeListsByTvdbId(tvdbId: number): AnimeListEntry[] {
+  return db.animeListsByTvdb.get(tvdbId) || [];
+}
+
+/** The Manami entry of an AniDB anime (its own name: a later season's or cour's). */
+export function getManamiByAnidbId(anidbId: number): ManamiEntry | undefined {
+  return db.manamiByAnidb.get(anidbId);
 }
 
 export function isAnimeByImdbId(imdbId: string): boolean {

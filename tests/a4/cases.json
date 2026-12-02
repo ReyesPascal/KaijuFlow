@@ -81,17 +81,6 @@
       "data_policy": "synthetic-only"
     },
     {
-      "id": "A4-SYNC-006",
-      "status": "specified-not-run",
-      "goal": "synced indexers double write paths",
-      "stub": "indexer-mock",
-      "assertion": "immediate POST vs delayed settings PUT order",
-      "requires": [
-        "A4-ISO-000"
-      ],
-      "data_policy": "synthetic-only"
-    },
-    {
       "id": "A4-NNTP-007",
       "status": "specified-not-run",
       "goal": "Smart and Fixed fake article verification parity",

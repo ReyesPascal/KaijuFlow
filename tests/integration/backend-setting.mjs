@@ -55,12 +55,11 @@ try {
     userAgents: { indexerSearch: 'Custom/1.0', nzbDownload: 'Custom/1.0', webdavOperations: 'Custom/1.0', general: 'Custom/1.0' },
     cacheEnabled: false, cacheTTL: 60, filterDeadNzbs: false, healthyNzbDbMode: 'storage', healthyNzbDbTTL: 60, healthyNzbDbMaxSizeMB: 1,
     deadNzbDbMode: 'time', deadNzbDbTTL: 60, deadNzbDbMaxSizeMB: 1 };
-  const old = { ...FIXED, indexManager: 'newznab',
+  const old = { ...FIXED,
     altmountUrl: fake, altmountApiKey: GOOD, altmountPrepareTimeout: 120, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, play: oldPlayGroup,
-    // Its search methods (before #285), on a synced and a direct indexer and in the search settings.
+    // Its search methods (before #285), on an indexer and in the search settings.
     indexers: [{ name: 'Direct', url: 'http://direct.example/api', apiKey: 'k', enabled: true, ...OLD_METHODS }],
-    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'synthetic-tmdb' }, useTextSearch: true,
-    syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, enabledForHealthCheck: false, ...OLD_METHODS }] };
+    searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'synthetic-tmdb' }, useTextSearch: true };
   fs.mkdirSync(root + '/config', { recursive: true });
   fs.writeFileSync(configFile, JSON.stringify(old));
 
@@ -95,8 +94,8 @@ try {
     for (const k of Object.keys(NZBDAV_KEYS)) assert.equal(json[k], undefined, k);
   });
 
-  // Spec #323 "Settings API: it holds the reduced settings shape"; review round: it still sent the browser the hidden
-  // Prowlarr, NZBHydra, EasyNews and AltMount credentials and the old card order.
+  // Spec #323 "Settings API: it holds the reduced settings shape"; review round: it still sent the browser hidden
+  // credentials (AltMount's among them) and the old card order.
   await check('the config the UI reads holds only what the pages show: the Results settings and the Head start', async () => {
     const { json } = await call('GET', '/api/config');
     assert.deepEqual(Object.keys(json).sort(), ['entryStyle', 'filters', 'headStartDownloads', 'play']);
@@ -107,12 +106,11 @@ try {
     const before = diskConfig();
     const put = await call('PUT', '/api/settings', {
       searchConfig: { tmdbApiKey: 'untested-key' }, healthChecks: { providers: [] }, altmountUrl: dead, altmountApiKey: 'untested',
-      prowlarrApiKey: 'x', cardOrder: ['a'], indexers: [], entryStyle: 'compact',
+      cardOrder: ['a'], indexers: [], entryStyle: 'compact',
     });
     assert.equal(put.status, 200, JSON.stringify(put.json));
     const d = diskConfig();
     for (const k of ['searchConfig', 'healthChecks', 'altmountUrl', 'altmountApiKey', 'indexers']) assert.deepEqual(d[k], before[k], k);
-    assert.equal('prowlarrApiKey' in d, 'prowlarrApiKey' in before);
     assert.equal(d.entryStyle, 'compact', 'the page\'s own setting is saved');
   });
 
@@ -147,14 +145,12 @@ try {
     for (const k of Object.keys(OLD_LIST_TIME)) assert.equal(d.healthChecks[k], undefined, k);
     assert.deepEqual(d.healthChecks.providers, [provider]);
     assert.equal(d.healthChecks.maxTotalConnections, 9); assert.equal(d.healthChecks.verifyTlsCertificates, false);
-    assert.equal(d.syncedIndexers[0].enabledForHealthCheck, undefined); assert.equal(d.syncedIndexers[0].enabledForSearch, true);
   });
 
   await check('an old config loses the search methods, on every indexer and in the search settings; the rest is kept (#285)', async () => {
     const d = diskConfig();
     for (const k of Object.keys(OLD_METHODS)) {
       assert.equal(k in d.indexers[0], false, `indexers[0].${k} on disk`);
-      assert.equal(k in d.syncedIndexers[0], false, `syncedIndexers[0].${k} on disk`);
     }
     for (const k of ['movieSearchMethod', 'tvSearchMethod', 'useTextSearchForAnime']) assert.equal(k in d.searchConfig, false, `searchConfig.${k}`);
     assert.equal('useTextSearch' in d, false);
@@ -184,7 +180,7 @@ try {
     const { buildStreams } = await import(root + '/dist/addon/streamBuilder.js');
     const result = { title: 'Synthetic.Movie.2026.1080p.WEB-DL.x264-KF', link: 'http://indexer.example/nzb/1', indexerName: 'Direct', size: 2e9 };
     const built = requestContext.run({ baseUrl: 'http://kf.example', pathPrefix: '', manifestKey: 'm' },
-      () => buildStreams({ allResults: [result], healthResults: new Map(), play: { sessionKey: 'sk-332', type: 'movie' }, now: Date.now() }));
+      () => buildStreams({ allResults: [result], play: { sessionKey: 'sk-332', type: 'movie' }, now: Date.now() }));
     assert.equal(built.streams.length, 2, 'the Play entry above the one list entry');
     assert.match(new URL(built.streams[0].url).pathname, /\/play\/stream\/play-entry$/, 'the first entry is the Play entry');
     assert.ok(built.regenerationGroupId, 'a list entry that fails walks on down the list');

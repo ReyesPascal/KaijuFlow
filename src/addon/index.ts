@@ -31,19 +31,20 @@ import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { clearRegenerationGroups, addToRegenerationGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, type RegenerationCandidate } from '../play/index.js';
 import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
-import { kaijuSearch, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
+import { kaijuSearch, backupFields, type BackupFields, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
 import { deduplicateAndPreFilter, applyUserFilters } from './resultProcessor.js';
 import { flowTitleOf, markSources, type FlowTitle } from '../parsers/searchFlow.js';
 import { waysOf, releaseSourcesOf } from './kaijuSearch.js';
-import { verifiedMarks } from './verifiedMarks.js';
 import { buildStreams, candidatesOf } from './streamBuilder.js';
 import { recall } from '../play/sourceMemory.js';
+import { showOf, rememberedWay } from '../play/searchMemory.js';
+import { noOtherNames, withRemembered } from '../anime/otherNames.js';
 import type { ReleaseSource } from '../play/types.js';
 import { requestContext } from '../requestContext.js';
 import { parseAnimeId, resolveAnimeId } from '../anime/animeIdResolver.js';
-import { isDatabaseLoaded } from '../anime/animeDatabase.js';
+import { isDatabaseLoaded, lookupByImdbId } from '../anime/animeDatabase.js';
+import { animeNumbers } from '../anime/animeNumbering.js';
 import { resolveEpisodeCountFromTvdbId, resolveTmdbExternalIds } from '../idResolver.js';
-import { getSelfUrl } from '../utils/selfUrl.js';
 
 // Create cache for search results
 // Use stdTTL: 0 (no expiry) and manage TTL per-entry via cache.set() so runtime changes take effect
@@ -92,24 +93,20 @@ const builder = addonBuilder(manifest);
  * cross-manifest cache collisions in multi-tenant deployments.
  */
 export function buildSearchCacheKey(manifestKey: string, type: string, id: string, cfg: typeof config): string {
-  const easynewsSuffix = cfg.easynewsEnabled ? ':en' : '';
-  if (cfg.indexManager === 'prowlarr' || cfg.indexManager === 'nzbhydra') {
-    const syncedEnabled = (cfg.syncedIndexers || []).filter(i => i.enabledForSearch);
-    const syncedFingerprint = syncedEnabled
-      .map(i => `${i.id}:${waysOf(type === 'movie' ? 'movie' : 'tv', i.capabilities).join('+')}`)
-      .join(',');
-    return `${manifestKey}:stream:${type}:${id}:${cfg.indexManager}:${syncedFingerprint}${easynewsSuffix}`;
-  }
   const enabledIndexers = cfg.indexers.filter(i => i.enabled);
   const methodsFingerprint = enabledIndexers
     .map(i => `${i.name}:${waysOf(type === 'movie' ? 'movie' : 'tv', i.caps).join('+')}`)
     .join(',');
-  return `${manifestKey}:stream:${type}:${id}:${methodsFingerprint}${easynewsSuffix}`;
+  return `${manifestKey}:stream:${type}:${id}:${methodsFingerprint}`;
 }
+
+/** A show's TVDB id: the request's, the anime database's for an anime id, or the offline lists' for its IMDb id. */
+const showTvdbIdOf = (imdbId: string, tvdbIdFromRequest: number | undefined, animeResolved: ReturnType<typeof resolveAnimeId>): number | undefined =>
+  tvdbIdFromRequest ?? (animeResolved?.tvdbId ? parseInt(animeResolved.tvdbId, 10) : undefined) ?? lookupByImdbId(imdbId)?.tvdbId;
 
 /**
  * Resolve title metadata and assemble the SearchContext used by all downstream
- * searchers (indexer, EasyNews).
+ * searchers (the indexers).
  *
  * Anime via Kitsu/MAL/AniList/AniDB without IMDB mappings uses a synthetic
  * titleInfo (no Cinemeta lookup) and only augments via TVDB when a TVDB ID is
@@ -140,7 +137,7 @@ async function resolveTitleAndBuildSearchCtx(args: {
       priorSeasonsEpisodeCount: undefined,
       absoluteEpisodeNumber: undefined,
       tvdbPriorSeasonsCount: undefined,
-      additionalTitles: undefined,
+      otherNames: noOtherNames(true),
       runtime: undefined,
       episodeName: undefined,
       hasRemake: undefined,
@@ -169,8 +166,23 @@ async function resolveTitleAndBuildSearchCtx(args: {
     titleInfo = await resolveTitle(type, imdbId, season, episode, tvdbIdFromRequest);
     if (animeId) {
       titleInfo.isAnime = true;
+      titleInfo.otherNames.atOnce = true; // an anime's other names are asked at once
     }
   }
+
+  // An anime episode's numbers (#384): counted straight through, and its own cour's (the Anime-Lists offsets of its
+  // TVDB show).
+  const showTvdbId = showTvdbIdOf(imdbId, tvdbIdFromRequest, animeResolved);
+  const numbers = titleInfo.isAnime && type === 'series'
+    ? animeNumbers({ season, episode, absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber, tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount, priorSeasonsEpisodeCount: titleInfo.priorSeasonsEpisodeCount, tvdbId: showTvdbId })
+    : undefined;
+  // A later season the Anime-Lists give no own entry for: AniList's season entry in its own numbering (#385).
+  const anilistSeason = titleInfo.otherNames.anilistSeason;
+  if (numbers && !numbers.own && anilistSeason) numbers.own = { ...anilistSeason, from: 'anilist' };
+
+  // Search memory (#387): the way that found the show's last played Source, its name among the names asked.
+  const show = type === 'series' ? showOf(imdbId, showTvdbId) : undefined;
+  const way = rememberedWay(show);
 
   const searchCtx: SearchContext = {
     type, imdbId,
@@ -182,24 +194,22 @@ async function resolveTitleAndBuildSearchCtx(args: {
     priorSeasonsEpisodeCount: titleInfo.priorSeasonsEpisodeCount,
     absoluteEpisodeNumber: titleInfo.absoluteEpisodeNumber,
     tvdbPriorSeasonsCount: titleInfo.tvdbPriorSeasonsCount,
-    additionalTitles: titleInfo.additionalTitles,
-    nameOrigins: titleInfo.nameOrigins,
+    otherNames: withRemembered(titleInfo.otherNames, titleInfo.title, way),
     isAnime: titleInfo.isAnime,
     titleYear: titleInfo.titleYear,
-    searchAliases: titleInfo.searchAliases,
     episodeAired: titleInfo.episodeAired,
-    knownNames: titleInfo.knownNames,
-    runtime: titleInfo.runtime,
     animeResolvedIds: animeResolved ?? undefined,
     tvdbIdFromRequest,
+    ...(numbers && (numbers.absolute !== undefined || numbers.own) ? { animeNumbers: numbers } : {}),
+    ...(show && way ? { remembered: { show, way } } : {}),
   };
 
   return { titleInfo, searchCtx };
 }
 
-/** What the list's `list` step line says of the list (#249, #301): cached or searched, how many Streams, and the
- *  indexers it went out without. */
-type ListLine = { cache?: 'hit' | 'miss'; streams?: number; not_waited_for?: string[] };
+/** What the list's `list` step line says of the list (#249, #301): cached or searched, how many Streams, the
+ *  indexers it went out without, and whether Kaiju Search asked the backup indexers and why (#448). */
+type ListLine = { cache?: 'hit' | 'miss'; streams?: number; not_waited_for?: string[] } & Partial<BackupFields>;
 
 // Stream handler - called when user wants to watch something
 builder.defineStreamHandler(({ type, id }) => withStepRef(id, async () => {
@@ -307,22 +317,12 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
 
     // === SHARED: Filter dead NZBs from raw results ===
     const filterDeadFromRaw = (results: any[], play: PlayContext, quiet = false) => {
-      const SELF_URL = getSelfUrl(); // must match the EasyNews NZB URLs the play side marks dead
-      const manifestKey = requestContext.getStore()?.manifestKey || '';
       const isDead = (nzbUrl: string, title: string, sources?: ReleaseSource[]) => recall({ nzbUrl, title, sources }, play).dead !== undefined;
       const before = results.length;
       const removed: { title: string; indexer: string }[] = [];
       const filtered = results.filter(r => {
-        let dead: boolean;
-        if (r.easynewsMeta) {
-          const meta = r.easynewsMeta;
-          const nzbParams = new URLSearchParams({ hash: meta.hash, filename: meta.filename, ext: meta.ext });
-          if (meta.sig) nzbParams.set('sig', meta.sig);
-          dead = isDead(`${SELF_URL}/${manifestKey}/easynews/nzb?${nzbParams.toString()}`, r.title);
-        } else {
-          // A Release is dead when one of its Sources carries the Release's mark (#300).
-          dead = isDead(r.link, r.title, releaseSourcesOf(r));
-        }
+        // A Release is dead when one of its Sources carries the Release's mark (#300).
+        const dead = isDead(r.link, r.title, releaseSourcesOf(r));
         if (dead) removed.push({ title: r.title, indexer: r.indexerName || r.origin });
         return !dead;
       });
@@ -348,6 +348,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     const playOf = (titleMeta: TitleMeta) => makePlayContext({
       manifestKey: requestManifestKey, type, imdbId, season, episode,
       aired: titleMeta.episodeAired, episodesInSeason: titleMeta.episodesInSeason, flow: titleMeta.flow,
+      show: type === 'series' ? showOf(imdbId, showTvdbIdOf(imdbId, tvdbIdFromRequest, animeResolved)) : undefined,
     });
     // A list's raw results as the list holds them, dead marks and the user's filters and sort applied, without the
     // list's step lines or logs.
@@ -386,13 +387,11 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
 
       // No health check here (#191): the list goes out at once, unchecked; each
       // Source is checked when it is about to be played (Play-time check, #190).
-      // Only EasyNews results carry a verified mark, made afresh each time.
 
       // Build streams
       // Build streams (and the list's Regeneration group, written once)
       const { streams, regenerationCandidates, regenerationGroupId } = timeStepSync({ step: 'list_build' }, () => buildStreams({
         allResults,
-        healthResults: verifiedMarks(allResults),
         play,
         now: titleMeta.now,
         runtime: titleMeta.runtime,
@@ -423,7 +422,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     }
 
     {
-      const searchHeader = `🔍 Searching for ${type} ${imdbId}${season !== undefined ? ` S${season}E${episode}` : ''} [${config.indexManager}]`;
+      const searchHeader = `🔍 Searching for ${type} ${imdbId}${season !== undefined ? ` S${season}E${episode}` : ''}`;
       console.log('');
       console.log('');
       console.log('╔' + '═'.repeat(70));
@@ -440,27 +439,32 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
 
     const flowTitle = flowTitleOf(searchCtx);
     const titleMeta = (now: number): TitleMeta => ({ episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, now, runtime: titleInfo.runtime, flow: flowTitle });
+    // A source of the title lookup that missed its limit is kept for the title's next request (#382), a replay of this
+    // episode too (story 15, r2-5): once its facts are in, this list, asked without them, leaves the cache and is not
+    // cached again (an empty one would stay 2.5 h).
+    let lateFactsIn = false;
+    void titleInfo.lateFacts?.then(got => {
+      if (!got) return;
+      lateFactsIn = true;
+      cache.del(cacheKey);
+      console.log(`⏱️  Title lookup: a late answer came for ${type} ${id}; its list is searched again when asked`);
+    });
     // An answer of Kaiju Search as the list holds it (and caches it): every Source tagged with its origin, deduped,
     // pre-filtered (content-dependent) and marked by Search Flow (#282: The Play entry's Walk tries the sure ones first).
     const rawOf = (answer: KaijuAnswer, logged: boolean) => {
-      // Tag indexer/easynews results with origin so downstream code can route correctly.
-      // (Searchers don't currently emit origin natively; we tag at orchestrator level.)
-      const tagOrigin = (r: any, origin: 'indexer' | 'easynews'): any =>
-        r.origin ? r : { ...r, origin };
-      const allRawResults: any[] = [
-        ...answer.indexer.map(r => tagOrigin(r, 'indexer')),
-        ...answer.easynews.map(r => tagOrigin(r, 'easynews')),
-      ];
+      // Tag results with their origin (searchers don't emit it natively; we tag at orchestrator level).
+      const allRawResults: any[] = answer.indexer.map(r => (r.origin ? r : { ...r, origin: 'indexer' }));
       if (logged) {
         console.log('');
         console.log('═══ Results Processing ' + '═'.repeat(40));
-        console.log(`📊 Found ${allRawResults.length} total results (indexer: ${answer.indexer.length}, easynews: ${answer.easynews.length})`);
+        console.log(`📊 Found ${allRawResults.length} total results (indexer: ${answer.indexer.length})`);
       }
       const deduped = deduplicateAndPreFilter(allRawResults, titleInfo.hasRemake, titleInfo.episodeName, titleInfo.year, titleInfo.titleYear);
       return { rawResults: markSources(deduped.results, flowTitle), deprioritizedPacks: markSources(deduped.deprioritizedPacks, flowTitle) };
     };
     // Cache raw results + deprioritized packs (filters, sorts and marks reapply on cache hits).
     const cacheList = (rawResults: any[], deprioritizedPacks: any[]) => {
+      if (lateFactsIn) return;
       const skipEmptyCache = !SEARCH_SWITCHES.cacheEmptyResults && rawResults.length === 0;
       if (!skipEmptyCache) {
         cache.set(cacheKey, {
@@ -473,12 +477,12 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       }
     };
 
-    // Kaiju Search (#285): every indexer by ID and by name, and EasyNews, at once. The list goes out as soon as an
+    // Kaiju Search (#285): every indexer by ID and by name at once. The list goes out as soon as an
     // indexer's answer holds a sure Source the list keeps (#301; its dedup, dead marks and the user's filters applied,
     // spec #298's review P7); a slower indexer's Sources come later (`late`).
     const listed = (releases: any[]) => {
       const meta = titleMeta(Date.now());
-      const raw = rawOf({ indexer: releases, easynews: [] }, false);
+      const raw = rawOf({ indexer: releases }, false);
       return keptOf(raw.rawResults, raw.deprioritizedPacks, meta, playOf(meta));
     };
     const answer = await kaijuSearch(searchCtx, { listed });
@@ -509,8 +513,13 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       startHeadStart(regenerationCandidates, play);
     }
 
-    // The indexers the list went out without (#301), by name: none when it waited for every one.
-    Object.assign(listLine, { cache: 'miss', streams: streams.length, ...(answer.notWaitedFor ? { not_waited_for: answer.notWaitedFor } : {}) });
+    // The indexers the list went out without (#301), by name: none when it waited for every one. Whether the backup
+    // indexers were asked, and why (#448): none said when no indexer is a backup, or every one is.
+    const backup = answer.backup;
+    Object.assign(listLine, {
+      cache: 'miss', streams: streams.length, ...(answer.notWaitedFor ? { not_waited_for: answer.notWaitedFor } : {}),
+      ...(backup ? backupFields(backup) : {}),
+    });
     return { streams };
   } catch (error) {
     console.error('❌ Stream handler error:', error);
@@ -530,10 +539,7 @@ export async function findSources(type: 'movie' | 'series', imdbId: string): Pro
   const flowTitle = flowTitleOf(searchCtx);
   const first = await kaijuSearch(searchCtx);
   const answer = first.late ? await first.late : first;
-  const all = [
-    ...answer.indexer.map(r => (r.origin ? r : { ...r, origin: 'indexer' })),
-    ...answer.easynews.map(r => (r.origin ? r : { ...r, origin: 'easynews' })),
-  ];
+  const all = answer.indexer.map(r => (r.origin ? r : { ...r, origin: 'indexer' }));
   const deduped = deduplicateAndPreFilter(all, titleInfo.hasRemake, titleInfo.episodeName, titleInfo.year, titleInfo.titleYear);
   const kept = applyUserFilters(markSources(deduped.results, flowTitle), markSources(deduped.deprioritizedPacks, flowTitle), { quiet: true });
   return { title: titleInfo.title, year: titleInfo.year, sources: candidatesOf(kept) };

@@ -12,11 +12,15 @@ import { slog } from './searchLogger.js';
 
 // --- Title normalization ---
 
-/** Strip diacritics/accents, apostrophes, and punctuation that doesn't appear in release names */
+/** Strip accents from Latin letters ("Pokémon" → "Pokemon", as releases spell them), apostrophes, and punctuation that
+ *  doesn't appear in release names. Only Latin letters lose their marks: in another script the mark is part of the
+ *  letter (Cyrillic й and ё, Greek tonos). What is left goes back composed (NFC), as typed: a Hangul or kana name is not
+ *  split into its letters (#412). */
 export function stripDiacritics(str: string): string {
   return str
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/(?<=\p{Script=Latin}\p{M}*)[\u0300-\u036f]/gu, '')
+    .normalize('NFC')
     .replace(/['']/g, '')
     .replace(/[;:!?~]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -190,6 +194,9 @@ function isTextSearchMatchSingle(expectedTitle: string, releaseTitle: string, ye
   const extracted = extractTitleFromRelease(releaseTitle);
   const normExpected = normalizeTitle(expectedTitle);
   const normExtracted = normalizeTitle(extracted);
+  // A name with no Latin letter or digit (주간 아이돌) is empty to this rule, as is any release in another script or
+  // named only by its episode tag: it can judge none of them (#409).
+  if (normExpected === '') return false;
   // Hoisted so the loose-match paths can reuse it for the sequel-vs-year check.
   const parsedReleaseYear = parseYear(releaseTitle);
 
@@ -223,6 +230,10 @@ function isTextSearchMatchSingle(expectedTitle: string, releaseTitle: string, ye
 
   // Exact match after normalization (with or without edition terms)
   if (normExpected === normExtracted || normExpected === normStripped) return true;
+  // A release whose name is empty to this rule (only its episode tag once the absolute filter strips it, or only tags,
+  // edition words or another script) is no name cut short, though the tolerance below would keep it for every name of
+  // 1-3 characters ("qi".startsWith("")): it fits a name exactly or not at all (#413).
+  if (normStripped === '') return false;
 
   // Check if the only difference is a country code suffix.
   // Accept if the country code matches the show's actual country, reject if it doesn't.
@@ -356,8 +367,7 @@ export function hasSeriesPackKeyword(text: string): boolean {
  * Handles single-episode (`S01E01`), bare seasons (`S01`), and multi-episode
  * chains (`S06E14E15`). Two-digit seasons only; `S100+` won't match.
  *
- * Shared by the indexer-result season filter, the WebDAV folder filter, and
- * the EasyNews wrong-season reject in the absolute-episode fallback.
+ * Shared by the indexer-result season filter and the WebDAV folder filter.
  */
 export function extractSeasonTokens(text: string): number[] {
   const out: number[] = [];
@@ -404,24 +414,6 @@ export function buildSeriesPackPaginationMaxPages(cfg: SearchSwitches): { enable
 }
 
 /**
- * Variant of {@link buildSeriesPackPaginationMaxPages} that returns the
- * Prowlarr/NZBHydra `additionalPages` shape.
- */
-export function buildSeriesPackPaginationAdditionalPages(cfg: SearchSwitches): { enabled: true; additionalPages: number } | undefined {
-  const enabled = cfg.seriesPackPagination;
-  const pages = cfg.seriesPackAdditionalPages;
-  return enabled && pages ? { enabled: true, additionalPages: pages } : undefined;
-}
-
-/**
- * Variant for callers (EasyNews) whose pagination override is just a number
- * of additional pages, not an object.
- */
-export function getSeriesPackAdditionalPages(cfg: SearchSwitches): number | undefined {
-  return cfg.seriesPackPagination ? cfg.seriesPackAdditionalPages : undefined;
-}
-
-/**
  * Build a pagination override for the season-pack query (`Title S{nn}`) using
  * the Newznab `maxPages` shape. Used by usenetSearcher. Returns undefined when
  * pagination is disabled or no extra pages are configured, so callers can pass
@@ -431,24 +423,6 @@ export function buildSeasonPackPaginationMaxPages(cfg: SearchSwitches): { enable
   const enabled = cfg.seasonPackPagination;
   const pages = cfg.seasonPackAdditionalPages;
   return enabled && pages ? { enabled: true, maxPages: pages } : undefined;
-}
-
-/**
- * Variant of {@link buildSeasonPackPaginationMaxPages} that returns the
- * Prowlarr/NZBHydra `additionalPages` shape.
- */
-export function buildSeasonPackPaginationAdditionalPages(cfg: SearchSwitches): { enabled: true; additionalPages: number } | undefined {
-  const enabled = cfg.seasonPackPagination;
-  const pages = cfg.seasonPackAdditionalPages;
-  return enabled && pages ? { enabled: true, additionalPages: pages } : undefined;
-}
-
-/**
- * Variant for callers (EasyNews) whose pagination override is just a number
- * of additional pages, not an object.
- */
-export function getSeasonPackAdditionalPages(cfg: SearchSwitches): number | undefined {
-  return cfg.seasonPackPagination ? cfg.seasonPackAdditionalPages : undefined;
 }
 
 /**

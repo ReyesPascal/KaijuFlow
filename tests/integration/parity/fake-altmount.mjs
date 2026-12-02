@@ -388,7 +388,6 @@ export async function createFakeAltmount(listen) {
     /** KaijuFlow settings that point the AltMount Backend at this fake. */
     configure(configData) {
       Object.assign(configData, {
-        indexManager: 'manual',
         altmountUrl: base, altmountApiKey: API_KEY, altmountCategory: 'kaijuflow',
       });
       // The prepare cap is env only (#332).

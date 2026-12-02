@@ -37,15 +37,14 @@ export function stripBareArchiveParts(allResults: any[]): any[] {
 
 /**
  * Within-indexer content dedup — drops repeats of the same release returned
- * by the same indexer. Catches multi-method indexers (e.g. Prowlarr with
- * imdb+tvdb+tvmaze enabled) whose proxy generates a unique URL per call,
- * defeating URL-dedup even when the underlying release is identical.
+ * by the same indexer. Catches an indexer asked several ways (by IDs and by
+ * name) that hands out a unique URL per call, defeating URL-dedup even when
+ * the underlying release is identical.
  *
  * Key: indexerName|title|size|pubDate-as-epoch. pubDate distinguishes
  * re-uploads of the same release name + size from the same physical post
  * returned across different ID-method calls. pubDate is parsed to epoch
- * because Prowlarr's aggregate endpoint emits ISO-8601 while its newznab
- * proxy emits RFC-822 for the same field.
+ * because one indexer can emit ISO-8601 for a call and RFC-822 for another.
  */
 export function deduplicateByIndexerContent(allResults: any[]): any[] {
   if (allResults.length === 0) return allResults;

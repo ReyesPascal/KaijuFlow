@@ -122,7 +122,7 @@ async function startFakeUsenetLogin() {
 
 /**
  * Start the fakes, write KaijuFlow's config.json pointing at them (with `config` merged over it) and start the real
- * server. Returns { base, backend, news, indexer, tmdb, tvdb, usenet, altmount, setupUser(), stop(), log() }.
+ * server. Returns { base, backend, news, indexer, tmdb, tvdb, usenet, altmount, setupUser(), restart(), stop(), log() }.
  * - `usenet`: a provider that checks the login (USENET_LOGIN); not in the config.
  * - `altmountBuiltIn: true` (#326): KaijuFlow runs as with the compose file's ALTMOUNT_BUILT_IN, against `altmount`,
  *   the stateful fake of AltMount's setup API (`altmount.state.providers` holds what KaijuFlow wrote).
@@ -167,21 +167,33 @@ export async function createUiWorld({ root, config = {}, altmountBuiltIn = false
   const port = await listen(() => {}).then((u) => { servers.pop().close(); return Number(new URL(u).port); });
   let out = '';
   const base = `http://127.0.0.1:${port}`;
-  const app = spawn(process.execPath, ['--import', root + '/ui-world/redirect-lookups.mjs', root + '/dist/server.js'], {
-    cwd: root,
-    env: { ...process.env, PORT: String(port), UI_WORLD_TMDB: tmdb.url, UI_WORLD_TVDB: tvdb.url,
-      UI_WORLD_REDIRECTS: JSON.stringify({ ...Object.fromEntries(presetHosts.map((h) => [h, keyedIndexer.url])), ...redirects,
-        ...Object.fromEntries(selfAliases.map((a) => [a, base])) }),
-      ...(altmountBuiltIn ? { ALTMOUNT_BUILT_IN: 'true', ALTMOUNT_URL: altmountUrl } : {}), ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  app.stdout.on('data', (d) => { out += d; });
-  app.stderr.on('data', (d) => { out += d; });
-  for (const end = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 100))) {
-    if (app.exitCode !== null) throw new Error('KaijuFlow exited at startup:\n' + out);
-    if (await fetch(base + '/health').then((r) => r.ok, () => false)) break;
-    if (Date.now() > end) throw new Error('KaijuFlow did not answer /health in 30 s:\n' + out);
-  }
+  let app;
+  /** Start the real server on `port`, over the config folder as it is, and wait until it answers /health. */
+  const start = async () => {
+    app = spawn(process.execPath, ['--import', root + '/ui-world/redirect-lookups.mjs', root + '/dist/server.js'], {
+      cwd: root,
+      env: { ...process.env, PORT: String(port), UI_WORLD_TMDB: tmdb.url, UI_WORLD_TVDB: tvdb.url,
+        UI_WORLD_REDIRECTS: JSON.stringify({ ...Object.fromEntries(presetHosts.map((h) => [h, keyedIndexer.url])), ...redirects,
+          ...Object.fromEntries(selfAliases.map((a) => [a, base])) }),
+        ...(altmountBuiltIn ? { ALTMOUNT_BUILT_IN: 'true', ALTMOUNT_URL: altmountUrl } : {}), ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    app.stdout.on('data', (d) => { out += d; });
+    app.stderr.on('data', (d) => { out += d; });
+    for (const end = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 100))) {
+      if (app.exitCode !== null) throw new Error('KaijuFlow exited at startup:\n' + out);
+      if (await fetch(base + '/health').then((r) => r.ok, () => false)) break;
+      if (Date.now() > end) throw new Error('KaijuFlow did not answer /health in 30 s:\n' + out);
+    }
+  };
+  const kill = async () => {
+    if (app.exitCode === null) {
+      const gone = new Promise((r) => app.once('exit', r));
+      app.kill('SIGKILL');
+      await gone;
+    }
+  };
+  await start();
 
   return {
     base, backend, news, indexer, tmdb, tvdb, usenet, altmount, keyedIndexer,
@@ -193,12 +205,13 @@ export async function createUiWorld({ root, config = {}, altmountBuiltIn = false
       return { token: j.token, manifestKey: j.manifests[0].id, username, password };
     },
     log: () => out,
+    /** Restart KaijuFlow with its config folder kept (#448): what it saved must survive. */
+    async restart() {
+      await kill();
+      await start();
+    },
     async stop() {
-      if (app.exitCode === null) {
-        const gone = new Promise((r) => app.once('exit', r));
-        app.kill('SIGKILL');
-        await gone;
-      }
+      await kill();
       await news.close();
       await usenet.close();
       for (const s of servers) s.closeAllConnections?.(), s.close();

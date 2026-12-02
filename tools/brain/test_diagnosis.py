@@ -34,12 +34,18 @@ WIRE_S0407 = os.path.join(FIX_EPISODES, '04-the-wire-s04e07')  # files named S04
 SOUL_MATE = os.path.join(FIX_EPISODES, '05-soul-mate-s01e71')  # another show's 8-episode pack: no episode 71 (#287)
 CTRLHD = 'The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD'
 BLOOM = 'Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM'
+FIX_ESCAPES = os.path.join(HERE, 'fixtures', '2026-12-02-pass-rule-escapes')
+STAR_WARS_ONE_FILE = os.path.join(FIX_ESCAPES, '04-star-wars-clone-wars-s01e04')  # one S01E01-E10 file, no E04 (#287)
+RENT_EXTRAS = os.path.join(FIX_ESCAPES, '08-rent-a-girlfriend-s01e41')  # an 'S01' 7z of the NCOP and NCED only (#287)
+IVY = 'Star Wars Clone Wars (2003) S01 1080p WEBRip 10bit EAC3 2 0 x265-iVy'
+TRASH = '[TrashEnthusiast] Rent-a-Girlfriend S01 (BD 1080p HEVC Opus) [Dual-Audio]'
 YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
 HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to play; a yearless search found the film (#287)
 GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
 BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
 GRAB_PAST = os.path.join(HERE, 'fixtures', '2026-12-01-grab-past-standin', '01-battle-through-the-heavens')  # NZBs fetched past the stand-in
 WEEKLY_IDOL = os.path.join(HERE, 'fixtures', '2026-12-01-native-name', '04-weekly-idol-s01e118')  # a Hangul name kept a bare E118
+IMPORT_STALL = os.path.join(HERE, 'fixtures', '2026-12-02-import-stall', '06-the-closer-s04e04')  # AltMount's STATs stalled past 15 s (#287)
 
 
 def answers(folder):
@@ -208,6 +214,8 @@ CLUE_CAPTURES = [
     ('sources-counted-by-name', BY_NAME, None, SOUL_MATE, BLOOM),  # the same two Sources; that fail claims no short count
     ('grab-past-standin', GRAB_PAST, None, LOG_CUT, None),  # every grab there went to the stand-in, DrunkenSlug's too
     ('empty-name-kept-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),  # BLOOM was kept by the plain name search
+    ('check-passed-episode-not-in-pack', STAR_WARS_ONE_FILE, IVY, WIRE_S0407, CTRLHD),  # The Wire's is the SSEE cause
+    ('altmount-import-stalled-on-stats', IMPORT_STALL, None, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
@@ -215,6 +223,13 @@ NO_ABSENT_CAPTURE_YET = [
     ('search-missed-yearless-release', HEAVENS, None, GHOST,
      "the runs hold two plays with nothing to play; Ghost in the Shell's yearless search read 100 of 2358 hits, so it "
      "can't tell (owner's pick, 2026-11-30), and no answer of 100 hits or fewer exists yet"),
+]
+# A Clue built before its cause was ever seen, so no capture proves it yet (#477, built at the owner's word): (name, two
+# captures where it can only say can't tell, why). It moves to a list above once a play shows it.
+NO_CAPTURE_YET = [
+    ('posted-under-native-name', (HEAVENS, GHOST),
+     'no play posted under its native name has been seen; these two plays with nothing to play were searched live '
+     'before the Clue was built'),
 ]
 # Every confirming recipe that runs (all its Clues built), the same way.
 RECIPE_CAPTURES = [
@@ -224,12 +239,19 @@ RECIPE_CAPTURES = [
     ('yearless-pack-of-another-show', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),
     ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
     ('native-name-keeps-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),
+    ('provider-slow-fast-fail-stats', IMPORT_STALL, None, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
 RECIPE_NO_ABSENT_CAPTURE_YET = [
     ('film-posted-yearless-as-anime', HEAVENS, None, GHOST,
      'its one Clue, search-missed-yearless-release, has no capture that answers no yet (NO_ABSENT_CAPTURE_YET)'),
+]
+
+
+# A confirming recipe whose Clue is in NO_CAPTURE_YET: (cause, two captures where it can only say can't tell, why).
+RECIPE_NO_CAPTURE_YET = [
+    ('posted-under-native-name', (HEAVENS, GHOST), 'its one Clue, posted-under-native-name, has no capture yet (NO_CAPTURE_YET)'),
 ]
 
 
@@ -260,10 +282,18 @@ class CluesOnRealCapturesTest(unittest.TestCase):
                     self.assertEqual(got['answer'], want, got['facts'])
             self.assertTrue(why)
 
+    def test_a_clue_with_no_capture_yet_cannot_tell_on_two(self):
+        for name, folders, why in NO_CAPTURE_YET:
+            for folder in folders:
+                with self.subTest(clue=name, capture=os.path.basename(folder)):
+                    got = clues.run(name, *failure_of(folder, None))
+                    self.assertEqual(got['answer'], "can't tell", got['facts'])
+            self.assertTrue(why)
+
     def test_every_clue_in_the_library_is_tried_on_two_captures(self):
         from test_clues import TRIED_HERE  # the Clues test_clues.py tries on two captures (#284)
         self.assertEqual(sorted(clues.CLUES), sorted([c[0] for c in CLUE_CAPTURES] + list(TRIED_HERE)
-                                                     + [c[0] for c in NO_ABSENT_CAPTURE_YET]))
+                                                     + [c[0] for c in NO_ABSENT_CAPTURE_YET] + [c[0] for c in NO_CAPTURE_YET]))
 
     def test_every_recipe_that_runs_proves_its_cause_present_and_rules_it_out_absent(self):
         entries = {e['id']: e for e in diagnosis.load_index()}
@@ -284,10 +314,21 @@ class CluesOnRealCapturesTest(unittest.TestCase):
                     self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], want)
             self.assertTrue(why)
 
+    def test_a_recipe_with_no_capture_yet_cannot_tell_on_two(self):
+        entries = {e['id']: e for e in diagnosis.load_index()}
+        for cause, folders, why in RECIPE_NO_CAPTURE_YET:
+            lead = dict(entries[cause], sign='*', sign_rules=1)
+            for folder in folders:
+                with self.subTest(recipe=cause, capture=os.path.basename(folder)):
+                    ev, f = failure_of(folder, None)
+                    self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], "can't tell")
+            self.assertTrue(why)
+
     def test_every_recipe_that_runs_is_tried_on_two_captures(self):
         runs = sorted(e['id'] for e in diagnosis.load_index()
                       if e['confirm'] != casebook.NO_EVIDENCE and all(c['clue'] in clues.CLUES for c in e['confirm']))
-        self.assertEqual(runs, sorted([r[0] for r in RECIPE_CAPTURES] + [r[0] for r in RECIPE_NO_ABSENT_CAPTURE_YET]))
+        self.assertEqual(runs, sorted([r[0] for r in RECIPE_CAPTURES] + [r[0] for r in RECIPE_NO_ABSENT_CAPTURE_YET]
+                                      + [r[0] for r in RECIPE_NO_CAPTURE_YET]))
 
 
 

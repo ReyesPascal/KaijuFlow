@@ -11,14 +11,13 @@
 | A4-NNTP-HANDSHAKE-008, A4-STAT-FALLBACK-009 | PASS | Synthetic NNTP AUTHINFO and 223/430 STAT fallback |
 | A4-ARCHIVE-GROUP-010, A4-YENC-011 | PASS | Split archive grouping/sampling, byte-accurate yEnc BODY and format signatures |
 | A4-RANGE-PROXY-012, A4-PROXY-FALLBACK-014 | PASS | WebDAV proxy full/partial 200/206, 416 recovery, 404 same-origin fallback with Range reset |
-| A4-SYNC-013 | PASS | Prowlarr + NZBHydra fake localhost sync, enabled filtering and settings preservation |
 | A4-CACHE-015 | PASS | Broken video marker and one-shot library bypass |
 | A4-HEALTH-SAMPLING-016 | PASS | Original pipeline verifies 3/7 samples and blocks synthetic 430 missing article |
 | Real React useAppConfig fixture | **3 PASS, 1 RED** | 300 ms debounce, 500/transport retention pass; stale success response overwrites shared config |
 
 **Coverage caveat:** These are isolated source-backed module/route fixtures, not a real-server integration benchmark, original-quality 4K playback test, TLS certificate assessment, or complete Smart/Fixed UI orchestration parity. Do not declare production release readiness. Continue source fixes only by separately approved PR after prioritizing destructive HEAD/deletion, delete-all dedup and autosave ordering. Keep CI intentionally red until actual source remediation is independently reviewed and regression tests pass.
 
-**Evidence index:** `EV-KF-A4-EXPANDED-017`, `CL-KF-A4-EXPANDED-017`, `ART-KF-A4-EXPANDED-017`. Historical mid-run observations follow for provenance.
+**Evidence index:** `EV-KF-A4-EXPANDED-017`, `CL-KF-A4-EXPANDED-017`, `ART-KF-A4-EXPANDED-017`. Historical mid-run observations follow for provenance. The row of a fixture for the search services removed since (ADR 0013) is left out; the counts are as run.
 
 ---
 
@@ -28,7 +27,7 @@
 Original imported source pinned to `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`; only `tests/a4/synthetic.mjs` changed. Tests ran under the existing disposable, fail-closed GitHub-hosted no-egress Linux namespace, with synthetic localhost fixtures, temporary config and placeholder assets. Neither Brain production nor original source was modified.
 
 ## Independently inspected Actions evidence
-- [Run 42369508567](https://github.com/ReyesPascal/KaijuFlow/actions/runs/42369508567), job 128394515303: A4-PROVIDER-005 PASS (unauthenticated 401, two creates, reorder 200, update, delete); A4-INDEXER-006 PASS (invalid payload/timeout 400, two creates, /api URL normalization, update, reorder, delete and mocked capabilities 200). These exercise **original routers with injected in-memory storage callbacks**. They do not establish external provider or synchronized Prowlarr integration correctness.
+- [Run 42369508567](https://github.com/ReyesPascal/KaijuFlow/actions/runs/42369508567), job 128394515303: A4-PROVIDER-005 PASS (unauthenticated 401, two creates, reorder 200, update, delete); A4-INDEXER-006 PASS (invalid payload/timeout 400, two creates, /api URL normalization, update, reorder, delete and mocked capabilities 200). These exercise **original routers with injected in-memory storage callbacks**. They do not establish external provider integration correctness.
 - [Run 42369553150](https://github.com/ReyesPascal/KaijuFlow/actions/runs/42369553150), job 128394646047: A4-DELETEALL-007 FAIL desired retry invariant. Invalid token had zero remote DELETE, unauthorized manifest 404/zero DELETE. One failing synthetic HTTP 503 DELETE attempt; immediate same-token replay resulted in only one cumulative attempt. Thus failed delete-all is deduplicated. Two pre-existing single-delete safety failures remain.
 - [Run 42369608369](https://github.com/ReyesPascal/KaijuFlow/actions/runs/42369608369), job 128394809722 on `1699e435af9a41f7f0f243a652fcc5def1a798dd`: A4-NNTP-HANDSHAKE-008 PASS (missing host/port 400, synthetic NNTP 200 greeting, AUTHINFO USER / 381 / AUTHINFO PASS / 281, authenticated 200; two commands); A4-PROVIDER-005 PASS; A4-INDEXER-006 PASS; A4-DELETEALL-007 intentionally FAIL (one 503 attempt, same request replay does not retry); A4-HTTP-001, A4-SDK-002, A4-AUTOSAVE-004 PASS. Log confirms six passes and two fails for `synthetic.mjs`. Existing React hook stale-success ordering violation is still intentionally RED separately.
 - A4 combined CI is intentionally red due to observed **application behavioral invariants**, not a failed network-isolation gate; the job's negative control and positive namespace probes passed.

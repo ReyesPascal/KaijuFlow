@@ -13,6 +13,8 @@ import { captureLogs } from './capture-logs.ts';
 const FRIBB = [
   { anidb_id: 69, mal_id: 21, themoviedb_id: 12345, type: 'TV' },
   { mal_id: 300 },
+  // Fribb's old layout (#398): one IMDb id as a string, TVDB's id as thetvdb_id.
+  { kitsu_id: 7442, imdb_id: 'tt2560140', thetvdb_id: 267440, type: 'TV' },
 ];
 const ANITRAKT_TV = [{ myanimelist: { title: 'Shown on Trakt', id: 300 }, trakt: { title: 'x', id: 1, slug: 'x', type: 'shows' },
   release_year: 2001, externals: { tmdb: 555 } }];
@@ -58,4 +60,11 @@ test("Anitrakt's TV entry gives the show's TV id, not a film id", async () => {
   await captureLogs(async () => { ids = resolve('mal:300:1'); });
   assert.equal(ids!.tmdbTvId, '555');
   assert.equal(ids!.tmdbId, undefined);
+});
+
+test("Fribb's old layout is still read: an entry's IMDb id as one string, TVDB's as thetvdb_id (#398)", async () => {
+  let ids: ReturnType<typeof resolveAnimeId> = null;
+  await captureLogs(async () => { ids = resolve('kitsu:7442:3'); });
+  assert.equal(ids!.imdbId, 'tt2560140');
+  assert.equal(ids!.tvdbId, '267440');
 });

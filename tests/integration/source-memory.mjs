@@ -16,13 +16,12 @@ const scenario = async (id, fn) => {
   catch (e) { report.results.push({ id, status: 'fail', error: String(e?.stack || e) }); }
 };
 
-// What the previous build saved (keys and entries as it wrote them): a ready episode under its SxxExx pattern, a ready
-// movie whose Prowlarr link had its search token stripped, a Source dead for every episode and one dead for S01E01.
+// What the previous build saved (keys and entries as it wrote them): a ready episode under its SxxExx pattern, a Source
+// dead for every episode and one dead for S01E01.
 const hour = Date.now() + 3_600_000;
 const S01E01 = 'S01(?:[. _-]?E\\d+|-\\d{1,2})*(?:[. _-]?E01|-01)(?!\\d)'; // the multi-episode pattern, the default
 const saved = {
   episode: { nzbUrl: 'http://127.0.0.1:1/api?t=get&id=saved-s01e01', title: 'The.Witcher.S01E01.2160p.NF.WEB-DL.H265-GRP' },
-  movie: { nzbUrl: 'http://127.0.0.1:9696/5/download?file=Saved.Movie&link=search-token-1', title: 'Saved.Movie.2026.1080p.WEB-DL.H264-GRP' },
   dead: { nzbUrl: 'http://127.0.0.1:1/api?t=get&id=saved-dead', title: 'The.Witcher.S01.1080p.WEB.H264-BAD' },
   deadEpisode: { nzbUrl: 'http://127.0.0.1:1/api?t=get&id=saved-dead-e01', title: 'The.Witcher.S01.720p.WEB.H264-PACK' },
   // Round 2 review of #239, memory-2: marks an earlier build wrote when the indexer answered a grab with a refusal payload.
@@ -33,7 +32,6 @@ const savedVideo = name => ({ nzoId: 'altmount-job', videoPath: `/saved/${name}.
 fs.mkdirSync(root + '/config', { recursive: true });
 fs.writeFileSync(root + '/config/healthy-nzbs.json', JSON.stringify({
   [`${saved.episode.nzbUrl}::${saved.episode.title}:${S01E01}`]: { data: savedVideo('episode'), indexerName: 'Saved', createdAt: Date.now(), expiresAt: hour, backend: 'altmount' },
-  ['http://127.0.0.1:9696/5/download?file=Saved.Movie::' + saved.movie.title]: { data: savedVideo('movie'), indexerName: 'Saved', createdAt: Date.now(), expiresAt: hour, backend: 'altmount' },
 }));
 fs.writeFileSync(root + '/config/dead-nzbs.json', JSON.stringify({
   [saved.dead.nzbUrl]: { title: saved.dead.title, indexerName: 'Saved', error: { message: 'Health check: blocked', isBadSource: true, isTimeout: false, isEpisodeSpecific: false }, createdAt: Date.now(), expiresAt: hour },
@@ -61,8 +59,6 @@ try {
 
   await scenario('a-cache-saved-by-the-previous-build-loads', () => {
     assert.deepEqual(recall(saved.episode, witcher()).ready, savedVideo('episode'));
-    assert.deepEqual(recall({ ...saved.movie, nzbUrl: saved.movie.nzbUrl.replace('search-token-1', 'search-token-2') }, movie).ready, savedVideo('movie'),
-      'a Prowlarr link from a later search is the same Source');
     assert.equal(recall(saved.dead, witcher(5)).dead?.message, 'Health check: blocked', 'dead for every episode');
     assert.equal(recall(saved.deadEpisode, witcher()).dead?.message, 'Episode not in the pack');
     assert.equal(recall(saved.deadEpisode, witcher(2)).dead, undefined, 'dead for S01E01 only');

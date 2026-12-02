@@ -214,10 +214,9 @@ try {
     await c.close();
   });
 
-  await check('seam 2: an upgraded install that plays without a TMDB key, through Prowlarr only, still gets its Install page (second review #10)', async () => {
+  await check('seam 2: an upgraded install with no TMDB key and no indexer still gets its Install page (second review #10)', async () => {
     await upgraded.stop();
-    upgraded = await createUiWorld({ root, config: { indexers: [], indexManager: 'prowlarr', prowlarrUrl: 'http://127.0.0.1:1', prowlarrApiKey: 'synthetic',
-      syncedIndexers: [{ id: '1', name: 'Synced', enabledForSearch: true }] } });
+    upgraded = await createUiWorld({ root, config: { indexers: [] } });
     const { token } = await (await fetch(upgraded.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(LOGIN) })).json();
     const state = await (await fetch(upgraded.base + '/api/setup/state', { headers: { Authorization: `Bearer ${token}` } })).json();
     assert.equal(state.finished, true);

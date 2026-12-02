@@ -11,7 +11,7 @@ import express from 'express';
 import cors from 'cors';
 import addonSDK from 'stremio-addon-sdk';
 import addon, { clearSearchCache, addonManifest, findSources } from './addon/index.js';
-import { config, getIndexers, addIndexer, reorderSyncedIndexers, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
+import { config, getIndexers, addIndexer, updateSettings, getProviders, addProvider, updateProvider, deleteProvider, reorderProviders } from './config/index.js';
 import { runStaleIndexerStatsCleanup } from './statsTracker.js';
 import { handleStream, isStreamCached, saveCacheToDisk } from './play/index.js';
 import { proxyFetch } from './proxy.js';
@@ -37,10 +37,8 @@ const { version: APP_VERSION } = _require('../package.json');
 import { createAuthRoutes, createAccountRoutes } from './routes/auth.js';
 import { createIndexerRoutes } from './routes/indexers.js';
 import { createIndexerTableRoutes } from './routes/indexerTable.js';
-import { createIntegrationRoutes } from './routes/integrations.js';
 import { createSettingsRoutes } from './routes/settings.js';
 import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
-import { createEasynewsProxyRoutes } from './routes/easynewsProxy.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
 import { builtInAltmountError, ensureBuiltInAltmount, isAltmountBuiltIn, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
 import { getActiveBackend } from './backends/index.js';
@@ -93,8 +91,6 @@ app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     indexers: config.indexers.length,
-    syncedIndexers: (config.syncedIndexers || []).length,
-    easynewsEnabled: config.easynewsEnabled ?? false,
     animeDbLoaded: animeDb.loaded,
     animeDbLastRefresh: animeDb.lastRefresh,
     animeDbMappings: animeDb.totalMappings,
@@ -137,12 +133,6 @@ app.use('/api/indexers', createIndexerRoutes({
   addIndexer,
   fetchIndexerCaps,
   proxyFetch,
-}));
-
-app.use('/api', createIntegrationRoutes({
-  config,
-  updateSettings,
-  reorderSyncedIndexers,
 }));
 
 app.use('/api', createSettingsRoutes({
@@ -218,7 +208,6 @@ app.get(OLD_UI_PATH, sendUiPage('index.html'));
 // --- Key-protected proxy routes (no JWT auth, validated by manifest key) ---
 // Mounted at both /:manifestKey/ (legacy) and /stremio/:manifestKey/ (recommended for reverse proxy setups)
 
-const easynewsRoutes = createEasynewsProxyRoutes({ config });
 const playRoutes = createPlayStreamRoutes(playDeps);
 const stremioRouter = express.Router({ mergeParams: false });
 // Serve manifest with absolute logo URL (Stremio doesn't resolve relative paths correctly)
@@ -235,12 +224,10 @@ const contextMiddleware = (pathPrefix: string) => (req: express.Request, _res: e
 
 // /stremio/ prefixed routes (recommended for new installations and reverse proxy setups)
 // Must be mounted BEFORE root-level routes so /stremio/:manifestKey matches before /:manifestKey captures "stremio"
-app.use('/stremio/:manifestKey/easynews', validateManifestKey, easynewsRoutes);
 app.use('/stremio/:manifestKey/play', validateManifestKey, playRoutes);
 app.use('/stremio/:manifestKey', validateManifestKey, contextMiddleware('/stremio'), stremioRouter);
 
 // Root-level routes (legacy, still works for existing installations)
-app.use('/:manifestKey/easynews', validateManifestKey, easynewsRoutes);
 app.use('/:manifestKey/play', validateManifestKey, playRoutes);
 app.use('/:manifestKey', validateManifestKey, contextMiddleware(''), stremioRouter);
 
@@ -296,12 +283,11 @@ process.on('SIGINT', () => {
   app.listen(PORT, () => {
     console.log(`\n\u{1F680} KaijuFlow is running!\n`);
     console.log(`\u{1F3A8} Configuration UI: http://localhost:${PORT}`);
-    console.log(`\u{1F4CB} Configured indexers: ${config.indexers.length} Newznab, ${(config.syncedIndexers || []).length} synced${config.easynewsEnabled ? ', EasyNews enabled' : ''}`);
+    console.log(`\u{1F4CB} Configured indexers: ${config.indexers.length} Newznab`);
     console.log(`\u{1F512} Auth: ${hasAnyUsers() ? 'Configured' : 'Setup required (first run)'}\n`);
 
-    const totalSources = config.indexers.length + (config.syncedIndexers || []).length + (config.easynewsEnabled ? 1 : 0);
-    if (totalSources === 0) {
-      console.warn('\u26A0\uFE0F  No indexers configured! Please add indexers via the UI or configure Prowlarr/NZBHydra/EasyNews\n');
+    if (config.indexers.length === 0) {
+      console.warn('\u26A0\uFE0F  No indexers configured! Please add indexers on the Indexers page\n');
     }
 
   });

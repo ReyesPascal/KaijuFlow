@@ -2,7 +2,8 @@
 // real KaijuFlow server serves the built UI with the world's fakes on loopback, plus two indexers of this suite's own:
 // one that reports its daily limits in every search reply (Newznab's <newznab:apilimits>), and one that refuses every
 // key but one, as an indexer does after its key was reset. Headless Chromium, signed in, finds the failing indexer
-// first with its reason and fixes its key; switches an indexer off (Saved); removes one and undoes it; adds one from
+// first with its reason and fixes its key; switches an indexer off (Saved); makes one a backup (#448), which survives a
+// restart; removes one and undoes it; adds one from
 // the rail's preset list as setup does; reads the title lookups; and sets the indexer proxy under Advanced.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -187,6 +188,27 @@ try {
     await row('Limits indexer').getByText('Answering').waitFor();
   });
 
+  await check('the Backup switch (#448): off by default; on, it saves at once, says Saved and survives a restart', async () => {
+    await page.reload(); // the On switch's Saved above is gone
+    const backup = () => row('Limits indexer').getByRole('switch', { name: 'Limits indexer as a backup' });
+    assert.equal(await backup().getAttribute('aria-checked'), 'false', 'off by default');
+    assert.equal((await api('/api/indexers')).json.find((i) => i.name === 'Limits indexer').backup ?? false, false);
+    await backup().click();
+    await row('Limits indexer').getByRole('status').getByText('Saved').waitFor();
+    assert.equal(await backup().getAttribute('aria-checked'), 'true');
+    assert.equal(JSON.parse(fs.readFileSync(root + '/config/config.json', 'utf8')).indexers.find((i) => i.name === 'Limits indexer').backup, true, 'saved in the indexer\'s config');
+    await row('Limits indexer').getByText('Asked only when your other indexers find nothing sure').waitFor();
+    await world.restart();
+    await page.reload();
+    await backup().waitFor();
+    assert.equal(await backup().getAttribute('aria-checked'), 'true', 'still a backup after a restart');
+    assert.equal((await api('/api/indexers')).json.find((i) => i.name === 'Limits indexer').backup, true);
+    assert.equal(await row('Refusing indexer').getByRole('switch', { name: 'Refusing indexer as a backup' }).getAttribute('aria-checked'), 'false', 'the other stays asked first');
+    await backup().click();
+    await row('Limits indexer').getByRole('status').getByText('Saved').waitFor();
+    assert.equal((await api('/api/indexers')).json.find((i) => i.name === 'Limits indexer').backup, false);
+  });
+
   await check('Remove offers "Removed. Undo", never a confirm box; Undo puts the indexer back where it was, as it was', async () => {
     const before = (await api('/api/indexers')).json;
     let dialogs = 0;
@@ -283,28 +305,15 @@ try {
     await page.waitForFunction(() => document.activeElement?.getAttribute('data-search-target') === 'indexer-proxy');
   });
 
-  await check('no Prowlarr, NZBHydra or EasyNews control anywhere in the new UI', async () => {
-    for (const path of ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/account', '/setup/connect']) {
-      await page.goto(base + path);
-      await page.locator('main h1').first().waitFor();
-      await page.waitForLoadState('networkidle');
-      const text = await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('[aria-label],[placeholder]')].map((e) => e.getAttribute('aria-label') + ' ' + e.getAttribute('placeholder')).join(' '));
-      assert.doesNotMatch(text, /prowlarr|nzbhydra|hydra|easynews/i, path);
-    }
-    const box = page.getByRole('combobox', { name: /Search/ });
-    for (const q of ['prowlarr', 'hydra', 'easynews']) {
-      await box.click();
-      await box.fill(q);
-      assert.equal(await page.getByRole('option').count(), 0, q);
-    }
-  });
-
   await check('seam 2: Undo of an unknown removal, and a switch of an unknown indexer, say why in words', async () => {
     const post = (path, json) => api(path, { method: 'POST', body: JSON.stringify(json) });
     const undo = await post('/api/indexers/restore', { undo: 'nothing' });
     assert.deepEqual(undo, { status: 410, json: { ok: false, message: 'This removal can no longer be undone. Add the indexer again.' } });
     const flip = await post('/api/indexers/Nobody/switch', { on: false });
     assert.deepEqual(flip, { status: 404, json: { ok: false, message: 'There is no indexer called Nobody. Reload the page to see your indexers.' } });
+    const backup = await post('/api/indexers/Nobody/backup', { on: true });
+    assert.deepEqual(backup, { status: 404, json: { ok: false, message: 'There is no indexer called Nobody. Reload the page to see your indexers.' } });
+    assert.deepEqual(await post('/api/indexers/Limits%20indexer/backup', { on: 'yes' }), { status: 400, json: { ok: false, message: 'Say on or off.' } });
   });
 
   report.status = report.results.every((r) => r.status === 'pass') ? 'pass' : 'fail';

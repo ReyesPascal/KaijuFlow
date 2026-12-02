@@ -31,13 +31,11 @@ const DELETED: Record<string, string[]> = {
     'enableRemakeFiltering', 'allowMultiEpisodeFiles'],
 };
 
-/** Settings deleted from every indexer entry (direct `indexers` and synced `syncedIndexers`), and why. */
-const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
+/** Settings deleted from every indexer entry, and why. */
+const DELETED_PER_INDEXER: Record<'indexers', string[]> = {
   // The per-indexer search methods (Kaiju Search, #285). Zyclops, deleted (#335). The logo, which pointed at the old
   // app's favicon proxy (#341, #340).
   indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'zyclops', 'logo'],
-  // The per-indexer list-time check choice (#191), the search methods (#285) and the logo (#340).
-  syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'logo'],
 };
 
 /** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), the priority
@@ -54,6 +52,27 @@ const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', '
   // The old Dashboard's "Addon" switch (r2 of spec #323): its card went with #341 and nothing sets it again, so an old
   // false would empty every list for good. The addon is always on. Its card order went with the same Dashboard.
   'addonEnabled', 'cardOrder'];
+
+/**
+ * Top-level settings of the search services KaijuFlow no longer has (ADR 0013: it searches only the owner's own
+ * indexers). The only place their names stay, so an old config that still holds them loads without them.
+ */
+const REMOVED_SERVICES = [
+  // The index managers removed in #439: the choice of one, Prowlarr's and NZBHydra's settings, and the indexers synced
+  // from either.
+  'indexManager', 'prowlarrUrl', 'prowlarrApiKey', 'prowlarrTimeoutEnabled', 'prowlarrTimeout',
+  'nzbhydraUrl', 'nzbhydraApiKey', 'nzbhydraUsername', 'nzbhydraPassword', 'nzbhydraTimeoutEnabled', 'nzbhydraTimeout',
+  'syncedIndexers',
+  // The search service removed in #438.
+  'easynewsEnabled', 'easynewsUsername', 'easynewsPassword', 'easynewsPagination', 'easynewsMaxPages',
+  'easynewsTimeoutEnabled', 'easynewsTimeout', 'easynewsMode', 'easynewsHealthCheck'];
+
+/** Drop the removed services' settings from a loaded config; the names it dropped, in REMOVED_SERVICES's order. */
+export function dropRemovedServices(c: Record<string, unknown>): string[] {
+  const dropped = REMOVED_SERVICES.filter(k => k in c);
+  for (const k of dropped) delete c[k];
+  return dropped;
+}
 
 /** Env vars of the deleted settings: set, they are ignored (startup says so). */
 export const DELETED_ENV = ['HEALTH_CHECK_ENABLED',

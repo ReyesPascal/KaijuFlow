@@ -55,6 +55,7 @@ Written up from Case log `fail-import-wait-fb131b04` (the notes repo, `diagnosis
 - The pack holds episode 71 under a name AltMount v0.4.0's matcher cannot read (as in the Wire's S0407 case, check-miss-import-wait-f98e6990), so AltMount's matcher is at fault.: refuted (Every one of the 8 files carries a plain S01Eyy marker for episodes 1 to 8 (S01E01 The Gravity of Fate ... S01E08 Soul Mate), which AltMount's matcher reads; none is episode 71.; Case log `fail-import-wait-fb131b04`, hypothesis 2).
 - The 7z import failed part way (missing or bad articles), leaving the file for episode 71 out.: refuted (The archive analysis listed 8 files with no error, all 8 got metadata; articles-missing and segment-crc-bad answered no.; Case log `fail-import-wait-fb131b04`, hypothesis 3).
 - 2026-12-01, 2026-12-01T004045Z-quick-check, The Wire S04E07 (evidence/04-the-wire-s04e07): matched `* | import_wait not ok | AltMount returned no ready file for this Source` (rules 2), but its confirming test said no: pack-lacks-episode answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-02, 2026-12-02T135955Z-full-check, Star Wars: Clone Wars S01E04 (evidence/04-star-wars-clone-wars-s01e04): matched `* | import_wait not ok | AltMount returned no ready file for this Source` (rules 2), but its confirming test said no: pack-lacks-episode answered no (wanted yes). (Diagnosis, #283)
 
 ## Fix
 
