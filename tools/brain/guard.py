@@ -15,7 +15,10 @@ that folder), may be read, as the given path and with links resolved; the rest o
 Allowed: the brain tools (`tools/brain/*.py|sh`, `npm run check:brain`: runs, preflights, applying expected settings
 and `testbed.py read-settings`, the settings with secrets as ***) and every unrelated command. A command line is cut at
 `;`, `&&`, `||`, `|`, `$(` and backticks; each piece is judged alone, so a brain tool does not excuse a read chained
-after it.
+after it. A heredoc's body is judged line by line as commands only when it may run (a shell on its line: `bash`, `sh`,
+`ssh`, `eval`, `xargs`, ...; or a command not known to only store it); the body `cat`, `tee` or a `>` redirect stores or
+prints is skipped, and a script read by `python3 -`/`node -` is not judged as commands but still may not name the test
+folder (as `python3 -c` may not; retro of #394).
 Known limits (a guardrail against slips, not a sandbox): paths built at run time (`$(...)` output, globs over the
 folder's name, symlinks inside the repo), `pushd`/subshell `cd`s, another program's own working folder (`git -C`,
 `docker exec -w /config`).
@@ -122,7 +125,7 @@ def _reaches_test_folder(words, cwd):
         if word.startswith('-'):
             word = word.partition('=')[2]  # --file=<path>
         elif re.fullmatch(r'/+', word) and command not in SEARCH:
-            continue  # `cut -d /`, `a / b` or a `//` comment line in a heredoc (each heredoc line is judged as a command)
+            continue  # `cut -d /`, `a / b` or a `//` comment line in a heredoc that goes to a shell (judged as commands)
         if not word:
             continue
         place = _place(_resolve(word, cwd), command in OPEN_FOLDER)
@@ -157,8 +160,60 @@ def _force_push(words):
     return False
 
 
+HEREDOC = re.compile(r'(?<!<)<<(-?)\s*([\'"]?)([\w.-]+)\2')
+SHELLS = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'ssh', 'eval', 'xargs', 'source', 'exec'}  # a heredoc they read runs
+DATA = {'cat', 'tee'}  # a heredoc they read is stored or printed
+SCRIPTS = {'python', 'python3', 'node'}  # with `-`, a heredoc they read is a script
+
+
+def _heredoc_kind(line, segment):
+    """How a heredoc opened in `segment` of `line` is judged: 'judge' (its body goes to a shell, or to a command not known
+    to only store or print it: each line judged as a command), 'data' (stored or printed: skipped) or 'script' (a
+    program on stdin: not judged as commands, but a test-folder path it names is refused, as with `python3 -c`)."""
+    if any(os.path.basename(w) in SHELLS for s in CUT.split(line) for w in _words(s)):
+        return 'judge'
+    words = _words(segment)
+    if words[:1] == ['sudo']:
+        words = words[1:]
+        while words[:1] and words[0].startswith('-'):
+            words = words[1:]
+    command = os.path.basename(words[0]) if words else ''
+    if command in SCRIPTS and '-' in words:
+        return 'script'
+    if command in DATA or any(re.match(r'\d*>>?(?!&)', w) for w in words):
+        return 'data'
+    return 'judge'
+
+
+def _split_heredocs(lines):
+    """(the lines judged as commands, the script bodies): a stored or printed heredoc body is left out (retro of #394)."""
+    judged, scripts, i = [], [], 0
+    while i < len(lines):
+        line = lines[i]
+        judged.append(line)
+        i += 1
+        for segment in CUT.split(line):
+            for m in HEREDOC.finditer(segment):
+                body = []
+                while i < len(lines) and (lines[i].lstrip('\t') if m.group(1) else lines[i]) != m.group(3):
+                    body.append(lines[i])
+                    i += 1
+                i += 1  # the delimiter
+                kind = _heredoc_kind(line, segment)
+                if kind == 'judge':
+                    inner, inner_scripts = _split_heredocs(body)
+                    judged += inner
+                    scripts += inner_scripts
+                elif kind == 'script':
+                    scripts.append('\n'.join(body))
+    return judged, scripts
+
+
 def check_command(command, cwd):
-    for segment in (s.strip() for s in CUT.split(command)):
+    judged, scripts = _split_heredocs(command.split('\n'))
+    if any(_names_test_folder(script, '') for script in scripts):
+        return REFUSE_SECRET
+    for segment in (s.strip() for s in CUT.split('\n'.join(judged))):
         if not segment:
             continue
         words = _words(segment)

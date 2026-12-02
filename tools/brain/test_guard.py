@@ -167,6 +167,51 @@ class SecretCommandTest(GuardCase):
         self.assertIsNotNone(self.bash('echo $(cat ~/kaijuflow-test/indexers.json)'))
 
 
+class HeredocTest(GuardCase):
+    """A heredoc's body is judged as commands only when it goes to a shell (retro of #394, pick 7): on 2026-12-02 writing a
+    brief that mentions a refused command into a file was refused, with `python3 -` and with `cat >` alike."""
+
+    BRIEF = 'Read the ticket: gh issue view 480\ngit push --force origin b is refused.\nNever cat ~/kaijuflow-test/indexers.json\n'
+
+    def hook(self, command):
+        payload = copy.deepcopy(captured('Bash'))
+        payload['tool_input']['command'] = command
+        return run_hook(payload)
+
+    def test_a_brief_written_or_printed_from_a_heredoc_passes(self):
+        for cmd in (f"cat > brief.md <<'EOF'\n{self.BRIEF}EOF", f'cat <<EOF > brief.md\n{self.BRIEF}EOF\necho done',
+                    f"tee brief.md <<'EOF'\n{self.BRIEF}EOF", f"sudo tee -a /etc/motd <<'EOF'\n{self.BRIEF}EOF",
+                    f"cat <<'EOF'\n{self.BRIEF}EOF", f"cat <<-'EOF' >> brief.md\n\t{self.BRIEF}\tEOF",
+                    f'git commit -q -m "$(cat <<\'EOF\'\nGuard: {self.BRIEF}EOF\n)"',
+                    "cat > a.md <<'A'\ngit push --force\nA\ncat > b.md <<'B'\ngit push -f origin x\nB"):
+            self.assertEqual(self.hook(cmd), (0, ''), cmd)
+
+    def test_a_script_on_stdin_is_not_judged_as_shell_commands(self):
+        script = "open('brief.md', 'w').write('''\ngh issue view 480 --json title\ngit push --force origin b\n''')\n"
+        for cmd in (f"python3 - <<'EOF'\n{script}EOF", f"python3 -I - brief.md <<'EOF'\n{script}EOF",
+                    "node - <<'EOF'\nconst s = `\ngit push --force origin b\n`;\nEOF"):
+            self.assertEqual(self.hook(cmd), (0, ''), cmd)
+
+    def test_a_script_on_stdin_that_names_the_test_folder_is_still_refused(self):
+        """A script is a program, not stored text: it is refused as `python3 -c` with the same read would be."""
+        for cmd in ("python3 - <<'EOF'\nprint(open('/home/brain/kaijuflow-test/config/config.json').read())\nEOF",
+                    "node - <<'EOF'\nrequire('fs').readFileSync(process.env.HOME + '/x') && cat(\"~/kaijuflow-test/limits.json\")\nEOF"):
+            self.assertIn('read-settings', self.hook(cmd)[1], cmd)
+
+    def test_a_body_that_goes_to_a_shell_is_still_judged(self):
+        for cmd in ("bash <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF", "sh <<EOF\ncat ~/kaijuflow-test/provider.json\nEOF",
+                    "sudo bash <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF", "ssh brain <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF",
+                    "cat <<'EOF' | bash\ncat ~/kaijuflow-test/provider.json\nEOF", "zsh -s <<'EOF'\ngit push --force origin b\nEOF",
+                    "xargs -I{} sh -c {} <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF",
+                    "eval \"$(cat <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF\n)\""):
+            self.assertEqual(self.hook(cmd)[0], 2, cmd)
+
+    def test_the_heredocs_own_command_line_is_still_judged(self):
+        for cmd in ("cat > ~/kaijuflow-test/indexers.json <<'EOF'\n{}\nEOF", "cat ~/kaijuflow-test/provider.json - <<'EOF'\nx\nEOF",
+                    "cat > brief.md <<'EOF'\nx\nEOF\ncat ~/kaijuflow-test/provider.json"):
+            self.assertIn('read-settings', self.hook(cmd)[1], cmd)
+
+
 class FailedNzbTest(GuardCase):
     """The one narrow exception (#280): AltMount's failed NZBs, the files a failed import leaves in its test copy's
     `config/.nzbs/failed/<category>/` (the path its "Moved failed NZB to failed directory" line names), can be read by the
