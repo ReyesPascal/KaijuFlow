@@ -22,6 +22,10 @@ _Avoid_: result, release (when you mean one indexer's copy), NZB (when you mean 
 One upload of a title, found as one Source on each indexer that has it. The list shows a Release once, and the Play-time check checks it once; when one indexer's NZB cannot be fetched, the Release's Source on another indexer is used.
 _Avoid_: duplicate, copy
 
+**Indexer**:
+A Newznab site the owner added to KaijuFlow with its own address and key, which KaijuFlow asks directly for Sources. Every indexer is one the owner holds: KaijuFlow takes no indexers from another app and searches through no other service.
+_Avoid_: index manager, synced indexer, Prowlarr, NZBHydra, EasyNews
+
 **Healthy Source**:
 A Source that passed a health check, so its articles are believed to be available.
 _Avoid_: verified result, good source
