@@ -31,3 +31,11 @@ Order agreed with the owner: candidate 2 is the foundation; candidate 3 is grill
 9. **A season search is its own way** (owner: yes): KaijuFlow asks a whole season by name ("One Piece S23") as the way `name:main:season`, its step lines name it, a recipe can move or cut it. Settles #436 on KaijuFlow's side. GLOSSARY **Way** updated.
 10. **Hollywood runs KaijuFlow on the stored answers, not a full test copy** (owner: "sounds good for A", then asked why Hollywood can't just be KaijuFlow: round 3).
 
+
+### Round 3: how the tools and KaijuFlow talk
+
+(Asked 2026-12-02, after the owner asked why the two can't "talk normal" and why Hollywood can't just be KaijuFlow.)
+
+11. **KaijuFlow writes things down; the tools stay Python** (owner: "yeah, it writes things down"): KaijuFlow's step lines carry each request's way and dash, the soup and each Source's Release; the tools read them. Only the check's judge keeps its own copy. The owner then asked how past check folders catch up and stay fast: round 4.
+12. **Hollywood is part of KaijuFlow** (owner: "it makes sense for him to live in Kaiju Flow instead of just asking Kaiju Flow"): a development command in KaijuFlow's code, never in the release, running the real search, dashes and list rule on stored answers, with #429's close-miss rule. #427 is rewritten to say so. Replaces answer 10's choice.
+13. **ADR 0015** (owner: yes): `docs/adr/0015-brain-tools-read-kaijuflow-never-copy-it.md` (0014 is #448's). The owner read it as "an agent should never write Python"; corrected in round 4: the rule is never to copy a KaijuFlow rule into the tools, Python tools stay.
