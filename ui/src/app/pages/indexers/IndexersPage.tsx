@@ -10,7 +10,7 @@ import { SignInForm } from '@/auth/SignIn';
 import { AddIndexer } from '@/indexers/AddIndexer';
 import { setFailingIndexers } from '@/indexers/failing';
 import { cn } from '@/lib/utils';
-import { loadTable, removeIndexer, restoreIndexer, switchIndexer, type IndexerRow, type IndexerTable } from './api';
+import { loadTable, markBackup, removeIndexer, restoreIndexer, switchIndexer, type IndexerRow, type IndexerTable } from './api';
 import { IndexerItem, RemovedItem, cols } from './IndexerList';
 import { EditDialog, LookupDialog } from './Dialogs';
 import { ProxyPanel } from './ProxyPanel';
@@ -26,7 +26,7 @@ function summaryOf(t: IndexerTable): string {
 }
 
 function Indexers({
-  load, now, removed, removeError, onSwitch, onEdit, onRemove, onUndo,
+  load, now, removed, removeError, onSwitch, onBackup, onEdit, onRemove, onUndo,
 }: {
   load: Load;
   now: number;
@@ -34,6 +34,7 @@ function Indexers({
   /** Why the last Remove didn't happen, in words (r2: it said nothing). */
   removeError: string | null;
   onSwitch: (ix: IndexerRow, on: boolean) => Promise<string | null>;
+  onBackup: (ix: IndexerRow, on: boolean) => Promise<string | null>;
   onEdit: (ix: IndexerRow) => void;
   onRemove: (ix: IndexerRow) => void;
   onUndo: (r: Removed) => void;
@@ -73,6 +74,7 @@ function Indexers({
               ix={ix}
               now={now}
               onSwitch={(on) => onSwitch(ix, on)}
+              onBackup={(on) => onBackup(ix, on)}
               onEdit={() => onEdit(ix)}
               onRemove={() => onRemove(ix)}
             />
@@ -190,6 +192,13 @@ export function IndexersPage() {
     return null;
   };
 
+  const onBackup = async (ix: IndexerRow, on: boolean) => {
+    const r = await markBackup(ix.name, on);
+    if (!r.ok) return r.message;
+    await reload();
+    return null;
+  };
+
   const onRemove = async (ix: IndexerRow) => {
     setRemoveError(null);
     const r = await removeIndexer(ix.name);
@@ -233,6 +242,7 @@ export function IndexersPage() {
             removed={removed}
             removeError={removeError}
             onSwitch={onSwitch}
+            onBackup={onBackup}
             onEdit={setEditing}
             onRemove={(ix) => void onRemove(ix)}
             onUndo={(r) => void onUndo(r)}

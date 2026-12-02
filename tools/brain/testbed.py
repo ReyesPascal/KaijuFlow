@@ -348,7 +348,8 @@ def _bare(url):
 
 
 def read_indexers(test_dir):
-    """{side: [{"name", "url", "enabled"}] or None when the config cannot be read}; no keys, no queries.
+    """{side: [{"name", "url", "enabled"}] or None when the config cannot be read}; no keys, no queries. KaijuFlow's rows
+    also say whether the indexer is a backup (`backup`, #448).
 
     Also lists any other route to an indexer that is switched on (AltMount's Prowlarr), under its own name.
     """
@@ -358,7 +359,8 @@ def read_indexers(test_dir):
         if not isinstance(data, dict):
             out[side] = None
             continue
-        rows = [{"name": str(i.get("name", "?")), "url": _bare(i.get("url", "")), "enabled": bool(i.get("enabled"))}
+        rows = [{"name": str(i.get("name", "?")), "url": _bare(i.get("url", "")), "enabled": bool(i.get("enabled")),
+                 "backup": i.get("backup") is True}  # a backup indexer (#448): asked only when the others found no sure Source
                 for i in data.get("indexers", []) if isinstance(i, dict)]
         out[side] = rows
     for side in YAML_CONFIGS:
@@ -493,6 +495,8 @@ def _rows(rep):
     yield "Pages: season pack / series pack extra pages", per(kf, lambda f: _cell(f, "searchConfig.seasonPackAdditionalPages", "searchConfig.seriesPackAdditionalPages"))
     yield "Indexer timeout (s)", {**{s: _per_indexer(g(s), "timeout", on(s)) for s in kf}, **per(am, _am_timeouts)}
     yield "Enabled indexers (slugs)", {s: ", ".join(rep["enabled"].get(s) or []) or "-" for s in SETTINGS_SIDES}
+    yield "Backup indexers (asked only when the others found no sure Source)", {
+        s: ", ".join(r["name"] for r in (rep["indexers"].get(s) or []) if r["enabled"] and r.get("backup")) or "-" for s in SETTINGS_SIDES}
     yield "Import workers (max_processor_workers)", per(am, lambda f: _cell(f, "import.max_processor_workers"))
     yield "Import samples % / health samples % / health system on", per(am, lambda f: _cell(f, "import.segment_sample_percentage", "health.segment_sample_percentage", "health.enabled"))
     yield "Prefetch: streaming.max_prefetch / import.max_download_prefetch", per(am, lambda f: _cell(f, "streaming.max_prefetch", "import.max_download_prefetch"))
@@ -531,12 +535,21 @@ def _flat(rel, text):
 
 
 def _json_put(node, parts, value):
-    """Sets the setting `parts` (a dotted name, split) in a JSON object; `indexers[*]` sets it in every entry of the list."""
+    """Sets the setting `parts` (a dotted name, split) in a JSON object; `indexers[*]` sets it in every entry of the list,
+    `indexers[DrunkenSlug]` in the entry of that name (#448: one indexer's Backup switch); ValueError when there is none."""
     part, rest = parts[0], parts[1:]
     if part.endswith("[*]"):
         for item in node.get(part[:-3]) or []:
             if isinstance(item, dict) and rest:
                 _json_put(item, rest, value)
+        return
+    named = re.match(r"(.+)\[([^\]]+)\]$", part)
+    if named and rest:
+        head, entry = named.groups()
+        item = next((i for i in node.get(head) or [] if isinstance(i, dict) and i.get("name") == entry), None)
+        if item is None:
+            raise ValueError("the copy has no %s entry called %s" % (head, entry) if head != "indexers" else "the copy has no indexer called %s" % entry)
+        _json_put(item, rest, value)
         return
     if not rest:
         node[part] = value
