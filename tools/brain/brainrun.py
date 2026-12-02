@@ -1291,27 +1291,55 @@ def machine_problems(cfg, io):
     return power, problems
 
 
+# A backup indexer (#448, ADR 0014) is asked for a title only when the others found no sure Source, so the allowance
+# budgets it for 1 in BACKUP_PART of the check's titles: their searches and downloads (builder's default; the owner may
+# change it). The preflight's search and the caps fetch still cost it what they cost every indexer.
+BACKUP_PART = 3
+
+
+def backup_slugs(rep, readable):
+    """The slugs of the switched-on backup indexers (#448) of the readable copies, but none when every switched-on indexer
+    of a copy is one: then they are all asked at once, as with none."""
+    out = set()
+    for s in readable:
+        on = [r for r in rep['indexers'].get(s) or [] if r['enabled']]
+        if any(not r.get('backup') for r in on):
+            out |= {testbed.standin_slug(r['url']) or '?' + r['name'] for r in on if r.get('backup')}
+    return out
+
+
 def allowance_problems(cfg, io, rep, readable):
     """11. (#270) Every switched-on indexer has what the check may ask of it left in its daily allowance."""
     problems = []
     left, problem = io.allowance_left()
     if cfg.get('full_check'):  # its titles are every title it may ask for, its downloads charged at 10 each
-        want = quickcheck.need(cfg.get('check_titles') or fullcheck.ALLOWANCE_TITLES, fullcheck.DOWNLOAD_PER_TITLE)
+        titles = quickcheck.need(cfg.get('check_titles') or fullcheck.ALLOWANCE_TITLES, fullcheck.DOWNLOAD_PER_TITLE)
     else:
-        want = quickcheck.need(cfg.get('check_titles') or sum(quickcheck.QUICK_KINDS.values()))
-    want['search'] += PING_SEARCHES + CAPS_SEARCHES  # check 12's search, and KaijuFlow's caps fetch
+        titles = quickcheck.need(cfg.get('check_titles') or sum(quickcheck.QUICK_KINDS.values()))
+    extra = PING_SEARCHES + CAPS_SEARCHES  # check 12's search, and KaijuFlow's caps fetch
+    want = {**titles, 'search': titles['search'] + extra}
+    # A backup's part of the titles, rounded up (#448).
+    as_backup = {'search': -(-titles['search'] // BACKUP_PART) + extra, 'download': -(-titles['download'] // BACKUP_PART)}
+    backups = backup_slugs(rep, readable)
     if problem:
         problems.append(problem)  # the key file's limits are missing or wrong: the sentence names the command
     else:
-        # Every title is searched on every indexer, so each needs the check's searches; the Walk's grabs are shared
-        # (at most 30 per title in all, from whichever indexer has the Source), so the indexers together must hold the
-        # check's downloads (owner's pick on #286, 2026-11-24, when DrunkenSlug's 100 a day joined NinjaCentral).
+        # Every title is searched on every indexer but a backup, so each needs the check's searches; the Walk's grabs are
+        # shared (at most 30 per title in all, from whichever indexer has the Source), so the indexers together must hold
+        # the check's downloads (owner's pick on #286, 2026-11-24, when DrunkenSlug's 100 a day joined NinjaCentral). A
+        # backup holds its part of both itself, and is left out of the others' downloads (#448).
         downloads = {}
         for slug in sorted({slug for s in readable for slug in rep['enabled'][s]}):
             have = left.get(allowance.norm(slug))
             if have is None:
                 problems.append(f'The key file has no daily limits for {slug}, so its allowance cannot be checked: add them '
                                 f'({allowance.add_command(slug)}).')
+                continue
+            if slug in backups:
+                for kind in allowance.KINDS:
+                    if have[kind] < as_backup[kind]:
+                        problems.append(f'{slug} has {have[kind]} {allowance.KIND_NAMES[kind]} left today, and the check may need '
+                                        f'{as_backup[kind]} of it as a backup indexer: wait for its reset (brainrun.py usage shows the allowance).')
                 continue
             downloads[slug] = have['download']
             for kind in allowance.KINDS:

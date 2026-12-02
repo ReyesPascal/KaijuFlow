@@ -649,8 +649,13 @@ class ExpectedSettingsFileTest(unittest.TestCase):
 
     def committed(self):
         entries = brainrun.load_expected_settings()
-        self.assertEqual([e['copies'] for e in entries], [['kaijuflow']] * 3)  # the one setup (#187); the third entry is the dev switch (#280)
+        # the one setup (#187); the third entry is the dev switch (#280), the fourth DrunkenSlug as the backup (#448)
+        self.assertEqual([e['copies'] for e in entries], [['kaijuflow']] * 4)
         return entries[0]['settings']
+
+    def test_the_committed_file_makes_drunkenslug_the_backup(self):
+        # owner's pick, 2026-12-02 (#448): #369's full check runs with DrunkenSlug as the backup indexer
+        self.assertEqual(brainrun.load_expected_settings()[3]['settings'], {'indexers[DrunkenSlug].backup': True})
 
     def test_the_committed_file_holds_kaijuflows_head_start_on(self):
         entry = brainrun.load_expected_settings()[1]  # #185: a fallback counts as played, so KaijuFlow plays as at home
@@ -706,7 +711,7 @@ class ExpectedSettingsFileTest(unittest.TestCase):
             self.assertIsNone(re.search(pattern, text), pattern)
 
     def test_the_committed_file_is_the_one_the_preflight_uses_unless_another_is_named(self):
-        cfg = make_cfg(make_copies(self, kf_rules=self.committed()), expected_settings=None)
+        cfg = make_cfg(make_copies(self, kf_rules=self.committed(), backups=('drunkenslug',)), expected_settings=None)
         code, text = run_command(cfg, FakeWorld(cfg, allowance=PLENTY))
         self.assertEqual(code, 0, text)
         cfg = make_cfg(make_copies(self, kf_rules={}), expected_settings=None)
