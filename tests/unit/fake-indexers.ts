@@ -1,6 +1,6 @@
 // Fake Newznab indexers for the Kaiju Search tests (Releases #299, the list deadline #301): each answers a name search
 // with a set answer (a real one from tests/fixtures/indexer-answers/, or one built with `rss`), and
-// every other query with an empty answer. `delayMs` makes one slow, as DrunkenSlug is beside NinjaCentral.
+// every other query with an empty answer. `delayMs` makes one slow, as DrunkenSlug is beside NinjaCentral, or holds it.
 import http from 'node:http';
 import { after } from 'node:test';
 import { configData } from '../../src/config/index.ts';
@@ -10,17 +10,25 @@ export const ANSWERS = 'tests/fixtures/indexer-answers';
 const EMPTY = `<?xml version="1.0"?><rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response offset="0" total="0"/></channel></rss>`;
 
 /** A fake indexer that answers every name search with `body` (`@@STANDIN@@` becomes its own address, as the
- *  stand-in served it), `delayMs` after it was asked, and every other query with an empty answer at once. */
+ *  stand-in served it), `delayMs` after it was asked (`Infinity`: held until `release()`), and every other query with
+ *  an empty answer at once. `answered()` says whether it has answered a name search yet, so a test orders events by
+ *  it instead of by the clock (#354). */
 function fakeIndexer(body: string, delayMs = 0) {
-  return http.createServer((req, res) => {
+  const held: (() => void)[] = [];
+  let answered = 0;
+  const server = http.createServer((req, res) => {
     const p = new URL(req.url ?? '', 'http://x').searchParams;
     const base = `http://${req.headers.host}`;
+    const search = p.get('t') === 'search';
     const answer = () => {
+      if (search) answered++;
       res.writeHead(200, { 'Content-Type': 'text/xml;charset=UTF-8' });
-      res.end(p.get('t') === 'search' ? body.replaceAll('@@STANDIN@@', base) : EMPTY);
+      res.end(search ? body.replaceAll('@@STANDIN@@', base) : EMPTY);
     };
-    if (p.get('t') === 'search' && delayMs > 0) setTimeout(answer, delayMs); else answer();
+    if (search && delayMs === Infinity) held.push(answer);
+    else if (search && delayMs > 0) setTimeout(answer, delayMs); else answer();
   });
+  return { server, answered: () => answered > 0, release: () => held.splice(0).forEach(go => go()) };
 }
 
 export const item = (title: string, guid: string, size: number) =>
@@ -56,10 +64,13 @@ export function plainSettings(): void {
 }
 
 /** Two indexers, NinjaCentral first (the owner's order), each asked by name only; `slugDelayMs` makes DrunkenSlug
- *  answer its name search that long after it was asked. */
+ *  answer its name search that long after it was asked (`Infinity`: held until its `release()`). Returns DrunkenSlug's
+ *  `answered()` and `release()`. */
 export async function twoIndexers(ninja: string, slug: string, slugDelayMs = 0) {
+  const slow = fakeIndexer(slug, slugDelayMs);
   configData.indexers = [
-    { name: 'NinjaCentral', url: await listen(fakeIndexer(ninja)), apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } },
-    { name: 'DrunkenSlug', url: await listen(fakeIndexer(slug, slugDelayMs)), apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } },
+    { name: 'NinjaCentral', url: await listen(fakeIndexer(ninja).server), apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } },
+    { name: 'DrunkenSlug', url: await listen(slow.server), apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } },
   ];
+  return { answered: slow.answered, release: slow.release };
 }

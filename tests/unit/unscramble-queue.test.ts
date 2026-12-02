@@ -42,11 +42,10 @@ test('three sets prepared at once: the first one started is Unscrambled inside i
 
   const [a, b, c] = await Promise.all([top, second, notRar].map(set => unscrambleNzb(set.nzb, [n.provider()], LIMIT_MS, { connections: 12 })));
 
-  assert.equal(a.changed, true, `the top pick should be Unscrambled, got ${a.reason} after ${a.ms} ms`);
+  // Inside its limit: Unscrambled, not timed out by its own limit (sharing the connections would take ~1.5 s). Not
+  // `a.ms < LIMIT_MS`: that clock also counts the time after the set was read, and failed 2 of 20 under load (#354).
+  assert.equal(a.changed, true, `the top pick should be Unscrambled inside its limit, got ${a.reason} after ${a.ms} ms`);
   assert.ok(a.waitMs < 100, `the first one started does not wait for another Unscramble; waited ${a.waitMs} ms`);
-  // Inside the limit, not a margin under it: sharing the connections would take ~1.5 s and time out, and a 0.8 margin
-  // failed at 1001 ms while another agent's integration run loaded the machine (#239 retro).
-  assert.ok(a.ms < LIMIT_MS, `the top pick took ${a.ms} ms of its ${LIMIT_MS} ms`);
   assert.equal(b.changed, true, `the second pick should be Unscrambled, got ${b.reason} after ${b.ms} ms (waited ${b.waitMs} ms)`);
   assert.ok(b.waitMs >= a.ms * 0.8, `the second pick waits for the top pick's turn; waited ${b.waitMs} ms, top took ${a.ms} ms`);
   assert.ok(b.ms > LIMIT_MS, `the wait doesn't count against the limit: ${b.ms} ms in all, ${b.waitMs} ms of it waiting`);
@@ -104,21 +103,33 @@ test('a stop cuts an Unscramble off mid-read and one still waiting for the turn:
   const reading = scrambledRarSet({ base: 'stopread', parts: 4 });
   const waiting = scrambledRarSet({ base: 'stopwait', parts: 4 });
   const after = scrambledRarSet({ base: 'stopafter', parts: 4 });
-  const slow = await news({ articles: new Map([...reading.articles, ...waiting.articles]), delayMs: 3000 });
+  const slow = await news({ articles: new Map([...reading.articles, ...waiting.articles]) });
+  // #354: the reads are held unanswered, not slowed 3 s: what comes back while they are held came back because of
+  // the stop, however loaded the machine.
+  slow.slow('stop', Infinity);
   const fast = await news({ articles: after.articles });
-  const stop = new AbortController();
-  const started = Date.now();
-  const first = unscrambleNzb(reading.nzb, [slow.provider()], 10000, { stop: stop.signal });
-  const second = unscrambleNzb(waiting.nzb, [slow.provider()], 10000, { stop: stop.signal });
-  await new Promise(r => setTimeout(r, 100));
-  stop.abort();
-  const [a, b] = await Promise.all([first, second]);
-  assert.equal(a.reason, 'stopped', 'the one reading');
+  // Each has its own stop, as each preparation does: the waiting one is stopped while the reading one still holds the
+  // turn, so it comes back without the turn ever coming to it.
+  const stopReading = new AbortController(), stopWaiting = new AbortController();
+  const first = unscrambleNzb(reading.nzb, [slow.provider()], 10000, { stop: stopReading.signal });
+  const second = unscrambleNzb(waiting.nzb, [slow.provider()], 10000, { stop: stopWaiting.signal });
+  let firstBack = false;
+  void first.then(() => { firstBack = true; });
+  const asks = () => slow.state.asks as Array<{ id: string; answered: number | null }>;
+  for (const end = Date.now() + 5000; !asks().some(a => a.id.startsWith('stopread-')); await new Promise(r => setTimeout(r, 5))) {
+    assert.ok(Date.now() < end, 'the first one starts reading');
+  }
+  stopWaiting.abort();
+  const b = await second;
   assert.equal(b.reason, 'stopped', 'the one waiting for its turn');
+  assert.equal(firstBack, false, 'it came back while the other still held the turn');
+  stopReading.abort();
+  const a = await first;
+  assert.equal(a.reason, 'stopped', 'the one reading');
   assert.equal(a.nzb, reading.nzb, 'the original comes back');
-  assert.ok(Date.now() - started < 1000, `both back at once, not after the 3 s reads (${Date.now() - started} ms)`);
+  assert.deepEqual(asks().filter(x => x.answered !== null).map(x => x.id), [], 'each came back at its stop: no read had been answered');
   assert.deepEqual(waiting.parts.map(p => p.firstId).filter(id => (slow.state.reads as string[]).includes(id)), [], 'the waiting one read nothing');
-  const next = await unscrambleNzb(after.nzb, [fast.provider()], 2000);
-  assert.equal(next.changed, true, `the next Unscramble gets the turn (${next.reason})`);
-  assert.ok(next.waitMs < 100, `and does not wait for the stopped ones (${next.waitMs} ms)`);
+  // The stopped ones' reads are still held, so a next Unscramble that waited for them would run out of its time.
+  const next = await unscrambleNzb(after.nzb, [fast.provider()], 2000, { budgetMs: 5000 });
+  assert.equal(next.changed, true, `the next Unscramble gets the turn, not waiting for the stopped ones (${next.reason})`);
 });
