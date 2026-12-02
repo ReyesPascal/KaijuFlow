@@ -532,10 +532,11 @@ const scenarios = [
     },
   },
   {
-    // #409: a show whose TVDB name has no Latin letter or digit (Weekly Idol, 주간 아이돌) is asked by that name counted
-    // straight through when nothing else was found. The indexer matches on the episode tag alone; a release named only
-    // that tag, or another show's name in the same script, is not the show (each name is empty to the Latin name rule).
-    name: 'a show asked by its native name counted straight through keeps no release named only the episode tag',
+    // #409, rules.md "Names are searched in Latin letters only": a show whose TVDB name has no Latin letter or digit
+    // (Weekly Idol, 주간 아이돌) is never asked by that name, counted straight through or otherwise, even when nothing
+    // else was found. An indexer asked so matched on the episode tag alone; a release named only that tag, or another
+    // show's name in the same script, is not the show (each name is empty to the Latin name rule).
+    name: 'a show is never asked by its native name, and keeps no release named only the episode tag',
     run: async w => withTvdb(w, async () => {
       const show = 'tt0409001';
       const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-02-0${e}` }));
@@ -548,40 +549,22 @@ const scenarios = [
       const names = w.indexer.names.length;
       const streams = await w.list('series', `${show}:1:2`);
       const asked = w.indexer.names.slice(names).map(n => n.q.normalize('NFC'));
-      assert.ok(asked.includes('주간 무대 E02'), `asked by the native name counted straight through: ${JSON.stringify(asked)}`);
+      assert.deepEqual(asked.filter(q => /\p{Script=Hangul}/u.test(q)), [], `never asked by the native name: ${JSON.stringify(asked)}`);
       assert.deepEqual(streams.map(s => s.behaviorHints?.filename ?? s.title ?? s.name), [], 'no Source named only the episode tag or another show');
       return { asked };
     }),
   },
   {
-    // #412: a native name goes to the indexer composed (NFC), as the viewer would type it. Decomposed into jamo,
-    // DrunkenSlug drops the name and searches the episode tag alone (quick check 2026-12-01T150139Z: "주간 아이돌 E118"
-    // as jamo answered 351 E118 releases of other shows, and its "E118" Bleach pack failed in AltMount).
-    name: 'a show asked by its native name sends the name composed, not split into letters',
+    // Rules.md "Names are searched in Latin letters only" (review 4 spec a3, the Latin-only grilling of 2026-12-02): a
+    // show TVDB names in Hangul, Cyrillic or Greek, with an English translation that finds nothing, sends no query in
+    // that script (it was asked as the last resort once the main name found nothing). Its native name stays among the
+    // other names, from `native`, only Search Flow's proof. (The parallel alternate-title switch that asked it at once
+    // is fixed off, #335: no setting reaches it.)
+    name: 'a show TVDB names in another script is never asked by that name, which is only proof',
     run: async w => withTvdb(w, async () => {
-      const show = 'tt0412001';
-      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-03-0${e}` }));
-      w.cinemeta.addShow(show, { name: 'KaijuFlow Weekly Chorus', year: '2026', episodes });
-      w.tvdb.addShow(show, 'KaijuFlow Weekly Chorus', episodes, { name: '주간 합창', language: 'kor' });
-      // The fake indexer answers only the composed query, as a real one matching Hangul text would.
-      w.indexer.offerByName('주간 합창 E02', []);
-      const names = w.indexer.names.length;
-      await w.list('series', `${show}:1:2`);
-      const raw = w.indexer.names.slice(names).map(n => n.q).filter(q => q.includes('E02') && !/Chorus/.test(q));
-      assert.ok(raw.length > 0, `asked by the native name: ${JSON.stringify(w.indexer.names.slice(names).map(n => n.q))}`);
-      assert.deepEqual(raw.filter(q => q !== q.normalize('NFC')).map(q => [q, q.length]), [], 'every native-name query is composed (NFC)');
-      assert.ok(raw.includes('주간 합창 E02'), `asked by the composed name: ${JSON.stringify(raw)}`);
-      return { raw };
-    }),
-  },
-  {
-    // #412: marks come off Latin letters only, as releases spell them ("Papírový dům" is asked "Papirovy dum"). In
-    // another script the mark is part of the letter: Cyrillic й and ё are letters of their own (not и and е), and Greek
-    // keeps its tonos, so a native name in Cyrillic or Greek goes to the indexer as written.
-    name: 'a show asked by its native name in Cyrillic or Greek keeps the marks of its letters',
-    run: async w => withTvdb(w, async () => {
-      const asked = {};
+      const seen = {};
       for (const [show, name, native, language] of [
+        ['tt0412001', 'KaijuFlow Weekly Chorus', '주간 합창', 'kor'],
         ['tt0412002', 'KaijuFlow Hedgehog Yard', 'Мой ёжик', 'rus'],
         ['tt0412003', 'KaijuFlow Alpha Team', 'Άλφα Ομάδα', 'ell'],
       ]) {
@@ -589,12 +572,14 @@ const scenarios = [
         w.cinemeta.addShow(show, { name, year: '2026', episodes });
         w.tvdb.addShow(show, name, episodes, { name: native, language });
         const names = w.indexer.names.length;
-        await w.list('series', `${show}:1:2`);
-        asked[native] = w.indexer.names.slice(names).map(n => n.q).filter(q => !q.startsWith(name));
-        assert.ok(asked[native].length > 0, `asked by the native name: ${JSON.stringify(w.indexer.names.slice(names).map(n => n.q))}`);
-        assert.deepEqual(asked[native].filter(q => !q.startsWith(`${native} `)), [], `asked by "${native}" as written`);
+        const { search } = await withSearchLines(w, () => w.list('series', `${show}:1:2`));
+        const asked = w.indexer.names.slice(names).map(n => n.q);
+        assert.ok(asked.length > 0 && asked.every(q => q.startsWith(name)), `asked by "${name}" only: ${JSON.stringify(asked)}`);
+        const other = search.find(l => l.other_names)?.other_names ?? [];
+        assert.deepEqual(other.filter(n => n.name === native), [{ name: native, from: 'native', ask: 'proof' }], JSON.stringify(other));
+        seen[native] = asked;
       }
-      return { asked };
+      return seen;
     }),
   },
   {
