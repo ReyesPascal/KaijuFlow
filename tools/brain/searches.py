@@ -5,16 +5,17 @@ KaijuFlow's `search` lines (dev switch on); a Source sure by one way and maybe b
 summaries read this count from the report instead of working it out again (#418: the largest `sure` of any one way,
 summed, was no floor).
 
-A title's **queries** are what the stand-in sent the indexers while it was the visit in progress (logs/standin.log),
-one row per indexer and query (its pages together), with how many results the stored answers held and the way the query
-belongs to. A query that answered nothing has no search line (src/addon/kaijuSearch.ts writes one per way that found
+A title's **queries** are what the stand-in sent the indexers for it, one row per indexer and query (its pages
+together), with how many results each answer held, or what stopped it, and the way the query belongs to: from the check's
+request log (#426, answers/requests.jsonl, which names each request's title), or for an older check from the stand-in's
+log (the requests sent while the visit was in progress) and its stored answers. A query that answered nothing has no search line (src/addon/kaijuSearch.ts writes one per way that found
 something), so this table is the only place it shows. The way is read from the query: an ID parameter is `id:<kind>`;
 a name is matched to the ways the title's search lines name (the visit's `ways`), else the main name is `name:main`,
 a season pack `name`, and another name whose origin no line gives is `name "<name>"`.
 
 A check's ending stores both in raw.json (`sure_sources`, `queries`); `read_check` reads a check folder as recorded, and
-for a folder written before #420 works them out from its evidence folders (search lines, stored answers) and its
-stand-in log.
+for a folder written before #420 works them out from its logs (KaijuFlow's, its split lines read whole, #419; the
+stand-in's) and its evidence folders.
 
   python3 -I tools/brain/searches.py <check folder> [...] [--json]
 
@@ -31,6 +32,8 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
+import indexer_standin  # noqa: E402
+import searchrecord  # noqa: E402
 
 SINCE_S = 1  # a visit's lines are read from 1 s before it started, as the check reads them (brainrun.collect_check_visit)
 
@@ -76,6 +79,16 @@ def title_lines(lines, vid, lo):
             continue
         out.append(s)
     return out
+
+
+def _recorded_lines(folder):
+    """KaijuFlow's step lines a check folder kept: from its logs/kaijuflow-test.log (every visit's, a line Docker split
+    read whole, #419), else from its evidence folders' steps.jsonl."""
+    try:
+        with open(os.path.join(folder, 'logs', 'kaijuflow-test.log'), errors='replace') as f:
+            return br.read_step_lines(f.read())[0]
+    except OSError:
+        return _evidence_lines(folder)
 
 
 def _evidence_lines(folder):
@@ -126,20 +139,9 @@ def request_lines(lines):
     return out
 
 
-def item_count(body):
-    """How many results a stored search answer holds (Newznab XML items, or a JSON answer's), None when it cannot be read."""
-    if body.lstrip()[:1] == b'{':
-        try:
-            items = (json.loads(body).get('channel') or {}).get('item') or []
-        except (ValueError, AttributeError):
-            return None
-        return len(items) if isinstance(items, list) else 1
-    return len(re.findall(rb'<item[\s>]', body))
-
-
 def stored_answers(list_dirs):
     """{(slug, request): result count} over stand-in lists (each `<list>/<slug>/<sha256>.meta.json` and `.body`): the
-    check's own store, or an evidence folder's `answers`."""
+    check's own store, or an evidence folder's `answers`. The count is the stand-in's (indexer_standin.result_count)."""
     out = {}
     for d in list_dirs:
         for meta_path in glob.glob(os.path.join(d, '*', '*.meta.json')):
@@ -149,7 +151,7 @@ def stored_answers(list_dirs):
                 continue
             try:
                 with open(meta_path[:-len('.meta.json')] + '.body', 'rb') as f:
-                    out[(os.path.basename(os.path.dirname(meta_path)), request[4:])] = item_count(f.read())
+                    out[(os.path.basename(os.path.dirname(meta_path)), request[4:])] = indexer_standin.result_count(f.read())
             except OSError:
                 continue
     return out
@@ -217,33 +219,65 @@ def _page_result(r, answers):
     return answers.get((r['slug'], r['request']), 'not kept')
 
 
+def _rows(visit, asked, names):
+    """One visit's query rows from what it asked, [(slug, request, page result)] in order (_page_result, _logged_result):
+    one row per indexer and query, its pages together (a page asked twice counts once, its last answer kept)."""
+    groups = {}
+    for slug, request, result in asked:
+        mine = groups.setdefault((slug, query_text(request)), {'pages': {}, 'request': request})
+        mine['pages'][dict(params(request)).get('offset') or '0'] = result
+    rows = []
+    for (slug, text), g in groups.items():
+        results = list(g['pages'].values())
+        counted = [x for x in results if isinstance(x, int)]
+        others = [x for x in results if not isinstance(x, int)]
+        answered = (sum(counted) if not others else
+                    '; '.join(([str(sum(counted))] if counted else []) + sorted(set(others))))
+        rows.append({'indexer': names.get(slug, slug), 'query': text, 'pages': len(results), 'answered': answered,
+                     'way': way_of(g['request'], visit)})
+    return sorted(rows, key=lambda row: row['indexer'].lower())  # stable: as asked within an indexer
+
+
 def queries(visits, lines, answers, names=None):
-    """Give every visit (that has a `t_start`) its `queries`: the stand-in's search requests (request_lines) sent while it
-    was the visit in progress, one row per indexer and query, {'indexer', 'query', 'pages', 'answered', 'way'};
-    `answered` the results its pages' stored answers held (stored_answers), or what stopped a page (`not kept`, `error
-    HTTP 500`, `limit reached`, `not recorded`). `names`: {slug: the indexer's name}. Rows by indexer, then as asked."""
+    """Give every visit (that has a `t_start`) its `queries` from the stand-in's log: its search requests (request_lines)
+    sent while it was the visit in progress, one row per indexer and query, {'indexer', 'query', 'pages', 'answered',
+    'way'}; `answered` the results its pages' stored answers held (stored_answers), or what stopped a page (`not kept`,
+    `error HTTP 500`, `limit reached`, `not recorded`). `names`: {slug: the indexer's name}. Rows by indexer, then as
+    asked. For a check from before #426's request log."""
     names = names or {}
     marked = sorted((v for v in visits if v.get('t_start')), key=lambda v: br.parse_ts(v['t_start']))
     starts = [br.parse_ts(v['t_start']).timestamp() * 1000 for v in marked]
-    groups = {id(v): {} for v in marked}
+    asked = {id(v): [] for v in marked}
     for r in sorted(request_lines(lines), key=lambda r: r['t']):
         current = [v for v, start in zip(marked, starts) if start <= r['t']]
-        if not current:
-            continue
-        v = current[-1]
-        mine = groups[id(v)].setdefault((r['slug'], query_text(r['request'])), {'pages': {}, 'request': r['request']})
-        mine['pages'][dict(params(r['request'])).get('offset', '0')] = _page_result(r, answers)
+        if current:
+            asked[id(current[-1])].append((r['slug'], r['request'], _page_result(r, answers)))
     for v in marked:
-        rows = []
-        for (slug, text), g in groups[id(v)].items():
-            results = list(g['pages'].values())
-            counted = [x for x in results if isinstance(x, int)]
-            others = [x for x in results if not isinstance(x, int)]
-            answered = (sum(counted) if not others else
-                        '; '.join(([str(sum(counted))] if counted else []) + sorted(set(others))))
-            rows.append({'indexer': names.get(slug, slug), 'query': text, 'pages': len(results), 'answered': answered,
-                         'way': way_of(g['request'], v)})
-        v['queries'] = sorted(rows, key=lambda row: row['indexer'].lower())  # stable: as asked within an indexer
+        v['queries'] = _rows(v, asked[id(v)], names)
+
+
+def _logged_result(r):
+    """What one page of the request log (#426: indexer_standin.request_line) got back, as the table says it."""
+    if r.get('limit'):
+        return 'limit reached'
+    if r.get('timeout'):
+        return 'timed out'
+    if r.get('newznab_error'):
+        return f"newznab error {r['newznab_error'].get('code') or '(no code)'}"
+    if not 200 <= (r.get('status') or 0) < 300:
+        return f"error HTTP {r.get('status')}"
+    return r['results'] if isinstance(r.get('results'), int) else 'not kept'
+
+
+def logged_queries(visits, log, names=None):
+    """Give every visit its `queries` (as queries does) from the check's request log (#426, answers/requests.jsonl): each
+    search request with the title it was asked for (`title`, the visit's id), what it got back and its result count. A
+    request asked for a viewer's step between plays (a full check's browse) belongs to no visit."""
+    names = names or {}
+    for v in visits:
+        vid = (v.get('title') or [None, v.get('id')])[1]
+        v['queries'] = _rows(v, [(r['indexer'], r['query'], _logged_result(r)) for r in log
+                                 if r.get('kind') == 'search' and r.get('title') == vid], names)
 
 
 def _evidence_answers(folder):
@@ -251,19 +285,24 @@ def _evidence_answers(folder):
 
 
 def _names(visits):
-    """{slug: the indexer's name} from the visits' `sure_sources` (`NinjaCentral`)."""
+    """{slug: the indexer's name} from the visits' `sure_sources` and `indexer_page` steps (`NinjaCentral`)."""
     out = {}
     for v in visits:
-        for source in v.get('sure_sources') or {}:
-            out[re.sub(r'[^a-z0-9]', '', source.lower())] = source
+        sources = [*(v.get('sure_sources') or {}), *(s.get('source') for s in v.get('steps') or [] if s.get('source'))]
+        for source in sources:
+            out.setdefault(re.sub(r'[^a-z0-9]', '', source.lower()), source)
     return out
 
 
-def add_queries(visits, standin_log, list_dirs):
-    """At a check's ending: give its visits their `queries` from the stand-in's log (a path) and the check's stored
-    answers (`list_dirs`, the store's list folder while it is still there)."""
+def add_queries(visits, run_dir, list_dirs):
+    """Give a check's visits their `queries`: from its request log when it kept one (#426, answers/requests.jsonl), else
+    from its stand-in log (logs/standin.log) and stored answers (`list_dirs`: the store's list folder while it is still
+    there, or evidence folders' answers/)."""
+    log = searchrecord.read_requests(os.path.join(run_dir, searchrecord.ANSWERS, searchrecord.REQUESTS))
+    if log:
+        return logged_queries(visits, log, _names(visits))
     try:
-        with open(standin_log, errors='replace') as f:
+        with open(os.path.join(run_dir, 'logs', 'standin.log'), errors='replace') as f:
             lines = f.read().splitlines()
     except OSError:
         lines = []
@@ -272,17 +311,17 @@ def add_queries(visits, standin_log, list_dirs):
 
 def read_check(folder):
     """A check folder as this module reads it: its meta.json, with the visits of its raw.json. A visit stored before #420
-    gets its `sure_sources` from the evidence folders' search lines (None when none were kept: a play that passed), and
-    its `queries` from logs/standin.log and the evidence folders' stored answers."""
+    gets its `sure_sources` from the folder's search lines (_recorded_lines; None when there are none: the dev switch
+    off), and its `queries` from its request log (#426) or logs/standin.log and the evidence folders' stored answers."""
     check = dict(br.read_json(os.path.join(folder, 'meta.json')) or {})
     check['visits'] = [dict(v) for v in (br.read_json(os.path.join(folder, 'raw.json')) or {}).get('visits') or []]
-    lines = _evidence_lines(folder)
+    lines = _recorded_lines(folder)
     for v in check['visits']:
         if 'sure_sources' not in v:
             v['sure_sources'] = sure_sources(title_lines(lines, v.get('id'), br.parse_ts(v['t_start']).timestamp() - SINCE_S)) or None
     old = [v for v in check['visits'] if 'queries' not in v]
     if old:
-        add_queries(old, os.path.join(folder, 'logs', 'standin.log'), _evidence_answers(folder))
+        add_queries(old, folder, _evidence_answers(folder))
     return check
 
 
@@ -292,11 +331,13 @@ def _by_indexer(counts, field):
     return f"{total} ({', '.join(f'{source} {n}' for n, source in parts)})" if parts else '0'
 
 
-def sure_line(counts):
-    """`Sure Sources: 168 (NinjaCentral 104, DrunkenSlug 64); maybe: 18 (...).`, the most first; or why not known."""
+def sure_line(counts, unread=0):
+    """`Sure Sources: 168 (NinjaCentral 104, DrunkenSlug 64); maybe: 18 (...).`, the most first; or why not known. With
+    `unread`, the visit's step lines that could not be read (#419: `unread_steps`), it says the count may be short."""
     if counts is None:
         return 'Sure Sources: not known (no search lines kept for this play: the dev switch was off, or it passed in a check from before #420).'
-    return f"Sure Sources: {_by_indexer(counts, 'sure')}; maybe: {_by_indexer(counts, 'maybe')}."
+    short = f" {br.plural(unread, 'step line')} could not be read, so the count may be short (#419)." if unread else ''
+    return f"Sure Sources: {_by_indexer(counts, 'sure')}; maybe: {_by_indexer(counts, 'maybe')}.{short}"
 
 
 QUERY_HEADS = ('Indexer', 'Query', 'Pages', 'Answered', 'Way')
@@ -318,7 +359,7 @@ def report_lines(check):
     """The report's section: per title, its sure Sources and the queries asked."""
     out = ['## Sources and queries', '']
     for v in check.get('visits') or []:
-        out += [f"### {v.get('label')}", '', sure_line(v.get('sure_sources')), ''] + query_lines(v.get('queries')) + ['']
+        out += [f"### {v.get('label')}", '', sure_line(v.get('sure_sources'), v.get('unread_steps') or 0), ''] + query_lines(v.get('queries')) + ['']
     return out
 
 

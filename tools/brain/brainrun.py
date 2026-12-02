@@ -65,6 +65,7 @@ import pool  # noqa: E402
 import quickcheck  # noqa: E402
 import retired  # noqa: E402
 import searches  # noqa: E402
+import searchrecord  # noqa: E402
 import testbed  # noqa: E402
 from common import DEFAULT_TEST_DIR  # noqa: E402
 
@@ -359,6 +360,18 @@ class RealIO:
 
     def title_names(self, title):
         return quickcheck.tmdb_names(pool.tmdb_getter(self.cfg['test_dir']), title)
+
+    def title_facts(self, title):
+        """What TMDB says of a title that its soup is read from (searchrecord.tmdb_facts, #426)."""
+        return searchrecord.tmdb_facts(pool.tmdb_getter(self.cfg['test_dir']), title)
+
+    def search_flow_version(self, commit):
+        """Search Flow's rule version at the image's commit, read from this repo (searchrecord.search_flow_version)."""
+        return searchrecord.search_flow_version(os.path.dirname(os.path.abspath(__file__)), commit)
+
+    def search_memory(self):
+        """KaijuFlow's Search memory in its test copy after the check (config/search-memory.json), None when it has none."""
+        return br.read_json(os.path.join(self.cfg['test_dir'], 'config', 'search-memory.json'))
 
     def allowance_left(self):
         return allowance.left(self.cfg)
@@ -1424,7 +1437,8 @@ def played_log(io, vid, since, wait):
 def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None):
     """One title of a check: its list, the Browse pause, one press of Best; then KaijuFlow's play step lines for it
     (quickcheck.visit_steps), the Releases each indexer's search found (quickcheck.found_by_indexer) and each way of
-    searching found (quickcheck.found_by_way, #380), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
+    searching found (quickcheck.found_by_way, #380), how many of its step lines could not be read (`unread_steps`, #419:
+    found-by is incomplete by them), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
     to `logbuf` scrubbed (evidence.scrub, with the test copies' `secrets`) and, unscrubbed, to `plays` for the evidence
     folder of a play that fails (write_check_ending).
 
@@ -1453,11 +1467,11 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     if plays is not None:
         plays.append({'kf_text': kf_text, 'be_text': be_text})
     hi = t1 + datetime.timedelta(seconds=GRACE_S)
-    steps = br.parse_step_lines(kf_text)
+    steps, unread = br.read_step_lines(kf_text)
     return {'title': list(title), 'label': label, 'id': vid, 't_start': br.iso(t0), 't_end': br.iso(t1), **http,
             'altmount_pool': altmount_pool,
             'steps': quickcheck.visit_steps(steps, vid, since), 'found': quickcheck.found_by_indexer(steps, vid, since),
-            'ways': quickcheck.found_by_way(steps, vid, since),
+            'ways': quickcheck.found_by_way(steps, vid, since), 'unread_steps': unread,
             'sure_sources': searches.title_sources(steps, vid, since),  # #420: distinct sure Sources, every way
             'imports': [i for i in br.altmount_imports(be_text) if lo <= br.parse_ts(i['start']) <= hi],
             'limit': br.limit_event(kf_text + '\n' + be_text, cfg['indexers'])}
@@ -1669,7 +1683,7 @@ def run_viewer_step(io, step):
     when the name found nothing) and 'same'; the list left is (type, id, since: KaijuFlow's log of its Head start starts
     then), for head_starts_after once the next list was asked for."""
     title = step['title']
-    out = {'do': step['do'], 'label': title[2], 'id': title[1]}
+    out = {'do': step['do'], 'label': title[2], 'id': title[1], 't_start': br.iso(io.now())}
     if step['do'] == 'search':
         try:
             found = io.search_by_name(title)
@@ -1723,9 +1737,14 @@ def write_check_ending(cfg, io, check, started, logbuf):
                          for v in quickcheck.judged(check)]
     # what the stand-in sent each indexer, for the report's indexer table (#304)
     check['requests'] = quickcheck.requests_of(run_dir)
-    # each title's queries (#420), while the check's store still holds the answers (it is closed after the ending)
-    searches.add_queries(check['visits'], os.path.join(run_dir, 'logs', 'standin.log'), [io.check_answers()])
     save_evidence(io, check, every=check['kind'] == drill.KIND)  # a Drill-down keeps its play's folder however it went
+    plays = check.get('plays') or []
+    try:  # every search answer and request, and each title's search, for Hollywood (#426): the store is still there
+        check['kept'] = searchrecord.keep(check, io, lambda i: br.parse_step_lines(plays[i]['kf_text']) if i < len(plays) else [])
+    except Exception as e:  # noqa: BLE001  (the check's report and verdict come first)
+        check['kept'], check['kept_error'] = None, br.scrub_text(f'{type(e).__name__}: {e}')
+    # each title's queries (#420): from the request log just kept, else the stand-in's log and the store, still open
+    searches.add_queries(check['visits'], run_dir, [io.check_answers()])
     try:  # Diagnosis runs by itself on a check with a failure (#283), the live read-only Clues first (#284); its report
         # section says if it could not
         # a proved KaijuFlow cause files its fix ticket, unless the check is a dry run (#288)
@@ -1749,13 +1768,15 @@ def write_check_ending(cfg, io, check, started, logbuf):
                 check['drill_error'] = br.scrub_text(f'{type(e).__name__}: {e}')
     check['headline'] = quickcheck.headline(check, check['outcomes'])
     peaks.write(run_dir, peaks.check_peaks(check))  # beside report.md, for the Connection split (#379, #370)
-    _write(os.path.join(run_dir, 'report.md'), quickcheck.render_report(check, check['outcomes']))
     _write(os.path.join(run_dir, 'raw.json'), json.dumps({'status': check['status'], 'visits': check['visits'],
                                                           'outcomes': check['outcomes'], 'viewer': check.get('viewer') or [],
                                                           'replaced': check.get('replaced') or []}, indent=1))
+    check['size'] = {'answers': searchrecord.folder_bytes(os.path.join(run_dir, searchrecord.ANSWERS)),
+                     'folder': searchrecord.folder_bytes(run_dir)}  # before report.md and meta.json (#426)
+    _write(os.path.join(run_dir, 'report.md'), quickcheck.render_report(check, check['outcomes']))
     meta = {k: check.get(k) for k in ('kind', 'name', 'status', 'verdict', 'headline', 'started', 'finished', 'seconds', 'commit',
                                       'head', 'dirty', 'altmount', 'titles', 'indexers', 'null', 'stopped', 'error', 'browse_pause_s',
-                                      'start_load', 'machine', 'tvdb')}
+                                      'start_load', 'machine', 'tvdb', 'size')}
     if check['kind'] == drill.KIND:  # #401: which one named the title (null: an earlier evidence folder did)
         meta['named_by'] = check.get('named_by')
     _write(os.path.join(run_dir, 'meta.json'), json.dumps(meta, indent=1, sort_keys=True))

@@ -137,16 +137,35 @@ def iso(d):
     return d.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.') + '%03dZ' % (d.microsecond // 1000)
 
 
-def parse_step_lines(text):
-    out = []
-    for line in text.splitlines():
+# Docker's own timestamp (RFC 3339, nanoseconds) and a space, as `docker logs --timestamps` puts it in a line it split
+DOCKER_TS_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z ')
+
+
+def read_step_lines(text):
+    """KaijuFlow's step lines in a log (`[KF-STEP] ` and a JSON object) and how many could not be read (#419). Docker
+    stores a line over 16 KiB in parts, and `docker logs --timestamps` puts its timestamp before each part, inside the
+    JSON: a line that does not read is read again with those timestamps taken out. One that still does not read is
+    counted, never silently dropped; the biggest search lines are the ones Docker splits. Lines end at a newline only:
+    str.splitlines() also ends one at U+0085 and U+2028, which a release name can hold and JSON leaves as it is."""
+    out, unread = [], 0
+    for line in text.split('\n'):
         if '[KF-STEP] ' not in line:
             continue
-        try:
-            out.append(json.loads(line.split('[KF-STEP] ', 1)[1]))
-        except ValueError:
-            continue
-    return out
+        body = line.split('[KF-STEP] ', 1)[1]
+        for attempt in (body, DOCKER_TS_RE.sub('', body)):
+            try:
+                out.append(json.loads(attempt))
+                break
+            except ValueError:
+                continue
+        else:
+            unread += 1
+    return out, unread
+
+
+def parse_step_lines(text):
+    """The step lines read_step_lines reads, without the count of those it could not."""
+    return read_step_lines(text)[0]
 
 
 def _lines(text):

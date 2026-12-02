@@ -9,6 +9,7 @@ import json
 import os
 import unittest
 
+import brainreport as br
 import indexer_standin
 import searches
 from test_quickcheck import DRAWN, CheckWorld, check_cfg, run_check
@@ -50,6 +51,12 @@ class AfterRunTest(unittest.TestCase):
 
 
 class BeforeRunTest(unittest.TestCase):
+    def test_counts_the_search_line_docker_split_from_the_run_s_own_log(self):
+        # #419: NinjaCentral's name:main line (122 sure) is missing from the evidence folder's steps.jsonl; the run's
+        # logs/kaijuflow-test.log holds it split, and read whole it brings NinjaCentral from 53 to 174
+        self.assertIn('Sure Sources: 295 (NinjaCentral 174, DrunkenSlug 121); maybe: 18 (NinjaCentral 14, DrunkenSlug 4).',
+                      section(BEFORE))
+
     def test_shows_the_whole_query_with_its_year(self):
         # a grep cut at the space read `q=Your` in both runs and called them the same search (#420)
         self.assertIn('| NinjaCentral | q=Your Name. 2017 | 2 | 128 | name:main |', section(BEFORE))
@@ -110,6 +117,53 @@ class CheckEndingTest(unittest.TestCase):
         self.assertEqual(visit['queries'], [{'indexer': 'NinjaCentral', 'query': 'imdbid=tt0000001', 'pages': 1,
                                              'answered': 2, 'way': 'id:imdb'}])
         self.assertEqual(len(DRAWN), report.count('Sure Sources: 1 (NinjaCentral 1)'))  # every title, read from raw.json
+
+
+    def test_a_title_whose_step_line_could_not_be_read_says_its_count_may_be_short(self):
+        # #419: a search line cut short is lost, so the count misses what it found
+        class CutLineWorld(CheckWorld):
+            def check_visit(self, kind, vid, pause_s):
+                answer = super().check_visit(kind, vid, pause_s)
+                if vid == 'tt0000003':
+                    self.log.append(f'{br.iso(self.clock)} [KF-STEP] ' + '{"step":"search","source":"NinjaCentral","ref":"'
+                                    + vid + '","way":"name:main","results":[{"release":"Cut.Sho')
+                return answer
+        cfg = check_cfg(self)
+        code, out = run_check(cfg, CutLineWorld())
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md')) as f:
+            section = f.read().split('## Sources and queries', 1)[1]
+        self.assertIn('### Old Film\n\nSure Sources: 1 (NinjaCentral 1); maybe: 0. 1 step line could not be read, so the '
+                      'count may be short (#419).\n', section)
+        self.assertEqual(section.count('could not be read'), 1)  # only the title whose line was cut
+
+
+class RequestLogTest(unittest.TestCase):
+    """A check that kept its request log (#426, answers/requests.jsonl) reads each title's queries from it: what each page
+    got back, an error told apart from nothing found. The real stand-in asks fake indexers (test_searchrecord)."""
+
+    def test_the_queries_table_reads_the_request_log(self):
+        import test_searchrecord as sr
+        case = sr.KeptAnswersTest('test_every_request_is_logged_with_its_way_and_an_error_is_told_apart_from_nothing_found')
+        case.setUp()
+        try:
+            _, run_dir = case.check()
+            with open(os.path.join(run_dir, 'report.md')) as f:
+                report = f.read()
+        finally:
+            case.doCleanups()
+        self.assertIn('\n'.join([
+            '### The Matrix', '',
+            'Sure Sources: 3 (NinjaCentral 3); maybe: 1 (NinjaCentral 1).', '',
+            '| Indexer | Query | Pages | Answered | Way |', '|---|---|---|---|---|',
+            '| DrunkenSlug | imdbid=0133093 | 1 | newznab error 201 | id:imdb |',
+            '| DrunkenSlug | q=The Matrix | 1 | error HTTP 503 | name:main |',
+            '| DrunkenSlug | q=Matrix | 1 | timed out | name:tmdb-alternative "Matrix" |',
+            '| NinjaCentral | imdbid=0133093 | 1 | 2 | id:imdb |',
+            '| NinjaCentral | q=The Matrix | 2 | 2 | name:main |',  # asked twice at offset 0: one page
+            '| NinjaCentral | q=Matrix | 1 | 1 | name:tmdb-alternative "Matrix" |',
+            # KaijuFlow's queries leave accents out (Amélie is asked as `Amelie`), so a name is matched without them
+            '| NinjaCentral | q=Mátrix | 1 | 0 | name:tmdb-alternative "Matrix" |']), report)
 
 
 class CommandTest(unittest.TestCase):
