@@ -59,18 +59,18 @@ export class UsenetSearcher {
     return !this.timedOut && !this.unanswered;
   }
 
-  /**
-   * Why this indexer's search failed, in words, when it did: none of its requests was answered and one got an error (an
-   * error reply such as a reset key's, an HTTP error, no connection). Undefined when one was answered, or when it only
-   * timed out (`timedOut`). The orchestrator keeps it as the indexer's last search, which Status and the Indexers page
-   * read (spec #323's second review, item 4: these errors were swallowed as "no results").
-   */
   /** Whether a request of this search was answered: an indexer none of whose requests was (an error, "limit reached",
    *  a timeout) gave Kaiju Search no answer (backup indexers, #448). */
   answeredAny(): boolean {
     return this.answered > 0;
   }
 
+  /**
+   * Why this indexer's search failed, in words, when it did: none of its requests was answered and one got an error (an
+   * error reply such as a reset key's, an HTTP error, no connection). Undefined when one was answered, or when it only
+   * timed out (`timedOut`). The orchestrator keeps it as the indexer's last search, which Status and the Indexers page
+   * read (spec #323's second review, item 4: these errors were swallowed as "no results").
+   */
   failure(): string | undefined {
     return this.answered === 0 ? this.firstFailure : undefined;
   }

@@ -377,9 +377,15 @@ def read_indexers(test_dir):
     return out
 
 
+def indexer_slug(row, port=STANDIN_PORT):
+    """An indexer row's slug: its stand-in slug, or ?name when its address is not the stand-in's (so it is still told
+    apart, and never taken for a stand-in indexer)."""
+    return standin_slug(row["url"], port) or "?" + row["name"]
+
+
 def enabled_slugs(rows, port=STANDIN_PORT):
-    """Sorted slugs of the switched-on indexers; an address that is not the stand-in's shows as ?name."""
-    return sorted({standin_slug(r["url"], port) or "?" + r["name"] for r in rows if r["enabled"]})
+    """Sorted slugs of the switched-on indexers (indexer_slug)."""
+    return sorted({indexer_slug(r, port) for r in rows if r["enabled"]})
 
 
 def _int(v):

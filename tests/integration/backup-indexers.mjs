@@ -141,6 +141,45 @@ const scenarios = [
     run: w => backupAskedAndPlays(w, 'limit', [], { refusal: LIMIT_REACHED, why: 'no answer' }),
   },
   {
+    // A check's order (rules.md "KaijuFlow is tested in a check's order", #297): KaijuFlow starts while nothing answers
+    // on the backup's address, so its caps fetch at startup fails; then the backup comes up. The first title is found
+    // sure by the first indexer, so the backup is not asked; its caps are fetched and kept all the same, as every
+    // switched-on indexer's are, and the next title that asks the backup asks it the ways its caps list. Its caps list
+    // a name search only, so an ask by IMDb (the way an indexer whose caps are unknown is asked) shows they were unknown.
+    name: "a check's order: the backup's caps are fetched by the first search, not first by a title that asks it",
+    run: async w => {
+      const CAPS = '<?xml version="1.0" encoding="UTF-8"?><caps><searching><search available="yes" supportedParams="q"/>'
+        + '<tv-search available="yes" supportedParams="q"/><movie-search available="yes" supportedParams="q"/></searching></caps>';
+      const { prefetchIndexerCaps } = await import(root + '/dist/addon/searchOrchestrator.js');
+      const unknown = { ...w.second.entry, caps: undefined, backup: true };
+      const capsOf = () => w.configData.indexers.find(i => i.name === 'Second')?.caps;
+      return withIndexers(w, [{ entry: parity(w) }, { entry: unknown }], async () => {
+        w.second.answerCaps(CAPS);
+        w.second.down(true);
+        const warned = [], saved = console.warn;
+        console.warn = (...a) => { warned.push(a.join(' ')); };
+        try { await prefetchIndexerCaps(); } finally { console.warn = saved; w.second.down(false); }
+        assert.ok(warned.some(l => /Caps of Second could not be fetched.*tried again by the next search/.test(l)), `the startup fetch got no answer: ${warned.join(' | ')}`);
+        assert.equal(capsOf(), undefined, 'no caps kept at startup');
+
+        const a = offerFilm(w, 'capsfirst', [{ tag: 'capsfirst-sure' }], [{ tag: 'capsfirst-backup' }]);
+        const seenA = await listFilm(w, a.id);
+        assert.equal(seenA.searched, 0, 'the first title did not ask the backup');
+        for (const end = Date.now() + 5000; !capsOf()?.movieSearchParams && Date.now() < end;) await new Promise(r => setTimeout(r, 25));
+        assert.deepEqual(capsOf()?.movieSearchParams, ['q'], "the first search fetched and kept the backup's caps");
+
+        const b = offerFilm(w, 'capsnext', [{ tag: 'capsnext-CE' }], []);
+        const fromSearch = w.second.searches.length, fromName = w.second.names.length;
+        const seenB = await listFilm(w, b.id);
+        assert.deepEqual([seenB.list.backup, seenB.list.backup_why], ['asked', 'no sure Source'], 'the next title asked the backup');
+        const searches = w.second.searches.slice(fromSearch);
+        assert.deepEqual(searches.filter(s => s.imdbid).map(s => s.imdbid), [], 'the backup was not asked by IMDb (its caps list none)');
+        assert.ok(w.second.names.length > fromName, 'the backup was asked by name');
+        return { list: seenB.list, caps: capsOf() };
+      });
+    },
+  },
+  {
     // No indexer a backup (today's setup) or every one: both are asked at once. The first indexer's answer is held
     // until the second one has been asked; the list line says nothing of backups.
     name: 'no indexer a backup, or every one: both are asked at once, as before',

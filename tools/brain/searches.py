@@ -331,14 +331,30 @@ def _by_indexer(counts, field):
     return f"{total} ({', '.join(f'{source} {n}' for n, source in parts)})" if parts else '0'
 
 
-def sure_line(counts, unread=0, dev=False):
+CACHED_LIST = 'no search lines: its list came from the cache, so no search ran'
+NOT_ENDED = 'no search lines: the search had not ended when its lines were read'
+
+
+def why_no_search_lines(visit):
+    """Why one visit holds no search line (#416). KaijuFlow writes them only with the dev switch on, and only once a
+    title's whole search has ended, which can be after its `played` line when the list went out before a slower indexer
+    had answered (#301). A list from the cache ran no search; with the switch on (a step line of the visit says
+    `"dev": true`) the search had not ended when the check read the log; with no such line, the switch was off."""
+    steps = visit.get('steps') or []
+    if any(s.get('step') == 'list' and s.get('cache') == 'hit' for s in steps):
+        return CACHED_LIST
+    if any(s.get('dev') is True for s in steps):
+        return NOT_ENDED
+    return 'no search lines: the dev switch was off'
+
+
+def sure_line(counts, unread=0, why=None):
     """`Sure Sources: 168 (NinjaCentral 104, DrunkenSlug 64); maybe: 18 (...).`, the most first; or why not known. With
-    `unread`, the visit's step lines that could not be read (#419: `unread_steps`), it says the count may be short. `dev`:
-    a step line of the visit says `"dev": true`, so with no search line its search had not ended when its lines were read
-    (#416, as quickcheck.no_search_lines says it); the dev switch is blamed only without such a line."""
+    `unread`, the visit's step lines that could not be read (#419: `unread_steps`), it says the count may be short. `why`:
+    the visit's own reason it has no search line (why_no_search_lines); the dev switch is blamed only when it says so."""
     if counts is None:
-        if dev:
-            return 'Sure Sources: not known (no search lines: the search had not ended when its lines were read).'
+        if why in (CACHED_LIST, NOT_ENDED):
+            return f'Sure Sources: not known ({why}).'
         return 'Sure Sources: not known (no search lines kept for this play: the dev switch was off, or it passed in a check from before #420).'
     short = f" {br.plural(unread, 'step line')} could not be read, so the count may be short (#419)." if unread else ''
     return f"Sure Sources: {_by_indexer(counts, 'sure')}; maybe: {_by_indexer(counts, 'maybe')}.{short}"
@@ -363,7 +379,7 @@ def report_lines(check):
     """The report's section: per title, its sure Sources and the queries asked."""
     out = ['## Sources and queries', '']
     for v in check.get('visits') or []:
-        out += [f"### {v.get('label')}", '', sure_line(v.get('sure_sources'), v.get('unread_steps') or 0, any(st.get('dev') is True for st in v.get('steps') or [])), ''] + query_lines(v.get('queries')) + ['']
+        out += [f"### {v.get('label')}", '', sure_line(v.get('sure_sources'), v.get('unread_steps') or 0, why_no_search_lines(v)), ''] + query_lines(v.get('queries')) + ['']
     return out
 
 

@@ -252,29 +252,49 @@ def right_title(release, title, names=()):
     return False, f'it names no season or episode (S{season:02d}E{episode:02d} wanted)'
 
 
+def way_names(ways, label_name):
+    """The names these ways of searching asked by (`name "Kanojo, Okarishimasu"`, `name:anilist:absolute "…"`), the
+    main name's (`name:main:season`, a bare `name`) as `label_name`; ID ways ask by none."""
+    out = []
+    for way in ways:
+        quoted = re.match(r'name(?::\S*)?\s+"(.*)"$', way)
+        name = quoted.group(1) if quoted else label_name if re.match(r'name(:main(:\S*)?)?$', way) else None
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
 NUMBER_WORDS = {'e', 'ep', 'episode'}  # what a fansub name may put between a name and its number (`One Piece - Episode 1179`)
 
 
-def right_number(release, title, numbers=()):
+def right_number(release, title, numbers=(), searched=()):
     """Whether the release played is the drawn episode by its number, as fansubs name anime (spec #369, #384, #385):
     one of the episode's numbers KaijuFlow asked by (its played line's `numbers`, dev switch on: counted straight through
     or in its own cour, each with the names a release puts before it) is the next word after one of its names, past
     `ep` or `episode` (`One Piece - 1179`, `One.Piece.E1179`, `Sousou no Frieren 2nd Season - 05`; a version `v2` may
     follow), not followed by another number; and no episode marker in the name says another episode (`- 14 [S02E02]`).
     A number KaijuFlow counted from the seasons before is no proof (`counted`: a count misses what TVDB files in season
-    0, One Piece S23E24 counts 1178 where TVDB says 1179). KaijuFlow's copy: Search Flow's number proof (`fitsNumber`,
-    `saysAnother`)."""
+    0, One Piece S23E24 counts 1178 where TVDB says 1179), unless no season came before: a first season's episode
+    counted as itself (Rent-a-Girlfriend S01E41, TMDB's one season of 60, named `Kanojo, Okarishimasu - 41`, #464);
+    then only after a name KaijuFlow searched under that found the release (`searched`, way_names), not after any of
+    its names (some are kept only for Search Flow's proof: `Kanojo`). KaijuFlow's copy: Search Flow's number proof (`fitsNumber`, `saysAnother`)."""
     m = EPISODE_LABEL.match(title[2]) if title[0] == 'series' else None
     if not m:
         return False
+    season, episode = int(m.group(2)), int(m.group(3))
     rel = words(release)
     episodes, _ = _markers(rel)
-    if episodes and (int(m.group(2)), int(m.group(3))) not in episodes:
+    if episodes and (season, episode) not in episodes:
         return False
     for number in numbers or ():
-        if number.get('counted') or not isinstance(number.get('episode'), int):
+        if not isinstance(number.get('episode'), int):
             continue
-        for name in number.get('names') or ():
+        names = number.get('names') or ()
+        if number.get('counted'):
+            if (season, episode) != (1, number['episode']):
+                continue
+            names = [n for n in names if words(n) in [words(x) for x in searched]]
+        for name in names:
             for j in _after(rel, words(name)):
                 while j < len(rel) and rel[j] in NUMBER_WORDS:
                     j += 1
@@ -450,7 +470,9 @@ def judge(visit, names=lambda: (), indexers=()):
                 played['title'], title[2], [title[2], *other], (title[4] or '')[:4])[0]:
             ok = True
         # An anime episode named by its number (spec #369): one of the numbers KaijuFlow asked it by follows its name.
-        if not ok and why.startswith('the name') and right_number(played['title'], title, played.get('numbers')):
+        label = EPISODE_LABEL.match(title[2]) if title[0] == 'series' else None
+        searched = way_names(ways_with(visit, played['title']), label.group(1) if label else title[2])
+        if not ok and why.startswith('the name') and right_number(played['title'], title, played.get('numbers'), searched):
             ok = True
         if not ok:
             return end(FAIL, f"the wrong title played: {played['title']} ({why})")
@@ -594,13 +616,11 @@ WAY_HEADS = ('Way', 'Plays it found', 'Plays only it found')
 
 
 def no_search_lines(visits):
-    """Why a check's visits hold no search line (#416). KaijuFlow writes them only with the dev switch on, and only once
-    a title's whole search has ended, which can be after its `played` line when the list went out before a slower
-    indexer had answered (#301). With the switch on (a step line says `"dev": true`) the search had not ended when the
-    check read the log; with no such line, the switch was off."""
-    if any(s.get('dev') is True for v in visits for s in v.get('steps') or []):
-        return 'no search lines: the search had not ended when its lines were read'
-    return 'no search lines: the dev switch was off'
+    """Why a check's visits hold no search line (#416): each visit's own reason (searches.why_no_search_lines), once
+    each, those of the visits that searched first; a cached list's only when every list was."""
+    whys = [searches.why_no_search_lines(v) for v in visits] or [searches.why_no_search_lines({})]
+    searched = [w for w in whys if w != searches.CACHED_LIST] or whys
+    return 'no search lines: ' + '; '.join(dict.fromkeys(w.removeprefix('no search lines: ') for w in searched))
 
 
 def way_lines(check, outcomes):
@@ -692,7 +712,7 @@ def indexer_cells(row):
     missed = f", {row['not_answered']} not answered" if row['not_answered'] else ''
     answer = (f"{row['typical_s']:.2f} s typical, {row['slowest_s']:.2f} s slowest" if row['typical_s'] is not None
               else 'none answered') + missed
-    why = row.get('unknown_why') or 'no search lines: the dev switch was off'
+    why = row.get('unknown_why') or searches.why_no_search_lines({})  # a row saved before #416 says no why
     only = f'not known ({why})' if row['only_it'] is None else str(row['only_it'])
     return [row['indexer'], str(row['searches']), str(row['downloads']), answer, f"{row['without']} of {row['lists']}", only]
 

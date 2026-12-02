@@ -21,6 +21,7 @@ import fixing
 import pool
 import quickcheck as qc
 import retired
+import searches
 import testbed
 from test_preflight import PLENTY, FakeWorld, make_cfg, run_command
 from test_settings import SECRET, make_copies, put_limits, tempdir
@@ -561,6 +562,36 @@ class RealCheckTest(unittest.TestCase):
         self.assertIn('| 0 of 5 | not known (no search lines: the dev switch was off) |', qc.render_report(check, self.outcomes(check)))
 
 
+    def test_the_reason_is_each_visits_own_a_cached_list_says_no_search_ran(self):
+        # Spec review c2 of #369: one visit's list came from the cache, its lines `"dev": true`; the others' lines say no
+        # dev switch. The reason is each visit's own: the cached list ran no search, the others had the switch off.
+        cached = 'tt13701240'
+
+        def edit(steps):
+            out = []
+            for s in steps:
+                if s['step'] == 'search':
+                    continue
+                if s.get('ref') == cached and s['step'] == 'list':
+                    out.append(dict(s, cache='hit'))
+                elif s.get('ref') == cached:
+                    out.append(s)
+                else:
+                    out.append({k: v for k, v in s.items() if k != 'dev'})
+            return out
+        check = real_check(edit)
+        report = qc.render_report(check, self.outcomes(check))
+        self.assertIn('not known (no search lines: the dev switch was off) |', report)
+        self.assertIn('## Found by\n\nNot known (no search lines: the dev switch was off).\n', report)
+        self.assertNotIn('had not ended', report)
+        for v in check['visits']:
+            v['sure_sources'] = None
+        sections = '\n'.join(searches.report_lines(check))
+        self.assertIn('### Miraculous World: Tokyo, Stellar Force\n\nSure Sources: not known (no search lines: its list '
+                      'came from the cache, so no search ran).', sections)
+        self.assertNotIn('had not ended', sections)
+
+
 HUNTING = 'Hunting Season 2025 2160p WEB-DL H.265 DTS-HD MA 5.1'
 
 
@@ -739,6 +770,45 @@ class NumberedReleaseTest(unittest.TestCase):
         counted = [{**self.ABSOLUTE[0], 'episode': 1178, 'counted': True}]
         o = self.judge(self.ONE_PIECE, '[SubsPlease] One Piece - 1178 (1080p) [A1B2C3D4].mkv', counted)
         self.assertEqual(o['outcome'], 'fail')
+
+    # The full check of 2026-12-02 (#464), its played line as KaijuFlow wrote it: TMDB numbers Rent-a-Girlfriend as one
+    # season of 60 (its "Seasons" group: S01E41 is the fourth cour's fifth episode, 12 + 12 + 12 + 5), TVDB has no
+    # absolute number for it, so KaijuFlow counted 41 from the seasons before it: none.
+    RENT_A_GIRLFRIEND = ['series', 'tt11448214:1:41', 'Rent-a-Girlfriend S01E41', 'anime', '2025-08-02']
+    RENT_NUMBERS = [{'names': ['Rent-A-Girlfriend', 'Kanojo, Okarishimasu', 'Rental Girlfriend', 'Kano Kari',
+                               "I'd Like to Borrow a Girlfriend", 'Kanojo, Okarishimasu 2', 'KanoKari 2',
+                               'Rental Girlfriend The Animation', 'Una novia de alquiler', 'Rental Girlfriend 2',
+                               'Dich Vu Thue Ban Gai', 'Ban gai, toi thue co', 'Dziewczyna do wynajecia', 'Kanojo',
+                               'Novia De Alquiler', 'Okarishimasu', 'Pacar Sewaan', "I'd like to Borrow a Girlfriend",
+                               'Kanokari'], 'episode': 41, 'numbering': 'absolute', 'counted': True}]
+
+    RENT_WAY = 'name:anilist:absolute "Kanojo, Okarishimasu"'
+
+    def judge_rent(self, release, ways):
+        """The Rent-a-Girlfriend visit, `ways` what each way of searching found ({way: [release names]})."""
+        line = {'step': 'played', 'title': release, 'source': 'NinjaCentral', 't': '2026-12-02T14:14:43.250Z',
+                'flow': 'maybe', 'numbers': self.RENT_NUMBERS}
+        v = visit(title=self.RENT_A_GIRLFRIEND, steps=[line])
+        v['ways'] = {way: [[n, None, 'NinjaCentral'] for n in found] for way, found in ways.items()}
+        return qc.judge(v, names=lambda: [])
+
+    def test_a_first_seasons_episode_named_by_its_own_number_is_the_right_title_though_counted(self):
+        # Nothing was counted before a first season's episode, so its number is the episode's own (#464), after a name
+        # KaijuFlow searched under that found the release
+        release = '[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]'
+        o = self.judge_rent(release, {self.RENT_WAY: [release], 'name:main:season': ['Rent.a.Girlfriend.S01.German.AC3.ML.1080p.Web.x265-FuN']})
+        self.assertEqual((o['outcome'], o['why']), ('played', ''))
+
+    def test_a_first_seasons_counted_number_after_a_name_not_searched_under_is_the_wrong_title(self):
+        for release, ways in (
+                ('[SubsPlease] Kanojo, Okarishimasu - 40 (1080p) [0A1B2C3D]', None),  # the episode before
+                # "Kanojo" is one of KaijuFlow's names for Search Flow's proof, never searched under
+                ('[SubsPlease] Kanojo mo Kanojo - 41 (1080p) [0A1B2C3D]', None),
+                # the right name and number, but no search under that name found it
+                ('[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]', {'name:main:season': []})):
+            with self.subTest(release=release):
+                o = self.judge_rent(release, ways if ways is not None else {self.RENT_WAY: [release]})
+                self.assertEqual(o['outcome'], 'fail')
 
     def test_a_release_named_by_its_own_cours_name_and_number_is_the_right_title(self):
         own = [{'names': ['Sousou no Frieren 2nd Season'], 'episode': 5, 'numbering': 'own'}]

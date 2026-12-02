@@ -36,7 +36,6 @@ Immutable source `c83a3c733b6394eb140a1c0a1dc500010a9f22e5`. TypeScript 5.9.3. S
 | `ui/src/components/InstallTab.tsx:84` | handleDelete | DELETE | ``/api/manifests/${id}`` | no |
 | `ui/src/components/InstallTab.tsx:95` | handleRename | PUT | ``/api/manifests/${id}`` | no |
 | `ui/src/components/overlays/CacheTTLOverlay.tsx:128` | inline@onClick | DELETE | `/api/search-cache` | yes |
-| `ui/src/components/overlays/IndexManagerOverlay.tsx:2125` | inline@onClick | PUT | ``/api/indexers/${encodeURIComponent(indexer.name)}`` | no |
 | `ui/src/components/overlays/LogsOverlay.tsx:20` | LogsOverlay | GET(default) | `/api/logs` | yes |
 | `ui/src/components/overlays/LogsOverlay.tsx:24` | LogsOverlay | GET-or-protocol | ``/api/logs/stream${token ? `?token=${token}` : ''}`` | no |
 | `ui/src/components/overlays/NzbDatabaseOverlay.tsx:152` | fetchEntries | GET(default) | `/api/nzbdav/cache/entries` | yes |
