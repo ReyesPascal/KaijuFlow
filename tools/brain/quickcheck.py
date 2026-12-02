@@ -23,6 +23,7 @@ import fixing  # noqa: E402
 import fullcheck  # noqa: E402  (it imports this module too; each uses the other only in its functions)
 import peaks  # noqa: E402
 import pool  # noqa: E402
+import searches  # noqa: E402
 import searchrecord  # noqa: E402
 import testbed  # noqa: E402
 
@@ -788,6 +789,7 @@ def render_report(check, outcomes):
     lines += [''] + diagnosis.report_section(check.get('diagnosis'), check.get('diagnosis_error'))
     if check.get('kind') == drill.KIND:
         lines += [''] + drill.report_lines(check.get('drill'), check.get('drill_error'))
+    lines += [''] + searches.report_lines(check)  # each title's sure Sources and queries (#420)
     tickets = ticket_texts(check, outcomes)
     if tickets:
         lines += ['', '## Tickets to file', '']
