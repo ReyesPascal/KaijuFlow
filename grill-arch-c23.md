@@ -137,3 +137,15 @@ Counted in GLOSSARY.md before starting: way 23, walk 21, soup 12, champion(ed) 1
 4. Open the pull request for this branch (`mattpocock-skills:pr` for the body), watch it with `tools/brain/prwatch.py`.
 
 Queued separately in `~/kaijuflow-notes/NEXT_SESSION.md`: grilling Q39 (ranking Sources by health) next, and Q45 (Search Flow) after #425 merges.
+
+## Grilling Q39: ranking Sources by what predicts a healthy one (2026-12-02, later)
+
+Started from Q39 with `/mattpocock-skills:grill-with-docs`. Facts: `~/kaijuflow-notes/research/q39-health-signals.md` (agent `q39-facts`).
+
+### Round 1
+
+- **Q39.1 It reorders the Hunt only** (owner: "1A"): which Source Pulse Hunt grabs and checks first; the list a viewer sees keeps its own sort.
+- **Q39.2 The goal: the Sources it health-checks are the most likely to play, and quick** (owner: "want the choices that it decides to health check to be the most likely to be playable and also quick").
+- **Q39.3 Sure before maybe stays** (owner: "3 yes"): health ranking reorders within the sure Sources, then within the maybes.
+- **Q39.4 Health reorders only within the same resolution** (owner: "for a a", read as Q4 (a)).
+- **Q39.5 Fixed rules measured in dev, shipped through a reviewed PR; no learning on the viewer's machine** (owner: "for a a", read as Q5 (a)).
