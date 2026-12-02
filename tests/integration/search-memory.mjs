@@ -297,7 +297,8 @@ const scenarios = [
     // 02", found by the cour's Manami name in its own numbering). The next episode asks the cour's query again, and the
     // cour's name takes no other name's slot: it is not asked in the season or counted straight through, and a release
     // named by it and the episode's number counted straight through ("Part 2 - 15", the cour's 15th) is no proof of
-    // S01E15 (absolute 15, TVDB's own), so the wrong episode never plays.
+    // S01E15 (absolute 15, TVDB's own), nor is the first cour's "Spy x Family - 03", which the cour's query also brings
+    // back: the cour's number goes with the cour's name only. So the wrong episode never plays.
     name: 'a remembered own cour takes no name slot, and the cour\'s name with the absolute number proves nothing',
     run: async w => withKeys(w, async () => {
       const SPY = 'tt13706018', cour = 'Spy x Family Part 2';
@@ -311,17 +312,21 @@ const scenarios = [
       const played = await listAndPlay(w, 14, SPY);
       assertBytes(played.answer.body, first.media, `S01E14 plays its cour's Source: ${JSON.stringify(played.ways)}`);
       const wrong = release(15, 'KFSPY15W', 15, 9), right = release(3, 'KFSPY15', 15, 2);
+      const firstCour = { ...release(3, 'KFSPY3', 15, 5), title: '[KFSubs] Spy x Family - 03 [1080p] [KFSPY3].mkv' };
+      firstCour.link = w.backend.addSeries(firstCour.tag + 'B', firstCour.title, [{ season: 1, episode: 15, media: firstCour.media }]);
       w.indexer.offer(SPY, [wrong]);
       w.indexer.offerByName(`${cour} 15`, [wrong]);
-      w.indexer.offerByName(`${cour} 03`, [right]);
+      w.indexer.offerByName(`${cour} 03`, [firstCour, right]);
       const seen = await listAndPlay(w, 15, SPY);
       const inSeason = q => q.match(/^(.*) S01E(\d\d)$/);
       const seasonNames = qs => qs.filter(inSeason).map(q => inSeason(q)[1]);
       assert.ok(seen.queries.includes(`${cour} 03`), `the cour's query is asked: ${JSON.stringify(seen.queries)}`);
       assert.deepEqual(seasonNames(seen.queries), seasonNames(played.queries), `the cour's name takes no other name's slot: ${JSON.stringify(seen.queries)}`);
       assert.ok(!seen.queries.includes(`${cour} 15`), `the cour's name is not counted straight through: ${JSON.stringify(seen.queries)}`);
-      const marks = Object.values(seen.ways).flat().filter(([r]) => r === wrong.title);
-      assert.ok(!marks.some(([, f]) => f === 'sure'), `"${cour} - 15" is no proof of S01E15: ${JSON.stringify(seen.ways)}`);
+      for (const no of [wrong, firstCour]) {
+        const marks = Object.values(seen.ways).flat().filter(([r]) => r === no.title);
+        assert.ok(!marks.some(([, f]) => f === 'sure'), `"${no.title}" is no proof of S01E15: ${JSON.stringify(seen.ways)}`);
+      }
       assertBytes(seen.answer.body, right.media, 'S01E15 plays the cour\'s own episode 3');
       return { played: played.queries, seen };
     }),

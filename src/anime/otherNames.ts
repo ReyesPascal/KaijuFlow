@@ -61,11 +61,13 @@ export function originsOf(names: OtherNames | undefined, main: string, remembere
 /**
  * Search memory's name among the names asked (#387): it takes one of the 3 slots of a title whose names are asked at
  * once (an anime, a foreign title), the last one's, even when outside this episode's top 3; the name it pushes out is
- * only Search Flow's proof. The names as they are when it is the main name or asked already, or when they are not
- * asked at once (Kaiju Search asks the remembered way on its own then).
+ * only Search Flow's proof. The names as they are when it is the main name or asked already, when they are not asked
+ * at once (Kaiju Search asks the remembered way on its own then), or when it is a cour's own numbering: the cour's
+ * query is asked anyway (#384), and its name is no name of the title's for its season or its number counted straight
+ * through (review 4, spec c2: "Part 2 - 15" is the cour's 15th, not absolute 15).
  */
 export function withRemembered(names: OtherNames, main: string, way: RememberedWay | undefined): OtherNames {
-  if (!way || way.name === main || !names.atOnce || namesAsked(names, 'asked').includes(way.name)) return names;
+  if (!way || way.name === main || !names.atOnce || way.numbering === 'own' || namesAsked(names, 'asked').includes(way.name)) return names;
   const asked = names.list.filter(n => n.ask === 'asked');
   const pushedOut = asked.slice(ASKED_OTHER_NAMES - 1).map(n => ({ ...n, ask: 'proof' as const }));
   return {
