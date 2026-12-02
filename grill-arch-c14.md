@@ -49,6 +49,8 @@ Round 1 was first asked in the old words. grill-arch-c23 finished meanwhile and 
 
 Q1 order and home; Q2 candidate 1 changes no behaviour; Q3 the yearless film is its own ingredient; Q4 a recipe names ingredients without the title's words; Q5 backups after the whole recipe; Q6 where the three other "nothing found" blocks go; Q7 delete the two dead switches; Q8 the Title lookup decides the cake; Q9 one list of Other names; Q10 Search memory's ingredient stops taking a name slot; Q11 the Other names' code names; Q12 no new word for the title made once.
 
+12. **No new word for what the Title lookup learned** (owner: "12A", after asking what the Title lookup's definition is now): it stays "the title's facts" or "what the Title lookup learned"; Mise en place was offered and not taken. The Title lookup keeps its name.
+
 ## Open
 
-- **Q12** (the owner asked what the Title lookup's definition is now, thinking of a new word): asked again in round 2.
+- Round 2: Q13 (a blind bake and the backups), Q14 (the tickets and notes that carry these answers).
