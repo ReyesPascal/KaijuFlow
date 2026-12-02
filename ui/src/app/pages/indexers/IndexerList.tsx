@@ -1,6 +1,6 @@
 // The Indexers page's table (#330, prototype K): failing first, each indexer with its state in words, today's use of
 // its limits as the indexer reports it, what Kaiju Search asks it by, an on/off switch that saves at once and says
-// Saved, and Edit / Remove. A failing indexer's row adds its message and "Update API key". Removing leaves a row saying
+// Saved, a Backup switch (#448: asked only when the others find nothing sure), and Edit / Remove. A failing indexer's row adds its message and "Update API key". Removing leaves a row saying
 // "Removed <name>." with Undo in its place, never an "Are you sure?" box.
 import { useState } from 'react';
 import { Switch } from '@base-ui/react/switch';
@@ -103,13 +103,63 @@ function OnSwitch({ ix, save, saving }: { ix: IndexerRow; save: (on: boolean) =>
   );
 }
 
+/** The Backup switch (#448, ADR 0014): a backup indexer is asked for a title only when the others found nothing sure.
+ *  It saves at once and says Saved beside it, or why not. */
+function BackupSwitch({ ix, onBackup }: { ix: IndexerRow; onBackup: (on: boolean) => Promise<string | null> }) {
+  const [saving, setSaving] = useState<Saving>({ phase: 'idle' });
+  const save = async (on: boolean) => {
+    setSaving({ phase: 'busy' });
+    const why = await onBackup(on);
+    setSaving(why ? { phase: 'failed', why } : { phase: 'saved' });
+  };
+  return (
+    <div className="mt-1 flex flex-col gap-0.5">
+      <span className="inline-flex flex-wrap items-center gap-2 text-[13px] font-medium text-text-muted">
+        <Switch.Root
+          checked={ix.backup}
+          disabled={saving.phase === 'busy'}
+          onCheckedChange={save}
+          aria-label={`${ix.name} as a backup`}
+          className="relative inline-flex h-5 w-8 shrink-0 cursor-pointer items-center rounded-full border border-border-strong bg-sunken transition-colors duration-100 ease-out data-[checked]:border-accent-text data-[checked]:bg-accent data-[disabled]:cursor-wait"
+        >
+          <Switch.Thumb className="block size-[14px] translate-x-[2px] rounded-full bg-surface transition-transform duration-100 ease-out data-[checked]:translate-x-[14px] data-[checked]:bg-on-accent" />
+        </Switch.Root>
+        <span aria-hidden>Backup</span>
+        <span role="status" aria-live="polite" className="inline-flex items-center">
+          {saving.phase === 'busy' && (
+            <span className="inline-flex items-center gap-1.5">
+              <LoaderCircle aria-hidden size={14} className="animate-spin" />
+              Saving…
+            </span>
+          )}
+          {saving.phase === 'saved' && (
+            <span className="inline-flex items-center gap-1.5 text-ok">
+              <CircleCheck aria-hidden size={14} strokeWidth={2.25} />
+              Saved
+            </span>
+          )}
+          {saving.phase === 'failed' && (
+            <span className="inline-flex items-center gap-1.5 text-danger">
+              <CircleX aria-hidden size={14} strokeWidth={2.25} />
+              Not saved: {saving.why}
+            </span>
+          )}
+        </span>
+      </span>
+      {ix.backup && <span className={muted}>Asked only when your other indexers find nothing sure</span>}
+    </div>
+  );
+}
+
 export function IndexerItem({
-  ix, now, onSwitch, onEdit, onRemove,
+  ix, now, onSwitch, onBackup, onEdit, onRemove,
 }: {
   ix: IndexerRow;
   now: number;
   /** Saves on or off; resolves with the failure in words, or null when saved. */
   onSwitch: (on: boolean) => Promise<string | null>;
+  /** Saves the Backup switch; resolves as onSwitch does. */
+  onBackup: (on: boolean) => Promise<string | null>;
   onEdit: () => void;
   onRemove: () => void;
 }) {
@@ -136,6 +186,7 @@ export function IndexerItem({
           {ix.viaProxy && ', through the proxy'}
         </p>
         <p className={cn('m-0', muted)}>{ix.askedBy}</p>
+        <BackupSwitch ix={ix} onBackup={onBackup} />
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
           <Button kind="quiet" onClick={onEdit}>
             Edit<span className="sr-only"> {ix.name}</span>

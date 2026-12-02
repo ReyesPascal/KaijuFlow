@@ -697,10 +697,27 @@ def indexer_cells(row):
     return [row['indexer'], str(row['searches']), str(row['downloads']), answer, f"{row['without']} of {row['lists']}", only]
 
 
+BACKUP_WHYS = ('no sure Source', 'nothing found', 'no answer')  # why KaijuFlow asked the backups (its list line, #448)
+
+
+def backup_line(visits):
+    """How many titles asked the backup indexers (#448), from the searched lists' `list` lines (`backup`: `asked` with its
+    `backup_why`, or `not needed`), as a sentence; None when no list line says (no indexer was a backup, or all were)."""
+    said = [line for v in visits for line in [_list_line(v.get('steps') or [])]
+            if line and line.get('cache') != 'hit' and line.get('backup')]
+    if not said:
+        return None
+    asked = [line for line in said if line['backup'] == 'asked']
+    whys = [f'{why} {n}' for why in BACKUP_WHYS for n in [sum(line.get('backup_why') == why for line in asked)] if n]
+    return f"The backup indexers were asked for {len(asked)} of {br.plural(len(said), 'title')}" + (f" ({', '.join(whys)})." if whys else '.')
+
+
 def indexer_lines(check, outcomes):
-    """The report's table of indexer_rows, and unread_line."""
+    """The report's table of indexer_rows, how many titles asked the backup indexers (backup_line), and unread_line."""
     out = ['| ' + ' | '.join(INDEXER_HEADS) + ' |', '|' + '---|' * len(INDEXER_HEADS)]
-    return out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)] + unread_line(check)
+    backups = backup_line(judged(check))
+    return (out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)]
+            + (['', backups] if backups else []) + unread_line(check))
 
 
 def requests_of(run_dir):
