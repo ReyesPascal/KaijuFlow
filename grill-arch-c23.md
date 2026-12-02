@@ -91,9 +91,11 @@ Side notes from the session (not decisions): a Casebook status for an entry whos
 
 **Confirmed done** (owner: "Yes", 2026-12-02): the glossary, ADR notes, tickets and the pull request go ahead.
 
-## Handoff: the go-ahead work, not started (2026-12-02)
+## Handoff: the go-ahead work, done (2026-12-02)
 
-The owner said "Yes" to all of it, then asked for a fresh session because this one's context was too big. Nothing below is done yet; GLOSSARY.md has only round 2's Way, round 4's Close miss, Escape and seek. Do it in this worktree (`~/code/KF-wt-grill-arch-c23`, branch `grill-arch-c23`), commit and push as you go.
+**Done in the next session (2026-12-02):** GLOSSARY.md in the new words; ADR 0012's dated note and ADR 0015 in the new words; new tickets #449 (one rule for what the list keeps), #450 (the search record reads the step lines), #451 (auto-play fixed), #452 (the rename in code, tools, docs and the button); #427, #428, #429, #430 rewritten, #426, #431, #432 and spec #425 in the new words with the new order (blocked-by links: #369 → #449 → #428 → #427, #450 → #429, #430; #449 also blocks #391); #436 closed into #428. The plan below is kept as it was written.
+
+The owner said "Yes" to all of it, then asked for a fresh session because this one's context was too big. GLOSSARY.md had only round 2's Way, round 4's Close miss, Escape and seek. Do it in this worktree (`~/code/KF-wt-grill-arch-c23`, branch `grill-arch-c23`), commit and push as you go.
 
 **The final word map** (later answers replace earlier ones; read answers 21–46 above for the definitions):
 
