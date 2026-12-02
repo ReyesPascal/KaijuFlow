@@ -233,6 +233,13 @@ Every tool that writes or reads a check folder takes the check kinds from `check
 - **Why:** "do them all" (owner, 2026-11-30, the retro of build-1130): #271's full check was refused by the Speed Check page, missed by the fix ticket's drill command and never counted as a last good check, because each tool kept its own list of kinds.
 - **Enforced by:** `test_checkkinds.py`.
 
+### A GLOSSARY entry for unbuilt behaviour names its ticket
+
+A GLOSSARY entry that describes behaviour not yet built carries "(from #n)", which that ticket's builder removes when it is built, and no tool rewrites the GLOSSARY wholesale.
+
+- **Why:** "Yes" (owner, 2026-12-02, item 5 of the retro of #394: reviews 3 and 4 found the GLOSSARY's "Try it" and "Search memory" describing behaviour of #391 and #428 not yet built; the owner turned down an automatic rewrite of the GLOSSARY, as a big automatic change would confuse).
+- **Enforced by:** no tool; by hand (review).
+
 ### Words and ADRs
 
 Output uses the GLOSSARY's terms, and a contradiction of an ADR is said out loud, never made silently.
@@ -399,6 +406,13 @@ Every research note, with its brief and its downloaded sources, is kept in the n
 
 - **Why:** "Do you not have any of the research we did for the other stuff?"; "Let's make a S rule that all research is stored somewhere" (owner, 2026-12-01: research for recipes was about to redo Diagnosis research kept in another of four places).
 - **Enforced by:** by hand until #421 builds its check.
+
+### Grillings live in the notes repo
+
+A grilling's answers file (`grill-*.md`) is kept in the notes repo (`~/kaijuflow-notes/`), never in the KaijuFlow repo.
+
+- **Why:** "Yes" (owner, 2026-12-02, item 5 of the retro of #394: four grilling files at the repo root rode on `title-lookup-369` to one merge from main, and fix-up 3 moved them to the notes repo).
+- **Enforced by:** by hand until #480 builds its check.
 
 ### Finished agents' panes close at the handoff
 
