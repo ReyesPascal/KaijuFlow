@@ -45,6 +45,7 @@ GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a y
 BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
 GRAB_PAST = os.path.join(HERE, 'fixtures', '2026-12-01-grab-past-standin', '01-battle-through-the-heavens')  # NZBs fetched past the stand-in
 WEEKLY_IDOL = os.path.join(HERE, 'fixtures', '2026-12-01-native-name', '04-weekly-idol-s01e118')  # a Hangul name kept a bare E118
+IMPORT_STALL = os.path.join(HERE, 'fixtures', '2026-12-02-import-stall', '06-the-closer-s04e04')  # AltMount's STATs stalled past 15 s (#287)
 
 
 def answers(folder):
@@ -214,6 +215,7 @@ CLUE_CAPTURES = [
     ('grab-past-standin', GRAB_PAST, None, LOG_CUT, None),  # every grab there went to the stand-in, DrunkenSlug's too
     ('empty-name-kept-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),  # BLOOM was kept by the plain name search
     ('check-passed-episode-not-in-pack', STAR_WARS_ONE_FILE, IVY, WIRE_S0407, CTRLHD),  # The Wire's is the SSEE cause
+    ('altmount-import-stalled-on-stats', IMPORT_STALL, None, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
@@ -230,6 +232,7 @@ RECIPE_CAPTURES = [
     ('yearless-pack-of-another-show', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),
     ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
     ('native-name-keeps-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),
+    ('provider-slow-fast-fail-stats', IMPORT_STALL, None, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).

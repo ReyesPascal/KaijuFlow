@@ -686,7 +686,7 @@ def _sign(log):
 def _quote_line(log, q):
     occ = next(o for o in log['occurrences'] if o['n'] == q['occurrence'])
     where = f"Clue {q['clue']}" if q.get('clue') else f"`{q['file']}`"
-    return f"- {where}, {occ['check']}: \"{q['text']}\""
+    return f"- {where}, {q.get('check') or occ['check']}: \"{q['text']}\""  # a quote from another check's folder names it
 
 
 def entry_text(log, entry_id):

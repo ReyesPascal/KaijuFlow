@@ -505,6 +505,30 @@
       "last_seen": "2026-11-23"
     },
     {
+      "id": "provider-slow-fast-fail-stats",
+      "file": "provider-slow-fast-fail-stats.md",
+      "title": "The provider answered AltMount's fast-fail STATs slowly for a moment, so a good Source's import outran KaijuFlow's 15 s budget",
+      "kind": "regeneration",
+      "step": "import_wait",
+      "whose": "Usenet",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "regeneration | first_byte ok | -"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "altmount-import-stalled-on-stats",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 1,
+      "first_seen": "2026-12-02",
+      "last_seen": "2026-12-02"
+    },
+    {
       "id": "recording-missing-requests",
       "file": "recording-missing-requests.md",
       "title": "The Recording did not hold what KaijuFlow asked for, so the replay answered \"not recorded\".",
