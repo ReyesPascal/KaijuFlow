@@ -788,6 +788,23 @@ const scenarios = [
     }),
   },
   {
+    // Story 21 (review 4, spec c3): AniList's entry is taken only when the Japanese title, the year (±1) and TV or film all
+    // agree. With no year from TMDB (its first air date empty), nothing agrees on the year: no AniList names.
+    name: 'an anime whose TMDB answer has no year gets no AniList names',
+    run: async w => withTmdb(w, async () => {
+      const id = 'tt0410102', name = 'KaijuFlow Yearless Blade', romaji = 'Kaijuu Flow no Nendo', native = 'カイジュウフローの年度';
+      w.cinemeta.addShow(id, { name, year: '2026', country: 'Japan', genres: ['Animation', 'Action'], episodes: [1, 2].map(e => ({ season: 1, episode: e })) });
+      w.tmdb.addShow(id, { like: 'tt13616990', id: 990102, name, original: native, firstAired: '' });
+      w.anilist.copy(127230, 990102, { title: { romaji, english: name, native }, startDate: { year: 2026, month: 10, day: 5 }, seasonYear: 2026, synonyms: [], relations: { edges: [] } });
+      const undo = w.anilist.answerSearch(native, [990102]);
+      let seen;
+      try { seen = await searched(w, 'series', `${id}:1:2`); } finally { undo(); }
+      assert.ok(!seen.names.some(n => n.startsWith(romaji)), `not asked by AniList's romaji: ${JSON.stringify(seen.names)}`);
+      assert.ok(!Object.keys(seen.ways).some(way => way.includes(':anilist')), JSON.stringify(Object.keys(seen.ways)));
+      return seen;
+    }),
+  },
+  {
     // #388: the allowance (tools/brain/docs/rules.md, quickcheck.SEARCHES_OF_A_TITLE) charges a title the name queries
     // of the title that asks most: an anime episode past its first season, with 3 other names and a cour of its own,
     // that nothing is found for. Attack on Titan S04E19 (77 + 1 counted straight through, episode 3 of "The Final Season
