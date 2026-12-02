@@ -616,13 +616,11 @@ WAY_HEADS = ('Way', 'Plays it found', 'Plays only it found')
 
 
 def no_search_lines(visits):
-    """Why a check's visits hold no search line (#416). KaijuFlow writes them only with the dev switch on, and only once
-    a title's whole search has ended, which can be after its `played` line when the list went out before a slower
-    indexer had answered (#301). With the switch on (a step line says `"dev": true`) the search had not ended when the
-    check read the log; with no such line, the switch was off."""
-    if any(s.get('dev') is True for v in visits for s in v.get('steps') or []):
-        return 'no search lines: the search had not ended when its lines were read'
-    return 'no search lines: the dev switch was off'
+    """Why a check's visits hold no search line (#416): each visit's own reason (searches.why_no_search_lines), once
+    each, those of the visits that searched first; a cached list's only when every list was."""
+    whys = [searches.why_no_search_lines(v) for v in visits] or [searches.why_no_search_lines({})]
+    searched = [w for w in whys if w != searches.CACHED_LIST] or whys
+    return 'no search lines: ' + '; '.join(dict.fromkeys(w.removeprefix('no search lines: ') for w in searched))
 
 
 def way_lines(check, outcomes):
