@@ -529,6 +529,27 @@ const scenarios = [
     }),
   },
   {
+    // #413 (diagnosis): a show whose name is 1-3 letters (QI) asked counted straight through when nothing else was
+    // found. The searcher strips the E-tag before the name rule, so a release named only that tag reaches the rule as an
+    // empty name, which the 3-character tolerance accepts ("qi".startsWith("")). The right release must be the only one.
+    name: 'a short-named show asked counted straight through keeps no release named only the episode tag',
+    run: async w => {
+      const show = 'tt0413001';
+      w.cinemeta.addShow(show, { name: 'QI', year: '2026', episodes: [1, 2, 3].map(e => ({ season: 1, episode: e })).concat([1, 2].map(e => ({ season: 2, episode: e }))) });
+      const bare = { title: 'E05', link: w.indexer.nzbLink('KFQIBare-5'), size: 700 * 1024 ** 2 };
+      const right = { title: 'QI.E05.1080p.WEB.H264-KFQI', link: w.indexer.nzbLink('KFQI-5'), size: 1300 * 1024 ** 2 };
+      w.indexer.offerByName('QI E05', [bare, right]);
+      const names = w.indexer.names.length;
+      const streams = await w.list('series', `${show}:2:2`);
+      const asked = w.indexer.names.slice(names).map(n => n.q);
+      const listed = streams.map(s => s.behaviorHints?.filename ?? s.title ?? s.name);
+      assert.ok(asked.includes('QI E05'), `asked counted straight through: ${JSON.stringify(asked)}`);
+      assert.ok(!listed.some(t => /(^|\n)E05(\n|$)/.test(t ?? '')), `no Source named only the episode tag: ${JSON.stringify(listed)}`);
+      assert.equal(listed.length, 1, `only the right release listed: ${JSON.stringify(listed)}`);
+      return { asked, listed };
+    },
+  },
+  {
     // #386: a foreign film (TMDB's original language not English) is asked by TMDB's original title from the start,
     // beside its main name, and by its alternative titles within the cap of 3 other names; found-by names where each
     // came from. Pan's Labyrinth: "El laberinto del fauno" (Spanish), then its alternatives in Latin letters, the most
