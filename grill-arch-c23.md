@@ -185,3 +185,8 @@ Facts (`~/kaijuflow-notes/research/q39-health-signals.md`): 1,102 Health-check v
 - **Q39.18 A health record beside the search record, not Clues** (owner: yes, picked in the question box after "Yes Yes" and "all twa" were asked about): per checked Source its signals and verdict, read from KaijuFlow's step lines and the stored answers (ADR 0015); a "Health signals" table in the check report and a running total toward Q39.16's bar. The Casebook stays for failed showings.
 - **Q39.19 The click rules are one ticket under #183, blocked by #369, a red test first for each** (owner: yes): Q39.10 and Q39.12.
 - **Q39.20 No glossary word yet** (owner: yes): "health record" is a brain tool, written in `tools/brain/docs/formats.md`.
+
+### Round 7
+
+- **Q39.21 Checks look past where the Hunt stops** (owner: "Yes to all"): after a title's showing, a check health-checks up to 6 more of its Sources, spread down the list in every resolution band, check only (no prepare), and only while each indexer keeps its 30 % reserve of daily grabs. The 6 is the owner's to change.
+- **Q39.22 A signal that clears the bar files one `ready-for-human` ticket** (owner: "Yes to all"): "Health signal ready: <signal> (<titles> titles, <sources> Sources)", under #183, never two open for one signal; the ranking is built there, from Q39.1–Q39.9.
