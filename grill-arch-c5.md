@@ -4,9 +4,9 @@ Source: the architecture review of 2026-12-02 (`~/kaijuflow-notes/arch-review-20
 
 Order agreed with the owner: candidate 2 (one module decides what the list keeps) is the foundation; the builds come after #369's full check and merge.
 
-Branch `grill-arch-c5` off `title-lookup-369` (b4d4e56). GLOSSARY.md and ADR changes go here.
+Branch `grill-arch-c5` off `title-lookup-369`. **Started over 2026-12-02 on the new glossary**: title-lookup-369 at bfb8ec7 merged in (ce9f381), with #448's **Backup indexer**, **Kaiju Search** as built and ADR 0014. The first round 1 (asked over b4d4e56's glossary) got no answers and is replaced by the one below. GLOSSARY.md and ADR changes go here.
 
-## Facts read before round 1 (code at b4d4e56)
+## Facts read before round 1 (code at bfb8ec7; #448 changed no file under src/play, src/backends, src/health or src/setup, so the b4d4e56 reading stands)
 
 - **Four ways down a list today.** (1) The Play entry's Walk: `src/play/walk.ts` (403 lines, pure, events in, decisions out), run by `playEntry.ts`; a few Sources at once (`candidateCount`, default 3, env only), sure Sources first then maybes. (2) A clicked entry's walk-on: a loop in `handleStream` (`streamHandler.ts` ~737–923) that shares only `WalkLimits` (30 grabs, refusing indexer skipped) with the Walk. (3) A Play entry press whose first video is gone: a loop over the session's vetted backups (`streamHandler.ts` 672–730), then a 302 to the click path at the first untried Source. (4) Try it (`src/setup/tryIt.ts`): the top Source only (#391).
 - **A click walks one Source at a time**, from the clicked entry to the end of the list, **then wraps to the top** and goes down to the entry above the click (`streamHandler.ts` 527–533). The GLOSSARY Walk says "one Source at a time from the entry" and says nothing of the wrap. It walks in list order, not sure-first.
@@ -15,6 +15,7 @@ Branch `grill-arch-c5` off `title-lookup-369` (b4d4e56). GLOSSARY.md and ADR cha
 - **Dead marks in two places**: the Walk's `markDead` decisions (`playEntry.ts` 546–555) and the stream cache on any prepare that fails for the Source's reason (`streamCache.ts` 150, `isSourceFailure`).
 - **The click walks on only when `isPlayEntryActive()`**, which is the Backend's capability; AltMount, the only Backend, has it, so the gate is dead.
 - **Regeneration's rename (#443)** is on main (PR #447, `src/play/regeneration.ts`), not yet on `title-lookup-369`; it arrives with the next main merge, before any build of this.
+- **Backup indexers (#448, new glossary)** touch the list, not the walks: a backup is asked only after the others found no sure Source, and the list waits for it, so a walk meets a backup's Sources in the list like any other's. A backup that refuses a grab is skipped for the rest of a walk like any indexer.
 - **Connection split today.** One `ConnectionLimiter` (`src/health/nntpConnection.ts`) holds every check's connection and Unscramble's; its cap is `healthCheckConnectionCap()` = `maxTotalConnections` clamped to 1–100. AltMount gets the plan less that cap (`altmountSetup.ts:30`). Unscramble's number of parallel readers (`sourceNzb.ts:89`, used as `FirstArticleReader` workers in `src/archive/unscramble.ts:417`) reads the raw `maxTotalConnections`, unclamped. Its connections still go through the one limiter, so nothing is oversubscribed; once #372 moves the checks' cap to the split, this line would keep reading the old field.
 - **What the checks measure.** Every real-use check presses the Play entry (GLOSSARY Top pick), so #379's peaks are the Play entry's Walk at 3 at once; no check clicks a list entry or runs Try it. Changing how a click walks does not change what #370's numbers are taken from, and the limiter caps the checks' connections whatever the caller.
 
