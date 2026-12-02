@@ -226,24 +226,17 @@ class ToolInputTest(GuardCase):
 
 
 class GhTest(GuardCase):
-    def test_refuses_each_failing_call_and_names_the_working_one(self):
-        cases = {
-            'gh issue view 161 --comments': 'gh issue view 161 --json number,title,body,labels,comments',
-            'gh issue view --comments 7': 'gh issue view 7 --json number,title,body,labels,comments',
-            'gh issue view 161 -c': 'gh issue view 161 --json number,title,body,labels,comments',
-            'gh issue view 218': 'gh issue view 218 --json number,title,body,labels,comments',
-            'cd x && gh issue view 219 -R o/r': 'gh issue view 219 --json number,title,body,labels,comments',
-            'gh pr checks 230 --json name,bucket': 'python3 -I tools/brain/prwatch.py 230',
-            's=$(gh pr checks 230 --json name,bucket 2>/dev/null)': 'python3 -I tools/brain/prwatch.py 230',
-            'gh pr edit 5 --body-file b.md': 'gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>',
-            'gh pr edit 5 --add-label x': 'gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>',
-            'gh issue create --title t --body b --parent 159':
-                'gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<db id>',
-            'cd x && gh issue create --parent=159 --title t':
-                'gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<db id>',
-        }
-        for cmd, working in cases.items():
-            self.assertIn(working, self.bash(cmd) or '', cmd)
+    def test_the_forms_gh_2_46_failed_on_pass_on_gh_2_106(self):
+        """gh 2.106.0 (2026-12-02) runs each form the guard refused on gh 2.46: tried read-only that day (retro of #394)."""
+        for cmd in ('gh issue view 369', 'gh issue view 369 --comments', 'gh issue view --comments 7', 'gh issue view 161 -c',
+                    'cd x && gh issue view 219 -R o/r', 'gh pr checks 394 --json name,state,bucket',
+                    's=$(gh pr checks 230 --json name,bucket 2>/dev/null)', 'gh pr edit 410 --body-file b.md',
+                    'gh pr edit 5 --add-label x', 'gh issue create --title t --body b --parent 159',
+                    'cd x && gh issue create --parent=159 --title t', 'gh pr view 394 --json closingIssuesReferences',
+                    'gh issue view 369 --json stateReason', 'gh run view 46979517513 --json attempt'):
+            payload = copy.deepcopy(captured('Bash'))
+            payload['tool_input']['command'] = cmd
+            self.assertEqual(run_hook(payload), (0, ''), cmd)
 
     def test_allows_working_gh_calls(self):
         for cmd in ('gh issue view 161 --json number,title,body,labels,comments', 'gh issue create --title t --body "mentions --parent"',

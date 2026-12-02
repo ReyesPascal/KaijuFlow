@@ -1,4 +1,4 @@
-"""The project's PreToolUse hook (#161): keeps secrets out of a session and stops `gh` calls that fail on this machine.
+"""The project's PreToolUse hook (#161): keeps secrets out of a session and stops a force push.
 
 Claude Code runs it (`.claude/settings.json`, on Bash, Read and Grep) with the tool call as JSON on stdin (captured
 samples: `fixtures/2026-11-15-hook-payloads/`). It exits 2 with one sentence on stderr to refuse the call, 0 to allow it.
@@ -19,8 +19,8 @@ after it.
 Known limits (a guardrail against slips, not a sandbox): paths built at run time (`$(...)` output, globs over the
 folder's name, symlinks inside the repo), `pushd`/subshell `cd`s, another program's own working folder (`git -C`,
 `docker exec -w /config`).
-Also refused: a force push (`git push --force`, `-f`, `--force-with-lease`, a `+branch` refspec; retro of #323), and,
-with the call that works, `gh issue view <n>` without `--json` or with `--comments`, `gh pr checks --json`, `gh pr edit`, `gh issue create --parent` (gh 2.46).
+Also refused: a force push (`git push --force`, `-f`, `--force-with-lease`, a `+branch` refspec; retro of #323). The `gh`
+calls it refused on gh 2.46 all work on gh 2.106.0 (2026-12-02, retro of #394), so it no longer refuses them.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_guard.py'
 """
@@ -49,10 +49,6 @@ FAILED_NZBS = ('altmount-kf', 'config', '.nzbs', 'failed')
 SETTINGS_HINT = ('use `python3 -I tools/brain/testbed.py read-settings [side]`, which prints every test copy\'s settings '
                  'with secrets as ***; runs and preflights go through tools/brain/brainrun.py')
 REFUSE_SECRET = f"That would show a test key file or a test copy's config (secrets): {SETTINGS_HINT}."
-GH_VIEW = 'gh issue view {n} --json number,title,body,labels,comments'
-GH_PR = 'gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>'
-GH_PARENT = ('create the issue without --parent, then `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues '
-             '-F sub_issue_id=<db id>`')
 
 
 def test_dirs():
@@ -140,27 +136,6 @@ def _reads_in_container(words, segment):
             and bool(CONTAINER_SECRET.search(segment)))
 
 
-def _gh(words):
-    if len(words) < 3 or words[0] != 'gh':
-        return None
-    rest = words[1:]
-    if rest[:2] == ['issue', 'view'] and any(t in ('--comments', '-c') for t in rest):
-        number = next((t for t in rest[2:] if re.fullmatch(r'\d+', t)), '<n>')
-        return f'`gh issue view --comments` fails here (Projects classic GraphQL error); use `{GH_VIEW.format(n=number)}`.'
-    if rest[:2] == ['issue', 'view'] and not any(t in ('--json', '--web', '-w') or t.startswith('--json=') for t in rest):
-        number = next((t for t in rest[2:] if re.fullmatch(r'\d+', t)), '<n>')
-        return f'`gh issue view` without `--json` fails here (Projects classic GraphQL error); use `{GH_VIEW.format(n=number)}`.'
-    if rest[:2] == ['pr', 'checks'] and any(t == '--json' or t.startswith('--json=') for t in rest):
-        number = next((t for t in rest[2:] if re.fullmatch(r'\d+', t)), '<n>')
-        return (f'gh 2.46 has no `gh pr checks --json`, so a watch built on it never fires; use '
-                f'`python3 -I tools/brain/prwatch.py {number}` in the background (one line when the PR is ready to merge).')
-    if rest[:2] == ['pr', 'edit']:
-        return f'`gh pr edit` fails here (Projects classic GraphQL error); use `{GH_PR}`.'
-    if rest[:2] == ['issue', 'create'] and any(t == '--parent' or t.startswith('--parent=') for t in rest):
-        return f'gh 2.46 has no `--parent`; {GH_PARENT}.'
-    return None
-
-
 REFUSE_FORCE_PUSH = ('A force push rewrites a branch the lead may already have fetched (retro of #323); bring the branch up to date '
                      'with `git merge` and push normally, keeping your commits as they are.')
 
@@ -187,9 +162,6 @@ def check_command(command, cwd):
         if not segment:
             continue
         words = _words(segment)
-        hit = _gh(words)
-        if hit:
-            return hit
         if _force_push(words):
             return REFUSE_FORCE_PUSH
         if BRAIN_TOOL.match(segment):

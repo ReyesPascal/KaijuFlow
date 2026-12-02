@@ -312,13 +312,6 @@ A ticket is closed in the session its work is done, with a done comment, and a p
 - **Why:** written in issue-tracker.md without its incident; an open ticket whose work is done stays on the frontier (`frontier.py`).
 - **Enforced by:** by hand (a PR's closing keywords).
 
-### The gh calls that work here
-
-On gh 2.46 `gh issue view` takes `--json` (never `--comments`), PR checks are read with `prwatch.py`, a PR body is edited with `gh api -X PATCH`, and sub-issues and blockers are set with `gh api`.
-
-- **Why:** those calls fail here, and a session called one although the doc warned against it (#161, the 2026-11-15 retro).
-- **Enforced by:** `guard._gh` (`test_guard.py`).
-
 ## Secrets and the guard
 
 ### The guard

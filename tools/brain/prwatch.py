@@ -18,8 +18,8 @@ Until the PR's head is that commit it says once that it waits, and TIMEOUT if it
     PR #230 TIMEOUT at b025f27: c0ffee1 never became the head after 1800 s
 
 A new push while it waits starts the count again (one line says so). A gh failure is printed and exits 2, so a broken
-watch never looks like "still running". It reads `gh pr view <pr> --json headRefName,headRefOid,isDraft,statusCheckRollup`, which
-gh 2.46 has (`gh pr checks --json` does not: the guard refuses it).
+watch never looks like "still running". It reads `gh pr view <pr> --json headRefName,headRefOid,isDraft,statusCheckRollup` (written for gh 2.46, which had no
+`gh pr checks --json`).
 """
 import json
 import subprocess
