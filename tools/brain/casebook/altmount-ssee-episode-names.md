@@ -52,6 +52,8 @@ Written up from Case log `check-miss-import-wait-f98e6990` (the notes repo, `dia
 - Missing articles on Usenet (articles-missing answered yes) made the episode's file unreachable, so AltMount had no file for S4E7.: refuted (S0407 was imported and listed by AltMount; the fast-fail skips and the missing articles are in S0402, S0405, S0408 and S0409.; Case log `check-miss-import-wait-f98e6990`, hypothesis 2).
 - AltMount's 30 s Stremio wait ran out before the import finished, so KaijuFlow got no ready file.: refuted (Queued at 00:41:36, processed at 00:41:51.585 (15 s, inside the 30 s), and AltMount answered with its no-match warning, not a timeout; import_wait took 15551 ms.; Case log `check-miss-import-wait-f98e6990`, hypothesis 3).
 - 2026-12-01, 2026-12-01T004045Z-quick-check, Soul Mate S01E71 (evidence/05-soul-mate-s01e71): matched `* | import_wait not ok | AltMount returned no ready file for this Source` (rules 2), but its confirming test said no: altmount-episode-name-unread answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-02, 2026-12-02T135955Z-full-check, Star Wars: Clone Wars S01E04 (evidence/04-star-wars-clone-wars-s01e04): matched `* | import_wait not ok | AltMount returned no ready file for this Source` (rules 2), but its confirming test said no: altmount-episode-name-unread answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-02, 2026-12-02T135955Z-full-check, Rent-a-Girlfriend S01E41 (evidence/08-rent-a-girlfriend-s01e41): matched `* | import_wait not ok | AltMount returned no ready file for this Source` (rules 2), but its confirming test said no: altmount-episode-name-unread answered no (wanted yes). (Diagnosis, #283)
 
 ## Fix
 
