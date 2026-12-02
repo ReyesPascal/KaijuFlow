@@ -70,3 +70,9 @@ None. The go-ahead work is below.
 
 ## Go-ahead work (2026-12-02)
 
+
+- GLOSSARY: **Ingredient** (`name:main:yearless`), **Recipe** (names ingredients without a title's words), **Cake** and **Title lookup** (the lookup decides the cake), **Other names** (one list, TVDB's short names, at most 3 for every cake), **Search memory** (its ingredient beside the recipe's); after merging `title-lookup-369` (#448): **Kaiju Search** in the new words, **Backup indexer** says answers 5 and 13.
+- ADR 0014: a dated note, backups after the whole recipe (answers 5, 13). No new ADR.
+- Tickets: #454 (the title Kaiju Search asks for is made once) and #455 (Kaiju Search asks a list of ingredients), sub-issues of #425 placed after #449; blocked-by links #449 → #454 → #455 → #428.
+- #428's body carries answers 3–6, 8–10 and 13, with red tests 5 (TVDB short name in pinch 2) and 6 (backups after every pinch). #425's body: the starting recipe, backups and the order. A comment on #448.
+- A PR for this branch (it carries grill-arch-c23's commits, PR #453, too).
