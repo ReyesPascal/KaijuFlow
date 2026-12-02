@@ -260,6 +260,62 @@ _Avoid_: ticket (a ticket is for a fix), notes, incident
 KaijuFlow's whole search: every indexer asked by ID (the IDs each indexer's capabilities list: IMDb, TMDB, TVDB, TVmaze; IMDb when they are unknown, none when they list no ID; KaijuFlow fetches an indexer's capabilities itself when it has none saved, and keeps them) and by name (the title's other names too) at once, the answers merged and each Source listed once with the ways that found it, then sorted by Search Flow. The list goes out as soon as one indexer's answer holds a sure Source the list keeps (after its dedup and the user's filters), without waiting for slower indexers; their Sources join their Releases, the running walk and the title's next list (#301). With no sure Source yet it waits for every indexer, each bounded by its own timeout. There is nothing to set: no search method. It ships in the release; it learns in dev.
 _Avoid_: Ultimate text search, search method, text search (one way of asking only)
 
+**Way**:
+One way Kaiju Search asks an indexer for a title: by one of its IDs, or by one of its names (the main name or an other name, with its episode numbering), named as its found-by names it (`id:imdb`, `name:main`, `name:anilist "Kimi no Na wa."`). A way costs the searches it spends from the indexer's daily limit.
+_Avoid_: method, search type, query (one way may send several queries)
+
+**Soup**:
+A kind of title that one recipe is for, such as an anime series, an anime film, a foreign film or a daily show.
+_Avoid_: title kind, category
+
+**Recipe**:
+The ways Kaiju Search asks for a soup, in dashes: the first dash always, each later dash only when the dashes before it fell short.
+_Avoid_: search plan, playbook
+
+**Dash**:
+One step of a recipe: the ways asked together.
+_Avoid_: round, stage, course
+
+**Glazed**:
+Said of a sure Source of the wrong title that a way brought into a list, as the name search brought *Call Me by Your Name* in for *Your Name.*; it counts against the recipe that asked that way.
+_Avoid_: spoiled, harm
+
+**Hollywood**:
+The judge of recipes: the tool that tries them on stored indexer answers and shows what each would have found, cost and glazed, without one search.
+_Avoid_: taste test, replay (the retired Recording replay)
+
+**Championed**:
+Said of a soup's recipe once checks stop beating it; a championed recipe goes in the Cookbook and is what the release asks by.
+_Avoid_: solved (a Case log's word)
+
+**Cookbook**:
+The championed recipes, one per soup.
+_Avoid_: search book, recipe book
+
+**Bake-off**:
+A soup's test: six cooks each make a recipe for the soup, and Hollywood scores every recipe against the champion on titles of that soup played while asking every way; a recipe that wins is championed.
+_Avoid_: re-test, tournament
+
+**Challenge**:
+One batch of a Bake-off: the cooks hand in their recipes for the soup, then new titles of it are played asking every way, and Hollywood scores the recipes on those titles only.
+_Avoid_: round, course, heat
+
+**Star Baker**:
+A recipe that beat the champion in a Bake-off by finding more: at least five wins, no loss, and no more searches or glazed Sources than the champion. It is championed ahead of a cheaper one.
+_Avoid_: better recipe, winner
+
+**Money Maker**:
+A recipe that beat the champion in a Bake-off by costing less: no loss in at least thirty titles, at least a fifth fewer searches, and no more glazed Sources than the champion.
+_Avoid_: cheaper recipe, Maker
+
+**Soggy Bottom**:
+A recipe that is neither a Star Baker nor a Money Maker in a Bake-off; the champion stays ahead of it.
+_Avoid_: loser, failed recipe
+
+**Cook**:
+One of the six named agents (Jasmine, Rahul, Janusz, Reno, Reyes, Casper) that make a recipe for a soup in a Bake-off: it looks into the soup's record, tries recipes in Hollywood, and keeps a memory of its past trials and errors so it cooks better next time.
+_Avoid_: chef, solver
+
 **Search Flow**:
 What Kaiju Search does with each result: the loose rule (the inherited name match) decides what stays, and nothing the strict rule passes is dropped (#282); the strict rule (the right title, with only seen tags between the name and the year or episode) only sorts, never removes, into **sure** (passes strict) and **maybe** (loose only); **extra proof** makes a maybe sure (#286): the ID search returned it too, the video file name inside its NZB fits (read when the Play-time check fetches it), its own runtime fits the title's or its size is a sure Source's, or it fits another TMDB/TVDB name of the title. No proof makes sure a name that says another year, season or episode. Play tries sure Sources first. A maybe that played the right title offers its **odd word** (the one word that kept the strict rule from passing it) as a new allowed word, with that release as proof.
 _Avoid_: Name rule, name filter, strict filter
