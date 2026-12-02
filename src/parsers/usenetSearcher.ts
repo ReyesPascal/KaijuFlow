@@ -54,6 +54,14 @@ export class UsenetSearcher {
 
   constructor(private indexer: UsenetIndexer) {}
 
+  /** A request of this search got no answer (Search memory's miss, r2-3): true when it timed out, false when it failed. */
+  private missedAnswer(error: { code?: string }): boolean {
+    this.unanswered = true;
+    if (error?.code !== 'ECONNABORTED') return false;
+    this.timedOut = true;
+    return true;
+  }
+
   /** Whether every request of this search was answered (none timed out or failed): only then did a way that found
    *  nothing miss, so Search memory forgets it (r2-3). */
   allAnswered(): boolean {
@@ -192,9 +200,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
-            this.unanswered = true;
-            if (pageError.code === 'ECONNABORTED') {
-              this.timedOut = true;
+            if (this.missedAnswer(pageError)) {
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
             }
             slog(`   ⚠️  Pagination page ${page} failed: ${pageError.message}`);
@@ -205,9 +211,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
-      this.unanswered = true;
-      if (error.code === 'ECONNABORTED') {
-        this.timedOut = true;
+      if (this.missedAnswer(error)) {
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
         this.noteFailure(error);
@@ -326,9 +330,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
-            this.unanswered = true;
-            if (pageError.code === 'ECONNABORTED') {
-              this.timedOut = true;
+            if (this.missedAnswer(pageError)) {
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
             }
             slog(`   ⚠️  Pagination page ${page} failed: ${pageError.message}`);
@@ -339,9 +341,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
-      this.unanswered = true;
-      if (error.code === 'ECONNABORTED') {
-        this.timedOut = true;
+      if (this.missedAnswer(error)) {
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
         this.noteFailure(error);
@@ -617,9 +617,7 @@ export class UsenetSearcher {
           for (const result of results) result.searchExitIp = searchExitIp;
         }
       } catch (error: any) {
-        this.unanswered = true;
-        if (error.code === 'ECONNABORTED') {
-          this.timedOut = true;
+        if (this.missedAnswer(error)) {
           slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
           // results stays []; outer flow continues to pagination + season-pack
         } else {
@@ -659,9 +657,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
-            this.unanswered = true;
-            if (pageError.code === 'ECONNABORTED') {
-              this.timedOut = true;
+            if (this.missedAnswer(pageError)) {
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
             }
             slog(`   ⚠️  Pagination page ${page} failed: ${pageError.message}`);
@@ -726,9 +722,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
-      this.unanswered = true;
-      if (error.code === 'ECONNABORTED') {
-        this.timedOut = true;
+      if (this.missedAnswer(error)) {
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
         this.noteFailure(error);

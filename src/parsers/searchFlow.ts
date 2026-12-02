@@ -16,7 +16,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { isTextSearchMatch } from './titleMatching.js';
 import { absoluteOf } from '../anime/animeNumbering.js';
 import { namesAsked, originsOf, type OtherNames } from '../anime/otherNames.js';
-import type { RememberedWay, NameFrom, Numbering } from '../addon/kaijuSearch.js';
+import { isMemoryWay, type RememberedWay, type NameFrom, type Numbering } from '../addon/kaijuSearch.js';
 
 /** A title as Search Flow judges a release against it. */
 export interface FlowTitle {
@@ -426,7 +426,7 @@ export interface FlowSource { title: string; foundBy?: readonly string[]; size?:
 /** Whether an ID search found the Source (a way `id:<kind>`, Kaiju Search's FoundBy, #380; `id` before it). */
 const foundById = (source: FlowSource): boolean => !!source.foundBy?.some(w => w.startsWith('id'));
 /** Whether the way Search memory holds for the show found the Source (a way `memory:`, #387). */
-const foundByMemory = (source: { foundBy?: readonly string[] }): boolean => !!source.foundBy?.some(w => w.startsWith('memory:'));
+const foundByMemory = (source: { foundBy?: readonly string[] }): boolean => !!source.foundBy?.some(isMemoryWay);
 
 /** Two sizes are one upload's within 0.1 % (indexers round a size), of a Source big enough to be a film or episode. */
 const MIN_PROOF_SIZE = 100 * 1024 ** 2;

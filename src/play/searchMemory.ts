@@ -12,7 +12,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { RememberedWay, NameFrom, Numbering } from '../addon/kaijuSearch.js';
+import { isMemoryWay, type RememberedWay, type NameFrom, type Numbering } from '../addon/kaijuSearch.js';
 import { namedBy, type FlowTitle } from '../parsers/searchFlow.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -93,7 +93,7 @@ export function playedFrom(play: { show?: string; type: string; flow?: FlowTitle
 
 /** A Source failed for a play (#387): when Search memory's way found it, the show's way is forgotten. */
 export function failedFor(play: { show?: string } | undefined, source: { foundBy?: readonly string[] }): void {
-  if (play?.show && (source.foundBy ?? []).some(w => w.startsWith('memory:'))) forgetSearchWay(play.show, 'a Source it found failed');
+  if (play?.show && (source.foundBy ?? []).some(isMemoryWay)) forgetSearchWay(play.show, 'a Source it found failed');
 }
 
 load();

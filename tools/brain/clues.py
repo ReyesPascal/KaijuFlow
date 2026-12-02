@@ -492,8 +492,7 @@ def _stalled(evidence, release, gave_up):
         return NO, facts + [end, f'queued {took:.1f} s in all, {late:.1f} s after KaijuFlow gave up, with no fast-fail '
                                  "STAT retry or unverified straggler in its probe: slow for another reason"]
     return YES, facts + stall[:2] + [end, f'AltMount finished {late:.1f} s after KaijuFlow gave up (queued {took:.1f} s '
-                                          f'in all); its fast-fail STATs waited on the provider ({len(stall)} line'
-                                          f"{'s' if len(stall) != 1 else ''})"]
+                                          f'in all); its fast-fail STATs waited on the provider ({br.plural(len(stall), "line")})']
 
 
 @clue('altmount-import-stalled-on-stats', "Did AltMount's import of a Source KaijuFlow gave up on (its import_wait "
@@ -719,7 +718,7 @@ def check_passed_episode_not_in_pack(evidence, failure):
     if lacks:
         return NO, facts + [f"{_files(len(videos))}: {lacks}; a pack of other episodes, which the pass rule refuses since "
                             '#346, not one of its escapes']
-    return YES, facts + [f"none of the {len(videos)} video{'' if len(videos) == 1 else 's'} AltMount listed is read by its "
+    return YES, facts + [f"none of the {br.plural(len(videos), 'video')} AltMount listed is read by its "
                          f"matcher as {_ep(season, episode)}: {', '.join(videos)}"]
 
 
@@ -1262,7 +1261,7 @@ def posted_under_native_name(evidence, failure, search):
     shown = [f"{slug}: {h['title']} (category {', '.join(h['categories']) or 'not given'}; {_gb(h['size'])})"
              for slug, h in found[:HITS_SHOWN]]
     if found and not [s for s in unkept if s in {x for x, _ in found}]:
-        return YES, facts + [f"{len(found)} release name{'' if len(found) == 1 else 's'} of {label} posted under its "
+        return YES, facts + [f"{br.plural(len(found), 'release name')} of {label} posted under its "
                              "native name that the play's answers did not hold"] + shown
     if found:
         return CANT, facts + shown + [f"the play's answer from {s} was not kept, so it may hold them" for s in unkept[:3]]

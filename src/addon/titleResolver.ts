@@ -64,8 +64,31 @@ const LOOKUP_LIMIT_MS = 2000;
 
 /** Answers that came after their limit, kept for the title's next request (24 h, as the lookups' own caches). */
 const lateAnswers = new NodeCache({ stdTTL: 86400, useClones: false });
+/** One source's ask still running: its answer, and whether it came after its limit (kept then for the next request). */
+interface Running<T> { answer: Promise<T | undefined>; late: boolean }
 /** The asks still running, so a request that comes meanwhile joins one rather than asking again. */
-const running = new Map<string, { answer: Promise<unknown>; late: boolean }>();
+const running = new Map<string, Running<unknown>>();
+
+/** Start asking one source (`id` is `<source>:<key>`), kept in `running` until it answers; a failure is no answer, and
+ *  an answer that came late is kept for the title's next request. */
+function startAsk<T>(source: string, key: string, id: string, ask: () => Promise<T | null | undefined>): Running<T> {
+  const started: Running<T> = {
+    answer: ask().then(v => v ?? undefined, (error: Error) => {
+      console.warn(`⚠️  Title lookup: ${source} failed for ${key}: ${error?.message ?? error}`);
+      return undefined;
+    }),
+    late: false,
+  };
+  running.set(id, started);
+  void started.answer.then(v => {
+    running.delete(id);
+    if (started.late && v !== undefined) {
+      lateAnswers.set(id, v);
+      console.log(`⏱️  Title lookup: ${source} answered late for ${key}; kept for the title's next request`);
+    }
+  });
+  return started;
+}
 
 /** The sources of one title lookup that missed their limit (#382), and each one's answer: true when it brought facts. */
 interface Missed { sources: Set<string>; answers: Promise<boolean>[] }
@@ -82,26 +105,8 @@ async function askSource<T>(source: string, key: string, deadline: number, ask: 
     console.log(`⏱️  Title lookup: ${source}'s late answer for ${key} used`);
     return kept;
   }
-  let ask_ = running.get(id) as { answer: Promise<T | undefined>; late: boolean } | undefined;
-  if (!ask_) {
-    const entry: { answer: Promise<T | undefined>; late: boolean } = {
-      answer: ask().then(v => v ?? undefined, (error: Error) => {
-        console.warn(`⚠️  Title lookup: ${source} failed for ${key}: ${error?.message ?? error}`);
-        return undefined;
-      }),
-      late: false,
-    };
-    running.set(id, entry);
-    void entry.answer.then(v => {
-      running.delete(id);
-      if (entry.late && v !== undefined) {
-        lateAnswers.set(id, v);
-        console.log(`⏱️  Title lookup: ${source} answered late for ${key}; kept for the title's next request`);
-      }
-    });
-    ask_ = entry;
-  }
-  const entry = ask_;
+  // The ask already running for this source and key, joined; else a new one.
+  const entry = (running.get(id) as Running<T> | undefined) ?? startAsk(source, key, id, ask);
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise<undefined>(resolve => {
     timer = setTimeout(() => {
