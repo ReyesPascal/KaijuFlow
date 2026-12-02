@@ -31,7 +31,7 @@ import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { clearRegenerationGroups, addToRegenerationGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, type RegenerationCandidate } from '../play/index.js';
 import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
-import { kaijuSearch, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
+import { kaijuSearch, backupFields, type BackupFields, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
 import { deduplicateAndPreFilter, applyUserFilters } from './resultProcessor.js';
 import { flowTitleOf, markSources, type FlowTitle } from '../parsers/searchFlow.js';
 import { waysOf, releaseSourcesOf } from './kaijuSearch.js';
@@ -224,7 +224,7 @@ async function resolveTitleAndBuildSearchCtx(args: {
 
 /** What the list's `list` step line says of the list (#249, #301): cached or searched, how many Streams, the
  *  indexers it went out without, and whether Kaiju Search asked the backup indexers and why (#448). */
-type ListLine = { cache?: 'hit' | 'miss'; streams?: number; not_waited_for?: string[]; backup?: 'asked' | 'not needed'; backup_why?: string };
+type ListLine = { cache?: 'hit' | 'miss'; streams?: number; not_waited_for?: string[] } & Partial<BackupFields>;
 
 // Stream handler - called when user wants to watch something
 builder.defineStreamHandler(({ type, id }) => withStepRef(id, async () => {
@@ -533,7 +533,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     const backup = answer.backup;
     Object.assign(listLine, {
       cache: 'miss', streams: streams.length, ...(answer.notWaitedFor ? { not_waited_for: answer.notWaitedFor } : {}),
-      ...(backup ? { backup: backup.backup, ...(backup.backup === 'asked' ? { backup_why: backup.why } : {}) } : {}),
+      ...(backup ? backupFields(backup) : {}),
     });
     return { streams };
   } catch (error) {

@@ -12,7 +12,7 @@ import { trackQuery } from '../statsTracker.js';
 import { resolveExternalId } from '../idResolver.js';
 import { UsenetIndexer, type IndexerCaps } from '../types.js';
 import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, asking, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type NameFrom, type RememberedWay } from './kaijuSearch.js';
-import { withFlowTitle, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
+import { withFlowTitle, droppedBy, flowTitleOf, markSources, type FlowTitle } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
 import { absoluteOf, type AnimeNumbers } from '../anime/animeNumbering.js';
@@ -105,6 +105,10 @@ function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numb
  *  "limit reached", a timeout). Absent when no enabled indexer is a backup, or every one is: all are asked at once. */
 export type BackupAsked = { backup: 'not needed' } | { backup: 'asked'; why: 'no sure Source' | 'nothing found' | 'no answer' };
 
+/** A step line's fields saying whether the backups were asked (`backup`) and why (`backup_why`, only when asked). */
+export type BackupFields = { backup: BackupAsked['backup']; backup_why?: Extract<BackupAsked, { backup: 'asked' }>['why'] };
+export const backupFields = (b: BackupAsked): BackupFields => ({ backup: b.backup, ...(b.backup === 'asked' ? { backup_why: b.why } : {}) });
+
 export interface IndexerSearchOptions {
   onAnswer?: OnAnswer;
   /** Whether these Sources hold a sure one the list keeps (Kaiju Search's list deadline, #301); the backups are asked
@@ -113,6 +117,9 @@ export interface IndexerSearchOptions {
   /** Told once whether the backups were asked, as soon as it is known. */
   onBackup?: (asked: BackupAsked) => void;
 }
+
+/** Whether Search Flow marks one of these Sources sure: the test when no list rule is handed in (#301, #448). */
+const marksHoldSure = (sources: any[], title: FlowTitle) => markSources(sources, title).some(s => s.flow === 'sure');
 
 /**
  * Search KaijuFlow's own Newznab indexers. With backup indexers (#448), the others are asked first, every way; the
@@ -135,7 +142,7 @@ export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {
     if (backups.length === 0 || others.length === 0) {
       results = await askIndexers(ctx, enabled, asked, opts.onAnswer);
     } else {
-      const holdsSure = opts.holdsSure ?? ((sources: any[]) => markSources(sources, title).some(r => r.flow === 'sure'));
+      const holdsSure = opts.holdsSure ?? ((sources: any[]) => marksHoldSure(sources, title));
       const heard = new Set<string>();
       // The list went out with the others' answers (#301): a sure Source it keeps, so no backup is asked.
       const first = await askIndexers(ctx, others, asked, opts.onAnswer && ((soFar, waitingFor) => {
@@ -159,7 +166,7 @@ export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {
     }
     if (dev) {
       const said = backup as BackupAsked | undefined;
-      if (said) searchLog(ctx)({ backup: said.backup, ...(said.backup === 'asked' ? { backup_why: said.why } : {}), backups: backups.map(i => i.name) });
+      if (said) searchLog(ctx)({ ...backupFields(said), backups: backups.map(i => i.name) });
       logSearchLines(searchLog(ctx), asked, markSources(results, title), droppedBy());
     }
     return results;
@@ -199,7 +206,7 @@ export async function kaijuSearch(ctx: SearchContext, opts: { listed?: (releases
   const early = new Promise<{ soFar: any[]; notWaitedFor: string[] }>(resolve => { goOut = resolve; });
   let gone = false;
   let backup: BackupAsked | undefined;
-  const holdsSure = (soFar: any[]) => (opts.listed ? opts.listed(mergeReleases(mergeFound(soFar))) : markSources(soFar, title)).some(s => s.flow === 'sure');
+  const holdsSure = (soFar: any[]) => (opts.listed ? opts.listed(mergeReleases(mergeFound(soFar))).some(s => s.flow === 'sure') : marksHoldSure(soFar, title));
   const sources = indexerSearch(ctx, {
     holdsSure,
     onBackup: b => { backup = b; },
