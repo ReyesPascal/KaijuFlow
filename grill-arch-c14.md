@@ -51,6 +51,12 @@ Q1 order and home; Q2 candidate 1 changes no behaviour; Q3 the yearless film is 
 
 12. **No new word for what the Title lookup learned** (owner: "12A", after asking what the Title lookup's definition is now): it stays "the title's facts" or "what the Title lookup learned"; Mise en place was offered and not taken. The Title lookup keeps its name.
 
+## Round 2 (asked 2026-12-02)
+
+Found before asking: #448 is merged into `title-lookup-369` (bfb8ec7) with ADR 0014 and a GLOSSARY **Backup indexer** entry. ADR 0014 says only "a backup becomes one dash rule" when #428 builds pinches; answer 5 says which.
+
+Q13 a blind bake asks every ingredient of the main indexers only; Q14 ADR 0014 note and the Backup indexer entry say answer 5; Q15 which ticket carries which answer; Q16 the tickets and the PR.
+
 ## Open
 
-- Round 2: Q13 (a blind bake and the backups), Q14 (the tickets and notes that carry these answers).
+Round 2.
