@@ -371,3 +371,10 @@ With more than one question open, a bare "yes" or "no" is asked about before any
 
 - **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the lead took a "yes" as the answer to the other open question and posted owner confirmations on #338 and #323 the owner had not given.
 - **Enforced by:** no tool; by hand.
+
+### Research has one home
+
+Every research note, with its brief and its downloaded sources, is kept in the notes repo's `research/` folder and listed in that folder's index, never in the KaijuFlow repo or another notes folder.
+
+- **Why:** "Do you not have any of the research we did for the other stuff?"; "Let's make a S rule that all research is stored somewhere" (owner, 2026-12-01: research for recipes was about to redo Diagnosis research kept in another of four places).
+- **Enforced by:** by hand until #421 builds its check.
