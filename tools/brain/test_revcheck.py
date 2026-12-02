@@ -2,6 +2,8 @@
 
     python3 -I -m unittest discover -s tools/brain -p 'test_revcheck.py'
 """
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -25,13 +27,15 @@ def write(repo, name, lines):
 class RevcheckTest(unittest.TestCase):
     """An integration branch with ticket A merged, then ticket B's branch made from a tree older than A's merge."""
 
+    BASE = ['export const one = 1;', 'export const removedByA = 0;', 'export function legacyRemovedByA() { return 0; }']
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         r = self.repo = self.tmp.name
         git(r, 'init', '-q', '-b', 'main')
         git(r, 'config', 'user.email', 't@example.invalid')
         git(r, 'config', 'user.name', 't')
-        write(r, 'a.ts', ['export const one = 1;'])
+        write(r, 'a.ts', self.BASE)
         git(r, 'add', '.')
         git(r, 'commit', '-qm', 'base')
         git(r, 'checkout', '-qb', 'ticket-b')  # B starts here, before A's merge
@@ -74,6 +78,35 @@ class RevcheckTest(unittest.TestCase):
                              cwd=self.repo, capture_output=True, text=True)
         self.assertEqual(run.returncode, 1)
         self.assertIn('#326 a.ts', run.stdout)
+
+    def main(self, *argv):
+        """revcheck.main(argv) run from the repo, as the command line runs it: (exit code, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.chdir(self.repo), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = revcheck.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_lines_a_merge_brings_back_are_printed_under_their_ticket_and_file(self):
+        new = self.merge_b(self.BASE)  # B's squash from the old tree restores what A removed
+        code, out, _ = self.main(new + '^1', new, f'{self.merge_a}:326')
+        self.assertEqual(code, 1)
+        self.assertEqual(out, '#326 a.ts: 2 of its added lines removed, 2 of its removed lines back\n'
+                              '    back: export const removedByA = 0;\n'
+                              '    back: export function legacyRemovedByA() { return 0; }\n')
+
+    def test_help_prints_the_docstring(self):
+        for flag in ('--help', '-h'):
+            code, out, err = self.main(flag)
+            self.assertEqual((code, err), (0, ''), flag)
+            self.assertEqual(out, revcheck.__doc__.strip() + '\n', flag)
+
+    def test_an_unknown_flag_prints_one_usage_line(self):
+        new = self.merge_b(None)
+        code, out, err = self.main('--verbose', new + '^1', new, f'{self.merge_a}:326')
+        self.assertEqual((code, out), (2, ''))
+        self.assertEqual(err.count('\n'), 1, err)
+        self.assertIn('--verbose', err)
+        self.assertIn('usage: revcheck.py <before> <merge> <merge-sha:ticket>...', err)
 
 
 if __name__ == '__main__':

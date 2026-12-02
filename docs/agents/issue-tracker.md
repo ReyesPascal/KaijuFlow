@@ -2,26 +2,20 @@
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
-## `gh` quirks on this machine (gh 2.46)
+## `gh` on this machine
 
-`tools/brain/guard.py` (a project hook) refuses the failing calls and names the working one:
-
-- No `--parent` on `gh issue create`: create the issue, then `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<db id>`.
-- `gh issue view <n>` fails without `--json` and with `--comments` (Projects classic GraphQL error): `gh issue view <n> --json number,title,body,labels,comments`.
-- `gh pr checks` has no `--json`: a PR's CI is read by `tools/brain/prwatch.py <n>` (below).
-- `gh pr edit` fails: `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>`.
-- Sub-issue order and blocker links go through `gh api` (see **Blocking** and `tools/brain/frontier.py`).
+gh is GitHub's own build (2.106.0 since 2026-12-02, apt source `cli.github.com/packages`), not Ubuntu's 2.46: `gh issue view <n>` with or without `--json` or `--comments`, `gh pr checks --json`, `gh pr edit`, `gh issue create --parent` and `gh issue edit --add-blocked-by` all work. A PR's CI is read by `tools/brain/prwatch.py <n>` (below).
 
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Make an issue a sub-issue of a parent**: create the child, then `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below; no `--parent` on gh 2.46, see above). Without sub-issues, put `Part of #<parent>` at the top of the child body.
+- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...` (or `gh issue edit <child> --parent <parent>`). Without sub-issues, put `Part of #<parent>` at the top of the child body.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
-- **The rules for tickets, PRs and merging** are in `tools/brain/docs/rules.md`, their one home: [Ticket first, order in the tracker](../../tools/brain/docs/rules.md#ticket-first-order-in-the-tracker), [One home per rule](../../tools/brain/docs/rules.md#one-home-per-rule), [Check before claiming](../../tools/brain/docs/rules.md#check-before-claiming), [Every pushed PR is watched, and plan PRs merge on green](../../tools/brain/docs/rules.md#every-pushed-pr-is-watched-and-plan-prs-merge-on-green), [Close when done](../../tools/brain/docs/rules.md#close-when-done), [The gh calls that work here](../../tools/brain/docs/rules.md#the-gh-calls-that-work-here). The steps they take:
+- **The rules for tickets, PRs and merging** are in `tools/brain/docs/rules.md`, their one home: [Ticket first, order in the tracker](../../tools/brain/docs/rules.md#ticket-first-order-in-the-tracker), [One home per rule](../../tools/brain/docs/rules.md#one-home-per-rule), [Check before claiming](../../tools/brain/docs/rules.md#check-before-claiming), [Every pushed PR is watched, and plan PRs merge on green](../../tools/brain/docs/rules.md#every-pushed-pr-is-watched-and-plan-prs-merge-on-green), [Close when done](../../tools/brain/docs/rules.md#close-when-done). The steps they take:
 - **Order**: record an order as a blocked-by link (see **Blocking**); `tools/brain/frontier.py` lists tickets in map order.
 - **Watch a PR**: right after pushing, start `python3 -I tools/brain/prwatch.py <n>` with the shell's background mode, from a checkout of the PR's branch or with `--sha <pushed commit>`: it judges only that commit, since GitHub can show the old head for a few seconds after a push (#392). It prints one line at once and one line as soon as it knows (it polls every 5 s): `GREEN` once every check passed (ready to merge), `RED` with the failed checks as soon as one fails, or a gh error. Merge with `gh pr merge <n> --merge`.
 - **Close**: `gh issue close <n> --comment "..."`, the parent too when its last sub-issue closes.
@@ -35,9 +29,9 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
 
 - **Read a PR**: `gh pr view <number> --comments` and `gh pr diff <number>` for the diff.
-- **Edit a PR body**: the `gh api -X PATCH` call in the quirks above.
+- **Edit a PR body**: `gh pr edit <n> --body-file <file>`.
 - **List external PRs for triage**: `gh api --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | {number, title, author: .user.login, author_association, labels: [.labels[].name]}'`.
-- **Comment / label / close**: `gh pr comment`, `gh pr close`; labels via `gh issue edit <n> --add-label` (a PR is an issue; `gh pr edit` is refused here).
+- **Comment / label / close**: `gh pr comment`, `gh pr close`; labels via `gh pr edit <n> --add-label`.
 
 GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
 

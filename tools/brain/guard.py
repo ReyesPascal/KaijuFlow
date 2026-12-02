@@ -1,4 +1,4 @@
-"""The project's PreToolUse hook (#161): keeps secrets out of a session and stops `gh` calls that fail on this machine.
+"""The project's PreToolUse hook (#161): keeps secrets out of a session, stops a force push and CI read by commit.
 
 Claude Code runs it (`.claude/settings.json`, on Bash, Read and Grep) with the tool call as JSON on stdin (captured
 samples: `fixtures/2026-11-15-hook-payloads/`). It exits 2 with one sentence on stderr to refuse the call, 0 to allow it.
@@ -15,12 +15,17 @@ that folder), may be read, as the given path and with links resolved; the rest o
 Allowed: the brain tools (`tools/brain/*.py|sh`, `npm run check:brain`: runs, preflights, applying expected settings
 and `testbed.py read-settings`, the settings with secrets as ***) and every unrelated command. A command line is cut at
 `;`, `&&`, `||`, `|`, `$(` and backticks; each piece is judged alone, so a brain tool does not excuse a read chained
-after it.
+after it. A heredoc's body is judged line by line as commands only when it may run (a shell on its line: `bash`, `sh`,
+`ssh`, `eval`, `xargs`, ...; or a command not known to only store it); the body `cat`, `tee` or a `>` redirect stores or
+prints is skipped, and a script read by `python3 -`/`node -` is not judged as commands but still may not name the test
+folder (as `python3 -c` may not; retro of #394).
 Known limits (a guardrail against slips, not a sandbox): paths built at run time (`$(...)` output, globs over the
 folder's name, symlinks inside the repo), `pushd`/subshell `cd`s, another program's own working folder (`git -C`,
 `docker exec -w /config`).
-Also refused: a force push (`git push --force`, `-f`, `--force-with-lease`, a `+branch` refspec; retro of #323), and,
-with the call that works, `gh issue view <n>` without `--json` or with `--comments`, `gh pr checks --json`, `gh pr edit`, `gh issue create --parent` (gh 2.46).
+Also refused: a force push (`git push --force`, `-f`, `--force-with-lease`, a `+branch` refspec; retro of #323), and CI read by
+commit (`gh api .../actions/runs?head_sha=...`, `gh run list --commit`) with `prwatch.py` named, which reads the PR's
+check runs (retro of #394); `gh run view <id> --log` and a plain `gh run list` stay allowed. The `gh` calls it refused
+on gh 2.46 all work on gh 2.106.0 (2026-12-02, retro of #394), so it no longer refuses them.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_guard.py'
 """
@@ -49,10 +54,6 @@ FAILED_NZBS = ('altmount-kf', 'config', '.nzbs', 'failed')
 SETTINGS_HINT = ('use `python3 -I tools/brain/testbed.py read-settings [side]`, which prints every test copy\'s settings '
                  'with secrets as ***; runs and preflights go through tools/brain/brainrun.py')
 REFUSE_SECRET = f"That would show a test key file or a test copy's config (secrets): {SETTINGS_HINT}."
-GH_VIEW = 'gh issue view {n} --json number,title,body,labels,comments'
-GH_PR = 'gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>'
-GH_PARENT = ('create the issue without --parent, then `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues '
-             '-F sub_issue_id=<db id>`')
 
 
 def test_dirs():
@@ -126,7 +127,7 @@ def _reaches_test_folder(words, cwd):
         if word.startswith('-'):
             word = word.partition('=')[2]  # --file=<path>
         elif re.fullmatch(r'/+', word) and command not in SEARCH:
-            continue  # `cut -d /`, `a / b` or a `//` comment line in a heredoc (each heredoc line is judged as a command)
+            continue  # `cut -d /`, `a / b` or a `//` comment line in a heredoc that goes to a shell (judged as commands)
         if not word:
             continue
         place = _place(_resolve(word, cwd), command in OPEN_FOLDER)
@@ -140,25 +141,19 @@ def _reads_in_container(words, segment):
             and bool(CONTAINER_SECRET.search(segment)))
 
 
-def _gh(words):
-    if len(words) < 3 or words[0] != 'gh':
-        return None
-    rest = words[1:]
-    if rest[:2] == ['issue', 'view'] and any(t in ('--comments', '-c') for t in rest):
-        number = next((t for t in rest[2:] if re.fullmatch(r'\d+', t)), '<n>')
-        return f'`gh issue view --comments` fails here (Projects classic GraphQL error); use `{GH_VIEW.format(n=number)}`.'
-    if rest[:2] == ['issue', 'view'] and not any(t in ('--json', '--web', '-w') or t.startswith('--json=') for t in rest):
-        number = next((t for t in rest[2:] if re.fullmatch(r'\d+', t)), '<n>')
-        return f'`gh issue view` without `--json` fails here (Projects classic GraphQL error); use `{GH_VIEW.format(n=number)}`.'
-    if rest[:2] == ['pr', 'checks'] and any(t == '--json' or t.startswith('--json=') for t in rest):
-        number = next((t for t in rest[2:] if re.fullmatch(r'\d+', t)), '<n>')
-        return (f'gh 2.46 has no `gh pr checks --json`, so a watch built on it never fires; use '
-                f'`python3 -I tools/brain/prwatch.py {number}` in the background (one line when the PR is ready to merge).')
-    if rest[:2] == ['pr', 'edit']:
-        return f'`gh pr edit` fails here (Projects classic GraphQL error); use `{GH_PR}`.'
-    if rest[:2] == ['issue', 'create'] and any(t == '--parent' or t.startswith('--parent=') for t in rest):
-        return f'gh 2.46 has no `--parent`; {GH_PARENT}.'
-    return None
+REFUSE_CI_BY_COMMIT = ('CI state is read with `python3 -I tools/brain/prwatch.py <n> [--sha <commit>]`, which reads the PR\'s '
+                       'check runs: on 2026-12-02, in a GitHub outage, the Actions runs for a commit showed 0 runs while the '
+                       'checks had passed (retro of #394). A run\'s log: `gh run view <id> --log`.')
+
+
+def _ci_by_commit(words):
+    """`gh api .../actions/runs` filtered by `head_sha`, or `gh run list --commit|-c`: CI read by commit, not by the PR."""
+    if words[:1] != ['gh']:
+        return False
+    if words[1:3] == ['run', 'list']:
+        return any(w in ('--commit', '-c') or w.startswith(('--commit=', '-c=')) for w in words[3:])
+    return (words[1:2] == ['api'] and any(re.search(r'/actions/runs/?(?:\?|$)', w) for w in words[2:])
+            and any(re.search(r'(?:^|[?&])head_sha=', w) for w in words[2:]))
 
 
 REFUSE_FORCE_PUSH = ('A force push rewrites a branch the lead may already have fetched (retro of #323); bring the branch up to date '
@@ -182,16 +177,67 @@ def _force_push(words):
     return False
 
 
+HEREDOC = re.compile(r'(?<!<)<<(-?)\s*([\'"]?)([\w.-]+)\2')
+SHELLS = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'ssh', 'eval', 'xargs', 'source', 'exec'}  # a heredoc they read runs
+DATA = {'cat', 'tee'}  # a heredoc they read is stored or printed
+SCRIPTS = {'python', 'python3', 'node'}  # with `-`, a heredoc they read is a script
+
+
+def _heredoc_kind(line, segment):
+    """How a heredoc opened in `segment` of `line` is judged: 'judge' (its body goes to a shell, or to a command not known
+    to only store or print it: each line judged as a command), 'data' (stored or printed: skipped) or 'script' (a
+    program on stdin: not judged as commands, but a test-folder path it names is refused, as with `python3 -c`)."""
+    if any(os.path.basename(w) in SHELLS for s in CUT.split(line) for w in _words(s)):
+        return 'judge'
+    words = _words(segment)
+    if words[:1] == ['sudo']:
+        words = words[1:]
+        while words[:1] and words[0].startswith('-'):
+            words = words[1:]
+    command = os.path.basename(words[0]) if words else ''
+    if command in SCRIPTS and '-' in words:
+        return 'script'
+    if command in DATA or any(re.match(r'1?>>?(?!&)', w) for w in words):
+        return 'data'
+    return 'judge'
+
+
+def _split_heredocs(lines):
+    """(the lines judged as commands, the script bodies): a stored or printed heredoc body is left out (retro of #394)."""
+    judged, scripts, i = [], [], 0
+    while i < len(lines):
+        line = lines[i]
+        judged.append(line)
+        i += 1
+        for segment in CUT.split(line):
+            for m in HEREDOC.finditer(segment):
+                body = []
+                while i < len(lines) and (lines[i].lstrip('\t') if m.group(1) else lines[i]) != m.group(3):
+                    body.append(lines[i])
+                    i += 1
+                i += 1  # the delimiter
+                kind = _heredoc_kind(line, segment)
+                if kind == 'judge':
+                    inner, inner_scripts = _split_heredocs(body)
+                    judged += inner
+                    scripts += inner_scripts
+                elif kind == 'script':
+                    scripts.append('\n'.join(body))
+    return judged, scripts
+
+
 def check_command(command, cwd):
-    for segment in (s.strip() for s in CUT.split(command)):
+    judged, scripts = _split_heredocs(command.split('\n'))
+    if any(_names_test_folder(script, '') for script in scripts):
+        return REFUSE_SECRET
+    for segment in (s.strip() for s in CUT.split('\n'.join(judged))):
         if not segment:
             continue
         words = _words(segment)
-        hit = _gh(words)
-        if hit:
-            return hit
         if _force_push(words):
             return REFUSE_FORCE_PUSH
+        if _ci_by_commit(words):
+            return REFUSE_CI_BY_COMMIT
         if BRAIN_TOOL.match(segment):
             continue
         if (_names_test_folder(segment, words[0] if words else '') or _reaches_test_folder(words, cwd)

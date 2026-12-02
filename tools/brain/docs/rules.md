@@ -314,10 +314,10 @@ Before a behaviour change goes into a ticket or to the owner, it is checked in t
 
 ### Every pushed PR is watched, and plan PRs merge on green
 
-Right after a push `prwatch.py <n>` runs in the background on the pushed commit (`--sha <commit>`, or run from a checkout of the PR's branch, #392), and on GREEN a PR the plan names is merged at once (`gh pr merge <n> --merge`) and the owner told in one line, on RED fixed or reported.
+CI state is read with `prwatch.py`: right after a push `prwatch.py <n>` runs in the background on the pushed commit (`--sha <commit>`, or run from a checkout of the PR's branch, #392), and on GREEN a PR the plan names is merged at once (`gh pr merge <n> --merge`) and the owner told in one line, on RED fixed or reported.
 
-- **Why:** "make sure it knows when things are ready to merge i had to ask" (owner, 2026-11-23); "dont even wait for me to say go to merge just do it if green and part of plan" (owner, 2026-11-20).
-- **Enforced by:** `prwatch.py` (`test_prwatch.py`).
+- **Why:** "make sure it knows when things are ready to merge i had to ask" (owner, 2026-11-23); "dont even wait for me to say go to merge just do it if green and part of plan" (owner, 2026-11-20); on 2026-12-02, in a GitHub outage, `gh api .../actions/runs?head_sha=...` showed 0 runs while the PR's check runs had passed, and PR #394 was closed and reopened for nothing (retro of #394).
+- **Enforced by:** `prwatch.py` (`test_prwatch.py`); the guard refuses CI read by commit (`test_guard.py`, `CiStateTest`).
 
 ### Merging into an integration branch
 
@@ -332,13 +332,6 @@ A ticket is closed in the session its work is done, with a done comment, and a p
 
 - **Why:** written in issue-tracker.md without its incident; an open ticket whose work is done stays on the frontier (`frontier.py`).
 - **Enforced by:** by hand (a PR's closing keywords).
-
-### The gh calls that work here
-
-On gh 2.46 `gh issue view` takes `--json` (never `--comments`), PR checks are read with `prwatch.py`, a PR body is edited with `gh api -X PATCH`, and sub-issues and blockers are set with `gh api`.
-
-- **Why:** those calls fail here, and a session called one although the doc warned against it (#161, the 2026-11-15 retro).
-- **Enforced by:** `guard._gh` (`test_guard.py`).
 
 ## Secrets and the guard
 
@@ -412,7 +405,7 @@ Every research note, with its brief and its downloaded sources, is kept in the n
 A grilling's answers file (`grill-*.md`) is kept in the notes repo (`~/kaijuflow-notes/`), never in the KaijuFlow repo.
 
 - **Why:** "Yes" (owner, 2026-12-02, item 5 of the retro of #394: four grilling files at the repo root rode on `title-lookup-369` to one merge from main, and fix-up 3 moved them to the notes repo).
-- **Enforced by:** by hand until #480 builds its check.
+- **Enforced by:** `grillcheck.py` (`test_grill_check.py`, in `npm run check:brain`; #480).
 
 ### Finished agents' panes close at the handoff
 
