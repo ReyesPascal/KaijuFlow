@@ -48,6 +48,42 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(len(steps), 10)
         self.assertEqual(steps[0]['step'], 'indexer_page')
 
+    def test_a_step_line_docker_split_is_read_whole(self):
+        # #419: the before run's NinjaCentral name:main line (16,851 characters), split by `docker logs --timestamps` at
+        # 16 KiB with Docker's timestamp inside the JSON (fixtures/2026-12-01-split-step-line)
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-01-split-step-line',
+                            'kaijuflow-test.log')
+        with open(path) as f:
+            steps = br.parse_step_lines(f.read())
+        self.assertEqual([(s['step'], s['source'], s['way'], len(s['results'])) for s in steps],
+                         [('search', 'NinjaCentral', 'name:main', 122)])
+        self.assertNotIn('13:38:06.573201074Z', json.dumps(steps))  # Docker's timestamp is gone from the result it split
+
+    def test_a_step_line_with_a_next_line_character_in_a_name_is_read_whole(self):
+        # #419: the before run's DrunkenSlug `name` line for Solo Leveling S02E03, a release name double-encoded with
+        # U+0085 (next line) in it; str.splitlines() cut the line there (fixtures/2026-12-01-split-step-line)
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-01-split-step-line',
+                            'next-line-character.log')
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+        self.assertIn('\x85', text)
+        steps, unread = br.read_step_lines(text)
+        self.assertEqual([(s['step'], s['source'], s['way'], len(s['results'])) for s in steps],
+                         [('search', 'DrunkenSlug', 'name', 103)])
+        self.assertEqual(unread, 0)
+
+    def test_a_step_line_split_twice_is_read_whole_and_one_that_cannot_be_is_counted(self):
+        body = json.dumps({'step': 'search', 'ref': 'tt1', 'results': [{'release': 'R' * 40, 'why': 'x'}] * 600})
+        cut = '\n'.join(body[i:i + 16384] for i in range(0, len(body), 16384)).split('\n')
+        self.assertEqual(len(cut), 3)
+        split = '2026-12-01T13:38:06.573201074Z [KF-STEP] ' + '2026-12-01T13:38:06.573201074Z '.join(cut)
+        text = '\n'.join([split, '2026-12-01T13:38:07.000000000Z [KF-STEP] {"step":"played"',
+                          '2026-12-01T13:38:08.000000000Z [KF-STEP] {"step":"list"}'])
+        steps, unread = br.read_step_lines(text)
+        self.assertEqual([(s['step'], len(s.get('results', []))) for s in steps], [('search', 600), ('list', 0)])
+        self.assertEqual(unread, 1)
+        self.assertEqual(br.parse_step_lines(text), steps)
+
     def test_altmount_imports(self):
         imps = br.altmount_imports(AM_LOG)
         self.assertEqual([i['ok'] for i in imps], [True, False])

@@ -42,12 +42,16 @@ _Avoid_: tile, source (when you mean the link)
 A separate service that takes one Source, prepares it, and serves its video file to the player. AltMount is KaijuFlow's only Backend.
 _Avoid_: streamer, engine, provider (providers are Usenet servers)
 
+**Play**:
+One press, of the Play entry or of a list entry, from the press until its video arrives or it fails. Its **start** is the moment the video arrives.
+_Avoid_: playback, stream (a Stream is the link)
+
 **Play route**:
 KaijuFlow's address a Stream's play link points at (`/play/stream/...`, and `/play/v` for the video bytes): it hands the Source to the Backend and delivers the video. Named after the play since #200; before that it carried NzbDAV's name.
 _Avoid_: nzbdav route, stream proxy (unqualified)
 
 **Delivery**:
-How a Play route gets the video to the player: through KaijuFlow's own buffer, by a redirect to its video route `/play/v` (the inline path, used only with the fallback off, went with #332). There is one way and no setting (#334: `pipe` and `direct`, the `playDeliveryMethod` setting and both buffer sizes were deleted); KaijuFlow always plays through the Backend. The UI never names it.
+How a Play route gets the video to the player: through KaijuFlow's own buffer, by a redirect to its video route `/play/v` (the inline path, used only with Regeneration off, went with #332). There is one way and no setting (#334: `pipe` and `direct`, the `playDeliveryMethod` setting and both buffer sizes were deleted); KaijuFlow always plays through the Backend. The UI never names it.
 _Avoid_: delivery method, streaming method, streaming mode, proxy (as a choice)
 
 **Parity**:
@@ -87,6 +91,10 @@ _Avoid_: Best entry, Best (its old name: it read as "highest quality" when it me
 **Walk**:
 One play's progress down a list: grabbing and checking Sources a few at a time from the top until one is healthy, the list runs out, or the walk stops. A failed grab is replaced once. Why it failed decides what follows (ADR 0004): an indexer that refuses a grab (a limit, an outage, refused credentials) is skipped for the rest of the walk, while a Source the indexer says is gone is a bad Source and the walk moves on. A walk stops after 30 grabs and ends as if the list had run out, so a list of gone Sources can't be walked to its end. A walk ends when any player asks for another title's list: its unfinished grabs and checks stop, unless a press is still waiting on it for its video, and a video already playing goes on. While a slower indexer is still to answer after the list went out (#301), the walk takes its Sources as they come: it does not run out before they do, and it plays no maybe while a sure Source may still come. A Head start begins a walk; a press of Play joins it, and walks on its own only when there is none (On Click, or the Head start was stopped), so the 30 grabs are one walk's whether it began before or at the press. A clicked list entry that fails walks on down the list as a walk too (#255): one Source at a time from the entry, with the same grabs, the same skip of a refusing indexer and its own 30 grabs, kept across the self-redirects of its play. A player is always waiting on it for its video, so another title's list does not stop it. A Source that needs no grab (one the Backend already holds, or remembered ready) is never held back by a walk's limits.
 _Avoid_: pool loop, fallback walk, search (search finds the list; the walk checks it)
+
+**Regeneration**:
+A play coming back on another Source after an import failed (the played entry's own, or with Play a checked Source that AltMount refused), instead of ending. A Source skipped because its check failed costs no import, so skipping it is no Regeneration. A play that regenerated is counted as played, with its extra seconds in its title to video. It was called the fallback, after upstream's name for it, until 2026-12-01: a rename only.
+_Avoid_: fallback, upstream's name for it, UF
 
 **Play context**:
 What a play of a list is for: the title's type, season, episode, aired date and episodes in season, and Play's session for it. Made once when the list is built and kept with the list, so a Head start, a press of Play and a played list entry all look for the same episode; a daily show's episode is found by its aired date whichever of them plays it (#246). It says what is wanted, not how the caches remember it.
@@ -139,11 +147,11 @@ Every title played once, cold or warm, on every side of a pass. A timed run play
 _Avoid_: iteration, lap
 
 **Top pick**:
-The first Source in a side's list for a title. Two top picks are the same Source when their sizes match. A round plays the first entry of a side's list: the top pick, or on KaijuFlow's list (since #190) the Play entry above it, which plays the first Healthy Source. Video that arrives only after an import failed (the played entry's own, or with Play a checked Source that AltMount refused) is a **fallback**: counted as played, with its extra seconds in its title to video. A Source Play skips because its check failed costs no import, so it is no fallback.
+The first Source in a side's list for a title. Two top picks are the same Source when their sizes match. A round plays the first entry of a side's list: the top pick, or on KaijuFlow's list (since #190) the Play entry above it, which plays the first Healthy Source. Video that arrives only after an import failed (the played entry's own, or with Play a checked Source that AltMount refused) is a play that regenerated (Regeneration).
 _Avoid_: first result, winner
 
 **Fail**:
-A play that gives no video: the viewer presses Play and gets an error, the failure video or a refusal. A video of the wrong title or episode is a fail too, and in a full check so is video that freezes or breaks on a skip while it is watched. Video after a fallback is played, not a fail, and so is slow video (a slow play). Speed never makes up for a fail; fails come first, then fast. Fails are counted as plays, and a count names the titles too ("2 titles failed · 4 of 40 plays"); the rule is in `tools/brain/docs/rules.md` ("What is a fail"; a check passes on zero fails, "The verdict and the report").
+A play that gives no video: the viewer presses Play and gets an error, the failure video or a refusal. A video of the wrong title or episode is a fail too, and in a full check so is video that freezes or breaks on a skip while it is watched. Video after a Regeneration is played, not a fail, and so is slow video (a slow play). Speed never makes up for a fail; fails come first, then fast. Fails are counted as plays, and a count names the titles too ("2 titles failed · 4 of 40 plays"); the rule is in `tools/brain/docs/rules.md` ("What is a fail"; a check passes on zero fails, "The verdict and the report").
 _Avoid_: miss (a check miss is a Source the health check passed that the Backend then refused, counted apart), error
 
 **Nothing to play**:
@@ -151,7 +159,7 @@ A title for which no indexer KaijuFlow asks has a Source the Backend can stream,
 _Avoid_: no results (search may have found Sources that are all dead), fail (when nothing could play)
 
 **Real-use check**:
-A check that plays the way a viewer watches: new titles each time, the live indexers, one cold play per title (fallbacks allowed), watched for a while after the video starts, with browsing, searching and changing one's mind between plays. It is the main measure of KaijuFlow; it is judged on its totals, never title by title.
+A check that plays the way a viewer watches: new titles each time, the live indexers, one cold play per title (Regeneration allowed), watched for a while after the video starts, with browsing, searching and changing one's mind between plays. It is the main measure of KaijuFlow; it is judged on its totals, never title by title.
 _Avoid_: speed test, tuning test (both replay a Recording), soak test
 
 **Quick check**:
@@ -167,8 +175,8 @@ Playing one failed title again, live, after a fix, to prove the fix: a single ti
 _Avoid_: rerun, tuning test
 
 **Check miss**:
-A Source the health check passed that the Backend then refused, or whose video froze: the check was wrong even when a fallback saved the play. It is counted apart, and each one becomes a ticket. The rule is in `tools/brain/docs/rules.md` ("What is reported but is not a fail").
-_Avoid_: fail (when a fallback played), false positive
+A Source the health check passed that the Backend then refused, or whose video froze: the check was wrong even when Regeneration saved the play. It is counted apart, and each one becomes a ticket. The rule is in `tools/brain/docs/rules.md` ("What is reported but is not a fail").
+_Avoid_: fail (when the play regenerated), false positive
 
 **Slow play**:
 A play whose video arrives, but more than 60 s after the press, when a viewer would have given up. It is not a fail; it is counted and named apart, as the plays to speed up. The rule is in `tools/brain/docs/rules.md` ("What is reported but is not a fail").
@@ -275,6 +283,62 @@ _Avoid_: aliases, alt titles
 **Search memory**:
 What KaijuFlow remembers of how a show's played Sources were found, the other name and the numbering (in its season, counted straight through, or in an anime's own cour), so the show's next episode always asks that way and tries what it finds first: its finds are sure unless their name says another season or episode. One miss (that way was asked and answered and found nothing, or its Source failed) forgets it; an indexer that did not answer is no miss.
 _Avoid_: name cache, preferred alias
+
+**Way**:
+One way Kaiju Search asks an indexer for a title: by one of its IDs, or by one of its names (the main name or an other name, with its episode numbering), named as its found-by names it (`id:imdb`, `name:main`, `name:anilist "Kimi no Na wa."`). A way costs the searches it spends from the indexer's daily limit.
+_Avoid_: method, search type, query (one way may send several queries)
+
+**Soup**:
+A kind of title that one recipe is for, such as an anime series, an anime film, a foreign film or a daily show.
+_Avoid_: title kind, category
+
+**Recipe**:
+The ways Kaiju Search asks for a soup, in dashes: the first dash always, each later dash only when the dashes before it fell short.
+_Avoid_: search plan, playbook
+
+**Dash**:
+One step of a recipe: the ways asked together.
+_Avoid_: round, stage, course
+
+**Glazed**:
+Said of a sure Source of the wrong title that a way brought into a list, as the name search brought *Call Me by Your Name* in for *Your Name.*; it counts against the recipe that asked that way.
+_Avoid_: spoiled, harm
+
+**Hollywood**:
+The judge of recipes: the tool that tries them on stored indexer answers and shows what each would have found, cost and glazed, without one search.
+_Avoid_: taste test, replay (the retired Recording replay)
+
+**Championed**:
+Said of a soup's recipe once checks stop beating it; a championed recipe goes in the Cookbook and is what the release asks by.
+_Avoid_: solved (a Case log's word)
+
+**Cookbook**:
+The championed recipes, one per soup.
+_Avoid_: search book, recipe book
+
+**Bake-off**:
+A soup's test: six cooks each make a recipe for the soup, and Hollywood scores every recipe against the champion on titles of that soup played while asking every way; a recipe that wins is championed.
+_Avoid_: re-test, tournament
+
+**Challenge**:
+One batch of a Bake-off: the cooks hand in their recipes for the soup, then new titles of it are played asking every way, and Hollywood scores the recipes on those titles only.
+_Avoid_: round, course, heat
+
+**Star Baker**:
+A recipe that beat the champion in a Bake-off by finding more: at least five wins, no loss, and no more searches or glazed Sources than the champion. It is championed ahead of a cheaper one.
+_Avoid_: better recipe, winner
+
+**Money Maker**:
+A recipe that beat the champion in a Bake-off by costing less: no loss in at least thirty titles, at least a fifth fewer searches, and no more glazed Sources than the champion.
+_Avoid_: cheaper recipe, Maker
+
+**Soggy Bottom**:
+A recipe that is neither a Star Baker nor a Money Maker in a Bake-off; the champion stays ahead of it.
+_Avoid_: loser, failed recipe
+
+**Cook**:
+One of the six named agents (Jasmine, Rahul, Janusz, Reno, Reyes, Casper) that make a recipe for a soup in a Bake-off: it looks into the soup's record, tries recipes in Hollywood, and keeps a memory of its past trials and errors so it cooks better next time.
+_Avoid_: chef, solver
 
 **Search Flow**:
 What Kaiju Search does with each result: the loose rule (the inherited name match) decides what stays, and nothing the strict rule passes is dropped (#282); the strict rule (the right title: its name not the end of a longer name, #417, and only seen tags between the name and the year or episode) only sorts, never removes, into **sure** (passes strict) and **maybe** (loose only); **extra proof** makes a maybe sure (#286): the ID search returned it too, the video file name inside its NZB fits (read when the Play-time check fetches it), its own runtime fits the title's or its size is a sure Source's, it fits another TMDB/TVDB name of the title, an anime episode's number follows its name (counted straight through by TVDB, not one counted from the seasons before, or its own cour's under the cour's name: "One Piece - 1071", #384), or Search memory's way found it (#387). No proof makes sure a name that says another year, season or episode (anywhere in it, after a fansub's number too). Play tries sure Sources first. A maybe that played the right title offers its **odd word** (the one word that kept the strict rule from passing it) as a new allowed word, with that release as proof.

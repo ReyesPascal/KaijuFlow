@@ -24,19 +24,19 @@ const shown = (r: { title: string; sources: { indexerName: string; size: number 
   `${r.title} ${r.sources.map(s => `${s.indexerName}:${s.size}`).join(' ')}`;
 
 test('NinjaCentral answers fast with a sure Source: the search answers at its time, and DrunkenSlug\'s Sources come later, merged into their Releases', async () => {
-  await twoIndexers(ninja(), slug(), SLOW_MS);
-  const t0 = Date.now();
+  // #354: DrunkenSlug is held until released, so "answered at NinjaCentral's time" is an order, not a time.
+  const drunkenSlug = await twoIndexers(ninja(), slug(), Infinity);
   const answer = await quiet(() => kaijuSearch(girlfriends));
-  const ms = Date.now() - t0;
 
-  assert.ok(ms < SLOW_MS - 500, `answered at NinjaCentral's time, not DrunkenSlug's (${ms} ms)`);
+  assert.equal(drunkenSlug.answered(), false, 'answered at NinjaCentral\'s time: DrunkenSlug had not answered yet');
   assert.ok(answer.indexer.length > 0);
   assert.deepEqual([...new Set(answer.indexer.flatMap(r => r.sources.map((s: { indexerName: string }) => s.indexerName)))], ['NinjaCentral']);
   assert.ok(answer.late, 'the slower indexer\'s answer is still to come');
   assert.deepEqual(answer.notWaitedFor, ['DrunkenSlug'], 'the list went out without DrunkenSlug');
 
+  drunkenSlug.release();
   const late = await quiet(() => answer.late!);
-  assert.ok(Date.now() - t0 >= SLOW_MS, 'the late answer holds DrunkenSlug\'s');
+  assert.ok(drunkenSlug.answered(), 'the late answer holds DrunkenSlug\'s');
   const mine = late.indexer.filter(r => r.title === SQUALOR || r.title === REGRET).map(shown);
   assert.deepEqual(mine.sort(), [
     `${SQUALOR} NinjaCentral:193428257 DrunkenSlug:193428257`,
@@ -50,12 +50,10 @@ test('NinjaCentral answers fast with a sure Source: the search answers at its ti
 test('NinjaCentral answers fast with only a maybe: the search waits for DrunkenSlug and answers with both', async () => {
   const GB = 1_000_000_000;
   const MAYBE = 'Girlfriends.Uncut.S04E04.720p.HDTV.x264-AAA'; // the loose rule keeps it, the strict one does not
-  await twoIndexers(rss([item(MAYBE, 'nc-1', 2 * GB)]), slug(), SLOW_MS);
-  const t0 = Date.now();
+  const drunkenSlug = await twoIndexers(rss([item(MAYBE, 'nc-1', 2 * GB)]), slug(), SLOW_MS);
   const answer = await quiet(() => kaijuSearch(girlfriends));
-  const ms = Date.now() - t0;
 
-  assert.ok(ms >= SLOW_MS, `waited for DrunkenSlug (${ms} ms)`);
+  assert.ok(drunkenSlug.answered(), 'waited for DrunkenSlug: it had answered when the search did');
   assert.equal(answer.late, undefined, 'nothing is left to come');
   assert.equal(answer.notWaitedFor, undefined);
   assert.ok(answer.indexer.some(r => r.title === MAYBE), 'NinjaCentral\'s maybe is listed');

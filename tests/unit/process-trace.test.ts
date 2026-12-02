@@ -6,7 +6,12 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { startProcessTrace } from '../../src/utils/processTrace.ts';
 
-const busy = (ms: number) => { const end = Date.now() + ms; while (Date.now() < end) { /* hold the loop */ } };
+// Hold the loop until the process has used `ms` of CPU (#354): a loop timed by the wall clock gets less CPU than its
+// time when other processes share the cores, and the trace measures CPU.
+const busy = (ms: number) => {
+  const from = process.cpuUsage();
+  for (let used = 0; used < ms * 1000; used = (u => u.user + u.system)(process.cpuUsage(from))) { /* hold the loop */ }
+};
 
 test('a trace around work that holds the loop shows its CPU, the loop delay and a busy loop', async () => {
   const end = startProcessTrace();

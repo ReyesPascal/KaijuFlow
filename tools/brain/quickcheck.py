@@ -23,6 +23,8 @@ import fixing  # noqa: E402
 import fullcheck  # noqa: E402  (it imports this module too; each uses the other only in its functions)
 import peaks  # noqa: E402
 import pool  # noqa: E402
+import searches  # noqa: E402
+import searchrecord  # noqa: E402
 import testbed  # noqa: E402
 
 QUICK_KINDS = {'popular-film': 2, 'rare-film': 1, 'popular-episode': 1, 'rare-episode': 1}  # the 5 titles' kinds (draw.KINDS)
@@ -602,12 +604,20 @@ def no_search_lines(visits):
 
 
 def way_lines(check, outcomes):
-    """The report's table of way_rows, or why it is not known (no_search_lines)."""
+    """The report's table of way_rows, or why it is not known (no_search_lines), and unread_line."""
     rows = way_rows(check, outcomes)
     if not rows:
-        return [f'Not known ({no_search_lines(judged(check))}).']
+        return [f'Not known ({no_search_lines(judged(check))}).'] + unread_line(check)
     out = ['| ' + ' | '.join(WAY_HEADS) + ' |', '|' + '---|' * len(WAY_HEADS)]
-    return out + [f"| {r['way']} | {r['found']} | {r['only_it']} |" for r in rows]
+    return out + [f"| {r['way']} | {r['found']} | {r['only_it']} |" for r in rows] + unread_line(check)
+
+
+def unread_line(check):
+    """The report's warning that found-by misses what some step lines said (#419): KaijuFlow's step lines in the judged
+    visits that could not be read (`unread_steps`, brainreport.read_step_lines), as a paragraph of its own; [] when
+    every one was read (or a check from before #419, which did not count them)."""
+    n = sum(v.get('unread_steps') or 0 for v in judged(check))
+    return ['', f"found-by incomplete: {br.plural(n, 'step line')} could not be read."] if n else []
 
 
 def requests_by_indexer(requests):
@@ -688,9 +698,9 @@ def indexer_cells(row):
 
 
 def indexer_lines(check, outcomes):
-    """The report's table of indexer_rows."""
+    """The report's table of indexer_rows, and unread_line."""
     out = ['| ' + ' | '.join(INDEXER_HEADS) + ' |', '|' + '---|' * len(INDEXER_HEADS)]
-    return out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)]
+    return out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)] + unread_line(check)
 
 
 def requests_of(run_dir):
@@ -848,7 +858,8 @@ def render_report(check, outcomes):
                   'numbers it.', '']
     if verdict(check, outcomes) is None and not outcomes:
         if check.get('kind') == drill.KIND:
-            lines += drill.report_lines(check.get('drill'), check.get('drill_error'))
+            lines += drill.report_lines(check.get('drill'), check.get('drill_error')) + ['']
+        lines += searchrecord.report_lines(check)
         return '\n'.join(lines) + '\n'
     fails = [o for o in outcomes if o['outcome'] == FAIL]
     if fails:
@@ -878,10 +889,12 @@ def render_report(check, outcomes):
     lines += ['', '## Indexers', ''] + indexer_lines(check, outcomes)
     lines += ['', '## Found by', ''] + way_lines(check, outcomes)
     lines += [''] + peaks.report_lines(peaks.check_peaks(check))
+    lines += [''] + searchrecord.report_lines(check)
     lines += ['', '## Allowed words offered', ''] + (allowed_word_lines(outcomes) or ['None.'])
     lines += [''] + diagnosis.report_section(check.get('diagnosis'), check.get('diagnosis_error'))
     if check.get('kind') == drill.KIND:
         lines += [''] + drill.report_lines(check.get('drill'), check.get('drill_error'))
+    lines += [''] + searches.report_lines(check)  # each title's sure Sources and queries (#420)
     tickets = ticket_texts(check, outcomes)
     if tickets:
         lines += ['', '## Tickets to file', '']

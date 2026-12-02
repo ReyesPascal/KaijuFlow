@@ -346,10 +346,10 @@ A session starts with the steps of [resume.md](../../../docs/agents/resume.md) a
 
 ### The handoff note holds state only
 
-`~/kaijuflow-notes/NEXT_SESSION.md` is the one state note, replaced not appended, holding only the current state (no rules, no issue lists), and pushed straight to the notes repo's `main` after every check and merge, stopped checks too.
+`~/kaijuflow-notes/NEXT_SESSION.md` is the one state note, replaced not appended, holding only the current state (no rules) and pushed straight to the notes repo's `main` after every check and merge, stopped checks too, and every session that leads a spec or a side job keeps its own lines there until its work is complete (what is left issue by issue, where each piece is saved by branch and sha, progress file or patch, and the exact resume steps), committing and pushing all its work, or saving it as a patch in the notes repo, before a pause or a closed pane.
 
-- **Why:** #117; a note pushed after every merge lets a stopped session resume (#279); rules kept in the note went stale beside this file (spec #298 story 45).
-- **Enforced by:** `unreported.py` (checks the note misses); `kf-next` refuses a note not pushed.
+- **Why:** "save everything I need to save to resume everything in the handoff note for each new session until they done"; "YES SRULE UNTIL THEY COMPLETE" (owner, 2026-12-02: a pause until the allowance reset found a fix commit never pushed (#416) and a builder's edits uncommitted (#354)). Earlier: #117; a note pushed after every merge lets a stopped session resume (#279); rules kept in the note went stale beside this file (spec #298 story 45).
+- **Enforced by:** `unreported.py` (checks the note misses); `kf-next` refuses a note not pushed; each session's lines and saved work by hand.
 
 ### Fresh sessions at stopping points
 
@@ -371,3 +371,10 @@ With more than one question open, a bare "yes" or "no" is asked about before any
 
 - **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the lead took a "yes" as the answer to the other open question and posted owner confirmations on #338 and #323 the owner had not given.
 - **Enforced by:** no tool; by hand.
+
+### Research has one home
+
+Every research note, with its brief and its downloaded sources, is kept in the notes repo's `research/` folder and listed in that folder's index, never in the KaijuFlow repo or another notes folder.
+
+- **Why:** "Do you not have any of the research we did for the other stuff?"; "Let's make a S rule that all research is stored somewhere" (owner, 2026-12-01: research for recipes was about to redo Diagnosis research kept in another of four places).
+- **Enforced by:** by hand until #421 builds its check.
