@@ -93,13 +93,6 @@ const builder = addonBuilder(manifest);
  * cross-manifest cache collisions in multi-tenant deployments.
  */
 export function buildSearchCacheKey(manifestKey: string, type: string, id: string, cfg: typeof config): string {
-  if (cfg.indexManager === 'prowlarr' || cfg.indexManager === 'nzbhydra') {
-    const syncedEnabled = (cfg.syncedIndexers || []).filter(i => i.enabledForSearch);
-    const syncedFingerprint = syncedEnabled
-      .map(i => `${i.id}:${waysOf(type === 'movie' ? 'movie' : 'tv', i.capabilities).join('+')}`)
-      .join(',');
-    return `${manifestKey}:stream:${type}:${id}:${cfg.indexManager}:${syncedFingerprint}`;
-  }
   const enabledIndexers = cfg.indexers.filter(i => i.enabled);
   const methodsFingerprint = enabledIndexers
     .map(i => `${i.name}:${waysOf(type === 'movie' ? 'movie' : 'tv', i.caps).join('+')}`)
@@ -445,7 +438,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     }
 
     {
-      const searchHeader = `🔍 Searching for ${type} ${imdbId}${season !== undefined ? ` S${season}E${episode}` : ''} [${config.indexManager}]`;
+      const searchHeader = `🔍 Searching for ${type} ${imdbId}${season !== undefined ? ` S${season}E${episode}` : ''}`;
       console.log('');
       console.log('');
       console.log('╔' + '═'.repeat(70));

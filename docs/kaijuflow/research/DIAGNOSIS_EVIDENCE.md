@@ -20,7 +20,7 @@ Each step below lists KaijuFlow's step line, its free-text lines, AltMount's lin
 
 ### 1.1 Search (indexer pages)
 
-**Step line.** `indexer_page` (`timeIndexerPage` in `src/utils/stepTiming.ts:405`, called from `src/parsers/usenetSearcher.ts` lines 124/161/267/304/577/625, `src/searchers/prowlarrSearcher.ts` 569/602/667/699 and `src/searchers/nzbhydraSearcher.ts` 561/578). Its fields are `step, source` (the indexer), `ms, ok, t, ref, page`. Across all logs there are 1266 lines, 34 of them `ok:false`. Example: `{"step":"indexer_page","source":"NinjaCentral","ms":295,"ok":true,"t":"2026-11-21T00:30:24.878Z","ref":"tt0052520:2:6","page":1}`. A failed page carries no HTTP status and no body.
+**Step line.** `indexer_page` (`timeIndexerPage` in `src/utils/stepTiming.ts:405`, called from `src/parsers/usenetSearcher.ts` lines 124/161/267/304/577/625, and two searchers removed since, ADR 0013). Its fields are `step, source` (the indexer), `ms, ok, t, ref, page`. Across all logs there are 1266 lines, 34 of them `ok:false`. Example: `{"step":"indexer_page","source":"NinjaCentral","ms":295,"ok":true,"t":"2026-11-21T00:30:24.878Z","ref":"tt0052520:2:6","page":1}`. A failed page carries no HTTP status and no body.
 
 **Free text.** `❌ Search error for NinjaCentral:` spreads over several lines, and the answer is on the lines after it:
 

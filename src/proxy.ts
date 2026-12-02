@@ -66,12 +66,8 @@ export class ProxyCircuitAbortError extends Error {
 
 /**
  * Check whether proxy mode is active.
- * Proxy is always disabled when Prowlarr or NZBHydra is the index manager —
- * the manager handles all indexer communication from its own IP, so proxying
- * would create an IP mismatch between search and grab.
  */
 function isProxyEnabled(): boolean {
-  if (config.indexManager === 'prowlarr' || config.indexManager === 'nzbhydra') return false;
   return !!config.proxyMode && config.proxyMode !== 'disabled';
 }
 
@@ -96,8 +92,8 @@ function isProxyApplicable(indexerName?: string): boolean {
 }
 
 /**
- * URL-based bypass: true when the URL is reached directly (localhost or an
- * internal service like Prowlarr/NZBHydra) and not through the proxy tunnel.
+ * URL-based bypass: true when the URL is reached directly (localhost) and not
+ * through the proxy tunnel.
  * Mirrors the bypass branches inside proxyFetch so IP verification and
  * IP logging skip URLs the actual fetch would never proxy.
  */
@@ -106,10 +102,6 @@ function isDirectUrl(targetUrl: string): boolean {
     const parsed = new URL(targetUrl);
     const host = parsed.hostname;
     if (['localhost', '127.0.0.1', '::1'].includes(host) || host.startsWith('127.')) return true;
-    const prowlarrHost = config.prowlarrUrl ? new URL(config.prowlarrUrl).hostname : '';
-    if (prowlarrHost && host === prowlarrHost) return true;
-    const nzbhydraHost = config.nzbhydraUrl ? new URL(config.nzbhydraUrl).hostname : '';
-    if (nzbhydraHost && host === nzbhydraHost) return true;
     return false;
   } catch {
     return false;
@@ -272,10 +264,7 @@ export async function proxyFetch(
   indexerName?: string
 ): Promise<{ ok: boolean; status: number; statusText: string; text: () => Promise<string>; json: () => Promise<any>; headers: Map<string, string> }> {
   // Bypass via the same gates as getAxiosProxyConfig and verifyProxyCircuit
-  // so search, verify, and grab decide identically. The earlier ad-hoc check
-  // missed config.indexManager === 'prowlarr' | 'nzbhydra' (which isProxyEnabled
-  // treats as proxy-off), letting grabs route through the HTTP proxy while the
-  // search ran via the manager on a different IP.
+  // so search, verify, and grab decide identically.
   const parsed = new URL(url);
   const proxyBypass = !isProxyApplicable(indexerName);
   const urlDirect = isDirectUrl(url);

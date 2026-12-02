@@ -414,16 +414,6 @@ export function buildSeriesPackPaginationMaxPages(cfg: SearchSwitches): { enable
 }
 
 /**
- * Variant of {@link buildSeriesPackPaginationMaxPages} that returns the
- * Prowlarr/NZBHydra `additionalPages` shape.
- */
-export function buildSeriesPackPaginationAdditionalPages(cfg: SearchSwitches): { enabled: true; additionalPages: number } | undefined {
-  const enabled = cfg.seriesPackPagination;
-  const pages = cfg.seriesPackAdditionalPages;
-  return enabled && pages ? { enabled: true, additionalPages: pages } : undefined;
-}
-
-/**
  * Build a pagination override for the season-pack query (`Title S{nn}`) using
  * the Newznab `maxPages` shape. Used by usenetSearcher. Returns undefined when
  * pagination is disabled or no extra pages are configured, so callers can pass
@@ -433,16 +423,6 @@ export function buildSeasonPackPaginationMaxPages(cfg: SearchSwitches): { enable
   const enabled = cfg.seasonPackPagination;
   const pages = cfg.seasonPackAdditionalPages;
   return enabled && pages ? { enabled: true, maxPages: pages } : undefined;
-}
-
-/**
- * Variant of {@link buildSeasonPackPaginationMaxPages} that returns the
- * Prowlarr/NZBHydra `additionalPages` shape.
- */
-export function buildSeasonPackPaginationAdditionalPages(cfg: SearchSwitches): { enabled: true; additionalPages: number } | undefined {
-  const enabled = cfg.seasonPackPagination;
-  const pages = cfg.seasonPackAdditionalPages;
-  return enabled && pages ? { enabled: true, additionalPages: pages } : undefined;
 }
 
 /**

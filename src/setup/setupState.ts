@@ -39,9 +39,9 @@ export function getSetupState(hasLogin: boolean): SetupState {
   };
   const needed = REQUIRED.filter(p => !passed[p]);
   const finished = hasLogin && configData.setupFinished !== false;
-  // Locked only while setup runs (story 14). An install that is set up already plays, though it may have no TMDB key or
-  // search through Prowlarr or NZBHydra only (an upgrade): its Install page must give the link (second review #10;
-  // #340's new addon id means old installs reinstall from there).
+  // Locked only while setup runs (story 14). An install that is set up already plays, though it may have no TMDB key
+  // (an upgrade): its Install page must give the link (second review #10; #340's new addon id means old installs
+  // reinstall from there).
   const installUnlocked = hasLogin && (needed.length === 0 || finished);
   const next = !hasLogin ? '/setup/login'
     : finished ? '/status'

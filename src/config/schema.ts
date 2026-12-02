@@ -8,7 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { UsenetIndexer, UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer, FilterConfig } from '../types.js';
+import type { UsenetIndexer, UsenetProvider, SearchConfig, AutoPlayConfig, FilterConfig } from '../types.js';
 import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import type { EntryStyle } from './entryStyle.js';
 
@@ -23,17 +23,6 @@ export interface ConfigData {
    */
   devDiagnostics?: boolean;
   indexers: UsenetIndexer[];
-  indexManager: 'newznab' | 'prowlarr' | 'nzbhydra';
-  prowlarrUrl?: string;
-  prowlarrApiKey?: string;
-  prowlarrTimeoutEnabled?: boolean;
-  prowlarrTimeout?: number;
-  nzbhydraUrl?: string;
-  nzbhydraApiKey?: string;
-  nzbhydraUsername?: string;
-  nzbhydraPassword?: string;
-  nzbhydraTimeoutEnabled?: boolean;
-  nzbhydraTimeout?: number;
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
@@ -56,7 +45,6 @@ export interface ConfigData {
   proxyUrl?: string;
   proxyIndexers?: Record<string, boolean>;
   searchConfig?: SearchConfig;
-  syncedIndexers?: SyncedIndexer[];
   autoPlay?: AutoPlayConfig;
   entryStyle?: EntryStyle;
   filters?: FilterConfig;
@@ -102,7 +90,6 @@ function loadConfigFile(): ConfigData {
   // Default config
   return {
     indexers: [],
-    indexManager: 'newznab',
   };
 }
 
@@ -178,12 +165,9 @@ if (!fs.existsSync(CONFIG_FILE)) {
 
 // Log active environment variable overrides at startup
 const ENV_OVERRIDES: readonly string[] = [
-  'INDEX_MANAGER',
   'KAIJUFLOW_USER_AGENT',
   'PLAY_STREAM_MAX_RECONNECTS', 'STREAM_MAX_RECONNECTS', 'PLAY_MAX_SELF_REDIRECTS',
   'SEARCH_TIMEOUT',
-  'PROWLARR_URL', 'PROWLARR_API_KEY',
-  'NZBHYDRA_URL', 'NZBHYDRA_API_KEY', 'NZBHYDRA_USERNAME', 'NZBHYDRA_PASSWORD',
   'PROXY_MODE', 'PROXY_URL',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',
@@ -198,12 +182,7 @@ if (active.length > 0) {
 
 // Timeout summary — logs the effective per-searcher defaults so operators can trace any later timeout event back to a known baseline.
 {
-  const prowEnabled = configData.prowlarrTimeoutEnabled ?? true;
-  const prowSec = configData.prowlarrTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
-  const hydraEnabled = configData.nzbhydraTimeoutEnabled ?? true;
-  const hydraSec = configData.nzbhydraTimeout ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
-  const fmt = (on: boolean, s: number) => on ? `${s}s` : 'disabled';
-  console.log(`⏱️  Search timeouts — Prowlarr: ${fmt(prowEnabled, prowSec)}, NZBHydra: ${fmt(hydraEnabled, hydraSec)} (Newznab: per-indexer, default ${DEFAULT_INDEXER_TIMEOUT_SECONDS}s, max 45s)`);
+  console.log(`⏱️  Search timeouts — Newznab: per-indexer, default ${DEFAULT_INDEXER_TIMEOUT_SECONDS}s, max 45s`);
   const searchTimeoutRaw = process.env.SEARCH_TIMEOUT;
   if (searchTimeoutRaw && Number.isFinite(parseInt(searchTimeoutRaw, 10))) {
     const clamped = Math.max(1, Math.min(45, parseInt(searchTimeoutRaw, 10)));

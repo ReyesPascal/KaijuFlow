@@ -45,11 +45,10 @@ export async function quiet<T>(fn: () => Promise<T>): Promise<T> {
   return out as T;
 }
 
-const saved = { indexManager: configData.indexManager, indexers: configData.indexers, searchConfig: configData.searchConfig, devDiagnostics: configData.devDiagnostics };
+const saved = { indexers: configData.indexers, searchConfig: configData.searchConfig, devDiagnostics: configData.devDiagnostics };
 after(() => Object.assign(configData, saved));
 /** The settings every Kaiju Search test starts from: Newznab, no title lookup keys (the search switches are fixed, #335). */
 export function plainSettings(): void {
-  configData.indexManager = 'newznab';
   configData.searchConfig = {};
   configData.devDiagnostics = false;
 }

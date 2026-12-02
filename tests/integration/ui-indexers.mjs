@@ -283,22 +283,6 @@ try {
     await page.waitForFunction(() => document.activeElement?.getAttribute('data-search-target') === 'indexer-proxy');
   });
 
-  await check('no Prowlarr or NZBHydra control anywhere in the new UI', async () => {
-    for (const path of ['/status', '/indexers', '/usenet', '/results', '/playback', '/install', '/account', '/setup/connect']) {
-      await page.goto(base + path);
-      await page.locator('main h1').first().waitFor();
-      await page.waitForLoadState('networkidle');
-      const text = await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('[aria-label],[placeholder]')].map((e) => e.getAttribute('aria-label') + ' ' + e.getAttribute('placeholder')).join(' '));
-      assert.doesNotMatch(text, /prowlarr|nzbhydra|hydra/i, path);
-    }
-    const box = page.getByRole('combobox', { name: /Search/ });
-    for (const q of ['prowlarr', 'hydra']) {
-      await box.click();
-      await box.fill(q);
-      assert.equal(await page.getByRole('option').count(), 0, q);
-    }
-  });
-
   await check('seam 2: Undo of an unknown removal, and a switch of an unknown indexer, say why in words', async () => {
     const post = (path, json) => api(path, { method: 'POST', body: JSON.stringify(json) });
     const undo = await post('/api/indexers/restore', { undo: 'nothing' });

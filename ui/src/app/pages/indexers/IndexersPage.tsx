@@ -1,7 +1,7 @@
 // The Indexers page (spec #323 "Indexers", #330; prototype K). Main column: your indexers, failing first, then the
 // title lookups (TMDB, and TVDB with its PIN). Rail: Add indexer (setup's preset search and manual entry, #327) level
 // with the table, and Advanced (the indexer proxy, closed) level with the title lookups. Below 1280px it is one column.
-// Prowlarr and NZBHydra have no control here: they are hidden for the beta, their config kept.
+// KaijuFlow searches only the indexers added here (ADR 0013).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Block, PageHead, row } from '@/components/layout';
 import { Button, StateLine, type Tone } from '@/components/form';

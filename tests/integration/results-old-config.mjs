@@ -87,7 +87,7 @@ try {
     tvdb.addShow(SHOW, 'Kelp Town', [1, 2, 3].map(episode => ({ season: 1, episode, aired: `2024-01-0${episode}` })));
     const cinemeta = await listen((req, res) => { res.writeHead(404); res.end(); });
     const caps = { version: 2, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid', 'season', 'ep'] };
-    const config = { indexManager: 'newznab', cacheEnabled: false, ultimateFallback: { enabled: false },
+    const config = { cacheEnabled: false, ultimateFallback: { enabled: false },
       searchConfig: { tvdbApiKey: TVDB_KEY, enableRemakeFiltering: false, allowMultiEpisodeFiles: false },
       indexers: [{ name: 'Fake', url: indexer + '/api', apiKey: 'synthetic-indexer-key', enabled: true, caps }], ...OLD };
     fs.rmSync(root + '/config', { recursive: true, force: true });

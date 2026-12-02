@@ -143,7 +143,7 @@ export const foundByName = <T extends object>(results: T[], name: string, number
 /**
  * Merge the answers of every way: a Source (one indexer's release) found more than once is listed once, at its first
  * place, with every way that found it (`foundBy`, ID ways before name ways). It is known by its NZB link or by its name, size
- * and post date (`indexerContentKey`): Prowlarr's ID and name searches hand out different links for one release. A
+ * and post date (`indexerContentKey`): an indexer's ID and name searches can hand out different links for one release. A
  * result no way tagged was found by name (a pack or fallback query).
  */
 export function mergeFound<T extends { link?: string; title?: string; size?: number; pubDate?: string; indexerName?: string; foundBy?: FoundBy[] }>(
@@ -170,7 +170,7 @@ export function mergeFound<T extends { link?: string; title?: string; size?: num
 
 // --------------------------------------------------------------------------- Releases (#299)
 
-/** A Release's name as it is matched: lower case, with spaces, `.`, `-` and `_` removed (NZBHydra2's key). */
+/** A Release's name as it is matched: lower case, with spaces, `.`, `-` and `_` removed. */
 export const releaseNameKey = (title: string | undefined): string => (title ?? '').toLowerCase().replace(/[\s._-]+/g, '');
 
 /** Two sizes of one upload: both known and at most 1 % apart (of the larger). */
@@ -226,12 +226,12 @@ const entry = (r: Marked) => ({ release: r.title, ...(r.size ? { size: r.size } 
  * (`results`; a kept one with its size). One line per ID asked, even when it found nothing, and one per name way that
  * found something. What the indexer's name filter dropped (`droppedBy`) goes on a plain `name` line, as which name's
  * query brought it is not known; that line is written too when no name way found anything, so an indexer asked by
- * name always has one. `marked` is the search's merged results marked by Search Flow; key '' of `dropped` is a query to
- * several indexers at once, put on a name line of `several`, the index manager. Names and numbers only: no URL or key.
+ * name always has one. `marked` is the search's merged results marked by Search Flow. Names and numbers only: no URL
+ * or key.
  */
 export function logSearchLines(
   log: (fields: Record<string, unknown>) => void,
-  asked: AskedIndexer[], marked: Marked[], dropped: Map<string, Map<string, string>>, several: string,
+  asked: AskedIndexer[], marked: Marked[], dropped: Map<string, Map<string, string>>,
 ): void {
   for (const { source, ids } of asked) {
     const mine = marked.filter(r => r.indexerName === source);
@@ -248,8 +248,6 @@ export function logSearchLines(
     const drops = new Map([...(dropped.get(source) ?? [])].filter(([release]) => !keptAny.has(release)));
     if (plain.length > 0 || drops.size > 0 || named.length === 0) line(log, source, 'name', ['name'], plain, drops);
   }
-  const shared = dropped.get('');
-  if (shared && shared.size > 0) line(log, several, 'name', ['name'], [], shared);
 }
 
 function line(log: (fields: Record<string, unknown>) => void, source: string, way: FoundBy, asked: string[], kept: Marked[], dropped: Map<string, string>): void {

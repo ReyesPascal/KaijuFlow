@@ -311,8 +311,7 @@ export function searchFlow(release: string, title: FlowTitle): FlowVerdict {
 }
 
 /** A title's search as its name filters see it: the title, the indexer being asked (when one is), and with the dev
- *  switch on the releases each indexer's name filter dropped, with why (`dropped`, keyed by indexer, '' when the
- *  query went to several at once). */
+ *  switch on the releases each indexer's name filter dropped, with why (`dropped`, keyed by indexer). */
 interface Searching { title: FlowTitle; indexer?: string; dropped?: Map<string, Map<string, string>> }
 
 const searching = new AsyncLocalStorage<Searching>();
@@ -329,8 +328,8 @@ export function withSearchIndexer<T>(indexer: string, fn: () => T): T {
   return s ? searching.run({ ...s, indexer }, fn) : fn();
 }
 
-/** The releases each indexer's name filter dropped in this search, with why ('' for a query to several at once);
- *  empty unless the search records them. */
+/** The releases each indexer's name filter dropped in this search, with why; empty unless the search records
+ *  them. */
 export function droppedBy(): Map<string, Map<string, string>> {
   return searching.getStore()?.dropped ?? new Map();
 }
