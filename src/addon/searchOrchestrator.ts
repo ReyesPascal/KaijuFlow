@@ -127,6 +127,10 @@ export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {
   return withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, async memory => {
     const asked: AskedIndexer[] = [];
     const enabled = config.indexers.filter(i => i.enabled);
+    // An indexer with unknown caps has them fetched in the background (#297) and never waited on: this search asks it
+    // by IMDb, and the searches after the fetch by every ID its kept caps list. A backup's too, though this title may
+    // not ask it (#448): in a check the startup fetch finds no indexer up, and the next search is the one to try again.
+    void keepIndexerCaps(enabled);
     const backups = enabled.filter(i => i.backup), others = enabled.filter(i => !i.backup);
     let backup: BackupAsked | undefined;
     const decide = (b: BackupAsked) => { if (!backup) { backup = b; opts.onBackup?.(b); } };
@@ -257,9 +261,6 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
   // The other names asked from the start, beside the main name: an anime's, and a foreign title's (#386).
   const askAll = isAnime || !!ctx.askOtherNames;
 
-  // An indexer with unknown caps has them fetched in the background (#297) and never waited on: this search asks it
-  // by IMDb, and the searches after the fetch by every ID its kept caps list.
-  void keepIndexerCaps(enabledIndexers);
   const waysFor = (i: typeof enabledIndexers[number]) => waysOf(kind, i.caps);
   // Every searcher this pass made, by indexer: whether one of its requests was answered (`heard`).
   const searchers: [string, UsenetSearcher][] = [];
