@@ -48,6 +48,9 @@ export interface UsenetIndexer {
   maxPages?: number;    // Max extra pages to fetch when pagination enabled (1-10, default 3)
   timeoutEnabled?: boolean; // Enable request timeout (default true)
   timeout?: number;         // Request timeout in seconds, 0.5s steps (1-120, default 8)
+  /** A backup indexer (#448, ADR 0014): Kaiju Search asks it for a title only when the others found no sure Source the
+   *  list keeps. Off when absent. */
+  backup?: boolean;
 }
 
 // Discovered indexer capabilities from Newznab ?t=caps endpoint
