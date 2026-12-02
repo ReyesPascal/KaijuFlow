@@ -308,6 +308,10 @@ _Avoid_: spoiled, harm
 The judge of recipes: the tool that tries them on stored indexer answers and shows what each would have found, cost and glazed, without one search.
 _Avoid_: taste test, replay (the retired Recording replay)
 
+**Close miss**:
+A title asked every way where that found a sure Source and the soup's recipe alone would have found none; three close together send the soup back to asking every way. The release and Hollywood count them by the same rule.
+_Avoid_: miss (a check miss is something else), recipe fail
+
 **Championed**:
 Said of a soup's recipe once checks stop beating it; a championed recipe goes in the Cookbook and is what the release asks by.
 _Avoid_: solved (a Case log's word)
