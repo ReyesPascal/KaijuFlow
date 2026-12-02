@@ -529,6 +529,27 @@ const scenarios = [
     }),
   },
   {
+    // #412: a native name goes to the indexer composed (NFC), as the viewer would type it. Decomposed into jamo,
+    // DrunkenSlug drops the name and searches the episode tag alone (quick check 2026-12-01T150139Z: "주간 아이돌 E118"
+    // as jamo answered 351 E118 releases of other shows, and its "E118" Bleach pack failed in AltMount).
+    name: 'a show asked by its native name sends the name composed, not split into letters',
+    run: async w => withTvdb(w, async () => {
+      const show = 'tt0412001';
+      const episodes = [1, 2].map(e => ({ season: 1, episode: e, aired: `2026-03-0${e}` }));
+      w.cinemeta.addShow(show, { name: 'KaijuFlow Weekly Chorus', year: '2026', episodes });
+      w.tvdb.addShow(show, 'KaijuFlow Weekly Chorus', episodes, { name: '주간 합창', language: 'kor' });
+      // The fake indexer answers only the composed query, as a real one matching Hangul text would.
+      w.indexer.offerByName('주간 합창 E02', []);
+      const names = w.indexer.names.length;
+      await w.list('series', `${show}:1:2`);
+      const raw = w.indexer.names.slice(names).map(n => n.q).filter(q => q.includes('E02') && !/Chorus/.test(q));
+      assert.ok(raw.length > 0, `asked by the native name: ${JSON.stringify(w.indexer.names.slice(names).map(n => n.q))}`);
+      assert.deepEqual(raw.filter(q => q !== q.normalize('NFC')).map(q => [q, q.length]), [], 'every native-name query is composed (NFC)');
+      assert.ok(raw.includes('주간 합창 E02'), `asked by the composed name: ${JSON.stringify(raw)}`);
+      return { raw };
+    }),
+  },
+  {
     // #386: a foreign film (TMDB's original language not English) is asked by TMDB's original title from the start,
     // beside its main name, and by its alternative titles within the cap of 3 other names; found-by names where each
     // came from. Pan's Labyrinth: "El laberinto del fauno" (Spanish), then its alternatives in Latin letters, the most
