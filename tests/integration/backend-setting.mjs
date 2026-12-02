@@ -48,7 +48,7 @@ try {
   const OLD_GROUP = { enabled: false, userPickFallback: 'uf-lobby', preferenceMode: 'speed', candidateCount: 5, sampleCount: 7, archiveInspection: false,
     priorityMoviesTimeoutSeconds: 60, priorityTvTimeoutSeconds: 20, prioritySeasonPackTimeoutSeconds: 45,
     speedMoviesTimeoutSeconds: 10, speedTvTimeoutSeconds: 5, speedSeasonPackTimeoutSeconds: 10 };
-  const ultimateFallback = { ...OLD_GROUP, whenToResolve: 'on-tile-selection', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 };
+  const oldPlayGroup = { ...OLD_GROUP, whenToResolve: 'on-tile-selection', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 };
   const OLD_METHODS = { movieSearchMethod: ['imdb'], tvSearchMethod: ['imdb', 'text'], animeMovieSearchMethod: ['text'], animeTvSearchMethod: ['text'] };
   // Its delivery, buffers, User-Agents, search cache and Source memory settings (fixed values since #334).
   const FIXED = { playDeliveryMethod: 'pipe', playStreamBufferMB: 32, playPipeBufferMB: 2, playCacheTimeouts: false,
@@ -56,7 +56,7 @@ try {
     cacheEnabled: false, cacheTTL: 60, filterDeadNzbs: false, healthyNzbDbMode: 'storage', healthyNzbDbTTL: 60, healthyNzbDbMaxSizeMB: 1,
     deadNzbDbMode: 'time', deadNzbDbTTL: 60, deadNzbDbMaxSizeMB: 1 };
   const old = { ...FIXED, indexManager: 'newznab',
-    altmountUrl: fake, altmountApiKey: GOOD, altmountPrepareTimeout: 120, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, ultimateFallback,
+    altmountUrl: fake, altmountApiKey: GOOD, altmountPrepareTimeout: 120, ...NZBDAV_KEYS, ...OLD_PLAY, healthChecks, play: oldPlayGroup,
     // Its search methods (before #285), on a synced and a direct indexer and in the search settings.
     indexers: [{ name: 'Direct', url: 'http://direct.example/api', apiKey: 'k', enabled: true, ...OLD_METHODS }],
     searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'synthetic-tmdb' }, useTextSearch: true,
@@ -114,14 +114,6 @@ try {
     for (const k of ['searchConfig', 'healthChecks', 'altmountUrl', 'altmountApiKey', 'indexers']) assert.deepEqual(d[k], before[k], k);
     assert.equal('prowlarrApiKey' in d, 'prowlarrApiKey' in before);
     assert.equal(d.entryStyle, 'compact', 'the page\'s own setting is saved');
-  });
-
-  await check('an old tab\'s save of the Head start under upstream\'s group name is saved as play (#340)', async () => {
-    const put = await call('PUT', '/api/settings', { ultimateFallback: { whenToResolve: 'on-tile-selection' } });
-    assert.equal(put.status, 200, JSON.stringify(put.json));
-    assert.equal(diskConfig().play.whenToResolve, 'on-tile-selection');
-    assert.equal('ultimateFallback' in diskConfig(), false);
-    await call('PUT', '/api/settings', { play: { whenToResolve: 'on-results' } });
   });
 
   // Old play settings (#200) are renamed and then go with the delivery, buffer and Source memory settings (#334).

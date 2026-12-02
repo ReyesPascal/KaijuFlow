@@ -68,7 +68,6 @@ class Bed:
         write(d + "/config/dead-nzbs.json", '{"b": 2}')
         write(d + "/config/stats.json", "{}")
         write(d + "/config/play-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')
-        write(d + "/config/uf-sessions.json", '[{"sessionKey": "k:movie:tt1::"}]')  # its name before #340
         write(d + "/config/config.json", '{"keep": true}')
         # a stopped test copy of the runs before #185: nothing here touches it (#187)
         write(d + "/uu/config/healthy-nzbs.json", '{"a": 1}')
@@ -172,7 +171,6 @@ class Reset(unittest.TestCase):
         self.assertEqual(read(d + "/config/dead-nzbs.json"), "{}")
         self.assertFalse(os.path.exists(d + "/config/stats.json"))
         self.assertFalse(os.path.exists(d + "/config/play-sessions.json"), "the Play entry's remembered plays go too (#190)")
-        self.assertFalse(os.path.exists(d + "/config/uf-sessions.json"), "under their name before #340 too")
         self.assertEqual(read(d + "/uu/config/healthy-nzbs.json"), '{"a": 1}')
         self.assertEqual(sorted(c[-1] for c in runner.calls if c[-2] == "stop"), ["altmount-kf", "kaijuflow"])
 

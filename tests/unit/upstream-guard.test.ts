@@ -101,11 +101,11 @@ test('the built output is checked too: a bundle carrying upstream\'s name fails'
   assert.match(r.out, /ui\/dist\/assets\/a\.js:1/);
 });
 
-test('a compiled migration keeps its source\'s allowance, and no other compiled file gets it', () => {
+test('no built file is allowed: the old-name migration is gone (#444), so its compiled copy is refused too', () => {
   const old = 'export const OLD_PLAY_KEY = "ultimateFallback";\n';
-  assert.equal(guard({ 'dist/config/upstreamNames.js': old }, true).status, 0);
-  const r = guard({ 'dist/play/ultimateFallback.js': old }, true);
+  const r = guard({ 'dist/config/upstreamNames.js': old, 'dist/play/ultimateFallback.js': old }, true);
   assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /dist\/config\/upstreamNames\.js:1: upstream's play feature/);
   assert.match(r.out, /dist\/play\/ultimateFallback\.js: upstream's play feature in the file's name/);
 });
 

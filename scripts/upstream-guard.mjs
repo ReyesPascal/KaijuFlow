@@ -44,15 +44,6 @@ const ARCHIVE = 'docs/upstream/';
 export const ALLOWED = [
   { path: 'LICENSE', line: /^Copyright \(c\) 2026 Usenet Ultimate Contributors$/,
     why: 'MIT requires keeping upstream\'s copyright notice' },
-  { path: 'src/config/upstreamNames.ts', why: 'the migration that reads an old config\'s and env\'s names under the new ones' },
-  { path: 'src/config/deletedSettingsMigration.ts', line: /'ULTIMATE_FALLBACK_[A-Z_]+'/,
-    why: 'the migration that warns about the env names of deleted settings, as an old install still sets them' },
-  { path: 'src/config/migrations.ts', line: /Renamed the config key ultimateFallback to play/,
-    why: 'the migration\'s log line names the old key it renamed' },
-  { path: 'tests/integration/upstream-names.mjs', why: 'the test of that migration feeds it the old names' },
-  { path: 'tests/integration/backend-setting.mjs', line: /\bultimateFallback\b/, why: 'an old config, fed to the migrations' },
-  { path: 'tests/integration/results-old-config.mjs', line: /ultimateFallback: \{ enabled: false \}/, why: 'an old config, fed to the migrations' },
-  { path: 'tests/integration/search-old-config.mjs', line: /ultimateFallback: \{ enabled: false \}/, why: 'an old config, fed to the migrations' },
   { path: 'package-lock.json', line: /^\s*"(type": "patreon|url": "https:\/\/www\.patreon\.com\/[\w-]+)",?$/,
     why: 'a dependency\'s own funding link (npm metadata), not upstream\'s' },
   { path: 'tools/brain/test_testbed.py', line: /"usenet-ultimate"/,
@@ -63,16 +54,13 @@ export const ALLOWED = [
   { path: 'tests/unit/upstream-guard.test.ts', why: 'the guard\'s test feeds it every pattern' },
 ];
 
-/** A built file is allowed as its source is: dist/<x>.js and its map are src/<x>.ts compiled. */
-const sourceOf = (p) => p.replace(/^dist\/(.*)\.js(\.map)?$/, 'src/$1.ts');
-
 const isBinary = (buf) => buf.subarray(0, 8000).includes(0);
 
 /** Every finding in one file: `path[:line]: what`. */
 export function findIn(path, buf) {
   const out = [];
   if (path.startsWith(ARCHIVE)) return out;
-  const allowed = ALLOWED.filter(a => a.path === path || a.path === sourceOf(path));
+  const allowed = ALLOWED.filter(a => a.path === path);
   if (allowed.some(a => !a.line)) return out;
   for (const [what, re] of PATTERNS) if (re.test(path)) out.push(`${path}: ${what} in the file's name`);
   const hash = createHash('sha256').update(buf).digest('hex');
