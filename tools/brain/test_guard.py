@@ -290,6 +290,32 @@ class GhTest(GuardCase):
             self.assertIsNone(self.bash(cmd), cmd)
 
 
+class CiStateTest(GuardCase):
+    """CI state is read with prwatch.py (retro of #394, pick 10): on 2026-12-02, in a GitHub outage, the Actions runs for
+    a commit showed 0 runs while the PR's check runs had passed, and PR #394 was closed and reopened for nothing."""
+
+    def hook(self, command):
+        payload = copy.deepcopy(captured('Bash'))
+        payload['tool_input']['command'] = command
+        return run_hook(payload)
+
+    def test_runs_by_commit_are_refused_with_prwatch_named(self):
+        for cmd in ('gh api "repos/{owner}/{repo}/actions/runs?head_sha=72693e2"',
+                    "gh api 'repos/ReyesPascal/KaijuFlow/actions/runs?branch=x&head_sha=72693e2' --jq '.total_count'",
+                    'gh api repos/{owner}/{repo}/actions/runs -f head_sha=72693e2 -X GET', 'gh api -X GET repos/o/r/actions/runs -F head_sha=abc',
+                    'gh run list --commit 72693e2', 'gh run list -c 72693e2 --json status,conclusion', 'gh run list --commit=72693e2',
+                    'n=$(gh run list -c abc --json databaseId -q length)'):
+            code, err = self.hook(cmd)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn('python3 -I tools/brain/prwatch.py <n> [--sha <commit>]', err, cmd)
+
+    def test_logs_and_plain_run_lists_stay_allowed(self):
+        for cmd in ('gh run view 46979517513 --log', 'gh run view 46979517513 --log-failed', 'gh run list', 'gh run list --branch retro-394',
+                    'gh run list --limit 1 --json databaseId', 'gh api repos/{owner}/{repo}/actions/runs/46979517513/jobs',
+                    'gh api "repos/{owner}/{repo}/actions/runs?branch=main"', 'git commit -m "no gh run list --commit here"'):
+            self.assertEqual(self.hook(cmd), (0, ''), cmd)
+
+
 class ForcePushTest(GuardCase):
     """A force push rewrites a branch the lead may have fetched (retro of #323: a builder force-pushed to fold WIP commits)."""
 

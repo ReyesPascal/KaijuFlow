@@ -1,4 +1,4 @@
-"""The project's PreToolUse hook (#161): keeps secrets out of a session and stops a force push.
+"""The project's PreToolUse hook (#161): keeps secrets out of a session, stops a force push and CI read by commit.
 
 Claude Code runs it (`.claude/settings.json`, on Bash, Read and Grep) with the tool call as JSON on stdin (captured
 samples: `fixtures/2026-11-15-hook-payloads/`). It exits 2 with one sentence on stderr to refuse the call, 0 to allow it.
@@ -22,8 +22,10 @@ folder (as `python3 -c` may not; retro of #394).
 Known limits (a guardrail against slips, not a sandbox): paths built at run time (`$(...)` output, globs over the
 folder's name, symlinks inside the repo), `pushd`/subshell `cd`s, another program's own working folder (`git -C`,
 `docker exec -w /config`).
-Also refused: a force push (`git push --force`, `-f`, `--force-with-lease`, a `+branch` refspec; retro of #323). The `gh`
-calls it refused on gh 2.46 all work on gh 2.106.0 (2026-12-02, retro of #394), so it no longer refuses them.
+Also refused: a force push (`git push --force`, `-f`, `--force-with-lease`, a `+branch` refspec; retro of #323), and CI read by
+commit (`gh api .../actions/runs?head_sha=...`, `gh run list --commit`) with `prwatch.py` named, which reads the PR's
+check runs (retro of #394); `gh run view <id> --log` and a plain `gh run list` stay allowed. The `gh` calls it refused
+on gh 2.46 all work on gh 2.106.0 (2026-12-02, retro of #394), so it no longer refuses them.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_guard.py'
 """
@@ -139,6 +141,21 @@ def _reads_in_container(words, segment):
             and bool(CONTAINER_SECRET.search(segment)))
 
 
+REFUSE_CI_BY_COMMIT = ('CI state is read with `python3 -I tools/brain/prwatch.py <n> [--sha <commit>]`, which reads the PR\'s '
+                       'check runs: on 2026-12-02, in a GitHub outage, the Actions runs for a commit showed 0 runs while the '
+                       'checks had passed (retro of #394). A run\'s log: `gh run view <id> --log`.')
+
+
+def _ci_by_commit(words):
+    """`gh api .../actions/runs` filtered by `head_sha`, or `gh run list --commit|-c`: CI read by commit, not by the PR."""
+    if words[:1] != ['gh']:
+        return False
+    if words[1:3] == ['run', 'list']:
+        return any(w in ('--commit', '-c') or w.startswith(('--commit=', '-c=')) for w in words[3:])
+    return (words[1:2] == ['api'] and any(re.search(r'/actions/runs/?(?:\?|$)', w) for w in words[2:])
+            and any(re.search(r'(?:^|[?&])head_sha=', w) for w in words[2:]))
+
+
 REFUSE_FORCE_PUSH = ('A force push rewrites a branch the lead may already have fetched (retro of #323); bring the branch up to date '
                      'with `git merge` and push normally, keeping your commits as they are.')
 
@@ -219,6 +236,8 @@ def check_command(command, cwd):
         words = _words(segment)
         if _force_push(words):
             return REFUSE_FORCE_PUSH
+        if _ci_by_commit(words):
+            return REFUSE_CI_BY_COMMIT
         if BRAIN_TOOL.match(segment):
             continue
         if (_names_test_folder(segment, words[0] if words else '') or _reaches_test_folder(words, cwd)
