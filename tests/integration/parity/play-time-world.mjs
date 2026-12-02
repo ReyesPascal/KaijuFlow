@@ -28,6 +28,8 @@ export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the
  * `Infinity` holds every answer until it is slowed less, which sends the held ones at once, so a test orders events
  * by it rather than by the clock (#354). Each search's `answered` says when its answer went out.
  * `names` lists each search by name as asked ({ t, q, season, ep }), so a scenario sees the names KaijuFlow asked by.
+ * `refuseSearches(how)` answers every search so from then on (`{ status: 500 }`, or `{ status: 200, body }` with a
+ * Newznab error payload, such as "limit reached"), still counting it in `searches`; undefined answers again (#448).
  */
 async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   const offers = new Map(); // imdb id without "tt" -> [{ title, link, size }]
@@ -38,6 +40,7 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   const held = []; // answers of searches held until the indexer is slowed less (see `slow`)
   const grabbedTags = [];
   let delayMs = 0;
+  let searchRefusal; // how every search is answered while the indexer refuses them (refuseSearches)
   const copies = new Map(); // tag -> { from: the upload's NZB link, refuse?: { status, body? } }
   const xml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const refuse = (res, how) => {
@@ -67,6 +70,7 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
     const search = { imdbid: u.searchParams.get('imdbid'), at: Date.now(), answered: undefined };
     searches.push(search);
     if (u.searchParams.get('q')) names.push({ t: u.searchParams.get('t'), q: u.searchParams.get('q'), season: u.searchParams.get('season'), ep: u.searchParams.get('ep') });
+    if (searchRefusal) { search.answered = Date.now(); refuse(res, searchRefusal); return; }
     const q = u.searchParams.get('q');
     const items = (q === null ? offers.get(u.searchParams.get('imdbid')) : named.get(q)) ?? [];
     const cat = u.searchParams.get('t') === 'tvsearch' ? 5040 : 2040;
@@ -83,6 +87,7 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
     offer(imdbId, items) { offers.set(imdbId.replace(/^tt/, ''), items); },
     /** Answer the name query `q` (its exact text, e.g. "Show S01E02") with these Sources; others get none (#380). */
     offerByName(q, items) { named.set(q, items); },
+    refuseSearches(how) { searchRefusal = how; },
     slow(ms) {
       delayMs = ms;
       if (ms !== Infinity) held.splice(0).forEach(send => send());
