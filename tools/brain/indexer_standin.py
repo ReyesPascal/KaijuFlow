@@ -25,6 +25,10 @@ The dropped-parameter setting of an indexer is fixed once the list holds answers
 Dropped parameters (#73): an indexer entry may carry "drop_params": ["o"]; those query parameters are removed before the
 request is looked up or forwarded (for an indexer whose JSON answers the AltMount addon cannot read: o=json, as the owner's live proxy does). The list is saved as
 <store>/<list>/<slug>/indexer.json (no key in it) and replay reads it from there, so replay needs no key file.
+Request log (#426): in record mode every request writes one JSON line to <store>/requests.jsonl (request_line: the
+indexer, search or nzb, the query without the key, its offset, when it was asked and answered, the status, the newznab
+error, whether the indexer timed out or said its limit was reached, whether it reached the indexer and so counted against
+its daily limit, and how many results a search answer held), so an error is told apart from an answer that found nothing.
 Untouched answers (#185): every answer goes out as the indexer sent it (only its links point back at the stand-in), with
 no trimming and no filter: KaijuFlow's own filters choose, as at home. A search for a later page (offset > 0) is a request
 like any other: asked of the indexer when recording, stored, and replayed. tools/brain/archive/rules-retired.md, "What a run is".
@@ -40,6 +44,8 @@ SAFE = re.compile(r'^[A-Za-z0-9._-]+$')
 LIMIT_EXIT = 3
 SETTINGS_FILE = 'indexer.json'  # per indexer inside a recording: {"drop_params": [...]}; holds no key
 HOST_MARK = b'@@STANDIN@@'  # stored in place of the stand-in's own address in rewritten links
+REQUEST_LOG = 'requests.jsonl'  # in record mode, in the store: one JSON line per request (#426)
+INDEXER_TIMEOUT_S = 60  # how long a request waits for the real indexer
 
 
 def is_limit(status, body):
@@ -108,6 +114,20 @@ class State:
         self.lock = threading.Lock()
         self.request_locks = {}
         self.nzb_titles = {}  # indexer slug -> {link token: release title}, built on the first missed NZB
+        self.clock = time.time  # seconds since the epoch: every time the stand-in writes
+        self.request_log = os.path.join(store, REQUEST_LOG) if mode == 'record' else None
+
+    def now_ms(self):
+        return int(self.clock() * 1000)
+
+    def note(self, line):
+        """One request's line in the request log (record mode only)."""
+        if not self.request_log:
+            return
+        with self.lock:
+            os.makedirs(self.store, exist_ok=True)
+            with open(self.request_log, 'a') as f:
+                f.write(json.dumps(line, ensure_ascii=False) + '\n')
 
     def log(self, line):
         with self.lock:
@@ -221,6 +241,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        self.asked_ms, self.items = self.st.now_ms(), None  # items: an api request's parameters, the key left out
         u = urlparse(self.path)
         parts = u.path.strip('/').split('/')
         q = parse_qsl(u.query, keep_blank_values=True)
@@ -261,6 +282,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             items = sorted((k, v) for k, v in q if k != KEY_PARAM and k not in drop)
             key = cache_key('api', items)
             shown = '&'.join(f'{k}={v}' for k, v in items)
+            self.items = items
 
             def real_url(ix):
                 return ix['url'].rstrip('/') + '/api?' + '&'.join(
@@ -270,7 +292,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def who(self):
         """' from=<client address> t=<epoch ms now>': appended to every request line, at the moment the answer is sent."""
-        return f' from={self.client_address[0]} t={int(time.time() * 1000)}'
+        return f' from={self.client_address[0]} t={self.st.now_ms()}'
+
+    def note(self, slug, shown, status, body, counted, timeout=False, limit=False):
+        """The request's line in the request log, written once its answer was sent."""
+        self.st.note(request_line(slug, self.items, shown, status, body, counted, timeout, limit, self.asked_ms,
+                                  self.st.now_ms(), self.client_address[0]))
 
     def serve(self, slug, key, shown, real_url, base, rewrite):
         st = self.st
@@ -293,7 +320,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if waited:
                 time.sleep(waited / 1000)
             st.log(f'HIT {slug} {shown} wait_ms={waited}{self.who()}')
-            return self.answer(meta['status'], meta['content_type'], body, base)
+            self.answer(meta['status'], meta['content_type'], body, base)
+            return self.note(slug, shown, meta['status'], body, counted=False)
         if st.mode == 'replay':
             st.log(f'MISS {slug} {shown}{self.who()}')  # a refusal, so a gap in a Recording never marks a Source dead (ADR 0004)
             return self.reply(503, 'text/plain', b'not recorded')
@@ -301,9 +329,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         url = real_url(ix)
         if url is None:
             st.log(f'REFUSED {slug} {shown} (token leads to another host){self.who()}')
-            return self.reply(403, 'text/plain', b'refused')
+            self.reply(403, 'text/plain', b'refused')
+            return self.note(slug, shown, 403, b'refused', counted=False)
         began = time.monotonic()
-        status, ctype, body = fetch_real(url)
+        status, ctype, body, timed_out = fetch_real_timed(url)
         took_ms = round((time.monotonic() - began) * 1000)
         if is_limit(status, body):
             info = {'indexer': slug, 'time': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'status': status,
@@ -312,11 +341,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             os.makedirs(st.store, exist_ok=True)
             wr(os.path.join(st.store, 'LIMIT_REACHED.json'), json.dumps(info))
             st.log(f'LIMIT_REACHED indexer={slug} at={info["time"]} status={status} {shown}{self.who()}')  # counted (#322)
-            return self.reply(status, ctype, scrub(body, ix['apikey']))
+            self.reply(status, ctype, scrub(body, ix['apikey']))
+            return self.note(slug, shown, status, scrub(body, ix['apikey']), counted=True, limit=True)
         if not worth_storing(status, body):  # passed on to the side, not stored: a top-up asks again
             st.errors += 1
             st.log(f'ERROR {slug} {shown} -> {status}{self.who()}')
-            return self.reply(status, ctype, scrub(body, ix['apikey']))
+            self.reply(status, ctype, scrub(body, ix['apikey']))
+            return self.note(slug, shown, status, scrub(body, ix['apikey']), counted=True, timeout=timed_out)
         if rewrite:
             body = rewrite_links(body, ix, slug)
         body = scrub(body, ix['apikey'])
@@ -325,6 +356,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         wr(p + '.meta.json', json.dumps({'status': status, 'content_type': ctype, 'request': shown, 'ms': took_ms}))
         st.log(f'RECORD {slug} {shown} -> {status} {len(body)} bytes{self.who()}')
         self.answer(status, ctype, body, base)
+        self.note(slug, shown, status, body, counted=True)
 
 
 def own_hosts(ix):
@@ -355,14 +387,64 @@ def rewrite_links(body, ix, slug):
 
 
 def fetch_real(url):
+    return fetch_real_timed(url)[:3]
+
+
+def fetch_real_timed(url):
+    """(status, content type, body, timed out) of one request to the real indexer, waiting INDEXER_TIMEOUT_S at most."""
     req = urllib.request.Request(url, headers={'User-Agent': 'kaijuflow-indexer-standin'})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, r.headers.get('Content-Type', 'application/octet-stream'), r.read()
+        with urllib.request.urlopen(req, timeout=INDEXER_TIMEOUT_S) as r:
+            return r.status, r.headers.get('Content-Type', 'application/octet-stream'), r.read(), False
     except urllib.error.HTTPError as e:
-        return e.code, e.headers.get('Content-Type', 'text/plain'), e.read()
-    except (OSError, ValueError):  # network trouble (URLError and timeouts are OSErrors): an error answer, not a crash
-        return 502, 'text/plain', b'indexer not reachable'
+        return e.code, e.headers.get('Content-Type', 'text/plain'), e.read(), False
+    except (OSError, ValueError) as e:  # network trouble (URLError and timeouts are OSErrors): an error answer, not a crash
+        timed_out = isinstance(e, TimeoutError) or isinstance(getattr(e, 'reason', None), TimeoutError)
+        return 502, 'text/plain', b'indexer not reachable', timed_out
+
+
+def newznab_error(body):
+    """{'code', 'description'} of a newznab error answer (XML <error .../> or JSON {"error": ...}), else None."""
+    if not has_error(body):
+        return None
+    if body.lstrip()[:1] == b'{':
+        err = json.loads(body).get('error')
+        err = err.get('@attributes', err) if isinstance(err, dict) else {'description': err}
+        return {'code': str(err.get('code')) if err.get('code') is not None else None, 'description': err.get('description')}
+    tag = re.search(rb'<error\b[^>]*>', body).group(0).decode('utf-8', 'replace')
+    attr = dict(re.findall(r'(\w+)="([^"]*)"', tag))
+    return {'code': attr.get('code'), 'description': html.unescape(attr['description']) if 'description' in attr else None}
+
+
+def result_count(body):
+    """How many results a search answer holds (its items, XML or JSON), or None when it is no search answer."""
+    if body.lstrip()[:1] == b'{':
+        try:
+            data = json.loads(body)
+        except ValueError:
+            return None
+        found = data.get('item', (data.get('channel') or {}).get('item') if isinstance(data.get('channel'), dict) else None)
+        return len(found) if isinstance(found, list) else (1 if isinstance(found, dict) else 0)
+    if not re.search(rb'<(rss|channel)\b', body):
+        return None
+    return len(re.findall(rb'<item[\s>]', body))
+
+
+def request_line(slug, items, shown, status, body, counted, timeout, limit, asked_ms, answered_ms, client):
+    """One request in the request log: `items` an api request's parameters without the key (None for an NZB link), `shown`
+    what the log lines show (`api <query>`, `nzb <key>`). An api request for an NZB (t=get) is an nzb request too."""
+    params = dict(items or [])
+    search = items is not None and params.get('t') != 'get'
+    try:
+        offset = int(params.get('offset') or 0)
+    except ValueError:
+        offset = None
+    ok = 200 <= status < 300
+    return {'indexer': slug, 'kind': 'search' if search else 'nzb', 'query': shown.partition(' ')[2],
+            'offset': offset if search else None,
+            'asked_ms': asked_ms, 'answered_ms': answered_ms, 'status': status,
+            'newznab_error': newznab_error(body) if search else None, 'timeout': timeout, 'limit': limit, 'counted': counted,
+            'results': result_count(body) if search and ok and not has_error(body) else None, 'from': client}
 
 
 def make_server(cfg, store, mode, listname, port=1340, bind='0.0.0.0', wait=True):
