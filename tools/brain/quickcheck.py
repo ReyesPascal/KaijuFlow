@@ -501,12 +501,20 @@ WAY_HEADS = ('Way', 'Plays it found', 'Plays only it found')
 
 
 def way_lines(check, outcomes):
-    """The report's table of way_rows, or why it is not known."""
+    """The report's table of way_rows, or why it is not known, and unread_line."""
     rows = way_rows(check, outcomes)
     if not rows:
-        return ['Not known (no search lines: the dev switch was off).']
+        return ['Not known (no search lines: the dev switch was off).'] + unread_line(check)
     out = ['| ' + ' | '.join(WAY_HEADS) + ' |', '|' + '---|' * len(WAY_HEADS)]
-    return out + [f"| {r['way']} | {r['found']} | {r['only_it']} |" for r in rows]
+    return out + [f"| {r['way']} | {r['found']} | {r['only_it']} |" for r in rows] + unread_line(check)
+
+
+def unread_line(check):
+    """The report's warning that found-by misses what some step lines said (#419): KaijuFlow's step lines in the judged
+    visits that could not be read (`unread_steps`, brainreport.read_step_lines), as a paragraph of its own; [] when
+    every one was read (or a check from before #419, which did not count them)."""
+    n = sum(v.get('unread_steps') or 0 for v in judged(check))
+    return ['', f"found-by incomplete: {br.plural(n, 'step line')} could not be read."] if n else []
 
 
 def requests_by_indexer(requests):
@@ -584,9 +592,9 @@ def indexer_cells(row):
 
 
 def indexer_lines(check, outcomes):
-    """The report's table of indexer_rows."""
+    """The report's table of indexer_rows, and unread_line."""
     out = ['| ' + ' | '.join(INDEXER_HEADS) + ' |', '|' + '---|' * len(INDEXER_HEADS)]
-    return out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)]
+    return out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)] + unread_line(check)
 
 
 def requests_of(run_dir):

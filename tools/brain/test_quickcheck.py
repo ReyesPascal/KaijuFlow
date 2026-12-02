@@ -1141,6 +1141,30 @@ class QuickCheckRunTest(unittest.TestCase):
         report = read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md')
         self.assertIn('## Found by\n\n| Way | Plays it found | Plays only it found |\n|---|---|---|\n| id:imdb | 5 | 5 |\n', report)
 
+    def test_the_report_says_found_by_is_incomplete_when_a_step_line_cannot_be_read(self):
+        # #419: a search line cut short (no Docker timestamp to take out) is lost to found-by, and the report says so
+        class CutLineWorld(CheckWorld):
+            def check_visit(self, kind, vid, pause_s):
+                answer = super().check_visit(kind, vid, pause_s)
+                if vid == 'tt0000003':
+                    self.log.append(f'{br.iso(self.clock)} [KF-STEP] ' + '{"step":"search","source":"NinjaCentral","ref":"'
+                                    + vid + '","way":"name:main","results":[{"release":"Cut.Sho')
+                return answer
+        cfg = check_cfg(self)
+        code, out = run_check(cfg, CutLineWorld())
+        self.assertEqual(code, 0, out)
+        report = read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md')
+        found_by = report.split('## Found by\n\n', 1)[1].split('\n## ', 1)[0]
+        indexers = report.split('## Indexers\n\n', 1)[1].split('\n## ', 1)[0]
+        for section in (found_by, indexers):
+            self.assertIn('found-by incomplete: 1 step line could not be read', section)
+
+    def test_a_report_with_every_step_line_read_says_nothing_of_found_by_being_incomplete(self):
+        cfg = check_cfg(self)
+        code, out = run_check(cfg, CheckWorld())
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('found-by incomplete', read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md'))
+
     def test_tmdb_failing_the_draw_ends_the_check_with_its_sentence(self):
         cfg = check_cfg(self)
         code, out = run_check(cfg, CheckWorld(refuse_draw=pool.TmdbError('TMDB refused the key of KaijuFlow\'s test copy (HTTP 401), so no ID can be checked.')))

@@ -1436,7 +1436,8 @@ def played_log(io, vid, since, wait):
 def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None):
     """One title of a check: its list, the Browse pause, one press of Best; then KaijuFlow's play step lines for it
     (quickcheck.visit_steps), the Releases each indexer's search found (quickcheck.found_by_indexer) and each way of
-    searching found (quickcheck.found_by_way, #380), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
+    searching found (quickcheck.found_by_way, #380), how many of its step lines could not be read (`unread_steps`, #419:
+    found-by is incomplete by them), its AltMount imports and any "limit reached" line in either log. Both containers' lines go
     to `logbuf` scrubbed (evidence.scrub, with the test copies' `secrets`) and, unscrubbed, to `plays` for the evidence
     folder of a play that fails (write_check_ending).
 
@@ -1465,11 +1466,11 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     if plays is not None:
         plays.append({'kf_text': kf_text, 'be_text': be_text})
     hi = t1 + datetime.timedelta(seconds=GRACE_S)
-    steps = br.parse_step_lines(kf_text)
+    steps, unread = br.read_step_lines(kf_text)
     return {'title': list(title), 'label': label, 'id': vid, 't_start': br.iso(t0), 't_end': br.iso(t1), **http,
             'altmount_pool': altmount_pool,
             'steps': quickcheck.visit_steps(steps, vid, since), 'found': quickcheck.found_by_indexer(steps, vid, since),
-            'ways': quickcheck.found_by_way(steps, vid, since),
+            'ways': quickcheck.found_by_way(steps, vid, since), 'unread_steps': unread,
             'imports': [i for i in br.altmount_imports(be_text) if lo <= br.parse_ts(i['start']) <= hi],
             'limit': br.limit_event(kf_text + '\n' + be_text, cfg['indexers'])}
 
