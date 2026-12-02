@@ -289,7 +289,7 @@ KaijuFlow's whole search: every indexer that is not a backup asked by ID (the ID
 _Avoid_: Ultimate text search, search method, text search (one ingredient only)
 
 **Title lookup**:
-What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through), and from these its cake. Cinemeta, TMDB, TVDB and the anime lists are asked at once, AniList for an anime once TMDB names its original title (and, for an anime the lists do not know, once Cinemeta says it is one), each within 2 s, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out, and its late answer is kept for the title's next request, a replay of the same episode too. Remake detection asks TVDB by the show's name once the name is known, within 2 s of its own.
+What KaijuFlow learns about a requested title before Kaiju Search asks the indexers: its name and other names, year, kind, IDs and episode numbers (in its season and counted straight through), and from these its cake. Cinemeta, TMDB, TVDB and the anime lists are asked at once, AniList for an anime once TMDB names its original title (and, for an anime the lists do not know, once Cinemeta says it is one), each within 2 s, and each fact is taken from the best place that answered; one that is slow or down only leaves its facts out, and its late answer is kept for the title's next request, a replay of the same episode too. Remake detection asks TVDB by the show's name once the name is known, within what is left of the same 2 s.
 _Avoid_: title resolution, metadata fetch
 
 **Other names**:

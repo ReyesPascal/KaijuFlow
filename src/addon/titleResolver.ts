@@ -451,16 +451,15 @@ export async function resolveTitle(
   }
 
   // Detect remakes — check if another show shares the same title (for text search filtering). TVDB's search by the
-  // name is asked once the name is known, within a limit of its own (r2-4): what is left of the lookup's 2 s is
-  // nothing once a source answered late. Not waited for when TVDB itself missed its limit in this lookup, so a slow
-  // TVDB costs its 2 s once; its late answer is kept for the title's next request, as every source's.
+  // name is asked once the name is known, within what is left of the lookup's one 2 s (story 12, owner's pick of
+  // 2026-12-02): a slow search costs the list nothing past the limit, and its late answer is kept for the title's next
+  // request, as every source's.
   // Empty/whitespace title can happen when both Cinemeta and TVDB fail to
   // resolve; without the trim guard, detectRemake('') hits TMDB with an empty
   // query and returns a 400.
   // Remake detection is always on (fixed, #336).
-  const tvdbMissed = missed.sources.has('TVDB') || missed.sources.has('TVDB episodes');
   const hasRemake = (type === 'series' && title?.trim())
-    ? await askSource('TVDB remakes', title.toLowerCase(), tvdbMissed ? deadline : Date.now() + LOOKUP_LIMIT_MS, () => detectRemake(title), missed)
+    ? await askSource('TVDB remakes', title.toLowerCase(), deadline, () => detectRemake(title), missed)
     : undefined;
 
   // Step 7: Substring-shortcut alias filter for the zero-result UTS fallback.
