@@ -137,3 +137,58 @@ Counted in GLOSSARY.md before starting: way 23, walk 21, soup 12, champion(ed) 1
 4. Open the pull request for this branch (`mattpocock-skills:pr` for the body), watch it with `tools/brain/prwatch.py`.
 
 Queued separately in `~/kaijuflow-notes/NEXT_SESSION.md`: grilling Q39 (ranking Sources by health) next, and Q45 (Search Flow) after #425 merges.
+
+## Grilling Q39: ranking Sources by what predicts a healthy one (2026-12-02, later)
+
+Started from Q39 with `/mattpocock-skills:grill-with-docs`. Facts: `~/kaijuflow-notes/research/q39-health-signals.md` (agent `q39-facts`).
+
+### Round 1
+
+- **Q39.1 It reorders the Hunt only** (owner: "1A"): which Source Pulse Hunt grabs and checks first; the list a viewer sees keeps its own sort.
+- **Q39.2 The goal: the Sources it health-checks are the most likely to play, and quick** (owner: "want the choices that it decides to health check to be the most likely to be playable and also quick").
+- **Q39.3 Sure before maybe stays** (owner: "3 yes"): health ranking reorders within the sure Sources, then within the maybes.
+- **Q39.4 Health reorders only within the same resolution** (owner: "for a a", read as Q4 (a)).
+- **Q39.5 Fixed rules measured in dev, shipped through a reviewed PR; no learning on the viewer's machine** (owner: "for a a", read as Q5 (a)).
+
+### Round 2
+
+- **Q39.6 Quick means seconds from a Source's grab to its video**, measured per Source in the check folders (owner: "6 yes").
+- **Q39.7 Most likely not dead goes first; quick breaks ties** (owner: "the one that they think is going to be the most likely to not be dead should be the first, right? That's the whole point of this app"). Replaces the recommended single expected-seconds score.
+- **Q39.8 Ranking applies to Pulse Hunt and its Head start** (owner: "Yeah, I agree"); a clicked entry that fails hunts on in list order. The owner asked what a click does to the Head start and what a failed click shows: answered from the code in round 3.
+- **Q39.9 Inside a resolution band, nothing outranks likely dead** (owner: "if it's likely dead, then nothing outranks that. Just because it's got a different codec or something that's popular or better").
+
+### Round 3
+
+Answered from the code first: a click on an entry does not stop the Head start (only another title's list request does, `playEntry.ts:215`); a clicked entry that fails hunts on down the list from it and, when that runs out, the Player shows the failure video, the viewer is not sent back to the list; back at the list the Head start does not start over (`headStart` keeps the title's session).
+
+- **Q39.10 A failed click plays Pulse Hunt's ready Source next when it is in the clicked entry's resolution band**, else hunts on down the list (owner: "definitely a ready source if it's the same resolution band, if it's already healthy, and it also starts the fastest … let's not make it complicated. Just B").
+- **Q39.11 A click leaves the Head start running** (owner: "yeah, I think it should keep going, but when do we decide when it stops going"): answered in round 4.
+
+### Round 4
+
+Answered from the code first: the Head start's hunt already ends at its first healthy, prepared Source, when the list runs out, after 30 grabs, or on another title's list request. Source memory keeps the ready and the dead Sources across restarts; Sources that passed the Health check but were not prepared are kept only in the title's session, as its backups.
+
+- **Q39.12 When a clicked entry's video arrives, the Head start stops its unfinished grabs and checks, and keeps what it learned**: the ready Source, the dead marks and the healthy verdicts so far; a switch to another entry or a failed video uses them first (owner: "I kind of agree with that, but also it should save what it already knows works in case the person wants to switch to a different video … Or if it fails … then it can … switch", then "Yes to all").
+- **Q39.13 A healthy verdict lives only as long as the title's session**, not across restarts as ready and dead Sources do: a post can be taken down after its check (owner: "Yes to all").
+
+### Round 5
+
+Facts (`~/kaijuflow-notes/research/q39-health-signals.md`): 1,102 Health-check verdicts over 59 titles, about 40 % fail; 400 of 441 fails are archives KaijuFlow cannot play (header unreadable 195, encrypted 119, no video 49, RAR4 or nested 29), missing articles 23, gone links 0. Age is the one promising signal but rests on 229 verdicts of 20 titles, two of them over half and pulling opposite ways; indexer shows no difference; obfuscated names cannot be tested (n=4); every stored answer says `password=0`, the 119 encrypted ones too; file count, poster and group are in every stored answer, unmeasured.
+
+- **Q39.14 "Likely dead" means likely to fail its Health check, for any reason** (owner: "14, yes").
+- **Q39.15 Measure first; the Hunt's order stays until the numbers are in** (owner: "Yes, and you can use some type of system like the clues, system and a casebook and all that if you want, if that makes sense"): how it is built, round 6.
+- **Q39.16 A signal enters the ranking only when it holds the same direction over at least 30 titles and 150 Sources, and still holds with the two biggest titles taken out** (owner: "Just try 16 like you have it").
+- **Q39.17 The measuring is one ticket under the map #183, blocked by #426** (owner: "17b").
+
+### Round 6
+
+- **Q39.18 A health record beside the search record, not Clues** (owner: yes, picked in the question box after "Yes Yes" and "all twa" were asked about): per checked Source its signals and verdict, read from KaijuFlow's step lines and the stored answers (ADR 0015); a "Health signals" table in the check report and a running total toward Q39.16's bar. The Casebook stays for failed showings.
+- **Q39.19 The click rules are one ticket under #183, blocked by #369, a red test first for each** (owner: yes): Q39.10 and Q39.12.
+- **Q39.20 No glossary word yet** (owner: yes): "health record" is a brain tool, written in `tools/brain/docs/formats.md`.
+
+### Round 7
+
+- **Q39.21 Checks look past where the Hunt stops** (owner: "Yes to all"): after a title's showing, a check health-checks up to 6 more of its Sources, spread down the list in every resolution band, check only (no prepare), and only while each indexer keeps its 30 % reserve of daily grabs. The 6 is the owner's to change.
+- **Q39.22 A signal that clears the bar files one `ready-for-human` ticket** (owner: "Yes to all"): "Health signal ready: <signal> (<titles> titles, <sources> Sources)", under #183, never two open for one signal; the ranking is built there, from Q39.1–Q39.9.
+
+**Filed** (owner: "yes", 2026-12-02): #457 (the health record, blocked by #426) and #458 (the click rules, blocked by #369), both under #183.
