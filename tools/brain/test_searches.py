@@ -3,10 +3,14 @@ queries asked, read from a check folder as recorded (fixtures/2026-12-01-title-s
 and after runs) and written by a check's ending.
     python3 -I -m unittest discover -s tools/brain -p 'test_searches.py'
 """
+import json
 import os
 import unittest
 
+import brainrun
+import indexer_standin
 import searches
+from test_quickcheck import DRAWN, CheckWorld, check_cfg, run_check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, 'fixtures', '2026-12-01-title-searches')
@@ -65,6 +69,46 @@ class WaysTest(unittest.TestCase):
         self.assertIn('| DrunkenSlug | q=Amelie 2001 | 1 | 89 | name:main |', text)
         self.assertIn('| NinjaCentral | q=Le Fabuleux Destin dAmelie Poulain 2001 | 1 | 7 | '
                       'name:tmdb-original "Le Fabuleux Destin d\'Amelie Poulain" |', text)
+
+
+class AnswersWorld(CheckWorld):
+    """CheckWorld whose check store keeps each search answer the stand-in logs: two results for every title's IMDb query."""
+
+    def check_answers(self):
+        return os.path.join(self.store, 'check') if self.store else None
+
+    def check_visit(self, kind, vid, pause_s):
+        d = os.path.join(self.store, 'check', 'ninjacentral')
+        os.makedirs(d, exist_ok=True)
+        request = f'extended=1&imdbid={vid}&t=movie'
+        key = indexer_standin.cache_key('api', [tuple(p.split('=', 1)) for p in request.split('&')])
+        with open(os.path.join(d, key + '.body'), 'w') as f:
+            f.write('<rss><channel><item><title>A</title></item><item><title>B</title></item></channel></rss>')
+        with open(os.path.join(d, key + '.meta.json'), 'w') as f:
+            json.dump({'status': 200, 'content_type': 'text/xml', 'request': 'api ' + request, 'ms': 5}, f)
+        return super().check_visit(kind, vid, pause_s)
+
+
+class CheckEndingTest(unittest.TestCase):
+    """A check's ending writes each title's sure Sources and queries into raw.json and report.md (brainrun, quickcheck)."""
+
+    def test_the_report_gives_each_title_its_sure_sources_and_queries(self):
+        cfg, world = check_cfg(self), AnswersWorld()
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        folder = os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check')
+        with open(os.path.join(folder, 'report.md')) as f:
+            report = f.read()
+        self.assertIn('\n'.join(['## Sources and queries', '', '### First Film', '',
+                                 'Sure Sources: 1 (NinjaCentral 1); maybe: 0.', '',
+                                 '| Indexer | Query | Pages | Answered | Way |', '|---|---|---|---|---|',
+                                 '| NinjaCentral | imdbid=tt0000001 | 1 | 2 | id:imdb |', '', '### Second Film']), report)
+        with open(os.path.join(folder, 'raw.json')) as f:
+            visit = json.load(f)['visits'][0]
+        self.assertEqual(visit['sure_sources'], {'NinjaCentral': {'sure': 1, 'maybe': 0}})
+        self.assertEqual(visit['queries'], [{'indexer': 'NinjaCentral', 'query': 'imdbid=tt0000001', 'pages': 1,
+                                             'answered': 2, 'way': 'id:imdb'}])
+        self.assertEqual(len(DRAWN), report.count('Sure Sources: 1 (NinjaCentral 1)'))  # every title, read from raw.json
 
 
 if __name__ == '__main__':

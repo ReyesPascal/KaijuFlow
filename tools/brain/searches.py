@@ -32,10 +32,11 @@ SINCE_S = 1  # a visit's lines are read from 1 s before it started, as the check
 def sure_sources(lines):
     """{indexer: {'sure': n, 'maybe': n}} over one title's `search` lines: each distinct (release, size) of an indexer
     once, sure when any way found it sure, else maybe; a dropped result is not a Source. Indexers in the lines' order."""
-    sure, maybe = {}, {}
+    sure, maybe, asked = {}, {}, []
     for s in lines:
         if s.get('step') != 'search' or not s.get('source'):
             continue
+        asked.append(s['source'])  # an indexer whose every way found nothing has 0
         for r in s.get('results') or []:
             key = (r.get('release'), r.get('size'))
             if r.get('flow') == 'sure':
@@ -43,18 +44,24 @@ def sure_sources(lines):
             elif r.get('flow') == 'maybe':
                 maybe.setdefault(s['source'], set()).add(key)
     out = {}
-    for source in list(dict.fromkeys([*sure, *maybe])):
+    for source in dict.fromkeys(asked):
         mine = sure.get(source, set())
         out[source] = {'sure': len(mine), 'maybe': len(maybe.get(source, set()) - mine)}
     return out
 
 
-def visit_lines(lines, visit):
-    """A visit's `search` lines among `lines`: its id as their `ref`, from 1 s before it started."""
-    lo = br.parse_ts(visit['t_start']).timestamp() - SINCE_S
+def title_sources(steps, vid, since):
+    """sure_sources of one visit's `search` lines among KaijuFlow's `steps` (its id `vid` as their `ref`, from `since`, an
+    ISO time, on), as the check stores it in the visit (`sure_sources`): None when there is no search line (the dev switch
+    off), so 'not known' is told apart from 0."""
+    return sure_sources(title_lines(steps, vid, br.parse_ts(since).timestamp())) or None
+
+
+def title_lines(lines, vid, lo):
+    """The `search` lines among `lines` of the visit of id `vid` from `lo` (epoch seconds) on."""
     out = []
     for s in lines:
-        if s.get('step') != 'search' or s.get('ref') != visit.get('id'):
+        if s.get('step') != 'search' or s.get('ref') != vid:
             continue
         try:
             if br.parse_ts(s['t']).timestamp() < lo:
@@ -237,16 +244,24 @@ def _evidence_answers(folder):
     return sorted(glob.glob(os.path.join(folder, 'evidence', '*', 'answers')))
 
 
-def _names(visits, lines):
-    """{slug: the indexer's name} from the search lines (`NinjaCentral`) and the visits' `sure_sources`."""
+def _names(visits):
+    """{slug: the indexer's name} from the visits' `sure_sources` (`NinjaCentral`)."""
     out = {}
-    for s in lines:
-        if s.get('source'):
-            out[re.sub(r'[^a-z0-9]', '', s['source'].lower())] = s['source']
     for v in visits:
         for source in v.get('sure_sources') or {}:
             out[re.sub(r'[^a-z0-9]', '', source.lower())] = source
     return out
+
+
+def add_queries(visits, standin_log, list_dirs):
+    """At a check's ending: give its visits their `queries` from the stand-in's log (a path) and the check's stored
+    answers (`list_dirs`, the store's list folder while it is still there)."""
+    try:
+        with open(standin_log, errors='replace') as f:
+            lines = f.read().splitlines()
+    except OSError:
+        lines = []
+    queries(visits, lines, stored_answers([d for d in list_dirs if d]), _names(visits))
 
 
 def read_check(folder):
@@ -258,15 +273,10 @@ def read_check(folder):
     lines = _evidence_lines(folder)
     for v in check['visits']:
         if 'sure_sources' not in v:
-            v['sure_sources'] = sure_sources(visit_lines(lines, v)) or None
+            v['sure_sources'] = sure_sources(title_lines(lines, v.get('id'), br.parse_ts(v['t_start']).timestamp() - SINCE_S)) or None
     old = [v for v in check['visits'] if 'queries' not in v]
     if old:
-        try:
-            with open(os.path.join(folder, 'logs', 'standin.log'), errors='replace') as f:
-                standin = f.read().splitlines()
-        except OSError:
-            standin = []
-        queries(old, standin, stored_answers(_evidence_answers(folder)), _names(check['visits'], lines))
+        add_queries(old, os.path.join(folder, 'logs', 'standin.log'), _evidence_answers(folder))
     return check
 
 
