@@ -82,3 +82,5 @@ Side notes from the session (not decisions): a Casebook status for an entry whos
 29. **Bake-off keeps its name** (owner: yes).
 36. **The Health check's definition** (owner: "I agree"): the check of a Source picked to be tried (by the Head start, a press of Pulse Hunt, or a click on an entry) after the list has already gone out; a Source is shown only if it passes.
 27. **The spot check is the Sampler** (owner: "Yeah, sampler"; Tasting menu "sounds like drinks", Cakewalk was turned down for meaning "easy" and holding "walk"): 1 title in 20 of each cake, one random slot per block of 20, asks every ingredient.
+27b. **Sampler becomes Blind bake** (owner: "Change sampler to blind bake"; replaces 27): the title drawn at random, unannounced, that asks every ingredient.
+33. **Lucky breaks in checks** (owner: "33 is fine. I get it"): on a blind-bake title whose shown Source came only from ingredients outside the recipe, the check health-checks down the recipe's own list as Pulse Hunt would (no import); something passes: no lucky break; nothing passes: a lucky break. Replaces 32's top-only check. In the release, no extra check: answer 30's rule.
