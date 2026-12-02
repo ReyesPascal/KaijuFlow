@@ -40,6 +40,9 @@ export interface OtherNames {
   /** An anime's later season or cour as AniList names it (#385): its entry's romaji and the episode in it, asked in
    *  that numbering ("Sousou no Frieren 2nd Season 05"). */
   anilistSeason?: { name: string; episode: number };
+  /** No place gives the title a name in Latin letters (rules.md "Names are searched in Latin letters only"): it has no
+   *  name ingredient, and is asked by every ID ingredient it has, at once. */
+  nameless?: true;
 }
 
 /** A title with no other names, its names asked at once or not. */

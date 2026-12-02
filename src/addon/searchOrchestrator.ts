@@ -263,8 +263,11 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
   const additionalTitles = namesAsked(ctx.otherNames, 'asked'), searchAliases = namesAsked(ctx.otherNames, 'short');
   // The other names asked from the start, beside the main name: an anime's, and a foreign title's (#386).
   const askAll = !!ctx.otherNames?.atOnce;
+  // A title no place names in Latin letters has no name ingredient: only its IDs are asked (rules.md "Names are searched
+  // in Latin letters only").
+  const byName = !ctx.otherNames?.nameless;
 
-  const waysFor = (i: typeof enabledIndexers[number]) => waysOf(kind, i.caps);
+  const waysFor = (i: typeof enabledIndexers[number]) => waysOf(kind, i.caps).filter(m => byName || m !== 'text');
   // Every searcher this pass made, by indexer: whether one of its requests was answered (`heard`).
   const searchers: [string, UsenetSearcher][] = [];
   const searcherFor = (indexer: UsenetIndexer) => { const s = searcherOf(indexer); searchers.push([indexer.name, s]); return s; };
@@ -356,7 +359,7 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
 
           // An anime episode by its numbers from the first search (#384): by each name asked, counted straight
           // through ("One Piece 1071"), and by its own cour's name in that cour's numbering ("Spy x Family Part 2 02").
-          if (fromStart && season !== undefined && episode !== undefined) {
+          if (byName && fromStart && season !== undefined && episode !== undefined) {
             const { absolute, own } = animeNumbers!;
             const byNumber = (name: string, n: number, why: string) => withSubBuffer(`TV text search [${why}: "${name} ${n}"]`, () => searcher.searchTVShow(
               imdbId, name, season, episode, episodesInSeason, year, country, undefined, 'text', name === title ? additionalTitles : undefined, titleYear,
@@ -372,14 +375,14 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
           // Search memory (#387): the remembered way, when none of the queries above asks it (a show that is not
           // anime, whose other names are not asked; a numbering not asked from the start).
           const memory = memoryAsk(ctx, fromStart);
-          if (memory && season !== undefined && episode !== undefined) {
+          if (byName && memory && season !== undefined && episode !== undefined) {
             const { name, numbering, absoluteEp } = memory;
             tasks.push(withSubBuffer(`TV text search [Search memory: "${name}" ${numbering}]`, () => searcher.searchTVShow(
               imdbId, name, season, episode, episodesInSeason, year, country, undefined, 'text', undefined, titleYear,
               absoluteEp === undefined ? { includePacks: false } : { numberingScheme: isAnime ? 'number' : 'absolute', absoluteEp })).then(r => foundByName(r, name, numbering)));
           }
 
-          if (type === 'series' && season !== undefined) {
+          if (byName && type === 'series' && season !== undefined) {
             // Mirror the gates inside searchTVShowPacks so the sub-buffer header doesn't print when no pack feature will run.
             const includeMultiSeasonPacks = SEARCH_SWITCHES.includeMultiSeasonPacks;
             const includeSeasonPacks = SEARCH_SWITCHES.includeSeasonPacks;
@@ -415,6 +418,7 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
   // anime is excluded because its inner loop above already runs Kitsu +
   // Cinemeta in parallel via the per-indexer text path.
   const parallelAltEnabled = SEARCH_SWITCHES.parallelAlternateTitleSearch
+    && byName
     && additionalTitles.length > 0
     && !askAll;
   if (parallelAltEnabled && enabledIndexers.length > 0) {
@@ -476,6 +480,7 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
   // anime (anime has its own Kitsu/Cinemeta fan-out path).
   if (
     results.length === 0
+    && byName
     && !isAnime
     && SEARCH_SWITCHES.aliasTitleFallback
     && searchAliases.length > 0
@@ -540,6 +545,7 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
   // appear in the result, so non-matching releases get filtered.
   if (
     results.length === 0
+    && byName
     && type === 'series'
     && season !== undefined
     && episode !== undefined
@@ -603,7 +609,7 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
   // Alternative-title retry: if still 0 results and alternative titles exist, retry with each.
   // Skip indexers that have timed out at any prior point in this cycle.
   // Skipped entirely in parallel-alt mode — those alts already fired upfront.
-  if (results.length === 0 && additionalTitles.length > 0 && enabledIndexers.length > 0 && !parallelAltEnabled) {
+  if (results.length === 0 && byName && additionalTitles.length > 0 && enabledIndexers.length > 0 && !parallelAltEnabled) {
     const altIndexers = enabledIndexers.filter(i => !timedOutIndexers.has(i.name));
     if (altIndexers.length === 0 && enabledIndexers.length > 0) {
       slog(`⚠️  Every indexer timed out in the main search, skipping alt-title retry`);
@@ -701,7 +707,7 @@ async function askIndexers(ctx: SearchContext, enabledIndexers: UsenetIndexer[],
   // A film's last search (#345): when its movie search (ID, name, alt-title retry) kept nothing, each indexer that did
   // not time out is asked once more, by the film's main name with no year in Movies and TV > Anime, where anime
   // groups post a film with no year and no IMDb id. One request per indexer, only for such a film.
-  if (results.length === 0 && type === 'movie') {
+  if (results.length === 0 && byName && type === 'movie') {
     const lastIndexers = enabledIndexers.filter(i => !timedOutIndexers.has(i.name));
     if (lastIndexers.length > 0) slog(`🔄 Newznab yearless film search (the movie search found nothing): "${title}"`);
     const lastResults = await Promise.all(lastIndexers.map(async (indexer) => {
