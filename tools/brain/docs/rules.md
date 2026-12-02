@@ -405,7 +405,7 @@ Every research note, with its brief and its downloaded sources, is kept in the n
 A grilling's answers file (`grill-*.md`) is kept in the notes repo (`~/kaijuflow-notes/`), never in the KaijuFlow repo.
 
 - **Why:** "Yes" (owner, 2026-12-02, item 5 of the retro of #394: four grilling files at the repo root rode on `title-lookup-369` to one merge from main, and fix-up 3 moved them to the notes repo).
-- **Enforced by:** by hand until #480 builds its check.
+- **Enforced by:** `grillcheck.py` (`test_grill_check.py`, in `npm run check:brain`; #480).
 
 ### Finished agents' panes close at the handoff
 
