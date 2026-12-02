@@ -331,10 +331,14 @@ def _by_indexer(counts, field):
     return f"{total} ({', '.join(f'{source} {n}' for n, source in parts)})" if parts else '0'
 
 
-def sure_line(counts, unread=0):
+def sure_line(counts, unread=0, dev=False):
     """`Sure Sources: 168 (NinjaCentral 104, DrunkenSlug 64); maybe: 18 (...).`, the most first; or why not known. With
-    `unread`, the visit's step lines that could not be read (#419: `unread_steps`), it says the count may be short."""
+    `unread`, the visit's step lines that could not be read (#419: `unread_steps`), it says the count may be short. `dev`:
+    a step line of the visit says `"dev": true`, so with no search line its search had not ended when its lines were read
+    (#416, as quickcheck.no_search_lines says it); the dev switch is blamed only without such a line."""
     if counts is None:
+        if dev:
+            return 'Sure Sources: not known (no search lines: the search had not ended when its lines were read).'
         return 'Sure Sources: not known (no search lines kept for this play: the dev switch was off, or it passed in a check from before #420).'
     short = f" {br.plural(unread, 'step line')} could not be read, so the count may be short (#419)." if unread else ''
     return f"Sure Sources: {_by_indexer(counts, 'sure')}; maybe: {_by_indexer(counts, 'maybe')}.{short}"
@@ -359,7 +363,7 @@ def report_lines(check):
     """The report's section: per title, its sure Sources and the queries asked."""
     out = ['## Sources and queries', '']
     for v in check.get('visits') or []:
-        out += [f"### {v.get('label')}", '', sure_line(v.get('sure_sources'), v.get('unread_steps') or 0), ''] + query_lines(v.get('queries')) + ['']
+        out += [f"### {v.get('label')}", '', sure_line(v.get('sure_sources'), v.get('unread_steps') or 0, any(st.get('dev') is True for st in v.get('steps') or [])), ''] + query_lines(v.get('queries')) + ['']
     return out
 
 
