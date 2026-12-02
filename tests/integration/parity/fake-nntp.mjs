@@ -149,7 +149,7 @@ export async function useFakeNews(configData, config) {
 /**
  * Start a fake news server. `articles`: Map<messageId, Buffer> (a missing id
  * answers 430). `delayMs` slows every BODY reply; `slow(prefix, ms)` slows every
- * reply for ids starting with prefix. Records `reads` (message ids whose bodies
+ * reply for ids starting with prefix, or holds them (`Infinity`) until released. Records `reads` (message ids whose bodies
  * were asked for), `stats` (ids asked for with STAT), `asks` ({ id, kind, conn,
  * asked, answered, closed }: `kind` 'BODY' or 'STAT', `conn` the asking connection's index in `connections`, the rest
  * times in ms, per BODY or STAT; `closed`: when the asking
@@ -161,7 +161,8 @@ export async function useFakeNews(configData, config) {
  */
 export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) {
   const state = { reads: [], stats: [], asks: [], drops: [], connections: [], open: 0, peak: 0 };
-  const slowed = new Map(); // id prefix -> ms
+  const slowed = new Map(); // id prefix -> ms (Infinity: held, see `slow`)
+  let held = []; // { id, reply } of asks held until their prefix is slowed less
   const dropped = new Map(); // id prefix -> BODY asks left to drop
   const bodies = new Map(); // id prefix -> what every BODY ask is answered with instead (see `body`)
   let toHold = 0; // connections left whose greeting is held back
@@ -220,7 +221,8 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
             sock.write(Buffer.from(`222 0 <${id}>\r\n` + yencLines(data, id).join('\r\n') + '\r\n.\r\n', 'latin1'));
           };
           const wait = Math.max(isBody ? delayMs : 0, ...[...slowed].filter(([prefix]) => id.startsWith(prefix)).map(([, ms]) => ms));
-          if (wait > 0) setTimeout(reply, wait); else reply();
+          if (wait === Infinity) held.push({ id, reply });
+          else if (wait > 0) setTimeout(reply, wait); else reply();
         } else sock.write('500 what\r\n');
       }
     });
@@ -233,8 +235,18 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
     state,
     /** Served articles; scenarios add their sets here. */
     articles,
-    /** Answer every BODY and STAT for ids starting with `prefix` after `ms` (0 = no extra wait). */
-    slow(prefix, ms) { if (ms > 0) slowed.set(prefix, ms); else slowed.delete(prefix); },
+    /**
+     * Answer every BODY and STAT for ids starting with `prefix` after `ms` (0 = no extra wait). `Infinity` holds them
+     * unanswered until the prefix is slowed less (`slow(prefix, 0)`), which answers the held ones at once: a test
+     * orders the answers by events instead of a wait that a loaded machine can outrun (#354).
+     */
+    slow(prefix, ms) {
+      if (ms > 0) slowed.set(prefix, ms); else slowed.delete(prefix);
+      if (ms === Infinity) return;
+      const release = held.filter(h => h.id.startsWith(prefix));
+      held = held.filter(h => !h.id.startsWith(prefix));
+      for (const h of release) h.reply();
+    },
     /** Hold back the greeting of the next `times` connections (0 = hold none): each stays open and silent until KaijuFlow closes it. */
     hold(times) { toHold = times; },
     /** Close the connection, unanswered, on the next `times` BODY asks for ids starting with `prefix` (0 = stop dropping). */

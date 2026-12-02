@@ -1899,7 +1899,8 @@ export const playTimeScenarios = [
     // #245: the retry gets a read-error too. Nothing is uploaded for the Scrambled RAR set (AltMount always rejects
     // the original) and the Walk moves on: the next Healthy Source plays. The set is not dead (ADR 0004), so its
     // title's next list still offers it. The retry runs with the Walk's other checks stopped: the next Source's check,
-    // slowed so it is under way, asks nothing while the retry reads and is run again after it, not grabbed again.
+    // held unanswered so it is under way, asks nothing while the retry reads and is run again after it, not grabbed again.
+    // #354: its answers are held until the retry has failed, not slowed 1500 ms, which a loaded machine outran.
     id: 'an-unscramble-that-fails-its-retry-is-not-uploaded-and-the-next-source-plays',
     async run(w) {
       const top = offerScrambled(w, 'retrybad');
@@ -1907,20 +1908,32 @@ export const playTimeScenarios = [
       const next = healthyBelow(w, 'retrybad-next', 10);
       w.indexer.offer(id, [top.item, next]);
       w.news.drop(top.dropAt);
-      w.news.slow('retrybad-next-', 1500);
+      w.news.slow('retrybad-next-', Infinity);
+      const dropsOf = () => w.news.state.drops.filter(d => d.id.startsWith(top.dropAt));
       try {
-        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', id))[0].url));
+        const { result: r, lines } = await withLogs(async () => {
+          const pressed = play((await w.list('movie', id))[0].url);
+          pressed.catch(() => {}); // awaited below
+          await until(() => dropsOf().length >= 2, 'the retry\'s read-error');
+          w.news.slow('retrybad-next-', 0); // the check's held answers, and its run after the retry, go out now
+          return pressed;
+        });
         assert.equal(r.status, 200, 'The Play entry plays');
         assertBytes(r.body, next.media, 'the next Healthy Source plays');
         assert.deepEqual(unscrambleResults(lines, top.item.title), ['read-error', 'read-error'], 'a read-error, retried once');
         assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
-        const drops = w.news.state.drops.filter(d => d.id.startsWith(top.dropAt));
+        const drops = dropsOf();
         assert.equal(drops.length, 2, 'the first read and the retry each lost a connection');
-        // The retry reads from the first drop to the second.
-        const [from, to] = drops.map(d => d.at);
+        // The order of events, as the news server saw them: the stop closed the check's connection under its held
+        // asks, the retry read until its own drop, and only then did the check ask again.
+        const to = drops[1].at;
         const nextAsks = w.news.state.asks.filter(a => a.id.startsWith('retrybad-next-'));
-        assert.ok(nextAsks.some(a => a.asked < from && (a.answered ?? Infinity) > from), 'the next Source\'s check was under way when the retry began');
-        assert.deepEqual(nextAsks.filter(a => a.asked >= from && a.asked <= to).map(a => a.id), [], 'its check asks nothing while the retry reads');
+        const order = `(news server, ms after the first drop: ${JSON.stringify({ retryDrop: to - drops[0].at, asks: nextAsks.map(a => [a.kind, a.asked - drops[0].at, a.closed === undefined ? 'answered' : `cut ${a.closed - drops[0].at}`]) })})`;
+        const cut = nextAsks.filter(a => a.closed !== undefined);
+        assert.ok(cut.length > 0, `the next Source's check was under way when the retry began: the stop closed its connection under its asks ${order}`);
+        const stopped = Math.min(...cut.map(a => a.closed));
+        assert.ok(stopped <= to, `the checks stopped before the retry read ${order}`);
+        assert.deepEqual(nextAsks.filter(a => a.asked >= stopped && a.asked <= to).map(a => a.id), [], `its check asks nothing while the retry reads ${order}`);
         assert.ok(nextAsks.some(a => a.asked > to), 'its check runs again after the retry');
         assert.equal(w.backend.grabs.filter(g => g.tag === 'retrybad-next').length, 1, 'its check runs again, the Source is not grabbed again');
         // The tools read KaijuFlow only through step lines (#239): the stopped check writes no verdict, only its run

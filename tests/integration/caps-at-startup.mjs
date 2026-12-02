@@ -68,7 +68,8 @@ try {
     [['q', 'imdbid', 'tmdbid'], ['q', 'tvdbid', 'imdbid', 'tmdbid', 'season', 'ep']]);
   assert.equal(saved().indexers.find(i => i.name === 'Off').caps, undefined, "a switched-off indexer's caps are not fetched");
   assert.deepEqual(asked, ['caps'], 'one caps request at startup, before any search');
-  assert.match(out, /Caps of Fake fetched and kept/);
+  // The line comes through the server's stdout pipe, which can trail the save on disk (#354): wait for it.
+  await until('the "Caps of Fake fetched and kept" line', () => /Caps of Fake fetched and kept/.test(out));
   report.results.push({ id: 'caps fetched and saved at startup', status: 'pass' });
   await stopServer();
 
@@ -98,10 +99,13 @@ try {
     .then(r => r.status, e => String(e));
   await until('the caps saved after the first search', () => saved()?.indexers?.find(i => i.name === 'Later')?.caps?.movieSearchParams);
   assert.deepEqual(saved().indexers.find(i => i.name === 'Later').caps.movieSearchParams, ['q', 'imdbid', 'tmdbid']);
+  // The search asks for the title after the caps are kept, and the line comes through the server's stdout pipe, which
+  // can trail the save on disk (#354): wait for the list and the line, then look.
+  const listed = await list;
+  await until('the "Caps of Later fetched and kept" line', () => /Caps of Later fetched and kept/.test(out));
   assert.ok(laterAsked.includes('caps'), 'the search fetched the caps');
   assert.ok(laterAsked.includes('movie'), 'and asked the indexer for the title');
-  assert.match(out, /Caps of Later fetched and kept/);
-  report.results.push({ id: 'caps fetched and saved by the first search when the indexer came up after KaijuFlow', status: 'pass', list: await list });
+  report.results.push({ id: 'caps fetched and saved by the first search when the indexer came up after KaijuFlow', status: 'pass', list: listed });
   report.status = 'pass';
 } catch (e) {
   Object.assign(report, { status: 'fail', error: String(e?.stack || e), server_output: out.slice(-4000) });
