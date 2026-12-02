@@ -213,7 +213,6 @@ async function resolveTitleAndBuildSearchCtx(args: {
     searchAliases: titleInfo.searchAliases,
     episodeAired: titleInfo.episodeAired,
     knownNames,
-    runtime: titleInfo.runtime,
     animeResolvedIds: animeResolved ?? undefined,
     tvdbIdFromRequest,
     ...(numbers && (numbers.absolute !== undefined || numbers.own) ? { animeNumbers: numbers } : {}),

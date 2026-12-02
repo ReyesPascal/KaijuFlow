@@ -32,9 +32,6 @@ export interface FlowTitle {
   /** The loose rule's extras: the title's country (a country tag in a release) and a year in its TVDB name. */
   country?: string;
   titleYear?: string;
-  /** The title's runtime in seconds (TMDB for a film, TVDB for an episode): a maybe whose own runtime fits it is sure
-   *  (extra proof, #286). */
-  runtime?: number;
   /** Other TMDB/TVDB names of the title the search does not ask by (TVDB's aliases, TMDB's alternative titles): a
    *  maybe that fits one is sure (extra proof, #286). */
   knownNames?: string[];
@@ -367,7 +364,7 @@ export function yearlessFilmKeeps(name: string, release: string, year?: string, 
 /** What the list path knows of a title (its SearchContext), as Search Flow judges releases against it. */
 export function flowTitleOf(ctx: {
   type: string; title: string; year?: string; season?: number; episode?: number; country?: string; titleYear?: string;
-  additionalTitles?: string[]; searchAliases?: string[]; episodeAired?: string; knownNames?: string[]; runtime?: number;
+  additionalTitles?: string[]; searchAliases?: string[]; episodeAired?: string; knownNames?: string[];
   animeNumbers?: { absolute?: number; counted?: true; own?: { name: string; episode: number } }; nameOrigins?: Record<string, string>;
   absoluteEpisodeNumber?: number; tvdbPriorSeasonsCount?: number; priorSeasonsEpisodeCount?: number;
   remembered?: { way: { name: string; numbering: string } };
@@ -378,7 +375,6 @@ export function flowTitleOf(ctx: {
     name: ctx.title, otherNames, year: ctx.year, season: ctx.season, episode: ctx.episode, aired: ctx.episodeAired,
     country: ctx.country, titleYear: ctx.titleYear,
     ...(ctx.knownNames?.length ? { knownNames: ctx.knownNames.filter(n => n && n !== ctx.title && !otherNames.includes(n)) } : {}),
-    ...(ctx.runtime ? { runtime: ctx.runtime } : {}),
     ...(numbersOf(ctx, otherNames)),
     ...(ctx.nameOrigins && Object.keys(ctx.nameOrigins).length > 0 ? { origins: ctx.nameOrigins } : {}),
     ...(rememberedOf(ctx)),
@@ -414,25 +410,22 @@ function numbersOf(ctx: Parameters<typeof flowTitleOf>[0], otherNames: string[])
 }
 
 /** The kinds of extra proof that make a maybe sure (#286): the ID search returned it too, the video file inside its NZB
- *  fits, its runtime or its size fits, it fits another TMDB/TVDB name of the title, or an anime's number follows its
+ *  fits, its size fits, it fits another TMDB/TVDB name of the title, or an anime's number follows its
  *  name (#384). */
-export type FlowProof = 'id' | 'nzb video' | 'runtime' | 'size' | 'other name' | 'episode number' | 'search memory';
+export type FlowProof = 'id' | 'nzb video' | 'size' | 'other name' | 'episode number' | 'search memory';
 
 /** A Source of a title's list as Search Flow marks it: its release name, and what Kaiju Search knows of it: the ways
- *  that found it, its size (bytes) and its own runtime (seconds, the indexer's). */
-export interface FlowSource { title: string; foundBy?: readonly string[]; size?: number; duration?: number }
+ *  that found it and its size (bytes). */
+export interface FlowSource { title: string; foundBy?: readonly string[]; size?: number }
 
 /** Whether an ID search found the Source (a way `id:<kind>`, Kaiju Search's FoundBy, #380; `id` before it). */
 const foundById = (source: FlowSource): boolean => !!source.foundBy?.some(w => w.startsWith('id'));
 /** Whether the way Search memory holds for the show found the Source (a way `memory:`, #387). */
 const foundByMemory = (source: { foundBy?: readonly string[] }): boolean => !!source.foundBy?.some(w => w.startsWith('memory:'));
 
-/** A runtime fits the title's within a minute or 2 %, whichever is more (a release's own runtime is the cut's). */
-const runtimeFits = (own: number, title: number) => Math.abs(own - title) <= Math.max(60, title * 0.02);
 /** Two sizes are one upload's within 0.1 % (indexers round a size), of a Source big enough to be a film or episode. */
 const MIN_PROOF_SIZE = 100 * 1024 ** 2;
 const sameSize = (a: number, b: number) => a >= MIN_PROOF_SIZE && b >= MIN_PROOF_SIZE && Math.abs(a - b) <= Math.max(a, b) * 0.001;
-const minutes = (s: number) => Math.round(s / 60);
 
 /** A marked Source: sure or maybe with why, and the extra proof that made it sure, when one did. */
 export type Marked<T> = T & { flow: FlowMark['flow']; flowWhy: string; proof?: FlowProof };
@@ -501,17 +494,14 @@ function memoryProves(source: FlowSource, title: FlowTitle, against: boolean): b
 }
 
 /**
- * The extra proof a maybe has in its list, with why; none when it has none. The ID search and the runtime back only a
- * name the loose rule keeps (an indexer files a release under a wrong ID, many films run as long); another TMDB/TVDB
+ * The extra proof a maybe has in its list, with why; none when it has none. The ID search backs only a name the loose
+ * rule keeps (an indexer files a release under a wrong ID); another TMDB/TVDB
  * name and the size of a sure Source (`sure`, the list's) are proof on their own. A name that says another year, season
  * or episode (`against`) has none but another name.
  */
 function listProof(source: FlowSource, title: FlowTitle, loose: boolean, against: boolean, sure: FlowSource[]): { proof: FlowProof; why: string } | undefined {
   if (memoryProves(source, title, against)) return { proof: 'search memory', why: 'the way that found the show\'s last played Source found it (Search memory)' };
   if (!against && loose && foundById(source)) return { proof: 'id', why: 'the ID search returned it too' };
-  if (!against && loose && source.duration && title.runtime && runtimeFits(source.duration, title.runtime)) {
-    return { proof: 'runtime', why: `its runtime fits (${minutes(source.duration)} min, the title's ${minutes(title.runtime)} min)` };
-  }
   const twin = against || !source.size ? undefined : sure.find(s => s.size && sameSize(s.size, source.size!));
   if (twin) return { proof: 'size', why: `it is the size of a sure Source, ${twin.title}` };
   const other = fitsKnownName(source.title, title);

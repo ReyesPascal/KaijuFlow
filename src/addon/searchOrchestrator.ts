@@ -67,9 +67,6 @@ export interface SearchContext {
   /** Other TMDB/TVDB names of the title the search does not ask by (TVDB's aliases, TMDB's alternative titles): a
    *  release that fits one is kept and sure (Search Flow's extra proof, #286). */
   knownNames?: string[];
-  /** The title's runtime in seconds (TMDB for a film, TVDB for an episode): a maybe whose own runtime fits it is sure
-   *  (Search Flow's extra proof, #286). */
-  runtime?: number;
   // Pre-resolved IDs from anime database (when request came from anime ID prefix)
   /** IDs from the anime database: `tmdbId` a film's, `tmdbTvId` the show's (an episode is never asked by a film's). */
   animeResolvedIds?: { tmdbId?: string; tmdbTvId?: string; tvdbId?: string };

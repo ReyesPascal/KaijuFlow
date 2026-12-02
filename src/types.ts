@@ -216,6 +216,6 @@ export interface NZBSearchResult {
     grabs?: string;     // How many times downloaded
     files?: string;     // Number of files
   };
-  duration?: number;                   // Duration in seconds, when a searcher gives one (none does today; Search Flow's runtime proof reads it)
+  duration?: number;                   // Duration in seconds, when a searcher gives one (none does today)
   searchExitIp?: string;               // Proxy exit IP at search time. Used by verifyProxyCircuit to detect search/grab IP mismatch. In-memory only, never persisted.
 }
