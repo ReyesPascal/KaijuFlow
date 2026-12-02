@@ -62,3 +62,21 @@ For 12: nothing settles it; GLOSSARY Escape says only that an Escape neither sta
 13. **Try it: keep or delete?** The record (c23 answer 7) keeps it as setup's check. Recommended: keep it, as recorded; if deleted, its own ticket deletes the code, setup's step and #391, and #449 loses a caller.
 14. **Where candidate 5 goes**: after #449 (settled) and after #452 (the rename), then Q39's click rules as Hunt rules. Recommended: yes.
 15. **An Escape ends a click's hunt**: unfinished grabs and checks stop; a prepare under way finishes. Recommended: yes.
+
+### Round 3, the owner's answers (2026-12-02)
+
+Owner: "Fine, key number 13, keep it Genius. Yes."
+
+13. **Try it stays** (owner: "keep it"), as c23 answer 7 recorded: setup's check only.
+14. **Order** (owner: yes): after #369's merge, #449, then #391, then #452 (the rename), then candidate 5, then Q39's click rules as Hunt rules. The search chain (#449 → candidate 4 → candidate 1 → #428 → #427) is unchanged.
+15. **An Escape ends a click's hunt** (owner: yes): unfinished grabs and checks stop; a prepare under way finishes. Written into GLOSSARY Hunt.
+
+Back from round 2, now that Try it stays: Q9 (Try it hunts as Pulse Hunt does) is settled already by #391 ("Play's own rules and limits, no new number") and c23 answer 7; not asked again. Q10 is read from answer 7 ("It shouldn't be anywhere else in our code or playing system"), put as 16 for a yes. Q8 put again as 17.
+
+## Round 4
+
+16. **Try it writes no dead marks** (read from c23 answer 7): it skips Sources Source memory holds dead but writes nothing there. Recommended: yes.
+17. **A GLOSSARY entry for Try it**: setup's check that KaijuFlow works; it hunts down a well-known title's list as Pulse Hunt does and hands nothing to the Backend, so it is no showing. Recommended: yes.
+18. **A Source left preparing keeps its dead mark**: one the 25 s switch left preparing, or one still preparing at an Escape, that then fails for its own reason is marked dead (ADR 0004) though its hunt has moved on or ended. Recommended: yes.
+19. **"Play" in #370 and #373 is not a Showing**: they say "while a play runs", "until the play ends", "room for two plays", and the UI line "Applies when the current play ends", meaning a video being watched; a Showing ends when its video arrives. Plain words instead: "while a video plays", "two videos at once", "one video's minimum", and the UI line "Applies when no video is playing"; a comment on #370 and #373. Recommended: yes.
+20. **One ticket for candidate 5**, no spec: "A failed click and Pulse Hunt's fall-through hunt with the Hunt", blocked by #391 and #452, red tests in the play-time world (one showing makes at most 30 grabs through Pulse Hunt's fall-through; a click wraps; an Escape stops grabs; the 25 s switch and the way back; a dead mark through each). Q39's click rules stay in Q39's own ticket, after it. No ADR. Recommended: yes.
