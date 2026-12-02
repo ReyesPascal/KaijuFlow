@@ -104,21 +104,26 @@ test('a stop cuts an Unscramble off mid-read and one still waiting for the turn:
   const reading = scrambledRarSet({ base: 'stopread', parts: 4 });
   const waiting = scrambledRarSet({ base: 'stopwait', parts: 4 });
   const after = scrambledRarSet({ base: 'stopafter', parts: 4 });
-  const slow = await news({ articles: new Map([...reading.articles, ...waiting.articles]), delayMs: 3000 });
+  const slow = await news({ articles: new Map([...reading.articles, ...waiting.articles]) });
+  // #354: the reads are held unanswered, not slowed 3 s: what comes back while they are held came back because of
+  // the stop, however loaded the machine.
+  slow.slow('stop', Infinity);
   const fast = await news({ articles: after.articles });
   const stop = new AbortController();
-  const started = Date.now();
   const first = unscrambleNzb(reading.nzb, [slow.provider()], 10000, { stop: stop.signal });
   const second = unscrambleNzb(waiting.nzb, [slow.provider()], 10000, { stop: stop.signal });
-  await new Promise(r => setTimeout(r, 100));
+  const asks = () => slow.state.asks as Array<{ id: string; answered: number | null }>;
+  for (const end = Date.now() + 5000; !asks().some(a => a.id.startsWith('stopread-')); await new Promise(r => setTimeout(r, 5))) {
+    assert.ok(Date.now() < end, 'the first one starts reading');
+  }
   stop.abort();
   const [a, b] = await Promise.all([first, second]);
   assert.equal(a.reason, 'stopped', 'the one reading');
   assert.equal(b.reason, 'stopped', 'the one waiting for its turn');
   assert.equal(a.nzb, reading.nzb, 'the original comes back');
-  assert.ok(Date.now() - started < 1000, `both back at once, not after the 3 s reads (${Date.now() - started} ms)`);
+  assert.deepEqual(asks().filter(x => x.answered !== null).map(x => x.id), [], 'both back at once: no read had been answered');
   assert.deepEqual(waiting.parts.map(p => p.firstId).filter(id => (slow.state.reads as string[]).includes(id)), [], 'the waiting one read nothing');
+  // The stopped ones' reads are still held, so a next Unscramble that waited for them would run out of its time.
   const next = await unscrambleNzb(after.nzb, [fast.provider()], 2000);
-  assert.equal(next.changed, true, `the next Unscramble gets the turn (${next.reason})`);
-  assert.ok(next.waitMs < 100, `and does not wait for the stopped ones (${next.waitMs} ms)`);
+  assert.equal(next.changed, true, `the next Unscramble gets the turn, not waiting for the stopped ones (${next.reason})`);
 });
