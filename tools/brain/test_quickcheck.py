@@ -21,6 +21,7 @@ import fixing
 import pool
 import quickcheck as qc
 import retired
+import searches
 import testbed
 from test_preflight import PLENTY, FakeWorld, make_cfg, run_command
 from test_settings import SECRET, make_copies, put_limits, tempdir
@@ -559,6 +560,36 @@ class RealCheckTest(unittest.TestCase):
     def test_without_a_dev_line_the_plays_column_blames_the_dev_switch(self):
         check = real_check(lambda steps: [{k: v for k, v in s.items() if k != 'dev'} for s in steps if s['step'] != 'search'])
         self.assertIn('| 0 of 5 | not known (no search lines: the dev switch was off) |', qc.render_report(check, self.outcomes(check)))
+
+
+    def test_the_reason_is_each_visits_own_a_cached_list_says_no_search_ran(self):
+        # Spec review c2 of #369: one visit's list came from the cache, its lines `"dev": true`; the others' lines say no
+        # dev switch. The reason is each visit's own: the cached list ran no search, the others had the switch off.
+        cached = 'tt13701240'
+
+        def edit(steps):
+            out = []
+            for s in steps:
+                if s['step'] == 'search':
+                    continue
+                if s.get('ref') == cached and s['step'] == 'list':
+                    out.append(dict(s, cache='hit'))
+                elif s.get('ref') == cached:
+                    out.append(s)
+                else:
+                    out.append({k: v for k, v in s.items() if k != 'dev'})
+            return out
+        check = real_check(edit)
+        report = qc.render_report(check, self.outcomes(check))
+        self.assertIn('not known (no search lines: the dev switch was off) |', report)
+        self.assertIn('## Found by\n\nNot known (no search lines: the dev switch was off).\n', report)
+        self.assertNotIn('had not ended', report)
+        for v in check['visits']:
+            v['sure_sources'] = None
+        sections = '\n'.join(searches.report_lines(check))
+        self.assertIn('### Miraculous World: Tokyo, Stellar Force\n\nSure Sources: not known (no search lines: its list '
+                      'came from the cache, so no search ran).', sections)
+        self.assertNotIn('had not ended', sections)
 
 
 HUNTING = 'Hunting Season 2025 2160p WEB-DL H.265 DTS-HD MA 5.1'
