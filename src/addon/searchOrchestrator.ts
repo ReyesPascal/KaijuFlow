@@ -161,6 +161,8 @@ export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {
       forgetSearchWay(ctx.remembered.show, 'it found nothing');
     }
     if (dev) {
+      // The other names this search received (spec #369): in their order, each with where it came from and how it is asked.
+      searchLog(ctx)({ other_names: ctx.otherNames?.list ?? [], at_once: !!ctx.otherNames?.atOnce });
       const said = backup as BackupAsked | undefined;
       if (said) searchLog(ctx)({ ...backupFields(said), backups: backups.map(i => i.name) });
       logSearchLines(searchLog(ctx), asked, markSources(results, title), droppedBy());
