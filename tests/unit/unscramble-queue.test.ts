@@ -42,11 +42,10 @@ test('three sets prepared at once: the first one started is Unscrambled inside i
 
   const [a, b, c] = await Promise.all([top, second, notRar].map(set => unscrambleNzb(set.nzb, [n.provider()], LIMIT_MS, { connections: 12 })));
 
-  assert.equal(a.changed, true, `the top pick should be Unscrambled, got ${a.reason} after ${a.ms} ms`);
+  // Inside its limit: Unscrambled, not timed out by its own limit (sharing the connections would take ~1.5 s). Not
+  // `a.ms < LIMIT_MS`: that clock also counts the time after the set was read, and failed 2 of 20 under load (#354).
+  assert.equal(a.changed, true, `the top pick should be Unscrambled inside its limit, got ${a.reason} after ${a.ms} ms`);
   assert.ok(a.waitMs < 100, `the first one started does not wait for another Unscramble; waited ${a.waitMs} ms`);
-  // Inside the limit, not a margin under it: sharing the connections would take ~1.5 s and time out, and a 0.8 margin
-  // failed at 1001 ms while another agent's integration run loaded the machine (#239 retro).
-  assert.ok(a.ms < LIMIT_MS, `the top pick took ${a.ms} ms of its ${LIMIT_MS} ms`);
   assert.equal(b.changed, true, `the second pick should be Unscrambled, got ${b.reason} after ${b.ms} ms (waited ${b.waitMs} ms)`);
   assert.ok(b.waitMs >= a.ms * 0.8, `the second pick waits for the top pick's turn; waited ${b.waitMs} ms, top took ${a.ms} ms`);
   assert.ok(b.ms > LIMIT_MS, `the wait doesn't count against the limit: ${b.ms} ms in all, ${b.waitMs} ms of it waiting`);
