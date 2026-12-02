@@ -30,6 +30,9 @@ export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the
  * `names` lists each search by name as asked ({ t, q, season, ep }), so a scenario sees the names KaijuFlow asked by.
  * `refuseSearches(how)` answers every search so from then on (`{ status: 500 }`, or `{ status: 200, body }` with a
  * Newznab error payload, such as "limit reached"), still counting it in `searches`; undefined answers again (#448).
+ * `answerCaps(xml)` answers `t=caps` with these caps (not counted as a search); without it a caps request is a search.
+ * `down(on)` drops every request with no answer while on, as an address nothing listens on yet does (a check starts
+ * KaijuFlow before its stand-in).
  */
 async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   const offers = new Map(); // imdb id without "tt" -> [{ title, link, size }]
@@ -41,6 +44,8 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   const grabbedTags = [];
   let delayMs = 0;
   let searchRefusal; // how every search is answered while the indexer refuses them (refuseSearches)
+  let capsXml; // the caps `t=caps` is answered with (answerCaps)
+  let isDown = false; // every request dropped unanswered (down)
   const copies = new Map(); // tag -> { from: the upload's NZB link, refuse?: { status, body? } }
   const xml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const refuse = (res, how) => {
@@ -53,7 +58,14 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
     }
   };
   const url = await listen(async (req, res) => {
+    if (isDown) { req.socket.destroy(); return; }
     const u = new URL(req.url, 'http://127.0.0.1');
+    if (capsXml && u.searchParams.get('t') === 'caps') {
+      requests.push('caps');
+      res.writeHead(200, { 'Content-Type': 'text/xml;charset=UTF-8' });
+      res.end(capsXml);
+      return;
+    }
     if (u.pathname.endsWith('.nzb')) {
       const tag = u.pathname.slice(1, -4);
       grabbedTags.push(tag);
@@ -88,6 +100,8 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
     /** Answer the name query `q` (its exact text, e.g. "Show S01E02") with these Sources; others get none (#380). */
     offerByName(q, items) { named.set(q, items); },
     refuseSearches(how) { searchRefusal = how; },
+    answerCaps(xml) { capsXml = xml; },
+    down(on) { isDown = on; },
     slow(ms) {
       delayMs = ms;
       if (ms !== Infinity) held.splice(0).forEach(send => send());
