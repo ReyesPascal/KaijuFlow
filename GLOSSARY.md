@@ -101,7 +101,7 @@ One showing's progress down a list: grabbing and checking Sources a few at a tim
 _Avoid_: walk, pool loop, fallback walk, search (search finds the list; the hunt checks it)
 
 **Try it**:
-Setup's last step before Install: KaijuFlow searches a well-known family film (The Super Mario Bros. Movie, 2023) and shows it with no Player, as a press of Pulse Hunt would: it hunts down the list, hands the first healthy Source to the Backend and waits for its video, hunting on when the Backend refuses one. It says only what it proved (the video arrived, from which Source, how many were skipped), and it fails only when Pulse Hunt would. Its dead and ready marks are kept as any showing's. It is setup's only: nothing in search or showing calls it. Until #391 it checked the top Source alone and handed nothing to the Backend.
+Setup's last step before Install: KaijuFlow searches a well-known film (The Matrix, 1999) by itself, as a Player's list would, and runs the Health check on the top Source, so a stranger sees it work before installing. It says in words what it found and whether the top Source passed; nothing is shown, prepared or handed to the Backend. It is setup's only: nothing in search or showing calls it. #391 (open) will make it a showing with no Player, as a press of Pulse Hunt (The Super Mario Bros. Movie, 2023): hunting down the list, handing the first healthy Source to the Backend and waiting for its video.
 _Avoid_: test play, demo, smoke test
 
 **Escape**:
@@ -297,7 +297,7 @@ Every name a title is known by besides its main one: alternative and native-lang
 _Avoid_: aliases, alt titles
 
 **Search memory**:
-What KaijuFlow remembers of how a show's played Sources were found, the other name and the numbering (in its season, counted straight through, or in an anime's own cour), so the show's next episode always asks by that ingredient, in pinch 1 beside the recipe's (taking no other name's place, and asked once if the recipe has it too), and tries what it finds first: its finds are sure unless their name says another season or episode. One miss (that ingredient was asked and answered and found nothing, or its Source failed) forgets it; an indexer that did not answer is no miss.
+What KaijuFlow remembers of how a show's played Sources were found, the other name and the numbering (in its season, counted straight through, or in an anime's own cour), so the show's next episode always asks by that ingredient and tries what it finds first. Its other name takes one of the 3 asked names' places, the last one's, when the title's other names are asked at once (an anime, a foreign title); a cour's own name takes none, since the cour is asked anyway. #428 (open) will ask it in pinch 1 beside the recipe's instead, taking no other name's place, and once if the recipe has it too: its finds are sure unless their name says another season or episode. One miss (that ingredient was asked and answered and found nothing, or its Source failed) forgets it; an indexer that did not answer is no miss.
 _Avoid_: name cache, preferred alias
 
 **Ingredient**:
