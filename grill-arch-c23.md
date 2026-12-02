@@ -163,3 +163,10 @@ Answered from the code first: a click on an entry does not stop the Head start (
 
 - **Q39.10 A failed click plays Pulse Hunt's ready Source next when it is in the clicked entry's resolution band**, else hunts on down the list (owner: "definitely a ready source if it's the same resolution band, if it's already healthy, and it also starts the fastest … let's not make it complicated. Just B").
 - **Q39.11 A click leaves the Head start running** (owner: "yeah, I think it should keep going, but when do we decide when it stops going"): answered in round 4.
+
+### Round 4
+
+Answered from the code first: the Head start's hunt already ends at its first healthy, prepared Source, when the list runs out, after 30 grabs, or on another title's list request. Source memory keeps the ready and the dead Sources across restarts; Sources that passed the Health check but were not prepared are kept only in the title's session, as its backups.
+
+- **Q39.12 When a clicked entry's video arrives, the Head start stops its unfinished grabs and checks, and keeps what it learned**: the ready Source, the dead marks and the healthy verdicts so far; a switch to another entry or a failed video uses them first (owner: "I kind of agree with that, but also it should save what it already knows works in case the person wants to switch to a different video … Or if it fails … then it can … switch", then "Yes to all").
+- **Q39.13 A healthy verdict lives only as long as the title's session**, not across restarts as ready and dead Sources do: a post can be taken down after its check (owner: "Yes to all").
