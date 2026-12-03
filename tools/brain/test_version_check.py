@@ -127,7 +127,6 @@ class VersionPreflightTest(unittest.TestCase):
         for f in fragments:
             self.assertIn(f, text)
         self.assertNotIn('The test image is Version', text)
-        self.assertNotIn(['docker', 'tag', KF, 'kaijuflow:test'], world.commands)
         return text
 
     def test_a_number_with_no_release_is_refused(self):
@@ -162,6 +161,22 @@ class VersionPreflightTest(unittest.TestCase):
                 world = VersionWorld(self.cfg, github=FakeGitHub({TAG: {'assets': {'kaijuflow-version.json': text}}}))
                 self.assert_refused(world, f"Version {NUMBER}'s kaijuflow-version.json cannot be used: {why}")
                 self.assertEqual([c for c in world.commands if c[0] == 'docker'], [])
+    def test_an_image_that_cannot_be_downloaded_is_refused_with_dockers_words(self):
+        world = VersionWorld(self.cfg, docker=FakeDocker(images={'kaijuflow:test': []}))
+        self.assert_refused(world, f"KaijuFlow's image of Version {NUMBER} ({KF}) could not be downloaded (docker: Error "
+                                   'response from daemon: manifest unknown', 'docker login ghcr.io')
+        self.assertEqual(world.docker.images['kaijuflow:test'], [])  # the image built here is left as it was
+
+    def test_a_downloaded_image_with_another_fingerprint_is_refused(self):
+        world = VersionWorld(self.cfg, docker=FakeDocker(registry={KF: [OTHER_KF]}))
+        self.assert_refused(world, f'The test image kaijuflow:test has the fingerprint {OTHER_KF}, not Version {NUMBER}\'s '
+                                   f'{KF}', 'docker image rm kaijuflow:test')
+
+    def test_a_test_image_that_is_the_versions_already_is_not_downloaded_again(self):
+        world = VersionWorld(self.cfg, docker=FakeDocker(images={'kaijuflow:test': [KF]}))
+        code, text = run_command(self.cfg, world)
+        self.assertEqual(code, 0, text)
+        self.assertEqual([c for c in world.commands if c[1] in ('pull', 'tag')], [])
 
 if __name__ == '__main__':
     unittest.main()

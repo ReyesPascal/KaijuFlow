@@ -1286,7 +1286,17 @@ def version_problems(number, io, seen=None):
         return [f"Version {number}'s {VERSION_FILE} cannot be used: {v}. The publishing workflow writes it, so see that "
                 f"workflow's run for the tag {tag} on GitHub; the owner tags the number again to make its draft anew."]
     if not holds_fingerprint(v['kaijuflow'], io.test_image_fingerprints()):
-        io.download_image(v['kaijuflow'])
+        error = io.download_image(v['kaijuflow'])
+        if error:
+            return [f"KaijuFlow's image of Version {number} ({v['kaijuflow']}) could not be downloaded (docker: {error}): "
+                    'check that the network is up and that the image can be read (docker login ghcr.io, or the package '
+                    'made public).']
+        got = io.test_image_fingerprints()
+        if not holds_fingerprint(v['kaijuflow'], got):
+            has = f"the fingerprint {', '.join(got)}" if got else 'no fingerprint'
+            return [f"The test image {IMAGE} has {has}, not Version {number}'s {v['kaijuflow']}, so the check would not run "
+                    f"the Version's image: remove it (docker image rm {IMAGE}) and run the preflight again, which downloads "
+                    'it anew.']
     if seen is not None:
         seen['version'] = v
     return []
