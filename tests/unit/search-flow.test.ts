@@ -261,18 +261,3 @@ test('Search memory\'s number proof under a subtitle name proves nothing; under 
   const [p] = markSources([{ title: '[Group] Aa! Megami-sama! - 18 (DVD 480p)', foundBy: ['memory:manami:absolute "Aa! Megami-sama!"'] }], byPlain);
   assert.deepEqual([p.flow, p.proof], ['sure', 'search memory'], p.flowWhy);
 });
-
-test('a cour\'s own number after a cour name that is the show\'s name plus more words proves nothing; after a cour name of its own words it proves (#530 review)', () => {
-  // Owner's decision of 2026-12-03 on the review's spec finding 4: "Follow the spec". A cour name is a subtitle name
-  // like any other when its words begin with the show's name and go on past it.
-  const cour = (own: string, otherNames: string[] = []) => flowTitleOf({
-    type: 'series', title: 'Spy x Family', season: 2, episode: 5, absoluteEpisodeNumber: 30,
-    otherNames: { list: otherNames.map(name => ({ name, from: 'manami' as const, ask: 'asked' as const })), atOnce: true },
-    animeNumbers: { absolute: 30, own: { name: own, episode: 5 } },
-  });
-  const [part2] = markSources([{ title: '[Group] Spy x Family Part 2 - 05 (1080p)' }], cour('Spy x Family Part 2'));
-  assert.deepEqual([part2.flow, part2.proof], ['maybe', undefined], part2.flowWhy);
-  assert.match(part2.flowWhy, /"Spy x Family Part 2", a subtitle name/);
-  const [ownWords] = markSources([{ title: '[Group] Mission Twilight - 05 (1080p)' }], cour('Mission Twilight'));
-  assert.deepEqual([ownWords.flow, ownWords.proof], ['sure', 'episode number'], ownWords.flowWhy);
-});

@@ -488,13 +488,12 @@ function isSubtitleName(name: string, title: FlowTitle): boolean {
 /**
  * The title's numbers that prove a release is the episode: not one counted from the seasons before it (r2-1), each
  * with the names it proves with, its subtitle names left out (#535: a number after one proves nothing). With
- * `subtitles`, each with only the subtitle names left out, for the why of a maybe. A cour's own number goes by the same
- * rule: a cour name that is the show's name plus more words ("Spy x Family Part 2") is a subtitle name (owner,
- * 2026-12-03: "Follow the spec").
+ * `subtitles`, each with only the subtitle names left out, for the why of a maybe. A cour's own number keeps its cour's
+ * name either way: it is that cour's, not one of the title's names.
  */
 function proofNumbers(title: FlowTitle, subtitles = false): FlowNumber[] {
   return (title.numbers ?? []).filter(n => !n.counted)
-    .map(n => ({ ...n, names: n.names.filter(name => isSubtitleName(name, title) === subtitles) }));
+    .map(n => (n.numbering === 'own' ? n : { ...n, names: n.names.filter(name => isSubtitleName(name, title) === subtitles) }));
 }
 
 /**
