@@ -239,6 +239,15 @@ class FromTheService(unittest.TestCase):
                       f'{report[:-3]}-progress.md', '`DONE <branch> <sha>`'):
             self.assertIn(words, brief)
 
+    def test_the_board_runs_the_kf_agent_of_its_own_checkout(self):
+        # not the one on PATH (~/.local/bin links to the main checkout, which may not know --workspace yet)
+        ran = []
+        try:
+            bf.kf_agent(self.PROBLEM, run=lambda cmd, **kw: ran.append(cmd) or 1 / 0, logs=os.path.join(self.home, 'l'))
+        except ZeroDivisionError:
+            pass
+        self.assertEqual(ran[0][0], os.path.join(HERE, 'kf-agent'))
+
     def test_when_it_cannot_start_one_the_board_says_so_plainly(self):
         self.env['FAKE_HERDR_NO_KAIJUFLOW'] = '1'
         with self.assertRaises(bf.NotStarted) as got:

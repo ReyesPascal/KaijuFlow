@@ -190,7 +190,10 @@ WORKSPACE = 'KaijuFlow'  # the owner's herdr workspace, where kf-agent puts the 
 START_WAIT = 120  # seconds kf_agent waits for kf-agent's answer (kf-agent itself waits about 35 s for the first turn)
 
 
-def kf_agent(problem, run=subprocess.run, logs=LOGS, repo=REPO_DIR, notes=NOTES, kf_agent='kf-agent', env=None):
+KF_AGENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kf-agent')  # this checkout's, not PATH's
+
+
+def kf_agent(problem, run=subprocess.run, logs=LOGS, repo=REPO_DIR, notes=NOTES, kf_agent=KF_AGENT, env=None):
     """Start one Sonnet agent through `kf-agent` on a problem (Keeper's start_agent): its brief limited to the board's
     reading code and logs, put in the owner's herdr workspace (WORKSPACE) from outside herdr. Waits for kf-agent's
     answer (its words go to `logs`) and returns one line saying where it started; NotStarted says why it did not."""
