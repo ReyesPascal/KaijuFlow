@@ -810,12 +810,42 @@ export async function handleStream(
   const selfRedirect = (i: number) => { walkGoesOn = true; keep.redirect(res, i); };
   res.once('close', () => { if (!walkGoesOn && walk) endWalkOn(walk); });
 
+  // The go-back (#192): in walk-on mode, the first Source the first-Source switch left preparing (or ready meanwhile),
+  // waited for in this request's time, else a self-redirect resumes at it. 'unusable' when it is dead, or neither
+  // preparing nor ready; 'stopped' when it was served, the play redirected or the player left.
+  let wentBack = false;
+  const goBack = async (why: string): Promise<'stopped' | 'failed' | 'unusable'> => {
+    if (wentBack || !userPick || !(candidateStart > 0 || warming !== undefined)) return 'unusable';
+    const first = candidates[0];
+    const recalled = recall(first, play);
+    if (recalled.dead || !(isPreparing(first, play) || (recalled.ready && !isVideoPathBroken(recalled.ready.videoPath)))) return 'unusable';
+    wentBack = true;
+    console.log(`↩️ ${why}: back to the first Source, still usable [1/${maxCandidates}]: ${first.title}`);
+    try {
+      const waited = await keep.wait(getOrCreateStream(first, play, { verbose, walk }));
+      if (!waited.done) {
+        if (!req.socket.destroyed) selfRedirect(0);
+        return 'stopped';
+      }
+      await deliver(first, waited.value);
+      return 'stopped';
+    } catch (error) {
+      if (isClientDisconnect(error)) return 'stopped';
+      console.error(`❌ Stream failed [1/${maxCandidates}] ${first.title}: ${(error as Error).message}`);
+      logPlayFailed(first.title, first.indexerName, error);
+      failedFor(play, first);
+      return 'failed';
+    }
+  };
+
   // The backups asked when no sure Source is left (#537), before the maybes: their Sources join the list's group and this
-  // hunt's order from here on. True when they answered in this request's time (else it self-redirected).
+  // hunt's order from here on. A sure first Source still warming has not failed: the hunt goes back to it first, and
+  // asks only if it fails (#530 review). True when the hunt goes on in this request (else it played or self-redirected).
   const askBackupsAt = async (i: number): Promise<boolean> => {
     backupsAt = undefined;
     const ask = play ? backupsOf(play.sessionKey) : undefined;
-    if (!ask || !regenerationGroupId || (warming !== undefined && candidates[warming].flow !== 'maybe')) return true;
+    if (!ask || !regenerationGroupId) return true;
+    if (i > 0 && candidates[0].flow !== 'maybe' && await goBack('No sure Source left but the first, still warming') === 'stopped') return false;
     console.log(`🛟 No sure Source left [${i + 1}/${maxCandidates}]: asking the backup indexers before the maybes`);
     const waited = await keep.wait(ask());
     if (!waited.done) {
@@ -937,28 +967,7 @@ export async function handleStream(
   // In walk-on mode, every Source after the first-Source switch failed while the clicked Source is still preparing
   // (or became ready meanwhile): go back to it instead of the failure video. Wait for it in this request's time,
   // else a self-redirect resumes at it.
-  if (userPick && (candidateStart > 0 || warming !== undefined)
-    && !circuitAborted && !res.headersSent && !req.socket.destroyed) {
-    const first = candidates[0];
-    const recalled = recall(first, play);
-    if (!recalled.dead && (isPreparing(first, play) || (recalled.ready && !isVideoPathBroken(recalled.ready.videoPath)))) {
-      console.log(`↩️ Every later Source failed: back to the first Source, still usable [1/${maxCandidates}]: ${first.title}`);
-      try {
-        const waited = await keep.wait(getOrCreateStream(first, play, { verbose, walk }));
-        if (!waited.done) {
-          if (!req.socket.destroyed) selfRedirect(0);
-          return;
-        }
-        await deliver(first, waited.value);
-        return;
-      } catch (error) {
-        if (isClientDisconnect(error)) return;
-        console.error(`❌ Stream failed [1/${maxCandidates}] ${first.title}: ${(error as Error).message}`);
-        logPlayFailed(first.title, first.indexerName, error);
-        failedFor(play, first);
-      }
-    }
-  }
+  if (!circuitAborted && !res.headersSent && !req.socket.destroyed && await goBack('Every later Source failed') === 'stopped') return;
 
   // All candidates exhausted -- serve the 3-hour failure video. The long duration
   // ensures Stremio never considers the episode "completed", so it won't mark it
