@@ -130,17 +130,21 @@ GRAPHQL = {'data': {'asks': {'pullRequests': {'nodes': [pr_node(p) for p in PRS]
 CHECK = {'state': 'running', 'kind': checkkinds.FULL, 'folder': '2026-12-03T013000Z-full-check', 'started': '2026-12-03T01:29:00Z',
          'folder_started': '2026-12-03T01:30:00Z', 'done': 3, 'planned': 25, 'titles_done': 2, 'titles_drawn': 20,
          'title': 'Film 3', 'step': 'watch', 'step_at': '2026-12-03T02:12:00Z', 'result': None, 'exit': None,
-         'ended': None, 'ended_at': None,
+         'ended': None, 'ended_at': None, 'by_owner': False,
          'lines': ['02:05:00 [3/25] Film 12: video list 2.0 s start 3.0 s; watched 120 s']}
 ALLOWANCE = {'switched': True, 'problem': None, 'rows': [
     {'slug': 'lampindexer', 'name': 'lampindexer', 'reset': 'rolling: the last 24 hours',
      'frees': {'search': '2026-12-03T20:00:00Z', 'download': None}, 'backup': False,
      'search': {'used': 200, 'limit': 1000, 'left': 800}, 'download': {'used': 0, 'limit': 100, 'left': 100}}],
     'needs': [{'kind': checkkinds.QUICK, 'search': 127, 'download': 150, 'backup': {'search': 26, 'download': 30},
-               'fits': True, 'why': []},
+               'fits': True, 'why': [], 'use': [
+                   {'slug': 'lampindexer', 'name': 'lampindexer', 'backup': False, 'search': {'use': 127, 'left': 800, 'after': 673},
+                    'download': {'use': 100, 'left': 100, 'after': 0}}]},
               {'kind': checkkinds.FULL, 'search': 902, 'download': 180, 'backup': {'search': 182, 'download': 36},
                'fits': False, 'why': ['lampindexer has 800 searches left today, and the check may need 902: wait for its '
-                                      'reset (brainrun.py usage shows the allowance).']}]}
+                                      'reset (brainrun.py usage shows the allowance).'], 'use': [
+                   {'slug': 'lampindexer', 'name': 'lampindexer', 'backup': False, 'search': {'use': 902, 'left': 800, 'after': -102},
+                    'download': {'use': 100, 'left': 100, 'after': 0}}]}]}
 
 
 # ------------------------------------------------------------------ #511: sources
