@@ -18,14 +18,14 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
+import versionfile  # noqa: E402  (the Version file's format, its one home; brainrun.py's too)
+
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-IMAGE = 'ghcr.io/reyespascal/kaijuflow'  # where a Version's KaijuFlow image is pushed
-VERSION_TAG = re.compile(r'^v(\d+\.\d+\.\d+)(-test\.\d+)?$')  # v0.1.0, or a Test Version's v0.1.0-test.1 (spec #554 (b))
-VERSION_FILE = 'kaijuflow-version.json'  # the Version file, read by `brainrun.py --version` (#558) and the Updater (ADR 0017)
+IMAGE = versionfile.IMAGE  # where a Version's KaijuFlow image is pushed
 COMPOSE_FILE = 'docker-compose.yml'  # the Version's compose file, made from the development one (the repo's own)
 # The marked place in a Version's notes for the Installer's line: ADR 0016's spec fills it in.
 INSTALLER_PLACE = "<!-- INSTALLER LINE: the Installer's one line goes here (ADR 0016) -->"
-DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 
 
 class Refused(Exception):
@@ -47,7 +47,7 @@ def package_number(root):
 
 def version_of_tag(tag, root):
     """(the Version's number, whether it is a Test Version) of the Version tag `tag`, or Refused."""
-    m = VERSION_TAG.match(tag)
+    m = versionfile.number_of_tag(tag)
     if not m:
         raise Refused(f'{tag} is not a Version tag: a Version is tagged vX.Y.Z or vX.Y.Z-test.N for a Test Version '
                       '(DEVELOPING.md, "How a Version is made"). Delete the tag and tag the Version again.')
@@ -100,7 +100,7 @@ def candidate_fingerprint(number, command):
     ref = f'{IMAGE}:{number}-candidate'
     r = command(['docker', 'buildx', 'imagetools', 'inspect', ref, '--format', '{{json .Manifest}}'])
     digest = json.loads(r.stdout).get('digest', '') if r.returncode == 0 and r.stdout.strip() else ''
-    if not DIGEST.fullmatch(digest):
+    if not re.fullmatch(versionfile.DIGEST, digest):
         raise Failed(f'the registry gives no fingerprint for {ref}: {r.stderr.strip() or r.stdout.strip()}')
     return f'{IMAGE}@{digest}'
 
@@ -182,8 +182,7 @@ def step_draft(env, root, command):
     since = last_published_version(number, releases)
     notes = draft_notes(number, test, since, merged_pull_requests(root, since, commit, command))
     folder = tempfile.mkdtemp(prefix='version-', dir=env.get('RUNNER_TEMP'))
-    files = {VERSION_FILE: json.dumps({'version': number, 'commit': commit, 'kaijuflow': kaijuflow, 'altmount': altmount},
-                                      indent=2) + '\n', COMPOSE_FILE: compose, 'notes.md': notes}
+    files = {versionfile.FILE: versionfile.text(number, commit, kaijuflow, altmount), COMPOSE_FILE: compose, 'notes.md': notes}
     for name, text in files.items():
         with open(os.path.join(folder, name), 'w') as f:
             f.write(text)
@@ -195,7 +194,7 @@ def step_draft(env, root, command):
     title = f"KaijuFlow {number}{' (Test Version)' if test else ''}"
     r = command(['gh', 'release', 'create', tag, '--repo', repo, '--draft', *(['--prerelease'] if test else []),
                  '--verify-tag', '--title', title, '--notes-file', os.path.join(folder, 'notes.md'),
-                 os.path.join(folder, VERSION_FILE), os.path.join(folder, COMPOSE_FILE)])
+                 os.path.join(folder, versionfile.FILE), os.path.join(folder, COMPOSE_FILE)])
     if r.returncode != 0:
         raise Failed(f'gh could not make the draft Release of {tag}: {r.stderr.strip()}')
     print(f'Version {number}: draft Release made ({kaijuflow}); the lead rewrites its notes, the owner publishes it.')
@@ -203,22 +202,20 @@ def step_draft(env, root, command):
 
 def published_image(number, env, command):
     """KaijuFlow's image named by the published Release's Version file: `ghcr.io/reyespascal/kaijuflow@sha256:...`."""
-    tag = 'v' + number
-    r = command(['gh', 'release', 'download', tag, '--repo', env['GITHUB_REPOSITORY'], '--pattern', VERSION_FILE,
-                 '--output', '-'])
+    tag, name = versionfile.tag(number), versionfile.FILE
+    r = command(['gh', 'release', 'download', tag, '--repo', env['GITHUB_REPOSITORY'], '--pattern', name, '--output', '-'])
     if r.returncode != 0:
-        raise Failed(f'the Release of {tag} holds no {VERSION_FILE} gh can download: {r.stderr.strip()}')
+        raise Failed(f'the Release of {tag} holds no {name} gh can download: {r.stderr.strip()}')
     try:
         v = json.loads(r.stdout)
     except ValueError:
-        raise Failed(f'the Release of {tag} holds a {VERSION_FILE} that is not JSON') from None
-    if not isinstance(v, dict) or v.get('version') != number:
-        raise Failed(f"the Release of {tag} holds a {VERSION_FILE} that names Version "
-                     f"{v.get('version') if isinstance(v, dict) else None}")
-    image = v.get('kaijuflow')
-    if not isinstance(image, str) or not re.fullmatch(re.escape(IMAGE) + '@' + DIGEST.pattern, image):
-        raise Failed(f"the Release of {tag} holds a {VERSION_FILE} that does not name KaijuFlow's image by its "
-                     f'fingerprint in {IMAGE}')
+        raise Failed(f'the Release of {tag} holds a {name} that is not JSON') from None
+    why = versionfile.fault(v, number)
+    if why:
+        raise Failed(f'the Release of {tag} holds a {name} that cannot be used: {why}')
+    image = v['kaijuflow']
+    if versionfile.FINGERPRINT.match(image).group(1) != IMAGE:
+        raise Failed(f"the Release of {tag} holds a {name} whose kaijuflow ({image}) is not KaijuFlow's image in {IMAGE}")
     return image
 
 

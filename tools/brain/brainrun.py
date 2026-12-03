@@ -77,6 +77,7 @@ import retired  # noqa: E402
 import searches  # noqa: E402
 import searchrecord  # noqa: E402
 import testbed  # noqa: E402
+import versionfile  # noqa: E402
 from common import DEFAULT_TEST_DIR  # noqa: E402
 
 DEFAULT_RUNS_ROOT = os.path.expanduser('~/kaijuflow-notes/brain-runs')
@@ -513,17 +514,7 @@ def build_image(commit, repo, popen=subprocess.Popen, run=subprocess.run):
 
 # --------------------------------------------------------------------------- a check on a Version (#558, ADR 0018)
 
-# The Version file (#558, #559): a JSON asset of the Version's GitHub Release, draft or published, naming the Version's
-# number, its commit and the fingerprints of KaijuFlow's and AltMount's images.
-VERSION_FILE = 'kaijuflow-version.json'
-VERSION_NUMBER = re.compile(r'^\d+\.\d+\.\d+(?:-test\.\d+)?$')  # 0.1.0, or a Test Version's 0.1.0-test.1
-# An image named by its fingerprint: repository, an optional tag, and the digest (`ghcr.io/x/y:v1@sha256:<64 hex>`)
-FINGERPRINT = re.compile(r'^([a-z0-9][a-z0-9._/-]*?)(?::[\w.-]+)?@(sha256:[0-9a-f]{64})$')  # (repository, digest)
-
-
-def version_tag(number):
-    """The Git tag of Version `number` (spec #554, point b): v0.1.0, v0.1.0-test.1."""
-    return 'v' + number
+# The Version file's format: versionfile.py, its one home (also publishversion.py's).
 
 
 def _first_line(text):
@@ -535,49 +526,29 @@ def read_version_file(number, command):
 
     'ok' and the file's dict; 'no-release'; 'no-file' and whether the Release is a draft; 'unreadable' and why;
     'gh' and gh's own first line, when gh could not be asked."""
-    tag = version_tag(number)
+    tag = versionfile.tag(number)
     r = command(['gh', 'release', 'view', tag, '--json', 'tagName,isDraft,assets'])
     if r.returncode != 0:
         return ('no-release', None) if 'release not found' in (r.stderr or '') else ('gh', _first_line(r.stderr))
     release = json.loads(r.stdout)
-    if VERSION_FILE not in [a.get('name') for a in release.get('assets') or []]:
+    if versionfile.FILE not in [a.get('name') for a in release.get('assets') or []]:
         return 'no-file', bool(release.get('isDraft'))
-    r = command(['gh', 'release', 'download', tag, '--pattern', VERSION_FILE, '--output', '-'])
+    r = command(['gh', 'release', 'download', tag, '--pattern', versionfile.FILE, '--output', '-'])
     if r.returncode != 0:
         return 'gh', _first_line(r.stderr)
     try:
         v = json.loads(r.stdout)
     except ValueError:
         return 'unreadable', 'it is not JSON'
-    why = version_file_fault(v, number)
+    why = versionfile.fault(v, number)
     return ('unreadable', why) if why else ('ok', v)
-
-
-def version_file_fault(v, number):
-    """Why the Version file `v` cannot be used for Version `number`, or None."""
-    if not isinstance(v, dict):
-        return 'it is not a JSON object'
-    if v.get('version') != number:
-        return f"it names Version {v.get('version')}"
-    if not re.fullmatch(r'[0-9a-f]{40}', str(v.get('commit'))):
-        return 'its commit is not a commit id'
-    for key in ('kaijuflow', 'altmount'):
-        if not fingerprint_of(v.get(key) if isinstance(v.get(key), str) else None):
-            return f'its {key} does not name an image by its fingerprint'
-    return None
-
-
-def fingerprint_of(ref):
-    """The fingerprint (`sha256:<64 hex>`, the digest) of an image named by it, or None when `ref` names none."""
-    m = FINGERPRINT.match(ref or '')
-    return m.group(2) if m else None
 
 
 def holds_fingerprint(ref, fingerprints):
     """Whether an image whose fingerprints (RepoDigests) are `fingerprints` is the image `ref` names: the digest names
     the image's content, whichever repository holds it."""
-    want = fingerprint_of(ref)
-    return want is not None and any(fingerprint_of(f) == want for f in fingerprints or ())
+    want = versionfile.fingerprint_of(ref)
+    return want is not None and any(versionfile.fingerprint_of(f) == want for f in fingerprints or ())
 
 
 def image_fingerprints(image, command):
@@ -1334,7 +1305,7 @@ def version_problems(number, io, seen=None):
     """1. (a check on a Version, #558) The test image is Version `number`'s, judged by its fingerprint: the Version file read
     from its Release, KaijuFlow's image downloaded by its fingerprint and made the test image when it is not that already,
     and AltMount's test copy made from the AltMount the Version names. `seen` gets the Version file as 'version'."""
-    tag = version_tag(number)
+    tag = versionfile.tag(number)
     state, v = io.version_file(number)
     if state == 'no-release':
         return [f'GitHub has no Release of Version {number} (tag {tag}), draft or published: check the number; a '
@@ -1343,11 +1314,11 @@ def version_problems(number, io, seen=None):
         return [f"GitHub could not be asked for Version {number}'s Release (gh: {v}): check that gh is logged in "
                 '(gh auth status) and that the network is up.']
     if state == 'no-file':
-        return [f"Version {number}'s Release ({'draft' if v else 'published'}) holds no {VERSION_FILE}, the file naming "
+        return [f"Version {number}'s Release ({'draft' if v else 'published'}) holds no {versionfile.FILE}, the file naming "
                 "its images by fingerprint: the publishing workflow writes it, so see that workflow's run for the tag "
                 f'{tag} on GitHub; the owner tags the number again to make its draft anew.']
     if state == 'unreadable':
-        return [f"Version {number}'s {VERSION_FILE} cannot be used: {v}. The publishing workflow writes it, so see that "
+        return [f"Version {number}'s {versionfile.FILE} cannot be used: {v}. The publishing workflow writes it, so see that "
                 f"workflow's run for the tag {tag} on GitHub; the owner tags the number again to make its draft anew."]
     if not holds_fingerprint(v['kaijuflow'], io.test_image_fingerprints()):
         error = io.download_image(v['kaijuflow'])
@@ -2529,7 +2500,7 @@ def main(argv):
             ap.error(str(e))
     if a.version is not None:
         a.version = a.version[1:] if a.version.startswith('v') else a.version  # the Version's tag names it too
-        if not VERSION_NUMBER.match(a.version):
+        if not versionfile.NUMBER.match(a.version):
             ap.error("--version takes a Version's number, 0.1.0 or 0.1.0-test.1 (a Test Version)")
         if a.rebuild_image:
             ap.error('--rebuild-image builds the test image from a commit, and --version downloads a Version\'s image, '

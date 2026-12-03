@@ -321,12 +321,6 @@ class DraftTest(PublishCase):
                          {'version': '0.1.0-test.1', 'commit': self.repo.head(), 'kaijuflow': f'{IMAGE}@{DIGEST}',
                           'altmount': AM})
 
-    def test_the_version_file_is_what_a_check_on_the_version_reads(self):
-        """#558's reader takes it: `brainrun.py --version` reads this file from the draft."""
-        import brainrun
-        made, _ = self.draft('v0.1.0-test.1')
-        self.assertIsNone(brainrun.version_file_fault(json.loads(made['assets']['kaijuflow-version.json']), '0.1.0-test.1'))
-
     def test_the_compose_file_is_project_kaijuflow_with_both_images_by_fingerprint(self):
         made, _ = self.draft('v0.1.0')
         compose = made['assets']['docker-compose.yml']
@@ -449,7 +443,12 @@ class PublishTest(PublishCase):
                                'names Version 0.1.0-test.1'),
                               ({'kaijuflow-version.json': 'not json'}, 'is not JSON'),
                               ({'kaijuflow-version.json': json.dumps({**self.version_file('0.1.0'), 'kaijuflow': 'x:1'})},
-                               'does not name KaijuFlow\'s image by its fingerprint')):
+                               'its kaijuflow does not name an image by its fingerprint'),
+                              ({'kaijuflow-version.json': json.dumps({**self.version_file('0.1.0'), 'commit': 'main'})},
+                               'its commit is not a commit id'),
+                              ({'kaijuflow-version.json': json.dumps({**self.version_file('0.1.0'),
+                                                                      'kaijuflow': 'ghcr.io/someone/kaijuflow@' + DIGEST})},
+                               "is not KaijuFlow's image in " + IMAGE)):
             github = FakeGitHub([release(5, 'v0.1.0', assets=assets)], {'0.1.0-candidate': DIGEST})
             code, said, _ = self.run_step('publish', 'v0.1.0', github, event='release')
             self.assertEqual(code, 1, assets)
