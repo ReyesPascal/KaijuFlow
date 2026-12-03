@@ -277,8 +277,150 @@ def agents_from(listing, progress):
     return out
 
 
+# --------------------------------------------------------------------------- a running check (#496)
+
+PROGRESS = 'progress.log'  # brainrun.PROGRESS: a check's lines as it goes, in its folder (formats.md, "Check folder")
+CLK_TCK = os.sysconf('SC_CLK_TCK')  # /proc/<pid>/stat counts a process's start in these after boot
+CHECK_CMD = re.compile(r'^\S*python3?\S* .*brainrun\.py (check|drill)\b(.*)')
+IMAGE_BUILD = re.compile(r'^\S*docker build .*-t kaijuflow:test\b')  # brainrun.build_image, the preflight's --rebuild-image
+LINE = re.compile(r'^(\d\d):(\d\d):(\d\d) \[(\d+)/(\d+|\?)\] (.*)$')  # brainrun.line_prefix and the text
+# brainrun's step names (VISIT_STEPS, VIEWER_STEPS, the draw, the reset and the ending), longest first: a `> ` line names one
+STEPS = sorted(('list', 'Browse pause', 'press of Best', 'watch', 'browse', 'search by name', 'next episode after', 'draw', 'reset',
+                'the ending: report, Diagnosis'), key=len, reverse=True)
+FOLDER_START = re.compile(r'^(\d{4}-\d\d-\d\dT\d{6}Z)-')  # brainreport.create_run_dir's name
+ENDED_SHOWN = 12 * 3600  # how long the board shows a check that ended (or was cut off) in Right now
+
+
+def processes(proc='/proc'):
+    """[(pid, command line)] of the running processes, this one left out."""
+    out = []
+    try:
+        pids = [p for p in os.listdir(proc) if p.isdigit() and int(p) != os.getpid()]
+    except OSError:
+        return out
+    for pid in pids:
+        try:
+            with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
+                out.append((pid, f.read().replace(b'\0', b' ').decode(errors='replace').strip()))
+        except OSError:
+            continue
+    return out
+
+
+def started_at(proc, pid):
+    """When a process started (an epoch), from its stat and the boot time; None when it cannot be read."""
+    try:
+        with open(os.path.join(proc, pid, 'stat')) as f:
+            ticks = int(f.read().rsplit(')', 1)[1].split()[19])
+        with open(os.path.join(proc, 'stat')) as f:
+            boot = int(next(ln.split()[1] for ln in f if ln.startswith('btime ')))
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+    return boot + ticks / CLK_TCK
+
+
+def _iso(t):
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def _folder_start(name):
+    m = FOLDER_START.match(name)
+    return datetime.datetime.strptime(m.group(1), '%Y-%m-%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc) if m else None
+
+
+def read_progress_log(folder):
+    """A check folder's progress file (#496) read: kind, plays done and planned, the step running now with its title and
+    the time it started, the finished lines (newest first) and, once it ended, its result, exit and headline. A line's
+    time is the UTC clock time; its date is the folder's start date, a day later once the clock went past midnight.
+    None when the folder has no progress file."""
+    try:
+        with open(os.path.join(folder, PROGRESS), errors='replace') as f:
+            raw = f.read().splitlines()
+    except OSError:
+        return None
+    start = _folder_start(os.path.basename(folder))
+    out = {'folder': os.path.basename(folder), 'kind': None, 'done': 0, 'planned': None, 'title': None, 'step': None,
+           'step_at': None, 'lines': [], 'result': None, 'exit': None, 'ended': None, 'ended_at': None,
+           'folder_started': _iso(start.timestamp()) if start else None}
+    day = start
+    for line in raw:
+        m = LINE.match(line)
+        if not m:
+            continue
+        h, mi, se, done, planned, text = m.groups()
+        at = None
+        if day:
+            at = day.replace(hour=int(h), minute=int(mi), second=int(se))
+            if at < day - datetime.timedelta(minutes=1):  # past midnight
+                at += datetime.timedelta(days=1)
+            day = at
+        out['done'], out['planned'] = int(done), None if planned == '?' else int(planned)
+        when_ = _iso(at.timestamp()) if at else None
+        if text.endswith(' started') and text[:-len(' started')] in checkkinds.NAMES:
+            out['kind'] = text[:-len(' started')]
+        elif text.startswith('> '):
+            rest = text[2:]
+            name = next((n for n in STEPS if rest == n or rest.startswith(n + ': ')), None)
+            out['step'], out['title'] = (name, rest[len(name) + 2:] or None) if name else (rest, None)
+            out['step_at'] = when_
+        elif text.startswith('ended: '):
+            m2 = re.match(r'ended: (\S+), exit (\d+): (.*)$', text)
+            out['result'], out['exit'], out['ended'] = (m2.group(1), int(m2.group(2)), m2.group(3)) if m2 else ('?', None, text[7:])
+            out['ended_at'], out['step'], out['title'], out['step_at'] = when_, None, None, None
+        else:
+            out['lines'].insert(0, line)
+    return out
+
+
+def read_check(runs=RUNS, proc='/proc', now=None):
+    """The check running now, or the last one if it ended lately (#496), for Right now: its `state`
+    (`starting`: its command runs and its folder is not made yet, in its `preflight` or its `image build`; `running`;
+    `ended`; `cut off`: its command is gone and no ending was written), `kind`, `folder`, `started` (the command's start,
+    else the folder's), what read_progress_log reads. None when no check runs and none ended in the last ENDED_SHOWN."""
+    now = now or time.time()
+    procs = processes(proc)
+    cmd = next(((pid, m) for pid, c in procs for m in [CHECK_CMD.search(c)] if m), None)
+    newest = None
+    try:
+        names = sorted((n for n in os.listdir(runs) if FOLDER_START.match(n)), reverse=True)
+    except OSError:
+        names = []
+    for name in names:
+        newest = read_progress_log(os.path.join(runs, name))
+        if newest:
+            break
+    if cmd:
+        pid, m = cmd
+        began = started_at(proc, pid)
+        args = m.group(2).split()
+        kind = checkkinds.DRILL if m.group(1) == 'drill' else checkkinds.FULL if '--full' in args else checkkinds.QUICK
+        mine = newest and (newest['ended'] is None if began is None or not newest['folder_started']
+                           else epoch_of(newest['folder_started']) >= began - 5)
+        if not mine:
+            building = any(IMAGE_BUILD.search(c) for _, c in procs)
+            return {'state': 'starting', 'kind': kind, 'folder': None, 'started': _iso(began) if began else None,
+                    'done': 0, 'planned': None, 'title': None, 'step': 'image build' if building else 'preflight',
+                    'step_at': None, 'lines': [], 'result': None, 'exit': None, 'ended': None, 'ended_at': None}
+        return dict(newest, state='running', kind=newest['kind'] or kind,
+                    started=_iso(began) if began else newest['folder_started'])
+    if not newest:
+        return None
+    try:
+        changed = os.path.getmtime(os.path.join(runs, newest['folder'], PROGRESS))
+    except OSError:
+        return None
+    if now - changed > ENDED_SHOWN:
+        return None
+    return dict(newest, state='ended' if newest['ended'] is not None else 'cut off', started=newest['folder_started'])
+
+
+def epoch_of(iso):
+    t = when(iso)
+    return t.timestamp() if t else 0
+
+
 RUNNING = (  # (a pattern of a command line, what the board calls it)
-    (re.compile(r'^\S*python3?\S* .*brainrun\.py (check|drill)\b(.*)'), 'A real-use check (brainrun.py)'),
+    (CHECK_CMD, 'A real-use check (brainrun.py)'),
     (re.compile(r'^\S*bash \S*tests/integration/run-ci\.sh'), 'Integration suites'),
     (re.compile(r'^\S*bash \S*tests/a4/run-ci\.sh'), 'A4 suites'),
     (re.compile(r'^\S*bash \S*tools/brain/check\.sh'), 'Brain tools check'),
@@ -288,16 +430,7 @@ RUNNING = (  # (a pattern of a command line, what the board calls it)
 def running_now(proc='/proc'):
     """Checks and suites running now, from the processes' command lines (one line per kind)."""
     seen = {}
-    try:
-        pids = [p for p in os.listdir(proc) if p.isdigit() and int(p) != os.getpid()]
-    except OSError:
-        return []
-    for pid in pids:
-        try:
-            with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
-                cmd = f.read().replace(b'\0', b' ').decode(errors='replace').strip()
-        except OSError:
-            continue
+    for _, cmd in processes(proc):
         for pattern, what in RUNNING:
             m = pattern.search(cmd)
             if m and what not in seen:
@@ -362,6 +495,7 @@ class Gatherer:
         return {'taken': now.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
                 'repo': self.repo or '', 'maps': t['maps'], 'specs': t['specs'], 'others': t['others'],
                 'prs': t['prs'], 'today': today, 'agents': agents, 'running': running_now(self.proc), 'checks': checks,
+                'check': read_check(self.runs, self.proc, self.clock()),
                 'note': note, 'errors': errors}
 
 
@@ -524,7 +658,8 @@ def board(snap):
             'note': snap.get('note', {}), 'owner': owner, 'next_command': nxt, 'agents': snap.get('agents', []),
             'running': snap.get('running', []), 'watched': watched, 'gates': gates, 'links': links, 'working': working, 'free': free,
             'yours': yours, 'prs': prs, 'specs': [spec_graph(s, tickets) for s in specs],
-            'road': road_graph(road, tickets) if road else None, 'checks': snap.get('checks', []), 'today': today}
+            'road': road_graph(road, tickets) if road else None, 'checks': snap.get('checks', []), 'today': today,
+            'check': snap.get('check')}
 
 
 def node(t, n=None, title=''):
@@ -727,6 +862,60 @@ def _owner_html(m):
             f'{body}{nxt}</section>')
 
 
+def duration(seconds):
+    """A time so far in words, as the page's ticker writes it (RELOAD's dur)."""
+    s = max(0, int(seconds))
+    return f'{s} s' if s < 60 else f'{s // 60} min {s % 60:02d} s' if s < 3600 else f'{s // 3600} h {s % 3600 // 60:02d} min'
+
+
+def _since(iso, taken):
+    """A time so far that the page keeps ticking (data-since), worked out first from when the facts were taken."""
+    t, now = when(iso), when(taken)
+    return f'<span class="since" data-since="{_e(iso)}">{duration((now - t).total_seconds()) if t and now else ""}</span>'
+
+
+CHECK_STEPS = {'preflight': 'the preflight: the setup check before anything is drawn (its folder is made once it passes)',
+               'image build': 'building the kaijuflow:test image (the preflight\'s --rebuild-image)'}
+
+
+def _check_html(m):
+    """The check running now, or the one that ended lately (#496), from read_check."""
+    c = m.get('check')
+    if not c:
+        return ''
+    name = checkkinds.NAMES.get(c['kind'], c['kind'] or 'A check')
+    lines = ''.join(f'<li>{_e(ln)}</li>' for ln in c['lines'])
+    lines = f'<ol class="lines">{lines}</ol>' if lines else ''
+    folder = f'<span class="hint">Folder {_e(c["folder"])}</span>' if c.get('folder') else ''
+    if c['state'] == 'ended':
+        took = ''
+        if when(c.get('started')) and when(c.get('ended_at')):
+            took = f' after {duration((when(c["ended_at"]) - when(c["started"])).total_seconds())}'
+        return (f'<div class="check" data-state="ended" data-result="{_e(c["result"])}"><h3>{_e(name)} ended: {_e(c["result"])}, '
+                f'exit {_e(c["exit"])}: {_e(c["ended"])}</h3><span class="hint">At {_e(hm(c["ended_at"]))}{_e(took)}; '
+                f'its report is under <a href="#checks">Checks</a>.</span>{folder}{lines}</div>')
+    planned, done = c.get('planned'), c.get('done') or 0
+    if c['state'] == 'starting':
+        head = f'{_e(name)} <small>starting</small>'
+        far = ''
+        step = f'<p class="step-now"><b>Now:</b> {_e(CHECK_STEPS.get(c["step"], c["step"]))}</p>'
+    else:
+        head = f'{_e(name)} <small>{"running" if c["state"] == "running" else "stopped without writing its ending"}</small>'
+        pct = round(100 * done / planned) if planned else 0
+        far = (f'<div class="meter" role="img" aria-label="{done} of {planned} plays done"><i style="width:{pct}%"></i></div>'
+               f'<span class="hint">{done} of {planned} plays done</span>' if planned else
+               '<span class="hint">Its titles are not drawn yet.</span>')
+        at = f' <span class="hint">for {_since(c["step_at"], m["taken"])}</span>' if c.get('step_at') and c['state'] == 'running' else ''
+        what = ' · '.join(_e(x) for x in (c.get('step'), c.get('title')) if x)
+        step = f'<p class="step-now"><b>{"Now" if c["state"] == "running" else "Last step"}:</b> {what or "starting"}{at}</p>'
+        if c['state'] == 'cut off':
+            step += ('<p class="hint">Its command is gone and it stopped without writing its ending: no report, no verdict '
+                     '(killed, or the machine stopped).</p>')
+    since = (f'<span class="hint">Running for {_since(c["started"], m["taken"])}, since {_e(hm(c["started"]))}</span>'
+             if c.get('started') and c['state'] != 'cut off' else '')
+    return (f'<div class="check" data-state="{_e(c["state"])}"><h3>{head}</h3>{since}{folder}{far}{step}{lines}</div>')
+
+
 def _now_html(m):
     agents = ''.join(
         f'<li class="agent" data-status="{_e(a["status"])}"><span class="dot"></span><b>{_e(a["name"])}</b>'
@@ -742,7 +931,7 @@ def _now_html(m):
             + (f'<ul class="agents">{agents}</ul>' if agents else '<p class="quiet">No agent is open.</p>') + '</div>'
             '<div><h3>Checks, suites and CI</h3>'
             + (f'<ul class="runs">{running}{watched}</ul>' if running or watched else
-               '<p class="quiet">No check, suite or CI is running.</p>') + '</div></div></section>')
+               '<p class="quiet">No check, suite or CI is running.</p>') + '</div></div>' + _check_html(m) + '</section>')
 
 
 def _held_html(m):
@@ -935,6 +1124,12 @@ margin-right:8px;text-transform:uppercase;letter-spacing:.04em}
 .card .for{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .when{color:var(--muted);font-size:14px;margin-left:6px}.today .hint{margin-left:3.6em}
 .links{font-size:14px;color:var(--muted);line-height:1.8}.links a{color:var(--ink)}
+.check{margin-top:22px;padding:14px 16px;background:var(--panel);border-radius:12px;border-left:4px solid var(--accent)}
+.check[data-state=ended]{border-left-color:var(--ok)}.check[data-result=FAIL],.check[data-state="cut off"]{border-left-color:var(--warn)}
+.check h3{margin-bottom:4px}.meter{height:10px;background:var(--rule);border-radius:99px;overflow:hidden;margin:10px 0 2px;max-width:520px}
+.meter i{display:block;height:100%;background:var(--accent)}.step-now{margin:10px 0 6px;font-size:17px}
+.lines{list-style:none;padding:0;margin:8px 0 0;max-height:22em;overflow-y:auto;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+.lines li{border-bottom:1px solid var(--rule);padding:2px 0;overflow-wrap:anywhere}
 .made{border-top:1px solid var(--rule);color:var(--muted);font-size:14px;padding-top:12px;margin-top:56px}
 '''
 
@@ -945,6 +1140,11 @@ addEventListener('load',y);
 setInterval(async()=>{try{const r=await fetch('/stamp',{cache:'no-store'});const s=await r.json();
 document.getElementById('taken').textContent=s.taken;
 if(s.stamp!==stamp){sessionStorage.setItem('kf-y',scrollY);location.reload()}}catch(e){}},10000);
+function dur(s){const p=n=>String(n).padStart(2,'0');return s<60?s+' s':s<3600?Math.floor(s/60)+' min '+p(s%%60)+' s':
+Math.floor(s/3600)+' h '+p(Math.floor(s%%3600/60))+' min'}
+function tick(){document.querySelectorAll('[data-since]').forEach(e=>{const t=Date.parse(e.dataset.since);
+if(!isNaN(t))e.textContent=dur(Math.max(0,Math.floor((Date.now()-t)/1000)))})}
+setInterval(tick,1000);
 </script>'''
 
 

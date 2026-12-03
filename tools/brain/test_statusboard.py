@@ -7,6 +7,7 @@ import html
 import json
 import os
 import re
+import shutil
 import tempfile
 import threading
 import time
@@ -279,6 +280,124 @@ class Gather(unittest.TestCase):
                                    'progress': progress[0]}])
 
 
+def fake_proc(root, procs, btime=1764000000):
+    """A /proc of `procs` ({pid: (argv, start epoch)}): each one's cmdline and the start time in its stat (clock ticks after
+    boot, `btime` in /proc/stat), as Linux gives them."""
+    proc = os.path.join(root, 'proc')
+    os.makedirs(proc, exist_ok=True)
+    with open(os.path.join(proc, 'stat'), 'w') as f:
+        f.write(f'cpu  1 2 3 4\nbtime {btime}\nprocesses 9\n')
+    for pid, (argv, start) in procs.items():
+        os.makedirs(os.path.join(proc, str(pid)))
+        with open(os.path.join(proc, str(pid), 'cmdline'), 'wb') as f:
+            f.write(b'\0'.join(a.encode() for a in argv) + b'\0')
+        with open(os.path.join(proc, str(pid), 'stat'), 'w') as f:
+            f.write(f'{pid} (python3 x) S ' + ' '.join(['0'] * 18) + f' {int((start - btime) * sb.CLK_TCK)} 0 0\n')
+    return proc
+
+
+QUICK_CMD = ['/usr/bin/python3', '-I', 'tools/brain/brainrun.py', 'check', '--quick', '--rebuild-image']
+FULL_CMD = ['/usr/bin/python3', '-I', 'tools/brain/brainrun.py', 'check', '--full', '--standing-go']
+
+
+def epoch(iso):
+    return sb.when(iso).timestamp()
+
+
+def write_progress(runs, folder, lines):
+    os.makedirs(os.path.join(runs, folder), exist_ok=True)
+    with open(os.path.join(runs, folder, 'progress.log'), 'w') as f:
+        f.write(''.join(ln + '\n' for ln in lines))
+
+
+class RunningCheck(unittest.TestCase):
+    """#496: while a check or a Drill-down runs, the board reads its progress file (brainrun.PROGRESS) and the process
+    list: its kind and folder, titles done out of those planned, the title playing now and its step, its time so far
+    and each finished title's line; when it ends, its result and exit."""
+
+    def test_the_board_reads_a_check_folder_as_brainrun_writes_it(self):
+        import brainrun
+        from test_quickcheck import CheckWorld, check_cfg, run_check
+        cfg, seen = check_cfg(self), {}
+        start = epoch('2026-11-25T09:59:00Z')  # the command started a minute before its folder: the preflight
+        proc = fake_proc(tempfile.mkdtemp(dir=cfg['runs_root']), {4242: (QUICK_CMD, start)})
+
+        class Watched(CheckWorld):
+            def check_visit(self, kind, vid, pause_s, step=None):
+                if vid == 'tt0000003':
+                    seen['old film'] = sb.read_check(cfg['runs_root'], proc)
+                return super().check_visit(kind, vid, pause_s, step)
+        code, out = run_check(cfg, Watched())
+        self.assertEqual(code, 0, out)
+        self.assertEqual(brainrun.PROGRESS, sb.PROGRESS)
+        now = seen['old film']
+        self.assertEqual({k: now[k] for k in ('state', 'kind', 'folder', 'done', 'planned', 'title', 'step', 'step_at', 'started')},
+                         {'state': 'running', 'kind': 'quick check', 'folder': '2026-11-25T100000Z-quick-check', 'done': 2,
+                          'planned': 5, 'title': 'Old Film', 'step': 'list', 'step_at': '2026-11-25T10:00:40Z',
+                          'started': '2026-11-25T09:59:00Z'})
+        self.assertEqual(now['lines'], ['10:00:40 [2/5] Second Film: video list 2.0 s start 3.0 s',
+                                        '10:00:30 [1/5] First Film: video list 2.0 s start 3.0 s'])  # newest first
+        shutil.rmtree(os.path.join(proc, '4242'))  # the command has ended
+        ended = sb.read_check(cfg['runs_root'], proc, now=epoch('2026-11-25T10:05:00Z'))
+        self.assertEqual({k: ended[k] for k in ('state', 'result', 'exit', 'ended', 'ended_at')},
+                         {'state': 'ended', 'result': 'pass', 'exit': 0, 'ended': 'Pass: 0 fails in 5 titles.',
+                          'ended_at': '2026-11-25T10:01:10Z'})
+        self.assertEqual(len(ended['lines']), 5)
+
+    def test_before_its_folder_the_check_is_in_its_preflight_or_building_the_image(self):
+        with tempfile.TemporaryDirectory() as d:
+            runs = os.path.join(d, 'runs')
+            write_progress(runs, '2026-12-02T181851Z-quick-check', [  # the last check, ended before this one started
+                '18:18:51 [0/?] quick check started', '18:19:59 [5/5] ended: pass, exit 0: Pass: 0 fails in 5 titles.'])
+            proc = fake_proc(d, {4242: (FULL_CMD, epoch('2026-12-02T23:40:00Z'))})
+            now = sb.read_check(runs, proc, now=epoch('2026-12-02T23:50:00Z'))
+            self.assertEqual({k: now[k] for k in ('state', 'kind', 'folder', 'step', 'started', 'lines')},
+                             {'state': 'starting', 'kind': 'full check', 'folder': None, 'step': 'preflight',
+                              'started': '2026-12-02T23:40:00Z', 'lines': []})
+            os.makedirs(os.path.join(proc, '4250'))
+            with open(os.path.join(proc, '4250', 'cmdline'), 'wb') as f:  # brainrun.build_image's docker build
+                f.write(b'docker\0build\0--label\0kaijuflow.commit=abc\0-t\0kaijuflow:test\0-\0')
+            self.assertEqual(sb.read_check(runs, proc)['step'], 'image build')
+
+    def test_a_full_check_past_midnight_and_a_check_cut_off_without_its_ending(self):
+        with tempfile.TemporaryDirectory() as d:
+            runs = os.path.join(d, 'runs')
+            write_progress(runs, '2026-12-02T235000Z-full-check', [
+                '23:50:00 [0/?] full check started', '23:50:00 [0/?] > draw', '23:50:09 [0/25] > reset',
+                '23:50:30 [0/25] reset kaijuflow: up', '00:07:35 [3/25] Film 12: video list 2.0 s start 3.0 s; watched 120 s',
+                '00:07:35 [3/25] > browse: Show 104 S01E02',
+                '00:07:36 [3/25] opened Show 104 S01E02 and left it: its list had 2 Sources in 1.0 s',
+                '00:07:36 [3/25] > list: Film 3', '00:07:39 [3/25] > Browse pause: Film 3',
+                '00:07:44 [3/25] > press of Best: Film 3', '00:10:05 [3/25] > watch: Film 3'])
+            proc = fake_proc(d, {4242: (FULL_CMD, epoch('2026-12-02T23:45:00Z'))})
+            now = sb.read_check(runs, proc, now=epoch('2026-12-03T00:10:30Z'))
+            self.assertEqual({k: now[k] for k in ('state', 'kind', 'done', 'planned', 'title', 'step', 'step_at')},
+                             {'state': 'running', 'kind': 'full check', 'done': 3, 'planned': 25, 'title': 'Film 3',
+                              'step': 'watch', 'step_at': '2026-12-03T00:10:05Z'})
+            self.assertEqual(now['lines'][:2], ['00:07:36 [3/25] opened Show 104 S01E02 and left it: its list had 2 Sources in 1.0 s',
+                                                '00:07:35 [3/25] Film 12: video list 2.0 s start 3.0 s; watched 120 s'])
+            page = sb.page(sb.board(dict(SNAPSHOT, taken='2026-12-03T00:10:30Z', check=now)))
+            words = text_of(section(page, 'now'))
+            for said in ('Full check', '3 of 25 plays done', 'Film 3', 'watch', '2026-12-02T235000Z-full-check',
+                         'Film 12: video list 2.0 s start 3.0 s; watched 120 s'):
+                self.assertIn(said, words)
+            self.assertIn('data-since="2026-12-03T00:10:05Z"', section(page, 'now'))  # the step's time ticks in the page
+            shutil.rmtree(os.path.join(proc, '4242'))  # killed: no ending was written
+            gone = sb.read_check(runs, proc, now=epoch('2026-12-03T00:11:00Z'))
+            self.assertEqual((gone['state'], gone['title']), ('cut off', 'Film 3'))
+            self.assertIn('stopped without writing its ending', text_of(section(sb.page(sb.board(dict(SNAPSHOT, check=gone))), 'now')))
+
+    def test_an_ended_check_says_its_result_and_exit_and_links_the_checks(self):
+        ended = {'state': 'ended', 'kind': 'drill-down', 'folder': '2026-12-02T120000Z-drill-down', 'started': '2026-12-02T12:00:00Z',
+                 'done': 1, 'planned': 1, 'title': None, 'step': None, 'step_at': None, 'result': 'FAIL', 'exit': 4,
+                 'ended': 'Fail: 1 of 1 title failed (The Witcher S01E01).', 'ended_at': '2026-12-02T12:04:00Z',
+                 'lines': ['12:03:00 [1/1] The Witcher S01E01: no video list 3.1 s start 9.0 s']}
+        now = section(sb.page(sb.board(dict(SNAPSHOT, check=ended))), 'now')
+        self.assertIn('Drill-down ended: FAIL, exit 4: Fail: 1 of 1 title failed (The Witcher S01E01).', text_of(now))
+        self.assertIn('href="#checks"', now)
+        self.assertNotIn('class="check"', section(sb.page(sb.board(SNAPSHOT)), 'now'))  # no check folder: nothing said
+
+
 FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-02-statusboard', 'graphql.json')
 
 
@@ -346,6 +465,7 @@ class GatherTheWholeBoard(unittest.TestCase):
         now = text_of(section(page, 'now'))
         self.assertIn('A real-use check (brainrun.py) check --full', now)
         self.assertEqual(now.count('A real-use check'), 1)
+        self.assertIn('Full check starting Now: the preflight', now)  # #496: no folder yet, so in its preflight
         self.assertIn('PR #423', text_of(section(page, 'pipeline')))
 
     def test_gh_is_asked_once_every_two_minutes_and_a_failure_keeps_the_last_facts(self):
