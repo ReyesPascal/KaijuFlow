@@ -20,7 +20,7 @@ from board_words import ago, e, first_sentence, plain
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERDR_STATUS = {'working': 'working', 'blocked': 'asking'}  # any other, without a DONE: idle
-DONE = re.compile(r'DONE \S+ [0-9a-f]{7,40}$')
+DONE = re.compile(r'DONE [\w./-]+( [0-9a-f]{7,40})?$')  # a builder's `DONE <branch> <sha>`; a review's `DONE review-spec`
 
 
 def herdr_agents():
@@ -69,7 +69,7 @@ def read_progress(report):
 
 
 def says_done(report):
-    """Whether a report ends with its DONE line (the lasting brief: `DONE <branch> <sha>`)."""
+    """Whether a report ends with its DONE line (`DONE <branch> <sha>`, or a name alone: `DONE review-spec`)."""
     lines = _lines(report)
     return bool(lines) and bool(DONE.match(lines[-1].strip()))
 
@@ -78,10 +78,7 @@ def agent(a, record):
     """One herdr agent and its record (or None) as an Agent."""
     doing = a.get('terminal_title_stripped') or ''
     report = (record or {}).get('report')
-    ticket = (record or {}).get('ticket')
-    if ticket is None:
-        found = re.search(r'#(\d+)', doing)
-        ticket = int(found.group(1)) if found else None
+    ticket = (record or {}).get('ticket')  # from its kf-agent record only, never its title (#501 stories 43, 47)
     status = 'finished' if report and says_done(report) else HERDR_STATUS.get(a.get('agent_status') or '', 'idle')
     return {'name': a.get('name') or '', 'ticket': ticket, 'doing': doing, 'status': status, 'report': report,
             'progress': read_progress(report) if report else None, 'cwd': a.get('cwd') or ''}

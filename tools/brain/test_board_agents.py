@@ -178,6 +178,21 @@ class ActivityFromRecords(unittest.TestCase):
         got = {a['name']: a for a in self.gather()}
         self.assertEqual(got['build-801']['status'], 'idle')
 
+    def test_a_done_line_without_a_sha_is_finished_too(self):
+        # #512 review, Spec 8 (story 44: "finished (its report says DONE)"): a review's and an owner fix's DONE
+        for last in ('DONE review-spec', 'DONE owner-2', 'DONE board-fix-the-prs-1202 abc1234'):
+            self.write(os.path.join(self.notes, 'build-800'), 'report-801.md', f'Reviewed.\n\n{last}\n')
+            got = {a['name']: a for a in self.gather()}
+            self.assertEqual(got['build-801']['status'], 'finished', last)
+
+    def test_a_ticket_comes_from_the_record_never_from_the_terminal_title(self):
+        # #512 review, Spec 9 (stories 43, 47): an idle session titled "#274" is not working on #274
+        got = {a['name']: a for a in self.gather()}
+        self.assertIsNone(got['review-831']['ticket'])  # titled "Reviewing PR #831", no record
+        self.listing['result']['agents'].append(herdr('notes-274', 'idle', self.notes, '#274'))
+        got = {a['name']: a for a in self.gather()}
+        self.assertIsNone(got['notes-274']['ticket'])
+
     def test_the_page_from_the_records(self):
         snap = dict(ba.gather(Ctx(self.listing, self.notes, [self.main, self.wt], last=self.lead)), taken='2026-12-03T02:14:00Z')
         html = ba.section(snap)

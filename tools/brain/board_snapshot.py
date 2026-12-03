@@ -42,7 +42,7 @@ Barrier: kind 'barrier'; holder {'number', 'title'} (the step whose being done l
 
 Agent (#509; `kf-agent`'s record joined with herdr; only agents in the KaijuFlow repo, its worktrees or the notes,
 never the lead session):
-    name; ticket (int or None); doing (what it is doing); status (one of AGENT_STATUS: 'finished' when its report
+    name; ticket (int or None: from its kf-agent record only, never its title); doing (what it is doing); status (one of AGENT_STATUS: 'finished' when its report
     ends with `DONE <branch> <sha>`, 'asking' when herdr says blocked, 'working', else 'idle'); report (its report
     path, from its record, or None); progress ({'updated': ISO, 'last': str}, from `<report>-progress.md`, or None); cwd
 
