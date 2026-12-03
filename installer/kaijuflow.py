@@ -5,12 +5,14 @@ each Version's Release and run by the Release page's line with sudo.
 
 Commands: install (#566). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
 """
+import json
 import os
 import pwd
 import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 
 USAGE = 'usage: sudo python3 kaijuflow.py install <version tag, such as v0.1.0>'
@@ -62,6 +64,12 @@ class Laptop:
     def chown(self, path, uid, gid):
         os.chown(path, uid, gid)
 
+    def now(self):
+        return time.monotonic()
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
     def listening_ports(self):
         """The TCP ports something on the laptop listens on, from the kernel's own tables."""
         ports = set()
@@ -98,7 +106,8 @@ def install(laptop, tag):
     compose = download_compose(laptop, tag)
     port = pick_port(laptop)
     folder = make_folder(laptop, owner, compose, port)
-    start(laptop, folder)
+    start(laptop, folder, port)
+    print('\nKaijuFlow is running.')
 
 
 # --- 1. Docker checks: worded as upstream's auto-installers worded them, for Linux. Docker is never installed or changed.
@@ -169,10 +178,47 @@ def published_ports(laptop):
     return ports
 
 
-# --- 5. Start.
-def start(laptop, folder):
-    print('Starting KaijuFlow')
-    laptop.run(['docker', 'compose', '--project-directory', folder, 'up', '-d'], cwd=folder)
+# --- 5. Start: compose up in the folder, then wait until KaijuFlow answers on its port (after AltMount is healthy). When
+# it does not, say what is not running and the log's last lines, and leave things as they are for the removal line.
+WAIT, EVERY, LOG_LINES = 180, 2, 30
+
+
+def start(laptop, folder, port):
+    print('Starting KaijuFlow (the first start downloads it, which can take a few minutes)')
+    code, _, errors = laptop.run(['docker', 'compose', '--project-directory', folder, 'up', '-d'], cwd=folder)
+    if code != 0:
+        raise Stop(f'KaijuFlow did not start:\n  {errors.strip()}\n' + not_running(laptop, folder))
+    print(f'Waiting for KaijuFlow to answer on port {port}')
+    until = laptop.now() + WAIT
+    while not answers(laptop, f'http://localhost:{port}/health'):
+        if laptop.now() >= until:
+            raise Stop(f'KaijuFlow did not answer on port {port} within {WAIT // 60} minutes.\n'
+                       + not_running(laptop, folder))
+        laptop.sleep(EVERY)
+
+
+def answers(laptop, url):
+    try:
+        laptop.download(url, timeout=5)
+    except Unreachable:
+        return False
+    return True
+
+
+def not_running(laptop, folder):
+    """What of the folder's compose project is not running, and the last lines of its log."""
+    compose = ['docker', 'compose', '--project-directory', folder]
+    out = laptop.run([*compose, 'ps', '-a', '--format', 'json'], cwd=folder)[1].strip()
+    try:
+        found = json.loads(out) if out.startswith('[') else [json.loads(line) for line in out.splitlines() if line]
+    except ValueError:
+        found = []
+    down = [f"{c.get('Service')} ({', '.join(x for x in (c.get('State'), c.get('Health')) if x)})" for c in found
+            if c.get('State') != 'running' or c.get('Health') == 'unhealthy']
+    words = f"Not running: {', '.join(down)}." if down else 'Its containers are running, but KaijuFlow does not answer.'
+    log = laptop.run([*compose, 'logs', '--no-color', '--tail', str(LOG_LINES)], cwd=folder)[1].rstrip()
+    return (f'{words}\nThe last lines of its log:\n{log}\n'
+            f'KaijuFlow is left as it is in {folder}; the removal line on the Release page takes it off.')
 
 
 def main(argv=None, laptop=None):

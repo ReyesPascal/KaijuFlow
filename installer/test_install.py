@@ -136,7 +136,9 @@ class FakeLaptop(kaijuflow.Laptop):
             return 0, ('{"Service":"altmount","State":"running","Health":"healthy"}\n'
                        '{"Service":"kaijuflow","State":"exited","Health":""}'), ''
         if argv[:2] == ['docker', 'compose'] and 'logs' in argv:
-            return 0, '\n'.join(f'kaijuflow-1  | log line {i}' for i in range(1, 101)), ''
+            log = [f'kaijuflow-1  | log line {i}' for i in range(1, 101)]
+            tail = int(argv[argv.index('--tail') + 1]) if '--tail' in argv else len(log)
+            return 0, '\n'.join(log[-tail:]) + '\n', ''
         if argv[:2] == ['systemctl', 'is-enabled']:
             return (0 if self.at_boot == 'enabled' else 1), self.at_boot + '\n', ''
         if 'gsettings' in argv:
@@ -318,6 +320,40 @@ class ComposeReadsTheFolder(Install):
         self.assertIn('ports: ["1337:1337"]', service(text, 'kaijuflow'))
         self.assertIn('PUID: "1000"', service(text, 'altmount'))
         self.assertIn('PGID: "1000"', service(text, 'altmount'))
+
+
+class Start(Install):
+    def test_it_waits_until_kaijuflow_answers_on_its_port(self):
+        self.laptop.listening = {1337}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        health = [u for u in self.laptop.asked if u.endswith('/health')]
+        self.assertEqual(health, ['http://localhost:1338/health'] * 4)  # the stand-in answers the fourth ask
+        self.assertIn('KaijuFlow is running.', out)
+
+    def assert_says_what_is_not_running(self, out):
+        self.assertIn('Not running: kaijuflow (exited).', out)
+        self.assertIn('kaijuflow-1  | log line 100', out)
+        self.assertIn('kaijuflow-1  | log line 71\n', out)
+        self.assertNotIn('kaijuflow-1  | log line 70\n', out)
+        self.assertNotIn('KaijuFlow is running.', out)
+        self.assertFalse([a for a in self.laptop.ran if 'down' in a or 'rm' in a], 'it undid the start')
+
+    def test_kaijuflow_not_answering_in_time_says_what_is_not_running_and_the_logs_last_lines(self):
+        self.laptop.answers_after = None
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn('KaijuFlow did not answer on port 1337 within 3 minutes.', out)
+        self.assert_says_what_is_not_running(out)
+        self.assertGreaterEqual(self.laptop.clock, 180)
+
+    def test_compose_failing_to_start_it_says_composes_words_and_what_is_not_running(self):
+        self.laptop.up_fails = 'dependency failed to start: container kaijuflow-altmount-1 is unhealthy'
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn('KaijuFlow did not start:\n  dependency failed to start: container kaijuflow-altmount-1 is unhealthy',
+                      out)
+        self.assert_says_what_is_not_running(out)
 
 
 if __name__ == '__main__':
