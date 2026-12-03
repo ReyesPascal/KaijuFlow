@@ -5,12 +5,17 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-world.mjs';
+import { runPlayTimeParity, tuningScenarios } from './parity/play-time-scenarios.mjs';
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
 assert.match(root, /kaijuflow-a4-[^/]+\/positive\/work$/);
 assert.deepEqual(Object.keys(os.networkInterfaces()), ['lo']);
-const report = { id: 'INT-DEV-SWITCH-TUNING-001', backend: 'altmount' };
+const report = { id: 'INT-DEV-SWITCH-TUNING-001', backend: 'altmount', boundaries: PLAY_TIME_BOUNDARIES };
+const servers = [];
+const listen = async handler => { const s = http.createServer(handler); await new Promise(r => s.listen(0, '127.0.0.1', r)); servers.push(s); return 'http://127.0.0.1:' + s.address().port; };
 
 /** Every tuning number (#332's env-only values, #556's list), each set to a value other than its default. */
 const EVERY_TUNING_NUMBER = {
@@ -83,7 +88,16 @@ for (const s of scenarios) {
   try { await s.run(); results.push({ id: s.id, status: 'pass' }); }
   catch (e) { results.push({ id: s.id, status: 'fail', error: String(e?.stack || e) }); }
 }
+// Then each other tuning number through the code that uses it (parity/play-time-scenarios.mjs, tuningScenarios), in a
+// world of this process with the dev switch off, as in a Version, over a config folder the starts above leave empty.
+try {
+  for (const f of fs.readdirSync(`${root}/config`)) fs.rmSync(`${root}/config/${f}`, { recursive: true, force: true });
+  const w = await createPlayTimeWorld({ root, listen });
+  assert.equal(w.config.devDiagnostics, false, 'the world starts with the dev switch off');
+  results.push(...await runPlayTimeParity(w, tuningScenarios));
+} catch (e) { results.push({ id: 'tuning-world', status: 'fail', error: String(e?.stack || e) }); }
 Object.assign(report, { status: results.every(r => r.status === 'pass') ? 'pass' : 'fail', results });
 fs.writeFileSync(output, JSON.stringify(report, null, 2));
 console.log('INTEGRATION RESULT', JSON.stringify(report));
+for (const s of servers) s.closeAllConnections();
 process.exit(report.status === 'pass' ? 0 : 1);
