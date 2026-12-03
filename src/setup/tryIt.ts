@@ -31,9 +31,12 @@ export const SLOW_SHOWING_MS = 60_000;
 export interface TryResult {
   /** The title searched, as shown: "The Super Mario Bros. Movie (2023)". */
   title: string;
-  found: number;
+  /** Sources in the list; not yet known while Try it is still waiting. */
+  found?: number;
   /** True when the video arrived: KaijuFlow played the title. */
   ok: boolean;
+  /** Past the Slow showing's 60 s with no video yet: ask again (GET) for the answer. */
+  waiting?: boolean;
   /** The Source whose video arrived: its release name, indexer, and place in the list (1 = the top). */
   played?: { title: string; indexer?: string; place: number };
   /** Sources above it the hunt skipped (their grab failed, their Health check did not pass, or AltMount refused them). */
@@ -43,6 +46,15 @@ export interface TryResult {
   /** Its video came past the Slow showing's 60 s. */
   slow?: boolean;
   message: string;
+}
+
+/** Try it's answer past the Slow showing's 60 s, while it still waits for the video (#391 answer 22). */
+export function stillWaiting(): TryResult {
+  const title = `${TRY_TITLE.name} (${TRY_TITLE.year})`;
+  return {
+    title, ok: false, waiting: true,
+    message: `Still waiting for the video of ${title} after ${SLOW_SHOWING_MS / 1000} s. If it arrives, Try it passes, as a slow showing.`,
+  };
 }
 
 const sources = (n: number) => `${n} Source${n === 1 ? '' : 's'}`; // GLOSSARY: one indexer's NZB is a Source

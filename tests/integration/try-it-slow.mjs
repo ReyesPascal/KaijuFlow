@@ -22,8 +22,9 @@ const IMPORT_MS = 65_000;
 const results = [];
 try {
   const w = tryItIn(await createPlayTimeWorld({ root, listen }));
-  // AltMount is given time for the slow import (the movies' wait, env only, #332): otherwise it answers 408 at 30 s.
-  process.env.PLAY_MOVIES_TIMEOUT = '120';
+  // AltMount is given time for the slow import (the movies' wait, env only, #332; 0: no limit of KaijuFlow's):
+  // otherwise KaijuFlow stops waiting at 30 s.
+  process.env.PLAY_MOVIES_TIMEOUT = '0';
   const started = Date.now();
   try {
     const [slow] = offerMario(w, [{ kind: 'healthy' }]);
