@@ -3,7 +3,7 @@ each Version's Release and run by the Release page's line with sudo.
 
     sudo python3 kaijuflow.py install v0.1.0
 
-Commands: install (#566); run, the helper's loop, as its system service starts it (#567). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
+Commands: install (#566); run, the helper's loop, as its system service starts it (#567, #569). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
 """
 import fcntl
 import ipaddress
@@ -78,6 +78,10 @@ class Laptop:
     def now(self):
         return time.monotonic()
 
+    def wall_clock(self):
+        """The time of day, as files are dated: seconds since 1970."""
+        return time.time()
+
     def sleep(self, seconds):
         time.sleep(seconds)
 
@@ -126,6 +130,27 @@ class Laptop:
         except OSError:
             return None
         return socket.inet_ntoa(answer[20:24])
+
+    # The system's own "do not sleep" lock: logind's, held as long as the program holding it runs (#569). The helper is
+    # a system service, so the lock covers the time before anyone logs in too, and it goes with the helper.
+    SLEEP_LOCK = ['/usr/bin/systemd-inhibit', '--what=sleep:idle', '--who=KaijuFlow',
+                  '--why=A video is playing from KaijuFlow', '--mode=block', '/usr/bin/sleep', 'infinity']
+
+    def hold_sleep_lock(self):
+        """Takes the lock; raises OSError when it cannot."""
+        return subprocess.Popen(self.SLEEP_LOCK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+
+    def sleep_lock_held(self, lock):
+        return lock.poll() is None
+
+    def let_go_sleep_lock(self, lock):
+        lock.terminate()
+        try:
+            lock.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            lock.kill()
+            lock.wait()
 
     def download(self, url, timeout):
         try:
@@ -403,16 +428,22 @@ def desktop_sleeps(laptop, owner):
 
 
 # --- run: the helper's loop (ADR 0017), run as root by its service. It reads only fixed files, as data, and never runs
-# or opens anything a file names. Its jobs, each once a round: the laptop's address (#567). The Updater's work joins
-# this loop later.
+# or opens anything a file names. Its jobs: the laptop's address once a round (#567); keeping the laptop awake while a
+# video plays, at each look (#569). The Updater's work joins this loop later.
 ROUND = 60  # seconds between rounds
+LOOK = 15  # seconds between looks at the "playing" file
 
 
 def run(laptop, folder, port):
     print(f'KaijuFlow\'s helper, for {folder} on port {port}', flush=True)
+    awake = Awake(laptop, folder)
+    last_round = None
     while True:
-        tell_address(laptop, folder, port)
-        laptop.sleep(ROUND)
+        if last_round is None or laptop.now() - last_round >= ROUND:
+            last_round = laptop.now()
+            tell_address(laptop, folder, port)
+        awake.look()
+        laptop.sleep(LOOK)
 
 
 # The laptop's address: a private IPv4 on a real network card, never a bridge's (as KaijuFlow finds it outside a
@@ -446,6 +477,45 @@ def tell_address(laptop, folder, port):
     except OSError as e:
         print(f"Could not write the laptop's address into {os.path.join(folder, 'config', HELPER_FILE)}: {e}",
               file=sys.stderr, flush=True)
+
+
+# Awake while playing (#569): KaijuFlow keeps config/playing while any play's video is sent, renewed about every half
+# minute, and removes it when the last play ends. While the file is fresh the helper holds the system's own "do not
+# sleep" lock; when it is gone, more than about two minutes old or unreadable, it lets go. Only the file's time is read.
+PLAYING_FILE = 'playing'
+FRESH = 120  # seconds a renewal counts for
+AHEAD = 60  # seconds a file may be dated ahead of the clock and count (KaijuFlow's clock is the laptop's)
+
+
+class Awake:
+    def __init__(self, laptop, folder):
+        self.laptop, self.folder, self.lock = laptop, folder, None
+
+    def look(self):
+        playing = playing_now(self.laptop, self.folder)
+        if self.lock is not None and not self.laptop.sleep_lock_held(self.lock):
+            self.lock = None  # the system let go of it: taken again below while the video plays
+        if playing and self.lock is None:
+            try:
+                self.lock = self.laptop.hold_sleep_lock()
+                print('A video is playing: keeping this laptop awake', flush=True)
+            except OSError as e:
+                print(f'A video is playing, but the laptop could not be kept awake: {e}', file=sys.stderr, flush=True)
+        elif not playing and self.lock is not None:
+            self.laptop.let_go_sleep_lock(self.lock)
+            self.lock = None
+            print('No video is playing: this laptop may sleep again', flush=True)
+
+
+def playing_now(laptop, folder):
+    """Whether the "playing" file is a plain file renewed within FRESH seconds; its contents are never read."""
+    try:
+        with settings_folder(folder) as config:
+            st = os.stat(PLAYING_FILE, dir_fd=config, follow_symlinks=False)
+    except OSError:
+        return False
+    age = laptop.wall_clock() - st.st_mtime
+    return stat.S_ISREG(st.st_mode) and -AHEAD <= age <= FRESH
 
 
 class settings_folder:

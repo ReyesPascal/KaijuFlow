@@ -24,6 +24,7 @@ USER, UID, GID = 'owner', 1234, 1235  # the made-up user behind sudo
 KF_IMAGE = 'ghcr.io/reyespascal/kaijuflow@sha256:' + 'a' * 64
 RELEASE = f'https://github.com/ReyesPascal/KaijuFlow/releases/download/{TAG}/'
 PNG = b'\x89PNG\r\n\x1a\nKaijuFlow'
+WALL = 1_800_000_000  # the stand-in's wall clock at the start, in seconds since 1970
 
 
 def version_compose():
@@ -56,7 +57,10 @@ class FakeLaptop(kaijuflow.Laptop):
         # the network cards: name -> (a real card, its IPv4 address or None); the card the default route goes out on
         self.cards = {'lo': (False, '127.0.0.1'), 'enp3s0': (True, '192.168.1.20'), 'docker0': (False, '172.17.0.1')}
         self.default_route = 'enp3s0'
-        self.rounds = None  # for run: what changes between its rounds, one callable each; it stops when none are left
+        self.rounds = None  # for run: what changes between its rounds, one callable a minute; it stops when none are left
+        self.at = {}  # for run: what changes at a time of its own (seconds on the clock -> callable), done at the next sleep's end
+        self.locks = []  # the sleep lock: (seconds on the clock, 'hold' or 'let go'), in order
+        self.lock_dropped = False  # the system let go of the lock by itself
 
     # --- who runs it
     def euid(self):
@@ -78,10 +82,29 @@ class FakeLaptop(kaijuflow.Laptop):
 
     def sleep(self, seconds):
         self.clock += seconds
-        if self.rounds is not None:
+        for t in sorted(t for t in self.at if t <= self.clock):
+            self.at.pop(t)()
+        if self.rounds is not None and self.clock % 60 == 0:
             if not self.rounds:
                 raise Enough
             self.rounds.pop(0)()
+
+    def wall_clock(self):
+        return WALL + self.clock
+
+    # --- the system's own "do not sleep" lock
+    def hold_sleep_lock(self):
+        self.locks.append((self.clock, 'hold'))
+        self.lock_dropped = False
+        return 'the lock'
+
+    def sleep_lock_held(self, lock):
+        assert lock == 'the lock'
+        return not self.lock_dropped
+
+    def let_go_sleep_lock(self, lock):
+        assert lock == 'the lock'
+        self.locks.append((self.clock, 'let go'))
 
     # --- the network
     def listening_ports(self):
@@ -653,6 +676,142 @@ class Run(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             self.assertEqual(kaijuflow.main(['run', self.folder, '13x7'], self.laptop), 2)
         self.assertFalse(os.path.exists(self.file))
+
+
+
+class AwakeWhilePlaying(unittest.TestCase):
+    """The helper's second job (#569): it holds the system's own "do not sleep" lock while KaijuFlow's "playing" file
+    (config/playing, renewed about every half minute while a video is sent) is fresh, and lets go when it is gone, more
+    than about two minutes old or unreadable. It reads only the file's time."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix='kf-run-')
+        self.addCleanup(shutil.rmtree, self.home)
+        self.folder = os.path.join(self.home, 'kaijuflow')
+        self.config = os.path.join(self.folder, 'config')
+        os.makedirs(self.config)
+        self.file = os.path.join(self.config, 'playing')
+        self.laptop = FakeLaptop(self.home)
+        self.addCleanup(shutil.rmtree, self.laptop.root)
+
+    def run_helper(self, minutes):
+        self.laptop.rounds = [lambda: None] * (minutes - 1)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), self.assertRaises(Enough):
+            kaijuflow.main(['run', self.folder, '1337'], self.laptop)
+        return out.getvalue()
+
+    def playing(self, age=0, text='2026-12-03T20:00:00.000Z\n'):
+        """KaijuFlow writes or renews the file; `age`: seconds before the stand-in's now."""
+        with open(self.file, 'w') as f:
+            f.write(text)
+        t = self.laptop.wall_clock() - age
+        os.utime(self.file, (t, t))
+
+    def renewed_every_half_minute(self, until):
+        for t in range(30, until, 30):
+            self.laptop.at[t] = self.playing
+
+    def test_it_holds_the_lock_while_the_file_is_renewed_and_runs_nothing(self):
+        self.playing()
+        self.renewed_every_half_minute(until=600)
+        out = self.run_helper(minutes=10)
+        self.assertEqual(self.laptop.locks, [(0, 'hold')])
+        self.assertIn('A video is playing: keeping this laptop awake', out)
+        self.assertEqual(self.laptop.ran, [])
+
+    def test_without_the_file_it_never_holds_the_lock(self):
+        self.run_helper(minutes=3)
+        self.assertEqual(self.laptop.locks, [])
+
+    def test_it_lets_go_soon_after_the_file_is_removed(self):
+        self.playing()
+        self.renewed_every_half_minute(until=60)
+        self.laptop.at[100] = lambda: os.remove(self.file)
+        out = self.run_helper(minutes=4)
+        self.assertEqual(self.laptop.locks, [(0, 'hold'), (105, 'let go')])  # it looks every 15 s
+        self.assertIn('No video is playing: this laptop may sleep again', out)
+
+    def test_it_takes_the_lock_soon_after_a_play_starts(self):
+        self.laptop.at[50] = self.playing
+        self.run_helper(minutes=2)
+        self.assertEqual(self.laptop.locks, [(60, 'hold')])
+
+    def test_a_file_no_longer_renewed_is_let_go_once_it_is_more_than_two_minutes_old(self):
+        self.playing()  # KaijuFlow stopped or broke during a video: the file stays, never renewed
+        self.run_helper(minutes=4)
+        self.assertEqual(self.laptop.locks, [(0, 'hold'), (135, 'let go')])
+
+    def test_an_old_file_at_the_start_is_not_held(self):
+        self.playing(age=150)
+        self.run_helper(minutes=2)
+        self.assertEqual(self.laptop.locks, [])
+
+    def test_a_file_dated_well_ahead_of_the_clock_is_not_held(self):
+        self.playing(age=-3600)  # a clock that jumped must not keep the laptop awake for an hour
+        self.run_helper(minutes=2)
+        self.assertEqual(self.laptop.locks, [])
+
+    def test_an_unreadable_file_is_not_held_and_what_a_link_points_at_is_never_taken_for_it(self):
+        elsewhere = os.path.join(self.home, 'elsewhere')
+        with open(elsewhere, 'w') as f:
+            f.write('fresh')
+        for make in (lambda: os.symlink(elsewhere, self.file), lambda: os.mkdir(self.file),
+                     lambda: os.mkfifo(self.file)):
+            with self.subTest(make=make):
+                make()
+                self.laptop.locks = []
+                self.run_helper(minutes=1)
+                self.assertEqual(self.laptop.locks, [])
+                (os.rmdir if os.path.isdir(self.file) and not os.path.islink(self.file) else os.remove)(self.file)
+
+    def test_a_settings_folder_that_is_a_link_is_not_looked_through(self):
+        target = os.path.join(self.home, 'target')
+        os.makedirs(target)
+        shutil.rmtree(self.config)
+        os.symlink(target, self.config)
+        with open(os.path.join(target, 'playing'), 'w') as f:
+            f.write('fresh')
+        t = self.laptop.wall_clock()
+        os.utime(os.path.join(target, 'playing'), (t, t))
+        self.run_helper(minutes=1)
+        self.assertEqual(self.laptop.locks, [])
+
+    def test_nothing_in_the_file_is_acted_on_but_its_time(self):
+        self.playing(text='{"playing": false, "run": "/bin/sh -c reboot", "open": "/etc/shadow"}\n')
+        self.run_helper(minutes=1)
+        self.assertEqual(self.laptop.locks, [(0, 'hold')])
+        self.assertEqual(self.laptop.ran, [])
+        self.laptop.locks = []
+        self.playing(age=150, text='{"playing": true, "until": "2099-01-01T00:00:00Z"}\n')
+        self.run_helper(minutes=1)
+        self.assertEqual(self.laptop.locks, [])
+
+    def test_a_lock_the_system_dropped_is_taken_again_while_the_video_plays(self):
+        self.playing()
+        self.renewed_every_half_minute(until=120)
+        self.laptop.at[20] = lambda: setattr(self.laptop, 'lock_dropped', True)
+        self.run_helper(minutes=2)
+        self.assertEqual(self.laptop.locks, [(0, 'hold'), (30, 'hold')])
+
+    def test_the_lock_is_loginds_own_blocking_lock_on_sleep_and_idle_held_by_a_program_that_runs_nothing_else(self):
+        started = []
+
+        class Process:
+            def __init__(self, argv, **kwargs):
+                started.append((argv, kwargs))
+
+        real = kaijuflow.subprocess.Popen
+        kaijuflow.subprocess.Popen = Process
+        try:
+            kaijuflow.Laptop().hold_sleep_lock()
+        finally:
+            kaijuflow.subprocess.Popen = real
+        (argv, kwargs), = started
+        self.assertEqual(argv[:2], ['/usr/bin/systemd-inhibit', '--what=sleep:idle'])
+        self.assertIn('--mode=block', argv)
+        self.assertEqual(argv[-2:], ['/usr/bin/sleep', 'infinity'])
+        self.assertEqual(kwargs.get('stdin'), kaijuflow.subprocess.DEVNULL)
 
 
 if __name__ == '__main__':
