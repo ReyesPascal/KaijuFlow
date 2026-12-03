@@ -59,6 +59,19 @@ const scenarios = [
       assert.equal(w.backend.submitsFor(top.tag), 0, 'the top Source failed its check: never handed to AltMount');
     },
   },
+  {
+    id: 'AltMount refuses the first healthy Source and the next plays: Try it says played',
+    async run(w) {
+      const [refused, next] = offerMario(w, [{ kind: 'rejected' }, { kind: 'healthy' }]);
+      const r = await w.tryIt();
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.equal(r.json.ok, true, JSON.stringify(r.json));
+      assert.equal(r.json.played?.title, next.title, JSON.stringify(r.json));
+      assert.match(r.json.message, /^KaijuFlow played The Super Mario Bros\. Movie \(2023\): video in \d+ s, from the 2nd Source; 1 was skipped\.$/, r.json.message);
+      assert.ok(w.backend.submitsFor(refused.tag) >= 1, 'the first healthy Source was handed to AltMount, which refused it');
+      assert.ok(w.backend.submitsFor(next.tag) >= 1, 'the next Source was handed to AltMount');
+    },
+  },
 ];
 
 try {
