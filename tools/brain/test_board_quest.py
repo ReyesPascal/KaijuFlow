@@ -152,7 +152,13 @@ class ReadTheMap(unittest.TestCase):
 
     def test_no_word_pieces(self):
         # owner, grill round 8: "I don't really like the word pieces"
-        self.assertEqual(find(self.quest, 'The release notes')['story'], 'On the map The Lantern release, not a ticket yet.')
+        self.assertEqual(find(self.quest, 'The release notes')['story'], "On the Lantern release's map (#800), not a ticket yet.")
+
+    def test_how_it_got_here_is_one_short_sentence(self):
+        # review-all-1 fix 2: finished prerequisites by number only; no "It holds ..." (the tooltip's "Waiting on it" says it)
+        self.assertEqual(find(self.quest, 820)['story'], "On the Lantern release's map (#800).")
+        self.assertEqual(find(self.quest, 870)['story'], '')  # off the map, holding #821: nothing more to say
+        self.assertEqual(bq.after([1, 2, 3]), 'after #1, #2 and #3')
 
     def test_each_step_not_done_says_what_to_do(self):
         q = self.quest
@@ -178,7 +184,7 @@ class ReadTheMap(unittest.TestCase):
         st = find(self.quest, 801)
         self.assertEqual((st['title'], st['purpose'], st['closed_at']),
                          ('A cache for the lookups', 'Lookups are kept for a day.', '2026-12-01T15:00:00Z'))
-        self.assertEqual(find(self.quest, 812)['story'], 'On the map The Lantern release; #801 A cache for the lookups is done.')
+        self.assertEqual(find(self.quest, 812)['story'], "On the Lantern release's map (#800), after #801.")
 
     def test_a_now_file_or_a_live_agent_makes_a_step_worked_on_never_an_assignee(self):
         now = dict(s.NOW, ticket=812, how='Wait for the builder.')

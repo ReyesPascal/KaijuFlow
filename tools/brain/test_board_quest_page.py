@@ -216,6 +216,13 @@ class Tooltips(unittest.TestCase):
         self.assertIn('Waiting on it: The lamp fixes the release needs.', tip_of(self.html, 820))
         self.assertNotIn('#None', self.html)
 
+    def test_several_titles_are_joined_with_semicolons(self):
+        quest = s.snapshot()['quest']
+        quest['paths'][1]['items'][2]['items'].append(
+            s.step(822, 'Lamps, wicks, and oil', 'held', waits_on=[(820, 'Which lamps the release needs')]))
+        self.assertIn('Waiting on it: The lamp fixes the release needs; #822 Lamps, wicks, and oil.',
+                      tip_of(bqp.section(s.snapshot(quest=quest)), 820))
+
     def test_the_purpose_is_in_the_tooltip_not_on_the_path(self):
         self.assertNotIn('Requests wait their turn.', seen(self.html))
 
