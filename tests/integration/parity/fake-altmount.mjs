@@ -206,9 +206,9 @@ export async function createFakeAltmount(listen) {
       }
       const cached = src.completed;
       src.completed = true;
-      // No file of the pack matched (matchNames): AltMount logs "No media file in Stremio release matched the
-      // requested episode" and answers the completed item with no stream.
-      if (noMatch) return json(200, { streams: [], _queue_item_id: src.queueId, _queue_status: 'completed', _cached: cached });
+      // No file of the pack matched (matchNames, or addArchive's noEpisodeFile): AltMount logs "No media file in
+      // Stremio release matched the requested episode" and answers the completed item with no stream.
+      if (noMatch || src.noEpisodeFile) return json(200, { streams: [], _queue_item_id: src.queueId, _queue_status: 'completed', _cached: cached });
       // Pinned v0.4.0 StremioStreamsResponse: the queue fields sit next to `streams`.
       return json(200, {
         streams: [{
@@ -288,19 +288,29 @@ export async function createFakeAltmount(listen) {
      * compressed one is refused (addRefused).
      */
     addSevenZip(tag, title, media) {
-      if (!news) throw new Error('a 7z set Source needs the news server (useNews)');
+      return this.addArchive(tag, title, media, [1, 2, 3, 4].map(n => ({ fixture: `stored-split.7z.00${n}`, name: `${title}.7z.00${n}` })));
+    },
+    /**
+     * Register a Source of real archive files (tests/fixtures/archives), posted as `parts` [{ fixture, name }] in that
+     * order, each part's bytes cut into three articles, every article on the news server. opts { noEpisodeFile: true }:
+     * AltMount imports it and its matcher finds no file for the asked episode, so it answers with no stream, as real
+     * AltMount v0.4.0 did for iVy's Star Wars Clone Wars set and TrashEnthusiast's Rent-a-Girlfriend 7z (#461).
+     */
+    addArchive(tag, title, media, parts, opts = {}) {
+      if (!news) throw new Error('an archive Source needs the news server (useNews)');
       const nzb = this.addMovie(tag, title, media);
-      const files = [1, 2, 3, 4].map(n => {
-        const data = fixture(`stored-split.7z.00${n}`);
+      const files = parts.map(({ fixture: name, name: posted }, p) => {
+        const data = fixture(name);
         const size = Math.ceil(data.length / 3);
-        const segs = [0, 1, 2].map(i => ({ id: `${tag}-p${n}-s${i + 1}@fake`, bytes: data.subarray(i * size, (i + 1) * size) }));
+        const segs = [0, 1, 2].map(i => ({ id: `${tag}-p${p + 1}-s${i + 1}@fake`, bytes: data.subarray(i * size, (i + 1) * size) }));
         for (const s of segs) news.articles.set(s.id, s.bytes);
-        const subject = `[${n}/4] - &quot;${title}.7z.00${n}&quot; yEnc (1/3)`;
+        const subject = `[${p + 1}/${parts.length}] - &quot;${posted.replace(/&/g, '&amp;')}&quot; yEnc (1/3)`;
         return `<file poster="kf@fake" date="1700000000" subject="${subject}"><groups><group>alt.binaries.synthetic</group></groups><segments>` +
           segs.map((s, i) => `<segment bytes="${s.bytes.length}" number="${i + 1}">${s.id}</segment>`).join('') + `</segments></file>\n`;
       });
       sources.get(tag).nzb = `<?xml version="1.0" encoding="UTF-8"?>\n<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb"><head><meta type="kf-tag">${tag}</meta></head>\n` +
         files.join('') + `</nzb>\n`;
+      sources.get(tag).noEpisodeFile = opts.noEpisodeFile === true;
       return nzb;
     },
     /** Why real AltMount v0.4.0 would fail this NZB's RAR set, or null if it would accept it. */
