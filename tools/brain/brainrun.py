@@ -11,6 +11,8 @@
     python3 -I tools/brain/brainrun.py preflight [--for check [--full [--standing-go]]] [--rebuild-image] [--fix]
            [--provider-limit 100] [--key-file PATH]   (the setup check alone; a check starts with it; every refusal names its
            fix, --fix runs the safe ones and the preflight again, #303)
+    any of the three with --version 0.1.0 (or 0.1.0-test.1) in place of --rebuild-image: on that Version's image, downloaded
+           by its fingerprint from its GitHub Release's Version file, never built here (#558, ADR 0018)
     python3 -I tools/brain/brainrun.py usage   (the indexer allowance: used, limit and left per indexer)
     python3 -I tools/brain/brainrun.py stop --by-owner   (the owner stops the running check on purpose: its folder is marked
            "stopped by the owner", and the status board leaves it out, #508)
@@ -231,6 +233,27 @@ class RealIO:
 
     def rebuild_image(self, commit):
         build_image(commit, self.repo)
+
+    def command(self, argv, timeout=60):
+        """One `gh` or `docker` command (a check on a Version, #558), run in this repo so gh knows which one; its
+        CompletedProcess, output as text."""
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=self.repo, check=False)
+
+    def version_file(self, number):
+        """(state, the Version file or what is wrong) of Version `number`'s Release (read_version_file)."""
+        return read_version_file(number, self.command)
+
+    def test_image_fingerprints(self):
+        """The fingerprints (RepoDigests) of the test image, [] for an image built here, None when there is none."""
+        return image_fingerprints(IMAGE, self.command)
+
+    def download_image(self, ref):
+        """KaijuFlow's image downloaded by its fingerprint `ref` and made the test image: None, or Docker's error."""
+        return download_image(ref, self.command)
+
+    def altmount_fingerprints(self):
+        """(the image AltMount's test container was made from, its fingerprints), None when it has no container."""
+        return container_fingerprints(ALTMOUNT_CONTAINER, self.command)
 
 
     def load_average(self):
@@ -471,6 +494,102 @@ def build_image(commit, repo, popen=subprocess.Popen, run=subprocess.run):
         archive.wait()
 
 
+# --------------------------------------------------------------------------- a check on a Version (#558, ADR 0018)
+
+# The Version file (#558, #559): a JSON asset of the Version's GitHub Release, draft or published, naming the Version's
+# number, its commit and the fingerprints of KaijuFlow's and AltMount's images.
+VERSION_FILE = 'kaijuflow-version.json'
+VERSION_NUMBER = re.compile(r'^\d+\.\d+\.\d+(?:-test\.\d+)?$')  # 0.1.0, or a Test Version's 0.1.0-test.1
+# An image named by its fingerprint: repository, an optional tag, and the digest (`ghcr.io/x/y:v1@sha256:<64 hex>`)
+FINGERPRINT = re.compile(r'^([a-z0-9][a-z0-9._/-]*?)(?::[\w.-]+)?@(sha256:[0-9a-f]{64})$')  # (repository, digest)
+
+
+def version_tag(number):
+    """The Git tag of Version `number` (spec #554, point b): v0.1.0, v0.1.0-test.1."""
+    return 'v' + number
+
+
+def _first_line(text):
+    return next((line.strip() for line in (text or '').splitlines() if line.strip()), 'no answer')
+
+
+def read_version_file(number, command):
+    """(state, value) of Version `number`'s Version file, read only through `gh` from its Release, draft or published.
+
+    'ok' and the file's dict; 'no-release'; 'no-file' and whether the Release is a draft; 'unreadable' and why;
+    'gh' and gh's own first line, when gh could not be asked."""
+    tag = version_tag(number)
+    r = command(['gh', 'release', 'view', tag, '--json', 'tagName,isDraft,assets'])
+    if r.returncode != 0:
+        return ('no-release', None) if 'release not found' in (r.stderr or '') else ('gh', _first_line(r.stderr))
+    release = json.loads(r.stdout)
+    if VERSION_FILE not in [a.get('name') for a in release.get('assets') or []]:
+        return 'no-file', bool(release.get('isDraft'))
+    r = command(['gh', 'release', 'download', tag, '--pattern', VERSION_FILE, '--output', '-'])
+    if r.returncode != 0:
+        return 'gh', _first_line(r.stderr)
+    try:
+        v = json.loads(r.stdout)
+    except ValueError:
+        return 'unreadable', 'it is not JSON'
+    why = version_file_fault(v, number)
+    return ('unreadable', why) if why else ('ok', v)
+
+
+def version_file_fault(v, number):
+    """Why the Version file `v` cannot be used for Version `number`, or None."""
+    if not isinstance(v, dict):
+        return 'it is not a JSON object'
+    if v.get('version') != number:
+        return f"it names Version {v.get('version')}"
+    if not re.fullmatch(r'[0-9a-f]{40}', str(v.get('commit'))):
+        return 'its commit is not a commit id'
+    for key in ('kaijuflow', 'altmount'):
+        if not fingerprint_of(v.get(key) if isinstance(v.get(key), str) else None):
+            return f'its {key} does not name an image by its fingerprint'
+    return None
+
+
+def fingerprint_of(ref):
+    """The fingerprint (`sha256:<64 hex>`, the digest) of an image named by it, or None when `ref` names none."""
+    m = FINGERPRINT.match(ref or '')
+    return m.group(2) if m else None
+
+
+def holds_fingerprint(ref, fingerprints):
+    """Whether an image whose fingerprints (RepoDigests) are `fingerprints` is the image `ref` names: the digest names
+    the image's content, whichever repository holds it."""
+    want = fingerprint_of(ref)
+    return want is not None and any(fingerprint_of(f) == want for f in fingerprints or ())
+
+
+def image_fingerprints(image, command):
+    """The RepoDigests of a local image: [] for one built here, None when there is no such image."""
+    r = command(['docker', 'image', 'inspect', image, '--format', '{{json .RepoDigests}}'])
+    if r.returncode != 0:
+        return None
+    return json.loads(r.stdout or 'null') or []
+
+
+def container_fingerprints(container, command):
+    """(the image a container, running or stopped, was made from as its compose file names it, the RepoDigests of that
+    image), None when there is no container."""
+    r = command(['docker', 'inspect', '-f', '{{.Config.Image}} {{.Image}}', container])
+    parts = r.stdout.split() if r.returncode == 0 else []
+    if len(parts) != 2:
+        return None
+    return parts[0], image_fingerprints(parts[1], command) or []
+
+
+def download_image(ref, command):
+    """`docker pull` of the image `ref` names by its fingerprint, then tagged as the test image: None, or Docker's error."""
+    for argv, timeout in ((['docker', 'pull', ref], 1800), (['docker', 'tag', ref, IMAGE], 60)):
+        r = command(argv, timeout=timeout)
+        if r.returncode != 0:
+            return _first_line(r.stderr)
+    return None
+
+
 def build_inputs_changed(repo, since, run=subprocess.run):
     """Whether a build input differs between the commit `since` and HEAD: True or False, or None when git cannot say
     (`since` is not a commit id, or the repository does not have that commit)."""
@@ -707,6 +826,10 @@ FIX = ' (--fix runs it)'  # said in a sentence whose fix --fix runs
 FIX_ROUNDS = 3  # --fix runs the preflight at most this many times more
 ADD_INDEXER = allowance.add_command  # the indexer command that writes an indexer's entry from the stash, limits with it
 TESTBED = 'python3 -I tools/brain/testbed.py'
+
+
+class VersionRefused(Exception):
+    """A check on a Version (#558) that cannot go on: its one sentence says why and what to do."""
 
 
 class PreflightFailed(Exception):
@@ -1095,7 +1218,7 @@ def preflight(cfg, io, seen=None):
     policy and the CPU probe taken after the load check ({'power', 'governor', 'energy_preference', 'cpu_probe_ms'}, #262),
     so the check keeps what was judged. Its steps are the functions below it, which the archive's retired preflights
     (archive/retired_run.py) put together their own way."""
-    problems, rebuilt = image_problems(cfg, io)
+    problems, rebuilt = image_problems(cfg, io, seen)
     rep, readable, more = setup_problems(cfg, io)
     problems += more + key_file_problems(cfg, io, rep, readable) + copies_problems(cfg, io, rep, readable)
     load, probe, more = load_problems(cfg, io, rebuilt, waits_for_idle(cfg))
@@ -1120,8 +1243,11 @@ def preflight(cfg, io, seen=None):
     return problems
 
 
-def image_problems(cfg, io):
-    """1. The test image holds the code of the commit being tested: (problems, whether this preflight rebuilt it)."""
+def image_problems(cfg, io, seen=None):
+    """1. The test image holds the code of the commit being tested: (problems, whether this preflight rebuilt it). With a
+    Version named (`version`, #558) it is that Version's image instead (version_problems), never built here."""
+    if cfg.get('version'):
+        return version_problems(cfg['version'], io, seen), False
     problems, rebuilt = [], False
     commit, dirty = io.git_info()
     label = io.image_label()
@@ -1146,6 +1272,62 @@ def image_problems(cfg, io):
                                     f'nothing says whether it holds the code at {commit[:7]}: build it again with --rebuild-image{FIX}.',
                                     Rebuild()))
     return problems, rebuilt
+
+
+def version_problems(number, io, seen=None):
+    """1. (a check on a Version, #558) The test image is Version `number`'s, judged by its fingerprint: the Version file read
+    from its Release, KaijuFlow's image downloaded by its fingerprint and made the test image when it is not that already,
+    and AltMount's test copy made from the AltMount the Version names. `seen` gets the Version file as 'version'."""
+    tag = version_tag(number)
+    state, v = io.version_file(number)
+    if state == 'no-release':
+        return [f'GitHub has no Release of Version {number} (tag {tag}), draft or published: check the number; a '
+                "Version's draft Release is made when the owner tags it."]
+    if state == 'gh':
+        return [f"GitHub could not be asked for Version {number}'s Release (gh: {v}): check that gh is logged in "
+                '(gh auth status) and that the network is up.']
+    if state == 'no-file':
+        return [f"Version {number}'s Release ({'draft' if v else 'published'}) holds no {VERSION_FILE}, the file naming "
+                "its images by fingerprint: the publishing workflow writes it, so see that workflow's run for the tag "
+                f'{tag} on GitHub; the owner tags the number again to make its draft anew.']
+    if state == 'unreadable':
+        return [f"Version {number}'s {VERSION_FILE} cannot be used: {v}. The publishing workflow writes it, so see that "
+                f"workflow's run for the tag {tag} on GitHub; the owner tags the number again to make its draft anew."]
+    if not holds_fingerprint(v['kaijuflow'], io.test_image_fingerprints()):
+        error = io.download_image(v['kaijuflow'])
+        if error:
+            return [f"KaijuFlow's image of Version {number} ({v['kaijuflow']}) could not be downloaded (docker: {error}): "
+                    'check that the network is up and that the image can be read (docker login ghcr.io, or the package '
+                    'made public).']
+        got = io.test_image_fingerprints()
+        if not holds_fingerprint(v['kaijuflow'], got):
+            has = f"the fingerprint {', '.join(got)}" if got else 'no fingerprint'
+            return [f"The test image {IMAGE} has {has}, not Version {number}'s {v['kaijuflow']}, so the check would not run "
+                    f"the Version's image: remove it (docker image rm {IMAGE}) and run the preflight again, which downloads "
+                    'it anew.']
+    problem = altmount_version_problem(number, v, io)
+    if problem:
+        return [problem]
+    if seen is not None:
+        seen['version'] = v
+    return []
+
+
+def altmount_version_problem(number, v, io):
+    """Why AltMount's test copy is not the AltMount Version `number` names (its Version file `v`), or None (#558, spec
+    #554 point d: a check on a Version covers both images it ships)."""
+    got = io.altmount_fingerprints()
+    if got is None:
+        return (f"AltMount's test copy ({ALTMOUNT_CONTAINER}) has no container, so nothing says which AltMount the check would "
+                f"run: start it ({TESTBED} reset altmount-kf) and run the preflight again.")
+    image, fingerprints = got
+    if holds_fingerprint(v['altmount'], fingerprints):
+        return None
+    has = f"the fingerprint {', '.join(fingerprints)}" if fingerprints else 'no fingerprint'
+    return (f"The test copy's AltMount ({image}) has {has}, not Version {number}'s {v['altmount']}, so a check would not "
+            "cover the AltMount the Version ships: name the Version's AltMount in the test copy's compose file "
+            f"(tools/brain/compose.test.yaml) and start it again ({TESTBED} reset altmount-kf), or check the Version made "
+            'with this AltMount.')
 
 
 def setup_problems(cfg, io):
@@ -1399,7 +1581,15 @@ def preflight_command(cfg, io):
         print(f'Setup is right for a check: image, indexers, addresses, connection caps, sort and filter settings and port all check out{machine}.')
         if 'machine' in seen:
             print(f"CPU probe: {br.probe_text(seen['machine'])}.")
+        if seen.get('version'):
+            print(version_line(seen['version']))
     return 1 if problems else 0
+
+
+def version_line(v):
+    """The preflight's line naming the Version a check runs on (#558): its number, commit and both fingerprints."""
+    return (f"The test image is Version {v['version']}'s (commit {v['commit'][:7]}): KaijuFlow {v['kaijuflow']}, "
+            f"with AltMount {v['altmount']} in the test copy.")
 
 
 # --------------------------------------------------------------------------- what every check shares
@@ -1690,7 +1880,8 @@ def play_check(cfg, io, kind, steps):
              'folder': os.path.basename(run_dir), 'titles': [], 'visits': [], 'null': None, 'stopped': None, 'error': None,
              'indexers': list(cfg['indexers']), 'browse_pause_s': cfg['browse_pause'], 'settings': {}, 'commit': None,
              'head': None, 'dirty': None, 'altmount': None, 'start_load': round(seen['load'], 2) if 'load' in seen else None,
-             'machine': seen.get('machine'), 'tvdb': seen.get('tvdb'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
+             'machine': seen.get('machine'), 'tvdb': seen.get('tvdb'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': [],
+             'version': seen.get('version')}  # the Version the preflight judged the test image by (#558)
     logbuf, handle, failure, restore_signals = {}, None, None, lambda: None
     check['plays'] = []  # both containers' lines per visit, for the evidence folders (never in raw.json)
     say = check_say(io, check)
@@ -1700,7 +1891,7 @@ def play_check(cfg, io, kind, steps):
             secrets = io.secret_values()
             check['settings'] = io.snapshot()
             check['head'], check['dirty'] = io.git_info()
-            check['commit'] = io.image_label()
+            check['commit'] = check['version']['commit'] if check['version'] else io.image_label()
             _write(os.path.join(run_dir, 'settings.json'), json.dumps(check['settings'], indent=1, sort_keys=True))
             say(f'{STEP}{DRAW}')
             plan = steps(check)
@@ -1713,6 +1904,10 @@ def play_check(cfg, io, kind, steps):
             say(f'{STEP}{RESET}')
             io.reset(ALL_TESTBED, say)
             check['altmount'] = io.altmount_image()  # after the reset, which starts the copy (#287: what changed)
+            if check['version']:  # the AltMount the reset started is the Version's too (#558), or nothing is played
+                problem = altmount_version_problem(check['version']['version'], check['version'], io)
+                if problem:
+                    raise VersionRefused(problem)
             altmount = io.altmount_pool()  # read while each play runs (#379): one login for the check
             io.open_check_store(run_dir)
             handle = io.start_standin(os.path.join(run_dir, 'logs', 'standin.log'), mode='record')
@@ -1802,7 +1997,8 @@ def play_check(cfg, io, kind, steps):
                                          'where': 'indexer stand-in LIMIT_REACHED.json, after the last title'}
             finally:
                 io.stop_all()
-    except (draw.Refused, pool.TmdbError) as e:  # the draw could not be made: its one sentence, no traceback
+    except (draw.Refused, pool.TmdbError, VersionRefused) as e:  # the draw could not be made, or the Version's AltMount
+        # did not start: its one sentence, no traceback
         check['status'], check['error'] = 'failed', str(e)
     except Exception as e:  # noqa: BLE001
         check['status'], check['error'] = 'failed', br.scrub_text(f'{type(e).__name__}: {e}')
@@ -1950,6 +2146,8 @@ def write_check_ending(cfg, io, check, started, logbuf):
                                       'start_load', 'machine', 'tvdb', 'size')}
     if check['kind'] == drill.KIND:  # #401: which one named the title (null: an earlier evidence folder did)
         meta['named_by'] = check.get('named_by')
+    if check.get('version'):  # #558: the Version the check ran on, its commit and both fingerprints
+        meta['version'] = check['version']
     _write(os.path.join(run_dir, 'meta.json'), json.dumps(meta, indent=1, sort_keys=True))
     br.append_index_row(os.path.join(cfg['runs_root'], 'INDEX.md'), {
         'date': check['started'], 'name': cfg['name'], 'result': check_result(check), 'changed': [], 'headline': check['headline'],
@@ -2139,6 +2337,10 @@ def build_parser():
     ap.add_argument('--tickets-dry-run', action='store_true',
                     help='check --quick and drill: write the fix tickets of proved KaijuFlow causes into the check folder, file none (#288)')
     ap.add_argument('--ledger', help='check --quick only: the titles already played (default <runs root>/titles-played.json)')
+    ap.add_argument('--version', help="check, drill and preflight: run on this Version's image (#558, ADR 0018), 0.1.0 or "
+                    '0.1.0-test.1: its Version file read from its GitHub Release (draft or published), its image downloaded by '
+                    "its fingerprint and made the test image, never built here; refused when the test copy's AltMount is not "
+                    "the Version's")
     return ap
 
 
@@ -2180,6 +2382,13 @@ def main(argv):
             drill.title_id(a.drill_title, a.episode)
         except ValueError as e:
             ap.error(str(e))
+    if a.version is not None:
+        a.version = a.version[1:] if a.version.startswith('v') else a.version  # the Version's tag names it too
+        if not VERSION_NUMBER.match(a.version):
+            ap.error("--version takes a Version's number, 0.1.0 or 0.1.0-test.1 (a Test Version)")
+        if a.rebuild_image:
+            ap.error('--rebuild-image builds the test image from a commit, and --version downloads a Version\'s image, '
+                     'never built here: use one of them')
     if a.cmd == 'stop':
         if not a.by_owner:
             ap.error('stop needs --by-owner: it marks the check stopped by the owner on purpose, and the status board leaves it out')
@@ -2191,7 +2400,7 @@ def main(argv):
                browse_pause=BROWSE_PAUSE_S, rebuild_image=a.rebuild_image, limit=a.provider_limit,
                key_file=a.key_file, standin_port=testbed.STANDIN_PORT, cases=a.cases, tickets_dry_run=a.tickets_dry_run,
                casebook=a.casebook, ledger=a.ledger or os.path.join(a.runs_root, 'titles-played.json'), fix=a.fix,
-               standing_go=a.standing_go, full_check=a.cmd in ('preflight', 'check') and a.full)
+               standing_go=a.standing_go, full_check=a.cmd in ('preflight', 'check') and a.full, version=a.version)
     if a.cmd == 'usage':
         print('\n'.join(allowance.usage_lines(cfg)))
         return 0
