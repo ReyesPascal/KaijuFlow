@@ -94,9 +94,9 @@ class FailedPlayWorld(CheckWorld):
     def secret_values(self):
         return [PLANTED]
 
-    def check_visit(self, kind, vid, pause_s):
+    def check_visit(self, kind, vid, pause_s, step=None):
         if vid != WITCHER[1]:
-            return super().check_visit(kind, vid, pause_s)
+            return super().check_visit(kind, vid, pause_s, step)
         self.calls.append(('visit', vid))
         self.clock = datetime.datetime(2026, 11, 23, 19, 12, 12, 663000, tzinfo=UTC)
         body = json.dumps({'streams': [{'name': 'KaijuFlow', 'title': 'KaijuFlow ▶ Play', 'url': 'http://x/play/stream/play-entry'},
@@ -108,7 +108,7 @@ class FailedPlayWorld(CheckWorld):
             self.clock = datetime.datetime(2026, 11, 23, 19, 12, 32, 0, tzinfo=UTC)
             return {'plays': True, 'first_byte_s': 14.0, 'note': None}
         self.takes(1.0)
-        return brainrun.check_visit_answer((200, {}, body, {'ready': 1.0, 'total': 1.0}), press, pause_s, self.sleep)
+        return brainrun.check_visit_answer((200, {}, body, {'ready': 1.0, 'total': 1.0}), press, pause_s, self.sleep, step)
 
     def logs(self, container, since):
         lines = [line for line in self.captured.get(container, []) if line[:24] >= since[:24]]
@@ -148,7 +148,7 @@ class FailedPlayEvidenceTest(unittest.TestCase):
         raw = json.loads(read(self.folder, 'raw.json'))
         self.assertEqual([o.get('evidence') for o in raw['outcomes']], ['evidence/01-the-witcher-s01e01', None, None, None, None])
         self.assertNotIn('evidence', raw['visits'][1])  # a play that went fine keeps only what a check keeps today
-        self.assertEqual(sorted(os.listdir(self.folder)), ['answers', 'diagnosis.json', 'evidence', 'logs', 'meta.json', 'peaks.json', 'raw.json', 'report.md',
+        self.assertEqual(sorted(os.listdir(self.folder)), ['answers', 'diagnosis.json', 'evidence', 'logs', 'meta.json', 'peaks.json', 'progress.log', 'raw.json', 'report.md',
                                                            'search-record.json', 'settings.json',
                                                            'titles.json'])
 

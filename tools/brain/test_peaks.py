@@ -139,10 +139,10 @@ def with_altmount(world_cls):
         def altmount_pool(self):
             return peaks.pool_of(self.test_dir) if self.pool else None
 
-        def check_visit(self, kind, vid, pause_s, *rest):
+        def check_visit(self, kind, vid, pause_s, *rest, step=None):
             t_start = self.clock
             self.fake.used = self.busy.get(vid, IDLE)
-            got = super().check_visit(kind, vid, pause_s, *rest)
+            got = super().check_visit(kind, vid, pause_s, *rest, step=step)
             time.sleep(0.1)
             self.fake.used = IDLE
             if vid in self.conns:
@@ -200,10 +200,10 @@ class QuickCheckPeaksTest(Fake):
         world = with_altmount(CheckWorld)().setup(self.fake, cfg['test_dir'], busy={'tt0000003': 7}, conns={})
         original = world.check_visit
 
-        def visit(kind, vid, pause_s, *rest):
+        def visit(kind, vid, pause_s, *rest, step=None):
             if vid == 'tt0000003':
                 self.fake.expire()
-            return original(kind, vid, pause_s, *rest)
+            return original(kind, vid, pause_s, *rest, step=step)
         world.check_visit = visit
         code, out = run_check(cfg, world)
         self.assertEqual(code, 0, out)
@@ -295,11 +295,11 @@ class FullCheckPeaksTest(Fake):
         world.setup(self.fake, cfg['test_dir'], busy={}, conns={})
         original = world.check_visit
 
-        def visit(kind, vid, pause_s, *rest):
+        def visit(kind, vid, pause_s, *rest, step=None):
             played.append(vid)
             world.busy[vid] = 5 + len(played) % 7
             world.conns[vid] = 1 + len(played) % 5
-            return original(kind, vid, pause_s, *rest)
+            return original(kind, vid, pause_s, *rest, step=step)
         world.check_visit = visit
         code, out = run_full(cfg, world)
         self.assertEqual(code, 0, out)

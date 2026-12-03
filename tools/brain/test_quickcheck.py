@@ -1066,7 +1066,7 @@ class CheckWorld:
         self.calls.append(('stop-all',))
         self.up = False
 
-    def check_visit(self, kind, vid, pause_s):
+    def check_visit(self, kind, vid, pause_s, step=None):
         self.calls.append(('visit', vid))
         self.takes(0.01)  # the list request reaches KaijuFlow a moment after the check sends it
         t_list = br.iso(self.clock)
@@ -1078,7 +1078,8 @@ class CheckWorld:
             for line in ({'step': 'indexer_page', 'source': 'NinjaCentral', 'ok': False, 'page': 1},
                          {'step': 'list_filter', 'ok': True, 'results': 0, 'kept': 0}):
                 self.log.append(f'{t_list} [KF-STEP] ' + json.dumps({**line, 'ms': 1, 'ref': vid, 't': t_list}))
-            return brainrun.check_visit_answer((200, {}, b'{"streams": []}', {'ready': 2.0, 'total': 2.0}), None, pause_s, self.sleep)
+            return brainrun.check_visit_answer((200, {}, b'{"streams": []}', {'ready': 2.0, 'total': 2.0}), None, pause_s, self.sleep,
+                                               step)
         body = json.dumps({'streams': [BEST, {'name': 'KaijuFlow', 'title': 'A'}, {'name': 'KaijuFlow', 'title': 'B'}]}).encode()
         got = (200, {}, body, {'ready': 2.0, 'total': 2.0})
         ms = int(self.clock.timestamp() * 1000)
@@ -1121,7 +1122,7 @@ class CheckWorld:
                 self.stored_at[line] = self.clock + datetime.timedelta(milliseconds=17)
             self.log.append(line)
             return {'plays': True, 'first_byte_s': 3.0, 'note': None}
-        return brainrun.check_visit_answer(got, press, pause_s, self.sleep)
+        return brainrun.check_visit_answer(got, press, pause_s, self.sleep, step)
 
     def dev_field(self):
         return {'dev': True} if self.dev else {}
@@ -1170,6 +1171,48 @@ def run_check(cfg, world):
     with contextlib.redirect_stdout(out):
         code = brainrun.quick_check_command(cfg, world)
     return code, out.getvalue()
+
+
+def progress_lines(folder):
+    """The check's progress file (#496), one string per line."""
+    return read(os.path.join(folder, brainrun.PROGRESS)).splitlines()
+
+
+class ProgressLogTest(unittest.TestCase):
+    """#496: a check writes its lines into its folder as it goes (progress.log), as well as to stdout, so the status
+    board reads what it is doing now: each step as it starts, each finished title's line, and how it ended."""
+
+    def test_a_quick_check_writes_each_step_and_each_titles_line_as_it_goes(self):
+        cfg, seen = check_cfg(self), {}
+        folder = os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check')
+
+        class Watched(CheckWorld):
+            def check_visit(self, kind, vid, pause_s, step=None):  # what the file says while the title plays
+                seen[vid] = progress_lines(folder)
+                return super().check_visit(kind, vid, pause_s, step)
+        code, out = run_check(cfg, Watched())
+        self.assertEqual(code, 0, out)
+        lines = progress_lines(folder)
+        self.assertEqual(lines[:3], ['10:00:00 [0/?] quick check started', '10:00:00 [0/?] > draw',
+                                     '10:00:00 [0/5] > reset'])
+        first = [ln for ln in lines if 'First Film' in ln]
+        self.assertEqual(first, ['10:00:20 [0/5] > list: First Film', '10:00:22 [0/5] > Browse pause: First Film',
+                                 '10:00:27 [0/5] > press of Best: First Film',
+                                 '10:00:30 [1/5] First Film: video list 2.0 s start 3.0 s'])
+        self.assertEqual(lines[-2:], ['10:01:10 [5/5] > the ending: report, Diagnosis',
+                                      '10:01:10 [5/5] ended: pass, exit 0: Pass: 0 fails in 5 titles.'])
+        for line in lines:  # every line goes to stdout too, as it is written
+            self.assertIn(line + '\n', out)
+        # while the third title plays, the second's line is in the file already
+        self.assertIn('[2/5] Second Film: video', '\n'.join(seen['tt0000003']))
+        self.assertEqual(seen['tt0000003'][-1], '10:00:40 [2/5] > list: Old Film')
+
+    def test_a_check_cut_by_the_cap_rule_ends_with_no_verdict_and_its_exit(self):
+        cfg = check_cfg(self)
+        code, out = run_check(cfg, CheckWorld(plays={'tt0000002': 'limit'}))
+        self.assertEqual(code, brainrun.EXIT_NO_VERDICT, out)
+        lines = progress_lines(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check'))
+        self.assertRegex(lines[-1], r'^\S+ \[2/5\] ended: NULL, exit 2: ')
 
 
 class QuickCheckRunTest(unittest.TestCase):
@@ -1354,8 +1397,8 @@ class QuickCheckRunTest(unittest.TestCase):
     def test_the_report_says_found_by_is_incomplete_when_a_step_line_cannot_be_read(self):
         # #419: a search line cut short (no Docker timestamp to take out) is lost to found-by, and the report says so
         class CutLineWorld(CheckWorld):
-            def check_visit(self, kind, vid, pause_s):
-                answer = super().check_visit(kind, vid, pause_s)
+            def check_visit(self, kind, vid, pause_s, step=None):
+                answer = super().check_visit(kind, vid, pause_s, step)
                 if vid == 'tt0000003':
                     self.log.append(f'{br.iso(self.clock)} [KF-STEP] ' + '{"step":"search","source":"NinjaCentral","ref":"'
                                     + vid + '","way":"name:main","results":[{"release":"Cut.Sho')
@@ -1386,8 +1429,8 @@ class QuickCheckRunTest(unittest.TestCase):
         world = CheckWorld()
         original = world.check_visit
 
-        def visit_then_mark(kind, vid, pause_s):
-            got = original(kind, vid, pause_s)
+        def visit_then_mark(kind, vid, pause_s, step=None):
+            got = original(kind, vid, pause_s, step)
             world.marker_ = {'indexer': 'ninjacentral', 'time': br.iso(world.clock)}
             return got
         world.check_visit = visit_then_mark
@@ -1407,11 +1450,11 @@ class QuickCheckRunTest(unittest.TestCase):
         original = world.check_visit
         n = []
 
-        def stop_on_third(kind, vid, pause_s):
+        def stop_on_third(kind, vid, pause_s, step=None):
             n.append(vid)
             if len(n) == 3:
                 raise KeyboardInterrupt
-            return original(kind, vid, pause_s)
+            return original(kind, vid, pause_s, step)
         world.check_visit = stop_on_third
         cfg = check_cfg(self)
         code, out = run_check(cfg, world)
@@ -1420,6 +1463,8 @@ class QuickCheckRunTest(unittest.TestCase):
         self.assertIn('2 of 5 plays had finished, and it stopped during the next one (KaijuFlow, cold, Old Film)', out)
         raw = json.loads(read(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'raw.json')))
         self.assertEqual(len(raw['outcomes']), 2)
+        self.assertRegex(progress_lines(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check'))[-1],
+                         r'^\S+ \[2/5\] ended: stopped, exit 130: No verdict')  # #496
 
 
 class RealPartsTest(unittest.TestCase):

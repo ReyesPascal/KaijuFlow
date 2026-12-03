@@ -85,7 +85,7 @@ class AnswersWorld(CheckWorld):
     def check_answers(self):
         return os.path.join(self.store, 'check') if self.store else None
 
-    def check_visit(self, kind, vid, pause_s):
+    def check_visit(self, kind, vid, pause_s, step=None):
         d = os.path.join(self.store, 'check', 'ninjacentral')
         os.makedirs(d, exist_ok=True)
         request = f'extended=1&imdbid={vid}&t=movie'
@@ -94,7 +94,7 @@ class AnswersWorld(CheckWorld):
             f.write('<rss><channel><item><title>A</title></item><item><title>B</title></item></channel></rss>')
         with open(os.path.join(d, key + '.meta.json'), 'w') as f:
             json.dump({'status': 200, 'content_type': 'text/xml', 'request': 'api ' + request, 'ms': 5}, f)
-        return super().check_visit(kind, vid, pause_s)
+        return super().check_visit(kind, vid, pause_s, step)
 
 
 class CheckEndingTest(unittest.TestCase):
@@ -122,8 +122,8 @@ class CheckEndingTest(unittest.TestCase):
     def test_a_title_whose_step_line_could_not_be_read_says_its_count_may_be_short(self):
         # #419: a search line cut short is lost, so the count misses what it found
         class CutLineWorld(CheckWorld):
-            def check_visit(self, kind, vid, pause_s):
-                answer = super().check_visit(kind, vid, pause_s)
+            def check_visit(self, kind, vid, pause_s, step=None):
+                answer = super().check_visit(kind, vid, pause_s, step)
                 if vid == 'tt0000003':
                     self.log.append(f'{br.iso(self.clock)} [KF-STEP] ' + '{"step":"search","source":"NinjaCentral","ref":"'
                                     + vid + '","way":"name:main","results":[{"release":"Cut.Sho')

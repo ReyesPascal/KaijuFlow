@@ -225,12 +225,15 @@ def head_start(kf_text, kind, vid):
     return HEAD_STOPPED if 'stopped' in seen else HEAD_ENDED if 'ended' in seen else HEAD_LEFT_RUNNING
 
 
-def watched_press(play, stream, title_type, mode, read=url_reader, clock=None, sleep=None):
+def watched_press(play, stream, title_type, mode, read=url_reader, clock=None, sleep=None, started=None):
     """A press of Best (`play`, common.play_stream's result for `stream`) then watched as `mode` says (WATCHED: the
     whole watch with its skip; STOPPED_EARLY: STOP_AFTER_S seconds, no skip), when it gave video: the press's result
-    with the watch's in 'watch'. A press with no video is not watched."""
+    with the watch's in 'watch'. A press with no video is not watched. `started()` is called as the watch starts (#496:
+    the check's progress line)."""
     if not mode or not play.get('plays') or not play.get('size'):
         return play
+    if started:
+        started()
     got = watch(read(stream['url']), play['size'], bitrate(play['size'], title_type), clock or time.monotonic,
                 sleep or time.sleep, **WATCH_MODES[mode])
     return {**play, 'watch': got}
