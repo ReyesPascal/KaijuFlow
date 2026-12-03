@@ -942,6 +942,18 @@ class LinksInTheFolder(DockerWorld):
             self.assertEqual(f.read(), 'root:secret:\n')
         self.assertNotIn('/etc/shadow', self.laptop.owners)
 
+    def test_a_folder_of_the_icons_that_is_a_link_is_left_alone_and_the_install_still_ends_well(self):
+        elsewhere = os.path.join(self.laptop.root, 'usr', 'share')
+        os.makedirs(elsewhere)
+        os.makedirs(os.path.join(self.home, '.local'))
+        os.symlink(elsewhere, os.path.join(self.home, '.local', 'share'))
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(os.listdir(elsewhere), [])
+        self.assertNotIn('/usr/share', self.laptop.owners)
+        self.assertIn(f"No KaijuFlow icon: {os.path.join(self.home, '.local', 'share')} is a link", out)
+        self.assertIn('KaijuFlow is running.', out)
+
 
 class Run(unittest.TestCase):
     """The helper's run command, as its service starts it: `run <folder> <port>` (#567). Its first job: the laptop's

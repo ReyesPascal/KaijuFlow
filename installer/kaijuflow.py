@@ -51,6 +51,15 @@ class Stop(Exception):
     """The program stops here; the message says why in plain words."""
 
 
+class NotAFolder(Stop):
+    """A place KaijuFlow writes in, as root, is a link or a file, not a folder."""
+
+    def __init__(self, path):
+        super().__init__(f'{path} is a link or a file, not a folder. KaijuFlow, which installs as root, writes only in\n'
+                         'folders of its own: move it away, then copy the line again.')
+        self.path = path
+
+
 class Unreachable(Exception):
     """A download got no answer, or an error; the message says which."""
 
@@ -313,8 +322,7 @@ def users_folder(laptop, owner, *names):
     for i in range(1, len(names) + 1):
         path = os.path.join(owner.home, *names[:i])
         if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
-            raise Stop(f'{path} is a link or a file, not a folder. KaijuFlow, which installs as root, writes only in\n'
-                       'folders of its own: move it away, then copy the line again.')
+            raise NotAFolder(path)
     return folder_fd(owner.home, names, make=(laptop, owner))
 
 
@@ -487,10 +495,15 @@ def add_icon(laptop, owner, port):
         png = laptop.download(f'http://localhost:{port}/icon-512.png', timeout=10)
     except Unreachable:
         png = None  # the entry still opens KaijuFlow, with the desktop's own icon
-    if png:
-        write(laptop, owner, ICON, png)
-        lines.append(f'Icon={os.path.join(owner.home, *ICON)}')
-    write(laptop, owner, DESKTOP_ENTRY, ('\n'.join(lines) + '\n').encode())
+    try:
+        if png:
+            write(laptop, owner, ICON, png)
+            lines.append(f'Icon={os.path.join(owner.home, *ICON)}')
+        write(laptop, owner, DESKTOP_ENTRY, ('\n'.join(lines) + '\n').encode())
+    except NotAFolder as e:  # KaijuFlow runs already: the icon is left out, and the rest goes on
+        print(f'No KaijuFlow icon: {e.path} is a link or a file, not a folder, and KaijuFlow writes only in folders of\n'
+              f'its own. Open KaijuFlow at http://localhost:{port}.')
+        return
     print('Added a KaijuFlow icon to your apps')
 
 
