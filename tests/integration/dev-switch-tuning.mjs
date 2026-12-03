@@ -38,9 +38,7 @@ async function started(devSwitch, env) {
 /** The names one ignored-line lists, sorted. */
 const namesIn = line => line.slice(line.lastIndexOf(':') + 1).split('.')[0].split(',').map(n => n.trim()).sort();
 
-const DEBUG = Object.entries({ ...EVERY_TUNING_NUMBER, SEARCH_TIMEOUT: '20' }).map(([k, v]) => ({ id: 'debug-' + k, async run() {
-  const r = await started('off', { [k]: v }); throw new Error('atOnce=' + r.atOnce); } }));
-const scenarios = [...DEBUG,
+const scenarios = [
   {
     // The acceptance's red test: a Version (switch off) with the Sources checked at once set to 1 by env still checks 3.
     id: 'switch-off-the-sources-checked-at-once-stay-3-and-the-startup-line-names-the-ignored-one',
