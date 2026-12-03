@@ -348,6 +348,9 @@ class DraftTest(PublishCase):
         self.assertNotRegex(compose, r'(?m)^\s+build:')
         self.assertEqual(re.findall(r'(?m)^\s+image: (\S+)$', compose), [f'{IMAGE}@{DIGEST}', pin[0][len('image: '):]])
         self.assertEqual(json.loads(made['assets']['kaijuflow-version.json'])['altmount'], f'{pin[1]}@{pin[2]}')
+        # no development comment reaches a user (#554 second review, r2max 17): the dev line's marker, test files, tickets
+        self.assertNotRegex(compose, r'# dev:|tools/brain|compose\.test\.yaml|#\d{3}')
+        self.assertIn("# AltMount's official image", compose)  # the user's comments stay
 
     def test_the_notes_list_the_pull_requests_merged_since_the_last_published_version(self):
         self.repo.merge_pr(10, 'fix-10', 'The play starts sooner')

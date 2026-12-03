@@ -127,13 +127,14 @@ def _one(pattern, text, what):
 def version_compose(dev, number, kaijuflow):
     """(the Version's compose file, AltMount's image by fingerprint), made from the development compose file `dev`:
     project `kaijuflow` (the everyday KaijuFlow, ADR 0016), no build line, KaijuFlow's image and AltMount's by
-    fingerprint (AltMount's pin copied: the AltMount the test copy runs), its development header left out and the rest as it is."""
+    fingerprint (AltMount's pin copied: the AltMount the test copy runs), its development header and its development-only
+    comment lines (`# dev: ...`) left out, and the rest as it is."""
     name = _one(r'^name: kaijuflow-dev$', dev, 'lines `name: kaijuflow-dev`')
     header = dev[:name.start()].splitlines(keepends=True)
     cut = next((i for i, line in enumerate(header) if line.startswith('# This is the development copy')), len(header))
     head = (f"# KaijuFlow {number}'s compose file, made by the publishing workflow from the development one: KaijuFlow's and\n"
             "# AltMount's images named by fingerprint, exactly the ones this Version's check ran on (ADR 0018).\n")
-    body = 'name: kaijuflow' + dev[name.end():]
+    body = 'name: kaijuflow' + re.sub(r'(?m)^[ \t]*# dev:.*\n', '', dev[name.end():])
     build = _one(r'^[ \t]+build:.*\n', body, 'build lines')
     body = body[:build.start()] + body[build.end():]
     image = _one(r'^([ \t]+image: )kaijuflow:dev$', body, 'lines `image: kaijuflow:dev`')

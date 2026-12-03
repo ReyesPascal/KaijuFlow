@@ -250,7 +250,7 @@ class RealIO:
         return read_version_file(number, self.command)
 
     def test_image_fingerprints(self):
-        """The fingerprints (RepoDigests) of the test image, [] for an image built here, None when there is none."""
+        """The fingerprints (RepoDigests) of the test image (image_fingerprints), None when there is none."""
         return image_fingerprints(IMAGE, self.command)
 
     def download_image(self, ref):
@@ -557,7 +557,8 @@ def holds_fingerprint(ref, fingerprints):
 
 
 def image_fingerprints(image, command):
-    """The RepoDigests of a local image: [] for one built here, None when there is no such image."""
+    """The RepoDigests of a local image, None when there is no such image. One built here has its own (brain's containerd
+    image store gives `kaijuflow@sha256:<its id>`; the classic store gives []), never a Version's."""
     r = command(['docker', 'image', 'inspect', image, '--format', '{{json .RepoDigests}}'])
     if r.returncode != 0:
         return None
