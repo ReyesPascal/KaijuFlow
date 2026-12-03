@@ -138,6 +138,30 @@
       "last_seen": "2026-12-01"
     },
     {
+      "id": "check-passed-pack-lacking-episode",
+      "file": "check-passed-pack-lacking-episode.md",
+      "title": "KaijuFlow's Play-time check passes a pack in which AltMount's matcher finds no file for the asked episode (one multi-episode file, or videos that name no episode)",
+      "kind": "check miss",
+      "step": "play_check",
+      "whose": "KaijuFlow",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "check miss | import_wait not ok | AltMount returned no ready file for this Source"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "check-passed-episode-not-in-pack",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 3,
+      "first_seen": "2026-12-02",
+      "last_seen": "2026-12-02"
+    },
+    {
       "id": "compressed-7z-passed",
       "file": "compressed-7z-passed.md",
       "title": "A compressed 7z passed the health check as playable, and AltMount streams only stored 7z.",
