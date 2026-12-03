@@ -285,6 +285,22 @@ class EverydayCheckTest(unittest.TestCase):
         self.assertTrue(brainrun.owner_stopped(self.folder))
         self.assert_started_again(world)
 
+    def test_it_is_started_again_after_a_stop_while_the_test_copies_stop(self):
+        """(#554 second review) The owner's stop, Ctrl-C or `timeout` in the check's last seconds, while the test copies
+        are being stopped: the everyday KaijuFlow is started again, and the check's ending is written as a stop."""
+        class StopLands(EverydayCheckWorld):
+            def stop_all(self):
+                super().stop_all()
+                raise brainrun.Stop('SIGTERM')
+        world = StopLands(self.cfg)
+        with mock.patch.object(brainrun, 'finish_after_stop', return_value=lambda: None):
+            code, out = run_check(self.cfg, world)
+        self.assertEqual(code, brainrun.EXIT_INTERRUPTED, out)
+        self.assert_started_again(world)
+        self.assertIn('The everyday KaijuFlow was started again', out)
+        meta = json.loads(read(os.path.join(self.folder, 'meta.json')))
+        self.assertEqual((meta['status'], meta['stopped']['signal']), ('stopped', 'SIGTERM'))
+
     def test_it_is_started_again_after_an_error(self):
         class Broken(EverydayCheckWorld):
             def reset(self, sides, log=print):

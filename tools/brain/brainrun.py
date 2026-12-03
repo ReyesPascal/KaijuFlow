@@ -1957,140 +1957,139 @@ def play_check(cfg, io, kind, steps):
     logbuf, handle, failure, restore_signals = {}, None, None, lambda: None
     check['plays'] = []  # both containers' lines per visit, for the evidence folders (never in raw.json)
     say = check_say(io, check)
-    say(f'{kind} {STARTED}')
-    try:
+    try:  # every exit from here on starts again what the preflight stopped (#560), a stop in the last seconds too
+        say(f'{kind} {STARTED}')
         try:
-            if stopped.get('names'):  # stopped by the preflight, started again however the check ends (the last finally)
-                everyday_stopped_for_check(check, stopped, say)
-            secrets = io.secret_values()
-            check['settings'] = io.snapshot()
-            check['head'], check['dirty'] = io.git_info()
-            check['commit'] = check['version']['commit'] if check['version'] else io.image_label()
-            _write(os.path.join(run_dir, 'settings.json'), json.dumps(check['settings'], indent=1, sort_keys=True))
-            say(f'{STEP}{DRAW}')
-            plan = steps(check)
-            check['titles'] = [list(s['title']) for s in plan if s.get('title')]
-            _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
-            check['planned'] = sum(1 for s in plan if s['do'] in ('play', 'stop', 'next'))  # the plays, a viewer's steps left out
-            check['drawn'], check['titles_done'] = sum(1 for s in plan if s['do'] == 'play'), 0  # the titles drawn (titles_line)
-            say(titles_line(check))
-            check['stage'] = 'the reset'
-            say(f'{STEP}{RESET}')
-            io.reset(ALL_TESTBED, say)
-            check['altmount'] = io.altmount_image()  # after the reset, which starts the copy (#287: what changed)
-            if check['version']:  # the AltMount the reset started is the Version's too (#558), or nothing is played
-                problem = altmount_version_problem(check['version']['version'], check['version'], io)
-                if problem:
-                    raise VersionRefused(problem)
-            altmount = io.altmount_pool()  # read while each play runs (#379): one login for the check
-            io.open_check_store(run_dir)
-            handle = io.start_standin(os.path.join(run_dir, 'logs', 'standin.log'), mode='record')
-            check['stage'] = 'the plays'
+            try:
+                if stopped.get('names'):  # stopped by the preflight, started again however the check ends (the last finally)
+                    everyday_stopped_for_check(check, stopped, say)
+                secrets = io.secret_values()
+                check['settings'] = io.snapshot()
+                check['head'], check['dirty'] = io.git_info()
+                check['commit'] = check['version']['commit'] if check['version'] else io.image_label()
+                _write(os.path.join(run_dir, 'settings.json'), json.dumps(check['settings'], indent=1, sort_keys=True))
+                say(f'{STEP}{DRAW}')
+                plan = steps(check)
+                check['titles'] = [list(s['title']) for s in plan if s.get('title')]
+                _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
+                check['planned'] = sum(1 for s in plan if s['do'] in ('play', 'stop', 'next'))  # the plays, a viewer's steps left out
+                check['drawn'], check['titles_done'] = sum(1 for s in plan if s['do'] == 'play'), 0  # the titles drawn (titles_line)
+                say(titles_line(check))
+                check['stage'] = 'the reset'
+                say(f'{STEP}{RESET}')
+                io.reset(ALL_TESTBED, say)
+                check['altmount'] = io.altmount_image()  # after the reset, which starts the copy (#287: what changed)
+                if check['version']:  # the AltMount the reset started is the Version's too (#558), or nothing is played
+                    problem = altmount_version_problem(check['version']['version'], check['version'], io)
+                    if problem:
+                        raise VersionRefused(problem)
+                altmount = io.altmount_pool()  # read while each play runs (#379): one login for the check
+                io.open_check_store(run_dir)
+                handle = io.start_standin(os.path.join(run_dir, 'logs', 'standin.log'), mode='record')
+                check['stage'] = 'the plays'
 
-            def play(title, watch, role):
-                check['playing'] = {'side': 'kaijuflow', 'phase': 'cold', 'round': None, 'title': title[2]}  # stop_note's shape
+                def play(title, watch, role):
+                    check['playing'] = {'side': 'kaijuflow', 'phase': 'cold', 'round': None, 'title': title[2]}  # stop_note's shape
 
-                def step(name):  # the visit's steps as they start (#496): its list, the Browse pause, the press, the watch
-                    say(f"{STEP}{name}: {title[2]}" + (f' ({role})' if role and name == 'list' else ''))
-                v = collect_check_visit(cfg, io, title, logbuf, check['plays'], secrets,
-                                        after=check['visits'][-1]['t_end'] if check['visits'] else None, watch=watch,
-                                        pool=altmount, step=step)
-                if role:
-                    v['role'] = role
-                check['visits'].append(v)
-                check['playing'] = None
-                got = v['play'] or {}
-                watched = got.get('watch')
-                say(f"{title[2]}: {'video' if got.get('plays') else 'no video'} list {v['list_s']} s start {got.get('first_byte_s')} s"
-                    + (f"; {watched_line(watched)}" if watched else '') + (f' ({role})' if role else ''))
-                if not role:  # a drawn title's play (or its replacement's), not a next episode's or one stopped early
-                    check['titles_done'] += 1
-                    say(titles_line(check))
-                _check_cap(io, {'limit': v['limit'], 'side': 'KaijuFlow', 'title': title[2], 't_end': v['t_end']}, since=started)
-                return v
+                    def step(name):  # the visit's steps as they start (#496): its list, the Browse pause, the press, the watch
+                        say(f"{STEP}{name}: {title[2]}" + (f' ({role})' if role and name == 'list' else ''))
+                    v = collect_check_visit(cfg, io, title, logbuf, check['plays'], secrets,
+                                            after=check['visits'][-1]['t_end'] if check['visits'] else None, watch=watch,
+                                            pool=altmount, step=step)
+                    if role:
+                        v['role'] = role
+                    check['visits'].append(v)
+                    check['playing'] = None
+                    got = v['play'] or {}
+                    watched = got.get('watch')
+                    say(f"{title[2]}: {'video' if got.get('plays') else 'no video'} list {v['list_s']} s start {got.get('first_byte_s')} s"
+                        + (f"; {watched_line(watched)}" if watched else '') + (f' ({role})' if role else ''))
+                    if not role:  # a drawn title's play (or its replacement's), not a next episode's or one stopped early
+                        check['titles_done'] += 1
+                        say(titles_line(check))
+                    _check_cap(io, {'limit': v['limit'], 'side': 'KaijuFlow', 'title': title[2], 't_end': v['t_end']}, since=started)
+                    return v
 
-            left = []  # the lists a viewer's step left, judged once the next list was asked for
-            not_watched_on = {}  # a drawn title a viewer would not watch on from: its id -> why (nothing to play, a fail)
-            for step in plan:
-                if step['do'] in ('browse', 'search'):
-                    say(f"{STEP}{VIEWER_STEPS[step['do']]}: {step['title'][2]}")
-                    seen, opened = run_viewer_step(io, step)
-                    if 'list_status' in seen:  # it asked for a list (a search that found nothing asked for none)
-                        head_starts_after(io, left, say)
-                        left = [(seen, opened)] if opened else []
-                    check['viewer'].append(seen)
-                    say(fullcheck.viewer_text(seen))
-                    continue
-                title = step.get('title')
-                if step['do'] == 'next' and step['after'][1] in not_watched_on:  # a viewer would not pick its next episode
-                    check['viewer'].append({'do': 'next', 'label': step['after'][2], 'found': None,
-                                            'skipped': not_watched_on[step['after'][1]]})
-                    check['planned'] -= 1
-                    continue
-                if step['do'] == 'next':
-                    say(f"{STEP}{VIEWER_STEPS['next']}: {step['after'][2]}")
-                    try:
-                        title, error = io.next_episode(step['after'], f"{kind} {check['folder']}"), None
-                    except pool.TmdbError as e:  # TMDB down: the step is said not done, the check goes on
-                        title, error = None, str(e)
-                    if not title:
+                left = []  # the lists a viewer's step left, judged once the next list was asked for
+                not_watched_on = {}  # a drawn title a viewer would not watch on from: its id -> why (nothing to play, a fail)
+                for step in plan:
+                    if step['do'] in ('browse', 'search'):
+                        say(f"{STEP}{VIEWER_STEPS[step['do']]}: {step['title'][2]}")
+                        seen, opened = run_viewer_step(io, step)
+                        if 'list_status' in seen:  # it asked for a list (a search that found nothing asked for none)
+                            head_starts_after(io, left, say)
+                            left = [(seen, opened)] if opened else []
+                        check['viewer'].append(seen)
+                        say(fullcheck.viewer_text(seen))
+                        continue
+                    title = step.get('title')
+                    if step['do'] == 'next' and step['after'][1] in not_watched_on:  # a viewer would not pick its next episode
                         check['viewer'].append({'do': 'next', 'label': step['after'][2], 'found': None,
-                                                **({'error': error} if error else {})})
+                                                'skipped': not_watched_on[step['after'][1]]})
                         check['planned'] -= 1
                         continue
-                    check['titles'].append(list(title))
-                v = play(title, step.get('watch'), STEP_ROLES.get(step['do']))
-                head_starts_after(io, left, say)
-                left = []
-                if kind == FULL_CHECK and step['do'] == 'play':
-                    replaced = len(check['replaced'])
-                    replace_hard_case(io, check, run_dir, v, lambda new: play(new, step.get('watch'), None), say)
-                    judged = quickcheck.judge(v, indexers=check['indexers'])['outcome']
-                    if judged != quickcheck.PLAYED:
-                        not_watched_on[title[1]] = ('it failed' if judged == quickcheck.FAIL else 'it had nothing to play'
-                                                    + (' and was replaced' if len(check['replaced']) > replaced else ''))
-            _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
-        except CapReached as e:
-            check['status'], check['null'] = 'null', {'indexer': e.indexer, 'time': e.time, 'where': e.where}
-            if check['visits']:  # the play the limit cut says nothing of KaijuFlow: kept in raw.json, not judged
-                check['visits'][-1]['cut_by_limit'] = True
-        except KeyboardInterrupt as e:  # Ctrl-C or SIGTERM: the titles that finished are kept and judged, no verdict
-            check['status'] = 'stopped'
-            check['stopped'] = stop_note(io, e, check['stage'], len(check['visits']), check.get('planned', len(check['titles'])),
-                                         check['playing'])
-            check['stopped_text'] = br.stopped_text(check['stopped'])
-            restore_signals = finish_after_stop(check['stopped'], 'check', 'report.md, raw.json, meta.json and the INDEX.md row')
-        finally:
-            try:
-                if handle:
-                    handle.stop()
-                    late = io.marker()  # a limit after the last title's check (a late grab of the Walk) still stops it
-                    if late and check['status'] == 'ok':
-                        check['status'] = 'null'
-                        check['null'] = {'indexer': late.get('indexer', 'unknown'), 'time': late.get('time', '?'),
-                                         'where': 'indexer stand-in LIMIT_REACHED.json, after the last title'}
+                    if step['do'] == 'next':
+                        say(f"{STEP}{VIEWER_STEPS['next']}: {step['after'][2]}")
+                        try:
+                            title, error = io.next_episode(step['after'], f"{kind} {check['folder']}"), None
+                        except pool.TmdbError as e:  # TMDB down: the step is said not done, the check goes on
+                            title, error = None, str(e)
+                        if not title:
+                            check['viewer'].append({'do': 'next', 'label': step['after'][2], 'found': None,
+                                                    **({'error': error} if error else {})})
+                            check['planned'] -= 1
+                            continue
+                        check['titles'].append(list(title))
+                    v = play(title, step.get('watch'), STEP_ROLES.get(step['do']))
+                    head_starts_after(io, left, say)
+                    left = []
+                    if kind == FULL_CHECK and step['do'] == 'play':
+                        replaced = len(check['replaced'])
+                        replace_hard_case(io, check, run_dir, v, lambda new: play(new, step.get('watch'), None), say)
+                        judged = quickcheck.judge(v, indexers=check['indexers'])['outcome']
+                        if judged != quickcheck.PLAYED:
+                            not_watched_on[title[1]] = ('it failed' if judged == quickcheck.FAIL else 'it had nothing to play'
+                                                        + (' and was replaced' if len(check['replaced']) > replaced else ''))
+                _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
+            except CapReached as e:
+                check['status'], check['null'] = 'null', {'indexer': e.indexer, 'time': e.time, 'where': e.where}
+                if check['visits']:  # the play the limit cut says nothing of KaijuFlow: kept in raw.json, not judged
+                    check['visits'][-1]['cut_by_limit'] = True
+            except KeyboardInterrupt as e:  # Ctrl-C or SIGTERM: the titles that finished are kept and judged, no verdict
+                restore_signals = check_stopped(io, check, e)
             finally:
-                io.stop_all()
-    except (draw.Refused, pool.TmdbError, VersionRefused) as e:  # the draw could not be made or the Version's AltMount
-        # did not start: its one sentence, no traceback
-        check['status'], check['error'] = 'failed', str(e)
-    except Exception as e:  # noqa: BLE001
-        check['status'], check['error'] = 'failed', br.scrub_text(f'{type(e).__name__}: {e}')
-        failure = e
-    ended = None
-    try:
-        say(f'{STEP}{ENDING}')
-        write_check_ending(cfg, io, check, started, logbuf)
-        ended = ended_line(check_result(check), check_exit(check), check['headline'])
-    finally:
+                try:
+                    if handle:
+                        handle.stop()
+                        late = io.marker()  # a limit after the last title's check (a late grab of the Walk) still stops it
+                        if late and check['status'] == 'ok':
+                            check['status'] = 'null'
+                            check['null'] = {'indexer': late.get('indexer', 'unknown'), 'time': late.get('time', '?'),
+                                             'where': 'indexer stand-in LIMIT_REACHED.json, after the last title'}
+                finally:
+                    io.stop_all()
+        except KeyboardInterrupt as e:  # (#554 second review) a stop in the last seconds, while the test copies were being
+            # stopped (the inner finally): kept as the owner's stop, so the ending is written and the everyday KaijuFlow started
+            restore_signals = check_stopped(io, check, e)
+        except (draw.Refused, pool.TmdbError, VersionRefused) as e:  # the draw could not be made or the Version's AltMount
+            # did not start: its one sentence, no traceback
+            check['status'], check['error'] = 'failed', str(e)
+        except Exception as e:  # noqa: BLE001
+            check['status'], check['error'] = 'failed', br.scrub_text(f'{type(e).__name__}: {e}')
+            failure = e
+        ended = None
         try:
+            say(f'{STEP}{ENDING}')
+            write_check_ending(cfg, io, check, started, logbuf)
+            ended = ended_line(check_result(check), check_exit(check), check['headline'])
+        finally:
             say(ended or ended_line('failed', 1, 'its ending could not be written'))
             io.close_check_store()  # after the ending: the evidence folders keep a failed play's answers first
+    finally:
+        try:  # a pass, a fail, the owner's stop or an error: what the check stopped is started again (#560)
+            start_everyday_after_check(io, check, say)
         finally:
-            try:  # a pass, a fail, the owner's stop or an error: what the check stopped is started again (#560)
-                start_everyday_after_check(io, check, say)
-            finally:
-                restore_signals()
+            restore_signals()
     if failure:
         raise failure
     return check
@@ -2099,6 +2098,16 @@ def play_check(cfg, io, kind, steps):
 def _append(path, text):
     with open(path, 'a') as f:
         f.write(text)
+
+
+def check_stopped(io, check, stopped_by):
+    """A check stopped by Ctrl-C or SIGTERM (`stopped_by`, the KeyboardInterrupt or Stop): marked stopped, with its
+    stop_note; the titles that finished are kept and judged, no verdict. Returns finish_after_stop's restore function."""
+    check['status'] = 'stopped'
+    check['stopped'] = stop_note(io, stopped_by, check['stage'], len(check['visits']), check.get('planned', len(check['titles'])),
+                                 check['playing'])
+    check['stopped_text'] = br.stopped_text(check['stopped'])
+    return finish_after_stop(check['stopped'], 'check', 'report.md, raw.json, meta.json and the INDEX.md row')
 
 
 def everyday_stopped_for_check(check, stopped, say):
