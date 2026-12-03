@@ -52,11 +52,14 @@ const cache = new NodeCache({ stdTTL: 0 });
  * it comes, so a list served from the cache meanwhile takes the late Sources from here (spec #298's review, Codex 2).
  * Resolves to every indexer's Releases (undefined when it failed); gone once it is cached.
  */
-const pendingLate = new Map<string, Promise<any[] | undefined>>();
+const pendingLate = new Map<string, Promise<Releases | undefined>>();
+
+/** Releases as Kaiju Search answers them (#299, `mergeReleases`): each with its Source on every indexer that has it. */
+type Releases = any[];
 
 /** A saved search (#449, answer 4): what Kaiju Search found and the title's facts; a hit runs the list's whole order
  *  again (`listRuleForTitle`), with the dead marks and the viewer's settings of its time. */
-interface SavedSearch { found: any[]; facts: TitleFacts }
+interface SavedSearch { found: Releases; facts: TitleFacts }
 
 /** Forget every saved search (and what hangs on them); returns how many searches were saved. */
 export function clearSearchCache(): number {
@@ -334,7 +337,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     }, facts);
     // A list's late Sources (#301): the whole answer's candidates, given to the list's Regeneration group (its entries keep
     // their places) and returned for the running Walk. The list's own candidates when the answer failed.
-    const lateCandidates = (late: Promise<any[] | undefined>, rule: ListRule,
+    const lateCandidates = (late: Promise<Releases | undefined>, rule: ListRule,
       regenerationGroupId: string | undefined, regenerationCandidates: RegenerationCandidate[] | undefined): Promise<RegenerationCandidate[]> =>
       late.then(found => {
         if (!found) return regenerationCandidates ?? [];
@@ -346,7 +349,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // The list's Streams of what Kaiju Search found: what the list keeps (its step lines and logs), built.
     // No health check here (#191): the list goes out at once, unchecked; each Source is checked when it is about to be
     // played (Play-time check, #190).
-    const listFrom = (found: any[], { facts, play, rule }: TitleRule) => {
+    const listFrom = (found: Releases, { facts, play, rule }: TitleRule) => {
       const allResults = rule.keeps(found, { logged: true });
       // Build streams (and the list's Regeneration group, written once)
       const { streams, regenerationCandidates, regenerationGroupId } = timeStepSync({ step: 'list_build' }, () => buildStreams({
@@ -405,7 +408,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       console.log(`⏱️  Title lookup: a late answer came for ${type} ${id}; its list is searched again when asked`);
     });
     // Save what Kaiju Search found with the title's facts (#449: a hit runs the list's whole order again).
-    const cacheList = (found: any[]) => {
+    const cacheList = (found: Releases) => {
       if (lateFactsIn) return;
       const skipEmptyCache = !SEARCH_SWITCHES.cacheEmptyResults && found.length === 0;
       if (!skipEmptyCache) {
@@ -425,7 +428,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // === STEP 3: WHAT THE LIST KEEPS, BUILT (no health check, #191) ===
     console.log('');
     console.log('═══ Results Processing ' + '═'.repeat(40));
-    console.log(`📊 Found ${answer.indexer.length} total results (indexer: ${answer.indexer.length})`);
+    console.log(`📊 Found ${answer.indexer.length} Release(s) on the indexers`);
     const { streams, regenerationCandidates, regenerationGroupId } = listFrom(answer.indexer, titleRule);
     cacheList(answer.indexer);
 
@@ -446,7 +449,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       // Late Sources (#301): every indexer's answer, kept for the next list request of this title (cached; until then
       // pendingLate, for a list served from the cache meanwhile), given to the running Walk and to the list's Regeneration
       // group (the list's entries keep their places).
-      const pending: Promise<any[] | undefined> = answer.late.then(late => {
+      const pending: Promise<Releases | undefined> = answer.late.then(late => {
         cacheList(late.indexer);
         console.log(`⏩ Late answer for ${type} ${imdbId}: ${late.indexer.length} indexer Release(s), the list had ${answer.indexer.length}`);
         return late.indexer;

@@ -76,19 +76,19 @@ export function listRuleForTitle(asked: AskedTitle, facts: TitleFacts): TitleRul
 /** The list's rule for a title's facts and a play context (whose dead marks count). */
 function listRule(facts: ListFacts, play: PlayContext): ListRule {
   const keeps = (found: any[], { logged = false } = {}): any[] => {
-    // Tag results with their origin (searchers don't emit it natively).
+    // Tag each Source with its origin (searchers don't emit it natively).
     const tagged = found.map(r => (r.origin ? r : { ...r, origin: 'indexer' }));
     const deduped = deduplicateAndPreFilter(tagged, facts.hasRemake, facts.episodeName, facts.year, facts.titleYear);
-    const results = markSources(deduped.results, facts.flow), packs = markSources(deduped.deprioritizedPacks, facts.flow);
-    // Dead marks on both main results and deprioritized packs: yearless season packs of remade shows take the
+    const main = markSources(deduped.results, facts.flow), packs = markSources(deduped.deprioritizedPacks, facts.flow);
+    // Dead marks on both the main Sources and the deprioritized packs: yearless season packs of remade shows take the
     // deprioritized path (applyRemakeFilter) and would otherwise bypass them.
     const filterStart = performance.now();
     const timings = { sortMs: 0 };
-    const live = withoutDead(results, play, logged), livePacks = withoutDead(packs, play, logged);
+    const live = withoutDead(main, play, logged), livePacks = withoutDead(packs, play, logged);
     const kept = applyUserFilters(live, livePacks, logged ? { timings } : { quiet: true });
     if (logged) {
       // Step lines (#249): the filters (dead marks and the user's filters) and the sort, apart.
-      logStep({ step: 'list_filter', ms: performance.now() - filterStart - timings.sortMs, results: results.length + packs.length, kept: kept.length });
+      logStep({ step: 'list_filter', ms: performance.now() - filterStart - timings.sortMs, results: main.length + packs.length, kept: kept.length });
       logStep({ step: 'list_sort', ms: timings.sortMs });
     }
     return kept;
@@ -101,15 +101,15 @@ function listRule(facts: ListFacts, play: PlayContext): ListRule {
 }
 
 /** The Releases none of whose Sources carries the Release's dead mark (#300), for this play context. */
-function withoutDead(results: any[], play: PlayContext, logged: boolean): any[] {
+function withoutDead(releases: any[], play: PlayContext, logged: boolean): any[] {
   const removed: { title: string; indexer: string }[] = [];
-  const live = results.filter(r => {
+  const live = releases.filter(r => {
     const dead = recall({ nzbUrl: r.link, title: r.title, sources: releaseSourcesOf(r) }, play).dead !== undefined;
     if (dead) removed.push({ title: r.title, indexer: r.indexerName || r.origin });
     return !dead;
   });
   if (removed.length > 0 && logged) {
-    console.log(`🚫 Filtered ${removed.length} dead NZB(s) from results (${live.length} remaining)`);
+    console.log(`🚫 Filtered ${removed.length} dead NZB(s) from the Sources (${live.length} remaining)`);
     for (const { title, indexer } of removed) console.log(`   ✂️  "${title}" [${indexer}]`);
   }
   return live;
