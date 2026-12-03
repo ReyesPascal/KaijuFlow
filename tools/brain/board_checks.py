@@ -267,29 +267,46 @@ def _frees_words(r):
     return f'from {clock(first)}, bit by bit (the last 24 hours count)' if first else 'nothing counted: all of it is free'
 
 
-def _card_html(n, backup):
-    """A quick or a full check's card (the prototype's .fit; #508: what it may use of each indexer and what would be
-    left of each after it)."""
+SHORT = re.compile(r'^(\S+) has (\d+) (searches|downloads) left today, and the check may need (\d+)')
+
+
+def _short_words(why, rows):
+    """The preflight's reason a check does not fit, as one short line: "Needs 180 downloads from ninjacentral; 166 left,
+    freeing up from 7:54 AM" (its note for agents left out); a reason in other words, up to its first colon."""
+    m = SHORT.match(why)
+    if not m:
+        return why.split(': ')[0].replace(' left today', ' left now')
+    who, have, kind, need = m.groups()
+    row = next((r for r in rows if r['slug'] == who or r['name'] == who), None)
+    frees = _frees_words(row) if row else ''
+    frees = frees.replace(', bit by bit (the last 24 hours count)', '')
+    return (f'Needs {_n(int(need))} {kind} from {who}; {_n(int(have))} left'
+            + (f', freeing up {frees}' if frees.startswith('from') else f', {frees}' if frees else ''))
+
+
+def _card_html(n, rows):
+    """A quick or a full check's card (the prototype's .fit, compact: review-all-1): whether it fits now (one short
+    reason when not), and #508's table: what it may use of each indexer and what would be left of each after it."""
     name = checkkinds.NAMES[n['kind']]
-    need = (f"It may use {_n(n['search'])} searches of each indexer and {_n(n['download'])} downloads"
-            + (f" ({n['backup']['search']} searches and {n['backup']['download']} downloads of a backup indexer)" if backup else '')
-            + '.')
     fits = ('<div class="y">✓ Fits now</div>' if n['fits'] else
             '<div class="y no">✕ Does not fit now</div>'
-            + ''.join(f'<div class="why">{_e(w.replace(" left today", " left now"))}</div>' for w in n['why']))
-    rows = ''.join(
-        f'<tr><td>{_e(u["name"])}{" <span class=muted>(backup)</span>" if u["backup"] else ""}</td>'
-        + ''.join(f'<td class="n">{"up to " if k == "download" and not u["backup"] else ""}{_n(u[k]["use"])} → '
-                  f'{_left_after(u[k]["after"])}</td>' for k in allowance.KINDS) + '</tr>'
-        for u in n.get('use') or [])
-    table = ('<table class="after"><tr><th>May use → left after</th><th>Searches</th><th>Downloads</th></tr>' + rows
-             + '</table>' if rows else '')
+            + ''.join(f'<div class="why">{_e(_short_words(w, rows))}</div>' for w in n['why']))
+    body = ''
+    for u in n.get('use') or []:
+        s_, d = u['search'], u['download']
+        up_to = '' if u['backup'] else 'up to '
+        left = (f'{_left_after(s_["after"], "searches")} and {_left_after(d["after"], "downloads")}'
+                if min(s_['after'], d['after']) < 0 else f'{_n(s_["after"])} and {_n(d["after"])} left')
+        body += (f'<tr><td>{_e(u["name"])}{" <span class=muted>(backup)</span>" if u["backup"] else ""}</td>'
+                 f'<td>{_n(s_["use"])} searches, {up_to}{_n(d["use"])} downloads</td><td>{left}</td></tr>')
+    table = ('<table class="after"><tr><th>Indexer</th><th>May use</th><th>Left after</th></tr>' + body + '</table>'
+             if body else '')
     return (f'<div class="fit" data-card="{_e(n["kind"])}" data-fits="{"yes" if n["fits"] else "no"}">'
-            f'<div class="h">{_e(name)}</div>{fits}<div class="muted need">{_e(need)}</div>{table}</div>')
+            f'<div class="h">{_e(name)}</div>{fits}{table}</div>')
 
 
-def _left_after(n):
-    return f'<b class="short">{_n(-n)} short</b>' if n < 0 else f'{_n(n)} left'
+def _left_after(n, kind):
+    return f'<b class="short">{_n(-n)} {kind} short</b>' if n < 0 else f'{_n(n)} {kind} left'
 
 
 def _allowance_html(m):
@@ -305,7 +322,7 @@ def _allowance_html(m):
         + f'<td class="muted">{_e(_frees_words(r))}</td></tr>' for r in a['rows'])
     table = ('<table class="allow"><tr><th>Indexer</th><th>Searches left</th><th>Downloads left</th><th>Frees up</th></tr>'
              f'{rows}</table>' if rows else '<p class="muted">No switched-on indexer has limits.</p>')
-    cards = ''.join(_card_html(n, any(r['backup'] for r in a['rows'])) for n in a['needs'])
+    cards = ''.join(_card_html(n, a['rows']) for n in a['needs'])
     return f'<div id="allowance">{table}<div class="fitcards">{cards}</div></div>'
 
 
@@ -324,7 +341,7 @@ CSS = '''
 .fit{border:2px solid var(--rule);border-radius:12px;padding:12px 16px}
 .fit .h{font-size:20px;font-weight:800}
 .fit .y{font-size:18px;font-weight:700;margin-top:2px}.fit .y.no{color:var(--red)}
-.fit .need,.fit .why{font-size:16px}.fit .why{color:var(--muted)}
+.fit .why{font-size:16px;color:var(--muted)}
 .after{font-size:15px;margin-top:8px}.after th,.after td{padding:3px 10px 3px 0}.after .short{color:var(--red)}
 '''
 

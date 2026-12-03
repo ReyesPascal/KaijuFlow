@@ -73,7 +73,7 @@ class PageFromSnapshot(unittest.TestCase):
         self.assertIn('Delete the merged branches Say in any session: delete the 37 merged branches', chores)
         checks = text_of(section(self.page, 'checks'))
         for said in ('Full check', '2 of 20 titles done', 'Film 3', 'lampindexer', 'Quick check ✓ Fits now',
-                     'lampindexer 127 → 673 left', '902 → 102 short'):
+                     'lampindexer 127 searches, up to 100 downloads 673 and 0 left', '102 searches short'):
             self.assertIn(said, checks)
 
     def test_waits_on_you_and_the_strip(self):

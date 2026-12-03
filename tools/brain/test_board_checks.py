@@ -186,7 +186,7 @@ class RunningCheck(unittest.TestCase):
         a = dict(s.ALLOWANCE, needs=[dict(n, fits=False, why=['lampindexer has 800 searches left today, and the check '
                                                               'may need 902: wait for its reset.']) for n in s.ALLOWANCE['needs']])
         words = text_of(section(sb.page(s.snapshot(allowance=a)), 'checks'))
-        self.assertIn('lampindexer has 800 searches left now, and the check may need 902', words)
+        self.assertIn('Needs 902 searches from lampindexer; 800 left, freeing up from 2:00 PM', words)
         self.assertNotIn('today', words)
 
 class StoppedByOwner(unittest.TestCase):
@@ -347,8 +347,8 @@ class Allowance(unittest.TestCase):
         for said in ('Indexer Searches left Downloads left Frees up',  # the prototype's words (#512, item 7)
                      f'drunkenslug 800 of 1,000 100 of 100 from {late}, bit by bit (the last 24 hours count)',
                      f'ninjacentral 1,996 of 2,000 449 of 450 from {early}, bit by bit (the last 24 hours count)',
-                     'Quick check ✓ Fits now It may use 127 searches of each indexer and 150 downloads.',
-                     'Full check ✕ Does not fit now drunkenslug has 800 searches left now, and the check may need 902'):
+                     'Quick check ✓ Fits now Indexer May use Left after',
+                     f'Full check ✕ Does not fit now Needs 902 searches from drunkenslug; 800 left, freeing up from {late}'):
             self.assertIn(said, words)
         for gone in ('counts this machine only', 'brainrun.py usage counts it', 'The indexers switched on'):
             self.assertNotIn(gone, words)  # no explanation (owner, grill round 8; #512, item 7)
@@ -368,11 +368,14 @@ class Allowance(unittest.TestCase):
         cards = section(sb.page(s.snapshot(taken='2026-12-02T23:50:00Z', allowance=self.read())), 'checks')
         quick_card, full_card = cards.split('data-card="quick check"')[1].split('data-card="full check"')
         self.assertIn('Fits now', text_of(quick_card))
-        for said in ('May use → left after Searches Downloads', 'ninjacentral 127 → 1,869 left up to 150 → 299 left',
-                     'drunkenslug 127 → 673 left up to 100 → 0 left'):
+        for said in ('Indexer May use Left after', 'ninjacentral 127 searches, up to 150 downloads 1,869 and 299 left',
+                     'drunkenslug 127 searches, up to 100 downloads 673 and 0 left'):
             self.assertIn(said, text_of(quick_card))
         self.assertIn('Does not fit now', text_of(full_card))
-        self.assertIn('drunkenslug 902 → 102 short', text_of(full_card))
+        self.assertIn('drunkenslug 902 searches, up to 100 downloads 102 searches short and 0 downloads left',
+                      text_of(full_card))
+        for gone in ('of each indexer', 'brainrun.py'):  # review-all-1 fix 4: said once, no note for agents
+            self.assertNotIn(gone, text_of(cards))
 
     def test_a_backup_indexers_card_row_is_its_own_part(self):
         from test_settings import make_copies, put_limits
@@ -382,7 +385,7 @@ class Allowance(unittest.TestCase):
         self.assertEqual([(u['name'], u['backup'], u['search']['use'], u['download']['use']) for u in quick['use']],
                          [('ninjacentral', False, 127, 150), ('drunkenslug', True, 27, 30)])
         words = text_of(section(sb.page(s.snapshot(allowance=self.read())), 'checks'))
-        self.assertIn('drunkenslug (backup) 27 → 773 left 30 → 70 left', words)
+        self.assertIn('drunkenslug (backup) 27 searches, 30 downloads 773 and 70 left', words)
 
     def test_a_clock_reset_says_when_it_last_reset_and_a_backup_its_part(self):
         from test_settings import make_copies, put_limits
@@ -397,7 +400,7 @@ class Allowance(unittest.TestCase):
         words = text_of(section(sb.page(s.snapshot(allowance=got)), 'checks'))
         self.assertIn('drunkenslug (backup)', words)
         self.assertIn('ninjacentral 1,997 of 2,000 449 of 450 all of it at 10:00 PM, every day', words)  # its 04:00 UTC reset
-        self.assertIn('(182 searches and 36 downloads of a backup indexer)', words)
+        self.assertIn('drunkenslug (backup) 182 searches, 36 downloads', words)
 
     def test_limits_that_cannot_be_read_are_said_in_one_sentence(self):
         os.remove(os.path.join(self.td, 'indexers.json'))
