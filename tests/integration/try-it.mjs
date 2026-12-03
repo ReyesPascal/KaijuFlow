@@ -127,6 +127,57 @@ const scenarios = [
       });
     },
   },
+  {
+    id: 'a maybe above the Source it played: Try it names its place in the Player\'s list (the 2nd) and skipped none',
+    async run(w) {
+      const [maybe, sure] = offerMario(w, [{ kind: 'healthy', maybe: true }, { kind: 'healthy' }]);
+      const r = await w.tryIt();
+      assert.equal(r.json.ok, true, JSON.stringify(r.json));
+      assert.equal(r.json.played?.title, sure.title, 'the sure Source plays first: ' + JSON.stringify(r.json));
+      assert.equal(r.json.played?.place, 2, `the maybe ${maybe.title} is the top of the list: ` + JSON.stringify(r.json));
+      assert.equal(r.json.skipped, 0, JSON.stringify(r.json));
+      assert.match(r.json.message, /, from the 2nd Source\.$/, r.json.message);
+    },
+  },
+  {
+    id: 'a Health check opt-out above the Source it played: Try it names its place in the Player\'s list (the 2nd)',
+    async run(w) {
+      const [optedOut] = offerMario({ backend: w.backend, indexer: w.second }, [{ kind: 'healthy' }], { top: 41 });
+      const [played] = offerMario(w, [{ kind: 'healthy' }]);
+      const saved = w.configData.play;
+      w.configData.play = { ...saved, healthCheckIndexers: { Second: false } };
+      try {
+        await withIndexers(w, [{ entry: parity(w) }, { entry: w.second.entry }], async () => {
+          const r = await w.tryIt();
+          assert.equal(r.json.ok, true, JSON.stringify(r.json));
+          assert.equal(r.json.found, 2, JSON.stringify(r.json));
+          assert.equal(r.json.played?.title, played.title, JSON.stringify(r.json));
+          assert.equal(r.json.played?.place, 2, `the opted-out ${optedOut.title} is the top of the list: ` + JSON.stringify(r.json));
+          assert.equal(r.json.skipped, 0, JSON.stringify(r.json));
+        });
+      } finally { w.configData.play = saved; }
+    },
+  },
+  {
+    id: 'a refusing indexer\'s two Sources above the Source it played, one passed by after the refusal: both count as skipped',
+    async run(w) {
+      const refused = offerMario({ backend: w.backend, indexer: w.refusing }, [{ kind: 'refused' }, { kind: 'refused' }], { top: 42 });
+      const [played] = offerMario(w, [{ kind: 'healthy' }]);
+      const before = w.refusing.grabbedTags.length;
+      process.env.PLAY_CANDIDATE_COUNT = '1'; // one Source at a time: the second refused one is passed by, never grabbed
+      try {
+        await withIndexers(w, [{ entry: w.refusing.entry }, { entry: parity(w) }], async () => {
+          const r = await w.tryIt();
+          assert.equal(r.json.ok, true, JSON.stringify(r.json));
+          assert.deepEqual(w.refusing.grabbedTags.slice(before), [refused[0].tag], 'the refusing indexer is asked once');
+          assert.equal(r.json.played?.title, played.title, JSON.stringify(r.json));
+          assert.equal(r.json.played?.place, 3, JSON.stringify(r.json));
+          assert.equal(r.json.skipped, 2, JSON.stringify(r.json));
+          assert.match(r.json.message, /, from the 3rd Source; 2 were skipped\.$/, r.json.message);
+        });
+      } finally { delete process.env.PLAY_CANDIDATE_COUNT; }
+    },
+  },
 ];
 
 /** The release name a list entry plays (from its tile envelope); none for Pulse Hunt's entry. */
