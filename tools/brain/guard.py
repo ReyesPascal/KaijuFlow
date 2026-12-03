@@ -225,6 +225,29 @@ def _pushes_version_tag(words):
     return False
 
 
+TAG_OTHER_MODES = {'-l', '--list', '-d', '--delete', '-v', '--verify', '--contains', '--no-contains', '--points-at',
+                   '--merged', '--no-merged'}  # `git tag` listing, deleting or verifying, not making a tag
+TAG_VALUE_OPTIONS = {'-m', '-F', '-u', '--message', '--file', '--local-user'}
+
+
+def _makes_version_tag(words):
+    """`git tag [-a|-s|-f|-m msg] v...`: a Version tag made here (a push after it on the line is refused)."""
+    git = _git(words)
+    if not git or git[1] != 'tag':
+        return False
+    names, skip = [], False
+    for word in git[2]:
+        if skip:
+            skip = False
+        elif word in TAG_OTHER_MODES or re.fullmatch(r'-n\d*', word) or word.startswith(tuple(m + '=' for m in TAG_OTHER_MODES)):
+            return False
+        elif word in TAG_VALUE_OPTIONS or re.fullmatch(r'-[a-zA-Z]*[mFu]', word):
+            skip = True
+        elif not word.startswith('-'):
+            names.append(word)
+    return bool(names) and names[0].startswith('v')
+
+
 HEREDOC = re.compile(r'(?<!<)<<(-?)\s*([\'"]?)([\w.-]+)\2')
 SHELLS = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'ssh', 'eval', 'xargs', 'source', 'exec'}  # a heredoc they read runs
 DATA = {'cat', 'tee'}  # a heredoc they read is stored or printed
@@ -278,14 +301,17 @@ def check_command(command, cwd):
     judged, scripts = _split_heredocs(command.split('\n'))
     if any(_names_test_folder(script, '') for script in scripts):
         return REFUSE_SECRET
+    tagged = False  # a Version tag made earlier on the line: a push after it publishes it
     for segment in (s.strip() for s in CUT.split('\n'.join(judged))):
         if not segment:
             continue
         words = _words(segment)
         if _force_push(words):
             return REFUSE_FORCE_PUSH
-        if _pushes_version_tag(words):
+        git = _git(words)
+        if _pushes_version_tag(words) or (tagged and git and git[1] == 'push'):
             return REFUSE_PUBLISH
+        tagged = tagged or _makes_version_tag(words)
         if _ci_by_commit(words):
             return REFUSE_CI_BY_COMMIT
         if BRAIN_TOOL.match(segment):

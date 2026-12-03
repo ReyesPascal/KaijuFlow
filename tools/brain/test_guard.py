@@ -361,6 +361,17 @@ class PublishVersionTest(GuardCase):
                              'git push origin :refs/tags/v0.1.0', 'cd x && git -C ../wt push -u origin v0.1.0',
                              'git -c push.followTags=true push', 'git push origin refs/tags/vnext'))
 
+    def test_tagging_a_version_then_pushing_is_refused(self):
+        self.assert_refused(('git tag v0.1.0 && git push', 'git tag -a v0.1.0 -m "Beta" && git push origin main',
+                             'git tag -am "the Beta" v0.1.0; git push -u origin b', 'git -C ../wt tag -s v1.0.0 HEAD\ngit push',
+                             'git tag -f vnext && git push origin b'))
+
+    def test_tags_that_look_alike_pass(self):
+        self.assert_allowed(('git tag --list "v*"', 'git tag -l', 'git tag', 'git tag v0.1.0', 'git tag -a v0.1.0 -m x',
+                             'git tag -d v0.1.0 && git push', 'git tag --contains HEAD && git push', 'git tag -n v0.1.0; git push',
+                             'git tag -v v0.1.0 && git push', 'git tag snapshot-525 && git push', 'git tag -m v0.1.0 snap && git push',
+                             'git push && git tag v0.1.0', 'git commit -m "git tag v0.1.0 && git push"'))
+
     def test_pushes_that_look_alike_pass(self):
         self.assert_allowed(('git push', 'git push -u origin fix-525', 'git push origin voice-test-next',
                              'git push origin HEAD:refs/heads/v2-board', 'git push --no-tags origin b', 'git push --no-follow-tags',
