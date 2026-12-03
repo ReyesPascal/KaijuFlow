@@ -3,19 +3,25 @@ each Version's Release and run by the Release page's line with sudo.
 
     sudo python3 kaijuflow.py install v0.1.0
 
-Commands: install (#566). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
+Commands: install (#566); run, the helper's loop, as its system service starts it (#567). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
 """
+import fcntl
+import ipaddress
 import json
 import os
 import pwd
 import re
 import shutil
+import socket
+import stat
+import struct
 import subprocess
 import sys
 import time
 import urllib.request
 
-USAGE = 'usage: sudo python3 kaijuflow.py install <version tag, such as v0.1.0>'
+USAGE = ('usage: sudo python3 kaijuflow.py install <version tag, such as v0.1.0>\n'
+         '       kaijuflow.py run <the kaijuflow folder> <port>   (the helper, as its service starts it)')
 TAG = re.compile(r'^v\d+\.\d+\.\d+(-test\.\d+)?$')  # a Version's tag, or a Test Version's (ADR 0018)
 RELEASES = 'https://github.com/ReyesPascal/KaijuFlow/releases/download'
 # The Version's compose file as its Release holds it (made by the publishing script, #559), and its name in the folder.
@@ -89,6 +95,37 @@ class Laptop:
                 if len(fields) > 3 and fields[3] == '0A':  # LISTEN
                     ports.add(int(fields[1].rsplit(':', 1)[1], 16))
         return ports
+
+    sys_net = '/sys/class/net'
+
+    def network_cards(self):
+        """{name: IPv4 address or None} of the laptop's real network cards, in the order to choose from: the card the
+        default route goes out on first, then by name. A real card has a device behind it in /sys/class/net; loopback,
+        Docker's and other bridges, veths, VPN tunnels and virtual machines' networks have none."""
+        try:
+            names = sorted(n for n in os.listdir(self.sys_net) if os.path.exists(os.path.join(self.sys_net, n, 'device')))
+        except OSError:
+            return {}
+        route = {}
+        try:
+            with open(os.path.join(self.proc, 'net', 'route')) as f:
+                for row in f.read().splitlines()[1:]:
+                    fields = row.split()
+                    if len(fields) > 7 and fields[1] == '00000000' and fields[7] == '00000000':  # the default route
+                        route.setdefault(fields[0], int(fields[6]))
+        except (OSError, ValueError):
+            pass
+        names.sort(key=lambda n: (n not in route, route.get(n, 0)))
+        return {n: self.card_address(n) for n in names}
+
+    def card_address(self, name):
+        """The card's IPv4 address, as the kernel answers SIOCGIFADDR; None when it has none."""
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                answer = fcntl.ioctl(s.fileno(), 0x8915, struct.pack('256s', name.encode()[:15]))
+        except OSError:
+            return None
+        return socket.inet_ntoa(answer[20:24])
 
     def download(self, url, timeout):
         try:
@@ -365,9 +402,109 @@ def desktop_sleeps(laptop, owner):
     return kind[1].strip() != "'nothing'" and seconds > 0
 
 
+# --- run: the helper's loop (ADR 0017), run as root by its service. It reads only fixed files, as data, and never runs
+# or opens anything a file names. Its jobs, each once a round: the laptop's address (#567). The Updater's work joins
+# this loop later.
+ROUND = 60  # seconds between rounds
+
+
+def run(laptop, folder, port):
+    print(f'KaijuFlow\'s helper, for {folder} on port {port}', flush=True)
+    while True:
+        tell_address(laptop, folder, port)
+        laptop.sleep(ROUND)
+
+
+# The laptop's address: a private IPv4 on a real network card, never a bridge's (as KaijuFlow finds it outside a
+# container, src/setup/installAddress.ts), written with the port into the helper's file whenever the file's differ.
+# With no address (the network down), the last one written stays.
+PRIVATE = [ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')]
+
+
+def laptop_address(laptop):
+    for address in laptop.network_cards().values():
+        try:
+            if address and any(ipaddress.ip_address(address) in n for n in PRIVATE):
+                return address
+        except ValueError:
+            continue
+    return None
+
+
+def tell_address(laptop, folder, port):
+    address = laptop_address(laptop)
+    if address is None:
+        return
+    try:
+        with settings_folder(folder) as config:
+            facts = read_facts(config)
+            if facts.get('address') == address and facts.get('port') == port:
+                return
+            facts.update(address=address, port=port)
+            write_facts(config, facts)
+        print(f'This laptop\'s address for KaijuFlow: {address}:{port}', flush=True)
+    except OSError as e:
+        print(f"Could not write the laptop's address into {os.path.join(folder, 'config', HELPER_FILE)}: {e}",
+              file=sys.stderr, flush=True)
+
+
+class settings_folder:
+    """KaijuFlow's settings folder (<folder>/config), opened without following a link at the folder or in it: the
+    folder is the user's, and the helper runs as root."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def __enter__(self):
+        self.fds = [os.open(os.path.dirname(self.folder) or '/', os.O_RDONLY | os.O_DIRECTORY)]
+        for name in (os.path.basename(self.folder), 'config'):
+            self.fds.append(os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self.fds[-1]))
+        return self.fds[-1]
+
+    def __exit__(self, *_):
+        for fd in self.fds:
+            os.close(fd)
+
+
+def read_facts(config):
+    """The helper's file as data: a JSON object, else {} (missing, not JSON, a link, not a plain file, too big)."""
+    try:
+        fd = os.open(HELPER_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=config)
+    except OSError:
+        return {}
+    with os.fdopen(fd, 'rb') as f:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return {}
+        data = f.read(65536 + 1)
+    try:
+        facts = json.loads(data) if len(data) <= 65536 else {}
+    except ValueError:
+        return {}
+    return facts if isinstance(facts, dict) else {}
+
+
+def write_facts(config, facts):
+    """The helper's file, swapped in whole and belonging to the settings folder's owner."""
+    owner = os.fstat(config)
+    new = f'.{HELPER_FILE}.new'
+    try:
+        os.unlink(new, dir_fd=config)
+    except FileNotFoundError:
+        pass
+    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=config)
+    with os.fdopen(fd, 'wb') as f:
+        os.fchown(fd, owner.st_uid, owner.st_gid)
+        os.fchmod(fd, 0o644)
+        f.write((json.dumps(facts, indent=2) + '\n').encode())
+    os.replace(new, HELPER_FILE, src_dir_fd=config, dst_dir_fd=config)
+
+
 def main(argv=None, laptop=None):
     argv = sys.argv[1:] if argv is None else argv
     laptop = laptop or Laptop()
+    if len(argv) == 3 and argv[0] == 'run' and argv[2].isdigit() and os.path.isabs(argv[1]):
+        run(laptop, os.path.normpath(argv[1]), int(argv[2]))
+        return 0
     if len(argv) != 2 or argv[0] != 'install' or not TAG.match(argv[1]):
         print(USAGE, file=sys.stderr)
         return 2

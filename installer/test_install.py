@@ -53,6 +53,10 @@ class FakeLaptop(kaijuflow.Laptop):
         self.up_fails = None  # compose up's error, when it fails
         self.downloads = {RELEASE + 'kaijuflow-compose.yml': version_compose().encode()}
         self.ran, self.owners, self.asked, self.at_start, self.clock = [], {}, [], None, 0.0
+        # the network cards: name -> (a real card, its IPv4 address or None); the card the default route goes out on
+        self.cards = {'lo': (False, '127.0.0.1'), 'enp3s0': (True, '192.168.1.20'), 'docker0': (False, '172.17.0.1')}
+        self.default_route = 'enp3s0'
+        self.rounds = None  # for run: what changes between its rounds, one callable each; it stops when none are left
 
     # --- who runs it
     def euid(self):
@@ -74,6 +78,10 @@ class FakeLaptop(kaijuflow.Laptop):
 
     def sleep(self, seconds):
         self.clock += seconds
+        if self.rounds is not None:
+            if not self.rounds:
+                raise Enough
+            self.rounds.pop(0)()
 
     # --- the network
     def listening_ports(self):
@@ -94,6 +102,28 @@ class FakeLaptop(kaijuflow.Laptop):
             return super().listening_ports()
         finally:
             shutil.rmtree(self.proc)
+
+    def network_cards(self):
+        # the real reader, on /sys/class/net and /proc/net/route as the kernel shows them, holding `cards`
+        fake = tempfile.mkdtemp(prefix='kf-sys-')
+        self.sys_net, self.proc = os.path.join(fake, 'sys/class/net'), os.path.join(fake, 'proc')
+        os.makedirs(os.path.join(self.proc, 'net'))
+        for name, (real, _) in self.cards.items():
+            os.makedirs(os.path.join(self.sys_net, name, 'device' if real else 'queues'))
+        with open(os.path.join(self.proc, 'net', 'route'), 'w') as f:
+            f.write('Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n')
+            for name in self.cards:
+                if name != 'lo':
+                    f.write(f'{name}\t0011A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n')
+            if self.default_route:
+                f.write(f'{self.default_route}\t00000000\t0111A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n')
+        try:
+            return super().network_cards()
+        finally:
+            shutil.rmtree(fake)
+
+    def card_address(self, name):
+        return self.cards[name][1]
 
     def download(self, url, timeout):
         self.asked.append(url)
@@ -153,6 +183,10 @@ class FakeLaptop(kaijuflow.Laptop):
             key = argv[-1]
             return 0, (self.sleep_type if key.endswith('-type') else self.sleep_timeout) + '\n', ''
         raise AssertionError(f'no stand-in for {argv}')
+
+
+class Enough(Exception):
+    """The stand-in's way to end the run command's loop after the rounds a test asked for."""
 
 
 def snapshot(folder):
@@ -494,6 +528,131 @@ class TheEnd(Install):
         self.assertIn('Port: 1338', end)
         self.assertIn(f"Settings: {os.path.join(self.home, 'kaijuflow')}", end)
         self.assertIn('To remove KaijuFlow, copy the second line on its Release page', end)
+
+
+class Run(unittest.TestCase):
+    """The helper's run command, as its service starts it: `run <folder> <port>` (#567). Its first job: the laptop's
+    address, a private IPv4 on a real network card, written with the port into KaijuFlow's settings folder."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix='kf-run-')
+        self.addCleanup(shutil.rmtree, self.home)
+        self.folder = os.path.join(self.home, 'kaijuflow')
+        self.config = os.path.join(self.folder, 'config')
+        os.makedirs(self.config)
+        self.file = os.path.join(self.config, 'helper.json')
+        self.laptop = FakeLaptop(self.home)
+        self.addCleanup(shutil.rmtree, self.laptop.root)
+
+    def run_helper(self, *between, port='1337'):
+        """Runs the command for one round, and one more after each of `between`; returns what it said."""
+        self.laptop.rounds = list(between)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), self.assertRaises(Enough):
+            kaijuflow.main(['run', self.folder, port], self.laptop)
+        return out.getvalue()
+
+    def facts(self):
+        with open(self.file) as f:
+            return json.load(f)
+
+    def test_it_writes_the_laptops_address_and_the_port_for_kaijuflow_checking_about_once_a_minute(self):
+        self.run_helper(lambda: None)
+        self.assertEqual(self.facts(), {'address': '192.168.1.20', 'port': 1337})
+        self.assertEqual(self.laptop.clock, 120)
+        self.assertEqual(os.stat(self.file).st_mode & 0o777, 0o644)
+        self.assertEqual(self.laptop.ran, [])  # it runs nothing
+
+    def test_the_file_belongs_to_the_folders_owner(self):
+        self.run_helper()
+        st, folder = os.stat(self.file), os.stat(self.config)
+        self.assertEqual((st.st_uid, st.st_gid), (folder.st_uid, folder.st_gid))
+
+    def test_it_never_writes_a_bridges_address(self):
+        self.laptop.cards = {'lo': (False, '127.0.0.1'), 'docker0': (False, '172.17.0.1'),
+                             'br-4f1c2a': (False, '172.18.0.1'), 'veth12ab': (False, None), 'virbr0': (False, '192.168.122.1'),
+                             'tailscale0': (False, '100.101.102.103'), 'wlp2s0': (True, '10.0.0.5')}
+        self.laptop.default_route = 'docker0'
+        self.run_helper()
+        self.assertEqual(self.facts(), {'address': '10.0.0.5', 'port': 1337})
+
+    def test_with_only_bridges_and_public_addresses_it_writes_nothing(self):
+        self.laptop.cards = {'lo': (False, '127.0.0.1'), 'docker0': (False, '172.17.0.1'), 'enp3s0': (True, '203.0.113.7'),
+                             'wlp2s0': (True, None)}
+        self.run_helper()
+        self.assertFalse(os.path.exists(self.file))
+
+    def test_of_two_real_cards_it_takes_the_one_the_default_route_goes_out_on(self):
+        self.laptop.cards = {'enp3s0': (True, '192.168.1.20'), 'wlp2s0': (True, '192.168.1.44')}
+        self.laptop.default_route = 'wlp2s0'
+        self.run_helper()
+        self.assertEqual(self.facts()['address'], '192.168.1.44')
+        self.laptop.default_route = None
+        self.run_helper()
+        self.assertEqual(self.facts()['address'], '192.168.1.20')  # no default route: the first card by name
+
+    def test_it_rewrites_the_file_when_the_address_changes_and_leaves_it_alone_when_it_does_not(self):
+        seen = []
+        def move():
+            self.laptop.cards['enp3s0'] = (True, '192.168.1.33')
+        def keep():
+            seen.append((os.stat(self.file).st_ino, self.facts()))
+        self.run_helper(keep, keep, move, keep, keep)
+        self.assertEqual(seen[0], seen[1])
+        self.assertEqual(seen[2][1], {'address': '192.168.1.33', 'port': 1337})
+        self.assertNotEqual(seen[1][0], seen[2][0])
+        self.assertEqual(seen[2], seen[3])
+
+    def test_a_lost_address_keeps_the_last_one_written(self):
+        def down():
+            self.laptop.cards['enp3s0'] = (True, None)
+        self.run_helper(down)
+        self.assertEqual(self.facts(), {'address': '192.168.1.20', 'port': 1337})
+
+    def test_the_installs_facts_in_the_file_are_kept(self):
+        with open(self.file, 'w') as f:
+            json.dump({'desktopSleepsWhenPluggedIn': True}, f)
+        self.run_helper()
+        self.assertEqual(self.facts(), {'desktopSleepsWhenPluggedIn': True, 'address': '192.168.1.20', 'port': 1337})
+
+    def test_a_file_that_is_not_json_or_not_a_file_is_replaced_and_what_a_link_points_at_is_never_touched(self):
+        elsewhere = os.path.join(self.home, 'elsewhere')
+        with open(elsewhere, 'w') as f:
+            f.write('kept')
+        def not_json():
+            with open(self.file, 'w') as f:
+                f.write('{not json')
+        for make in (not_json, lambda: os.symlink(elsewhere, self.file), lambda: os.mkfifo(self.file)):
+            with self.subTest(make=make):
+                if os.path.lexists(self.file):
+                    os.remove(self.file)
+                make()
+                self.run_helper()
+                self.assertFalse(os.path.islink(self.file))
+                self.assertEqual(self.facts(), {'address': '192.168.1.20', 'port': 1337})
+                with open(elsewhere) as f:
+                    self.assertEqual(f.read(), 'kept')
+
+    def test_a_settings_folder_that_is_a_link_is_never_written_through(self):
+        target = os.path.join(self.home, 'target')
+        os.makedirs(target)
+        shutil.rmtree(self.config)
+        os.symlink(target, self.config)
+        out = self.run_helper()
+        self.assertEqual(os.listdir(target), [])
+        self.assertIn("Could not write the laptop's address", out)
+
+    def test_a_missing_settings_folder_is_said_and_the_next_round_writes_once_it_is_there(self):
+        shutil.rmtree(self.config)
+        out = self.run_helper(lambda: os.makedirs(self.config))
+        self.assertIn("Could not write the laptop's address", out)
+        self.assertEqual(self.facts(), {'address': '192.168.1.20', 'port': 1337})
+
+    def test_a_port_that_is_not_a_number_is_refused(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            self.assertEqual(kaijuflow.main(['run', self.folder, '13x7'], self.laptop), 2)
+        self.assertFalse(os.path.exists(self.file))
 
 
 if __name__ == '__main__':
