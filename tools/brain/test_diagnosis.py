@@ -53,6 +53,14 @@ IMPORT_STALL = os.path.join(HERE, 'fixtures', '2026-12-02-import-stall', '06-the
 CLOSER_NTB = 'The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb'  # one NTb post blocked, a same-named one stalled
 IRON_GIANT = os.path.join(HERE, 'fixtures', '2026-12-03-rar-part-names', '07-the-iron-giant')  # 4 parts misnamed: bad volume number
 POF = 'The.Iron.Giant.1999.2160p.BluRay.Upscale.REMUX.DTS.5.1.x264-PoF'
+DEC03 = os.path.join(HERE, 'fixtures', '2026-12-03-full-check-cases')  # the Case logs of 2026-12-03T184203Z-full-check
+DOCTORS = os.path.join(DEC03, '01-doctors-s01e35')  # nothing to play: only a 2024 namesake's 10-episode packs (#287)
+LION_KING = os.path.join(DEC03, '02-the-lion-king')  # a RAR set excluded whole at AltMount's early fast-fail check
+LION_4K4U = 'The.Lion.King.2019.2160p.UHD.BluRay.Remux.HEVC.HDR.TrueHD.Atmos7.1-4K4U'
+FALLON = os.path.join(DEC03, '21-the-tonight-show-s03e41')  # the right episode, named by TVDB's short name 'Jimmy Fallon'
+MONTY = os.path.join(DEC03, '24-monty-python-and-the-holy-grail')  # a split 7z opened without a part whose last article is gone
+MONTY_7Z = 'Monty.Python.and.the.Holy.Grail.1975.UHD.BluRay.2160p.TrueHD.Atmos.7.1.DV.HEVC.REMUX-FraMeSToR'
+BATTLE_DRILL = os.path.join(DEC03, '01-battle-through-the-heavens-drill')  # the right film, a yearless maybe (before #359)
 
 
 def answers(folder):
@@ -224,6 +232,9 @@ CLUE_CAPTURES = [
     ('check-passed-episode-not-in-pack', STAR_WARS_ONE_FILE, IVY, WIRE_S0407, CTRLHD),  # The Wire's is the SSEE cause
     ('altmount-import-stalled-on-stats', IMPORT_STALL, CLOSER_NTB, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
     ('rar-part-names-out-of-posting-order', IRON_GIANT, POF, READ_ERROR, HHWEB),  # HHWEB: refused for missing volumes
+    ('altmount-dropped-damaged-file', MONTY, MONTY_7Z, READ_ERROR, HHWEB),  # HHWEB: only par2 files went unsized
+    ('right-by-search-name', FALLON, None, LION_KING, LION_4K4U),  # the HDH Lion King played fits the label's own name
+    ('played-maybe-is-the-film', BATTLE_DRILL, None, FALLON, None),  # Fallon's is an episode, kept as sure
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
@@ -264,6 +275,32 @@ RECIPE_NO_ABSENT_CAPTURE_YET = [
 RECIPE_NO_CAPTURE_YET = [
     ('posted-under-native-name', (HEAVENS, GHOST), 'its one Clue, posted-under-native-name, has no capture yet (NO_CAPTURE_YET)'),
 ]
+
+
+class Dec03CasesTest(unittest.TestCase):
+    """The Clues built for 2026-12-03T184203Z-full-check's Case logs (#287): the damaged post AltMount tells in two other
+    ways, and the two causes of one wrong-title fingerprint, told apart."""
+
+    def test_a_rar_set_excluded_at_the_early_fast_fail_check_is_a_dropped_damaged_file(self):
+        got = clues.run('altmount-dropped-damaged-file', *failure_of(LION_KING, LION_4K4U))
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertIn('part097.rar', got['facts'][0])
+
+    def test_a_split_7z_part_left_unsized_by_a_430_is_a_dropped_damaged_file(self):
+        got = clues.run('altmount-dropped-damaged-file', *failure_of(MONTY, MONTY_7Z))
+        self.assertIn('7z.063', got['facts'][0])
+
+    def test_the_two_wrong_title_clues_split_the_two_causes(self):
+        got = {(os.path.basename(folder), name): clues.run(name, *failure_of(folder, None))['answer']
+               for folder in (BATTLE_DRILL, FALLON) for name in ('played-maybe-is-the-film', 'right-by-search-name')}
+        self.assertEqual(got, {('01-battle-through-the-heavens-drill', 'played-maybe-is-the-film'): 'yes',
+                               ('01-battle-through-the-heavens-drill', 'right-by-search-name'): "can't tell",
+                               ('21-the-tonight-show-s03e41', 'played-maybe-is-the-film'): 'no',
+                               ('21-the-tonight-show-s03e41', 'right-by-search-name'): 'yes'})
+
+    def test_the_short_name_that_mends_fallon_is_named(self):
+        got = clues.run('right-by-search-name', *failure_of(FALLON, None))
+        self.assertEqual(got['facts'][-1], 'it fits by a name KaijuFlow searched by: Jimmy Fallon')
 
 
 class SameNameRefusalTest(unittest.TestCase):

@@ -195,6 +195,46 @@ def check_passed_source(evidence, failure):
     return CANT, ['this build writes no play_check lines, and its list-time check does not say which Sources it passed']
 
 
+# A file AltMount drops for an article it cannot get (#287, Case logs check-miss-import-wait-f6344f68 and -799ae47c): its
+# early fast-fail segment check fails on it (then a RAR set it belongs to is excluded whole), or the 430 of its last
+# article leaves it unsized (then a split 7z is opened without it, and its header cannot be read).
+DROPPED = (re.compile(r'early fast-fail segment check error".*?\bfile=(?:"([^"]+)"|(\S+))'),
+           re.compile(r'normalize segment sizes for \\?"([^"\\]+)\\?".*?\b430\b'))
+
+
+def _dropped_file(line):
+    for pattern in DROPPED:
+        m = pattern.search(line)
+        if m:
+            return next(g for g in m.groups() if g)
+    return None
+
+
+@clue('altmount-dropped-damaged-file', "Did AltMount drop a file of the Source (par2 left out) for an article it could "
+      'not get: its early fast-fail segment check failed on the file, or the 430 of its last article left it unsized?')
+def altmount_dropped_damaged_file(evidence, failure):
+    """The damaged post of Casebook damaged-post-past-check-sample, told by AltMount in other words than its fast-fail
+    refusal (#287): a RAR set excluded whole once one of its parts fails the early fast-fail check (The Lion King, 4K4U;
+    only a .txt was left, refused for its extension), or a split 7z opened without the part whose last article answered
+    430 (Monty Python, Pan's Labyrinth, FraMeSToR; `failed to open password-protected 7zip archive ... unexpected EOF`).
+    A par2 file AltMount cannot size breaks nothing: it is left out of the import, so it is not counted."""
+    release = failure.get('release')
+    if not release:
+        return CANT, ['the failure names no Source, so no AltMount import is tied to it']
+    lines = altmount_lines(evidence, release)
+    if lines is None:
+        return CANT, [f'{release} has no prepare step, so AltMount was not handed it']
+    if not lines:
+        return CANT, [f"AltMount's log has no line while {release} was prepared"]
+    dropped = [(line, _dropped_file(line)) for line in lines]
+    said = [line for line, name in dropped if name and not _par2(name)]
+    if said:
+        return YES, said[:3]
+    par2 = sum(1 for _, name in dropped if name and _par2(name))
+    return NO, [f"none of AltMount's {len(lines)} lines while {release} was prepared says it dropped a file other than "
+                'par2 for an article it could not get' + (f' ({par2} par2 files dropped, which breaks nothing)' if par2 else '')]
+
+
 PRESS = '/stream hit'
 CUT_GAP_S = 2  # how soon after the press's /stream hit the visit ended, for a copy cut there to be a read too early
 
@@ -230,6 +270,92 @@ def log_cut_at_press(evidence, failure):
     if 0 <= gap_ms <= CUT_GAP_S * 1000:
         return YES, facts
     return CANT, facts
+
+
+def _played(evidence):
+    """The play's last played line, or None."""
+    played = [s for s in evidence.steps if s.get('step') == 'played']
+    return played[-1] if played else None
+
+
+def _drawn(evidence):
+    """The drawn title, [type, id, label, kind, date], or None."""
+    title = evidence.meta.get('title')
+    return title if isinstance(title, list) and len(title) == 5 else None
+
+
+def searched_names(evidence):
+    """The other names of the title the play's search line says KaijuFlow searched by (`other_names`, each a name or
+    {name, from, ask}), in order, or None when no search line carries the field (a build before it)."""
+    lines = [s for s in evidence.steps if s.get('step') == 'search' and 'other_names' in s]
+    if not lines:
+        return None
+    out = []
+    for s in lines:
+        for n in s.get('other_names') or []:
+            name = n.get('name') if isinstance(n, dict) else n
+            if name and name not in out:
+                out.append(name)
+    return out
+
+
+def _played_text(played):
+    return step_text(played) + ''.join(f', {k}={played[k]}' for k in ('flow', 'proof', 'video') if k in played)
+
+
+@clue('right-by-search-name', 'Does the played release fit the drawn title only by another name KaijuFlow searched the '
+      "title by (its search line's other_names), one the check's title rule does not try?")
+def right_by_search_name(evidence, failure):
+    """A false wrong title of the check (#287, Case log wrong-title-first-byte-6f7606e1): the judge tries the label's
+    name and TMDB's other names (quickcheck.right_title, names()), not the names KaijuFlow found the title by, such as
+    TVDB's short name `Jimmy Fallon` for The Tonight Show Starring Jimmy Fallon. Yes when the label's name does not fit
+    the played release and one of the play's searched names does (with the drawn episode or air date, by the same rule);
+    no when the label's name fits it, or no searched name does."""
+    import quickcheck  # the judge's own title rule (it imports this module)
+    played, title = _played(evidence), _drawn(evidence)
+    if played is None:
+        return CANT, ['no played line: no release played to judge']
+    if title is None:
+        return CANT, [_played_text(played), 'the evidence names no drawn title']
+    ok, why = quickcheck.right_title(played['title'], title)
+    if ok:
+        return NO, [_played_text(played), f'the label\'s own name fits it: "{title[2]}"']
+    names = searched_names(evidence)
+    if names is None:
+        return CANT, [_played_text(played), f"the label's name does not fit it ({why}), and no search line names the "
+                                            'other names KaijuFlow searched by (a build before other_names)']
+    fits = [n for n in names if quickcheck.right_title(played['title'], title, [n])[0]]
+    if fits:
+        return YES, [_played_text(played), f"the label's name does not fit it ({why})",
+                     f"it fits by a name KaijuFlow searched by: {', '.join(fits)}"]
+    return NO, [_played_text(played), f"neither the label's name ({why}) nor a name KaijuFlow searched by "
+                                      f"({', '.join(names) or 'none'}) fits it"]
+
+
+@clue('played-maybe-is-the-film', 'Is the played release a film KaijuFlow kept as maybe by the yearless film rule, and '
+      'does that rule (release_of) say it is the drawn film?')
+def played_maybe_is_the_film(evidence, failure):
+    """A false wrong title of the check before #359 (Case log wrong-title-first-byte-6f7606e1, Battle Through the
+    Heavens): anime groups name a film without its year and in their own words, so the strict title rule fails it, while
+    Search Flow kept it as maybe by its yearless film rule (`yearlessFilmMatch`, its copy release_of here). The judge has
+    passed such a play since #359. Yes when the drawn title is a film, the played line says flow maybe and release_of
+    passes the release by the label's name and the names KaijuFlow searched by; no for an episode, a sure or dropped
+    flow, or a release the rule does not pass."""
+    played, title = _played(evidence), _drawn(evidence)
+    if played is None:
+        return CANT, ['no played line: no release played to judge']
+    if title is None:
+        return CANT, [_played_text(played), 'the evidence names no drawn title']
+    if title[0] != 'movie':
+        return NO, [_played_text(played), f'the drawn title is a {title[0]}, not a film']
+    if 'flow' not in played:
+        return CANT, [_played_text(played), 'the played line names no flow (a build before it)']
+    if played['flow'] != 'maybe':
+        return NO, [_played_text(played), f"KaijuFlow kept it as {played['flow']}, not maybe"]
+    ok, why = release_of(played['title'], title[2], [title[2], *(searched_names(evidence) or [])], (title[4] or '')[:4])
+    if ok:
+        return YES, [_played_text(played), f'the yearless film rule says it is "{title[2]}"']
+    return NO, [_played_text(played), f'the yearless film rule does not pass it: {why}']
 
 
 SHORT_COUNT = re.compile(r'only (\d+) of (\d+) Sources were checked')
