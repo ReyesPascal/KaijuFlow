@@ -294,8 +294,8 @@ export class Walk {
     out.push({ type: 'askBackups' });
   }
 
-  /** Every sure Source the Walk reached failed (a maybe its check proved sure counts as sure), and none of the list's
-   *  Sources it has not reached is sure: a Release a late copy joined is sure until grabbed again. */
+  /** Every sure Source the Walk reached failed (a maybe its check proved sure counts as sure; a sure Release a late copy
+   *  joined, to be grabbed again, has not), and none of the list's Sources it has not reached is sure. */
   private noSureLeft(): boolean {
     if (this.members.some(m => !m.maybe && (!this.finished(m) || m.again))) return false;
     for (let i = this.next; i < this.size; i++) if (!this.passedBy(i) && !this.opts.isMaybe?.(i)) return false;

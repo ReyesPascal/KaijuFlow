@@ -537,6 +537,7 @@ export async function playEntryFromCandidates(
         case 'askBackups':
           console.log(`${tag} 🛟 No sure Source left: asking the backup indexers, the maybes held meanwhile`);
           backups!().then(whole => takeLate(whole, 'the backup indexers'))
+            .catch(err => console.error(`${tag} The backup indexers' Sources not taken:`, err))
             .finally(() => { if (!walk.done) post({ type: 'closed' }); });
           return;
         case 'skipIndexer':
