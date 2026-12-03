@@ -53,7 +53,9 @@ export interface UnscrambleResult {
   /** Set when unchanged. */
   reason?: UnscrambleReason;
   /** When a part's first article could not be read (missing-article, read-error, not-rar5): which part, the provider,
-   *  and its answer or the error (#403, #404), e.g. `<hash>.19: Newshosting: 430 no such article`. */
+   *  and its answer or the error (#403, #404), e.g. `<hash>.19: Newshosting: 430 no such article`. On a timeout, the
+   *  read still under way the longest: `<hash>.19: Newshosting: no answer in 14873 ms` (or `no connection in`, while
+   *  it waited for one), and how many more were under way (#404). */
   why?: string;
   /** Parts renamed when `changed`; else parts in number-named groups (0 when there is none). */
   parts: number;
@@ -171,7 +173,13 @@ export async function unscrambleNzb(
       let first: SetFailed | undefined;
       for (const set of sets) {
         const outcome = await Promise.race([unscrambleSet(set, reader), timedOut, stopped]);
-        if (outcome === 'timeout' || outcome === 'stopped') return done({ nzb, changed: false, reason: outcome, parts });
+        if (outcome === 'timeout') {
+          // The read still under way the longest is named (#404): a provider that stopped answering, or one that gave no
+          // connection.
+          const why = reader.underWay();
+          return done({ nzb, changed: false, reason: outcome, ...(why ? { why } : {}), parts });
+        }
+        if (outcome === 'stopped') return done({ nzb, changed: false, reason: outcome, parts });
         if (outcome instanceof Map) for (const [part, name] of outcome) renames.set(part, name);
         else first ??= outcome;
       }
@@ -376,6 +384,14 @@ interface Held {
   socket?: net.Socket | tls.TLSSocket;
 }
 
+/** A read under way (#404): the part, the provider, whether it waits for a connection or for the answer, and since when. */
+interface UnderWay {
+  part: string;
+  provider: string;
+  waits: 'connection' | 'answer';
+  since: number;
+}
+
 /**
  * Reads first articles in parallel (at most `connections` at once), trying
  * providers in order for each part. Every connection goes through the
@@ -388,6 +404,8 @@ class FirstArticleReader {
   private inFlight = new Set<net.Socket | tls.TLSSocket>();
   /** Ends of the pauses under way (#463), cut short by `stop()`. */
   private pauses = new Set<() => void>();
+  /** The reads under way, by the reader (its held connection) that makes each (#404). */
+  private reading = new Map<Held, UnderWay>();
   private stopped = false;
 
   constructor(private providers: UsenetProvider[], private connections: number) {}
@@ -414,7 +432,7 @@ class FirstArticleReader {
       try {
         while (!this.stopped && fact === null && readError === null && next < parts.length) {
           const part = parts[next++];
-          const outcome = await this.readVolume(part.firstArticleId, held);
+          const outcome = await this.readVolume(part, held);
           if (typeof outcome === 'number') { result.set(part, outcome); continue; }
           const failed = { failure: outcome.failure, why: `${part.name}: ${outcome.why}` };
           if (failed.failure === 'read-error') readError ??= failed;
@@ -436,24 +454,55 @@ class FirstArticleReader {
    * connection error, or an answer other than 430) makes it a read-error, since that provider may still hold it. Read
    * on the reader's `held` connection to each provider.
    */
-  private async readVolume(messageId: string, held: Held): Promise<number | ReadFailed> {
+  private async readVolume(part: NamedFirst, held: Held): Promise<number | ReadFailed> {
+    const messageId = part.firstArticleId;
     const known = recallVolume(messageId);
     if (known !== undefined) return known;
+    try {
+      return await this.askProviders(part.name, messageId, held);
+    } finally {
+      this.reading.delete(held);
+    }
+  }
+
+  /** The read under way for so long, by which reader (#404): it waits for a connection, then for the answer. */
+  private note(held: Held, part: string, provider: UsenetProvider, waits: UnderWay['waits']): void {
+    this.reading.set(held, { part, provider: provider.name, waits, since: Date.now() });
+  }
+
+  /**
+   * The read under way the longest, for a timeout's `why` (#404): `<part>: <provider>: no answer in <ms> ms` (or `no
+   * connection in`), and how many more were under way. Undefined when none is.
+   */
+  underWay(): string | undefined {
+    const reads = [...this.reading.values()].sort((a, b) => a.since - b.since);
+    if (reads.length === 0) return undefined;
+    const [r] = reads;
+    const more = reads.length > 1 ? `, ${reads.length - 1} more read${reads.length > 2 ? 's' : ''} under way` : '';
+    return `${r.part}: ${r.provider}: no ${r.waits} in ${Date.now() - r.since} ms${more}`;
+  }
+
+  /** readVolume's reads, provider by provider (see there); each step under way noted for a timeout's `why`. */
+  private async askProviders(name: string, messageId: string, held: Held): Promise<number | ReadFailed> {
     let missing: string | null = null;
     let failed: string | null = null;
     for (const provider of this.providers) {
       if (this.stopped) return { failure: 'read-error', why: 'stopped' };
       let socket: net.Socket | tls.TLSSocket | undefined;
       try {
+        this.note(held, name, provider, 'connection');
         socket = await this.connectionTo(provider, held);
         if (this.stopped) { this.giveBack(held); return { failure: 'read-error', why: 'stopped' }; }
         this.inFlight.add(socket);
+        this.note(held, name, provider, 'answer');
         let got = await ask(socket, messageId, 2);
         this.inFlight.delete(socket);
         if ('missing' in got) {
+          this.note(held, name, provider, 'connection');
           socket = await this.anotherConnection(provider, held);
           if (this.stopped) { this.giveBack(held); return { failure: 'read-error', why: 'stopped' }; }
           this.inFlight.add(socket);
+          this.note(held, name, provider, 'answer');
           got = await ask(socket, messageId, 1);
           this.inFlight.delete(socket);
         }
