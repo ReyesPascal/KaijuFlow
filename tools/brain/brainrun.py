@@ -1311,10 +1311,11 @@ def backup_slugs(rep, readable):
     return out
 
 
-def allowance_problems(cfg, io, rep, readable):
-    """11. (#270) Every switched-on indexer has what the check may ask of it left in its daily allowance."""
-    problems = []
-    left, problem = io.allowance_left()
+def check_need(cfg):
+    """What the check cfg names (a full check with `full_check`, else a quick check; `check_titles` titles, a Drill-down's
+    1) may ask of the indexers at most: (want, as_backup). `want` is {'search': n of each indexer, 'download': n between
+    them}; `as_backup` is a backup indexer's part of both (#448). The preflight holds the allowance against it, and the
+    status board says it (#496)."""
     if cfg.get('full_check'):  # its titles are every title it may ask for, its downloads charged at fullcheck.DOWNLOAD_PER_TITLE each
         titles = quickcheck.need(cfg.get('check_titles') or fullcheck.ALLOWANCE_TITLES, fullcheck.DOWNLOAD_PER_TITLE)
     else:
@@ -1323,6 +1324,14 @@ def allowance_problems(cfg, io, rep, readable):
     want = {**titles, 'search': titles['search'] + extra}
     # A backup's part of the titles, rounded up (#448).
     as_backup = {'search': -(-titles['search'] // BACKUP_PART) + extra, 'download': -(-titles['download'] // BACKUP_PART)}
+    return want, as_backup
+
+
+def allowance_problems(cfg, io, rep, readable):
+    """11. (#270) Every switched-on indexer has what the check may ask of it left in its daily allowance."""
+    problems = []
+    left, problem = io.allowance_left()
+    want, as_backup = check_need(cfg)
     backups = backup_slugs(rep, readable)
     if problem:
         problems.append(problem)  # the key file's limits are missing or wrong: the sentence names the command

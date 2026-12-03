@@ -28,7 +28,10 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
+import allowance  # noqa: E402
+import brainrun  # noqa: E402
 import checkkinds  # noqa: E402
+from common import DEFAULT_TEST_DIR  # noqa: E402
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 NOTES = os.path.expanduser('~/kaijuflow-notes')
@@ -419,6 +422,43 @@ def epoch_of(iso):
     return t.timestamp() if t else 0
 
 
+# --------------------------------------------------------------------------- the indexer allowance (#496)
+
+def _reset_words(row):
+    if row['reset'] == allowance.ROLLING:
+        return 'rolling: the last 24 hours'
+    return f"daily at {row['reset']} {row['timezone']}, last at {_iso(row['since'].timestamp())}"
+
+
+def read_allowance(test_dir=DEFAULT_TEST_DIR, runs=RUNS, now=None):
+    """The indexer allowance as `brainrun.py usage` reads it (allowance.rows: the key file's limits and the stand-in's
+    requests since each indexer's reset, from files alone: no request to any indexer), for the indexers switched on in
+    KaijuFlow's test copy (all of the key file's when its config cannot be read), each backup marked; and what a quick
+    and a full check need (brainrun.check_need) with whether each fits, as the preflight judges it
+    (brainrun.allowance_problems: its sentences when not)."""
+    now = datetime.datetime.fromtimestamp(now or time.time(), datetime.timezone.utc)
+    cfg = {'test_dir': test_dir, 'runs_root': runs, 'key_file': None}
+    found, problem = allowance.rows(cfg, now)
+    io = brainrun.RealIO(cfg)
+    rep, readable, _ = brainrun.setup_problems(cfg, io)
+    on = {allowance.norm(slug) for s in readable for slug in rep['enabled'][s]} if readable else None
+    backups = {allowance.norm(slug) for slug in brainrun.backup_slugs(rep, readable)}
+    shown = [dict({k: v for k, v in r.items() if k not in ('since', 'timezone')}, reset=_reset_words(r),
+                  backup=r['slug'] in backups) for r in found or [] if on is None or r['slug'] in on]
+    left = {r['slug']: {kind: r[kind]['left'] for kind in allowance.KINDS} for r in found or []}
+
+    class Left:  # the allowance just read, as the preflight asks for it
+        def allowance_left(self):
+            return (None, problem) if problem else (left, None)
+    needs = []
+    for kind, full in ((checkkinds.QUICK, False), (checkkinds.FULL, True)):
+        want, as_backup = brainrun.check_need({'full_check': full})
+        why = brainrun.allowance_problems({'full_check': full}, Left(), rep, readable)
+        needs.append({'kind': kind, 'search': want['search'], 'download': want['download'], 'backup': as_backup,
+                      'fits': not why, 'why': [str(w) for w in why]})
+    return {'rows': shown, 'problem': problem, 'needs': needs, 'switched': on is not None}
+
+
 RUNNING = (  # (a pattern of a command line, what the board calls it)
     (CHECK_CMD, 'A real-use check (brainrun.py)'),
     (re.compile(r'^\S*bash \S*tests/integration/run-ci\.sh'), 'Integration suites'),
@@ -454,9 +494,10 @@ class Gatherer:
     """gather(): one snapshot of everything the board shows. gh is asked at most once every TRACKER_EVERY seconds; a source that
     fails keeps its last good facts and adds one line to `errors`."""
 
-    def __init__(self, run_gh=gh, clock=time.time, list_agents=None, note=NOTE, notes=NOTES, runs=RUNS, proc='/proc'):
+    def __init__(self, run_gh=gh, clock=time.time, list_agents=None, note=NOTE, notes=NOTES, runs=RUNS, proc='/proc',
+                 test_dir=DEFAULT_TEST_DIR):
         self.run_gh, self.clock, self.list_agents = run_gh, clock, list_agents or herdr_agents
-        self.note, self.notes, self.runs, self.proc = note, notes, runs, proc
+        self.note, self.notes, self.runs, self.proc, self.test_dir = note, notes, runs, proc, test_dir
         self.repo, self.tracker, self.tried_at, self.read_at, self.tracker_error = None, None, None, None, None
 
     def _tracker(self):
@@ -486,6 +527,11 @@ class Gatherer:
         except OSError as e:
             errors.append(f'Handoff note: {e}')
         checks = read_checks(self.runs)
+        try:
+            limits = read_allowance(self.test_dir, self.runs, self.clock())
+        except Exception as e:  # noqa: BLE001  (a test folder half written must not stop the board)
+            limits = None
+            errors.append(f'Indexer allowance: could not read ({type(e).__name__}: {e})')
         t = self.tracker or {'maps': {}, 'specs': [], 'others': [], 'prs': [], 'today_gh': []}
         now = datetime.datetime.fromtimestamp(self.clock()).astimezone()
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -495,7 +541,7 @@ class Gatherer:
         return {'taken': now.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
                 'repo': self.repo or '', 'maps': t['maps'], 'specs': t['specs'], 'others': t['others'],
                 'prs': t['prs'], 'today': today, 'agents': agents, 'running': running_now(self.proc), 'checks': checks,
-                'check': read_check(self.runs, self.proc, self.clock()),
+                'check': read_check(self.runs, self.proc, self.clock()), 'allowance': limits,
                 'note': note, 'errors': errors}
 
 
@@ -659,7 +705,7 @@ def board(snap):
             'running': snap.get('running', []), 'watched': watched, 'gates': gates, 'links': links, 'working': working, 'free': free,
             'yours': yours, 'prs': prs, 'specs': [spec_graph(s, tickets) for s in specs],
             'road': road_graph(road, tickets) if road else None, 'checks': snap.get('checks', []), 'today': today,
-            'check': snap.get('check')}
+            'check': snap.get('check'), 'allowance': snap.get('allowance')}
 
 
 def node(t, n=None, title=''):
@@ -934,6 +980,41 @@ def _now_html(m):
                '<p class="quiet">No check, suite or CI is running.</p>') + '</div></div>' + _check_html(m) + '</section>')
 
 
+def _allowance_html(m):
+    """Each switched-on indexer's searches and downloads, and whether a quick and a full check fit (#496)."""
+    a = m.get('allowance')
+    head = '<section id="allowance" class="sec"><h2>Indexer allowance</h2>'
+    if not a:
+        return head + '<p class="quiet">The allowance could not be read yet.</p></section>'
+    if a['problem']:
+        return head + f'<p class="errors">{_e(a["problem"])}</p></section>'
+    rows = []
+    for r in a['rows']:
+        name = _e(r['name']) + (' <span class="hint">(a backup indexer)</span>' if r['backup'] else '')
+        for i, kind in enumerate(allowance.KINDS):
+            c = r[kind]
+            low = ' data-low' if c['limit'] and c['left'] < c['limit'] / 10 else ''
+            rows.append(f'<tr{low}>' + (f'<th rowspan="2">{name}<span class="hint">{_e(r["reset"])}</span></th>' if i == 0 else '')
+                        + f'<td>{allowance.KIND_NAMES[kind]}</td><td>{c["used"]}</td><td>{c["limit"]}</td><td>{c["left"]}</td>'
+                        + f'<td><div class="meter" aria-hidden="true"><i style="width:{min(100, round(100 * c["used"] / c["limit"])) if c["limit"] else 100}%">'
+                        '</i></div></td></tr>')
+    table = ('<table class="allow"><thead><tr><th>Indexer</th><th>What</th><th>Used</th><th>Limit</th><th>Left</th><th></th></tr>'
+             f'</thead><tbody>{"".join(rows)}</tbody></table>' if rows else '<p class="quiet">No switched-on indexer has limits.</p>')
+    needs, backup = [], any(r['backup'] for r in a['rows'])
+    for n in a['needs']:
+        name = checkkinds.NAMES[n['kind']]
+        need = (f"it may need {n['search']} searches of each indexer and {n['download']} downloads between them"
+                + (f" ({n['backup']['search']} searches and {n['backup']['download']} downloads of a backup indexer)" if backup else ''))
+        needs.append(f'<li data-fits="{"yes" if n["fits"] else "no"}">' + (f'<b>A {_e(name.lower())} fits:</b> {need}.' if n['fits'] else
+                     f'<b>A {_e(name.lower())} does not fit:</b> ' + ' '.join(_e(w) for w in n['why'])
+                     + f' <span class="hint">({need[0].upper() + need[1:]}.)</span>') + '</li>')
+    which = ('The indexers switched on in KaijuFlow\'s test copy' if a['switched'] else
+             "KaijuFlow's test copy could not be read, so every indexer of the key file")
+    return (head + f'<p class="lede">{which}: what each has used since it last reset, as <code>brainrun.py usage</code> '
+            'counts it (read from files, spending no request), and whether a check fits, as the preflight judges it.</p>'
+            + table + f'<ul class="needs">{"".join(needs)}</ul><p class="hint">{_e(allowance.COLUMNS)} {_e(allowance.CAVEAT)}</p></section>')
+
+
 def _held_html(m):
     gates = []
     for g in m['gates']:
@@ -1130,6 +1211,12 @@ margin-right:8px;text-transform:uppercase;letter-spacing:.04em}
 .meter i{display:block;height:100%;background:var(--accent)}.step-now{margin:10px 0 6px;font-size:17px}
 .lines{list-style:none;padding:0;margin:8px 0 0;max-height:22em;overflow-y:auto;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
 .lines li{border-bottom:1px solid var(--rule);padding:2px 0;overflow-wrap:anywhere}
+.allow{border-collapse:collapse;width:100%;max-width:820px;font-variant-numeric:tabular-nums}
+.allow th,.allow td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.allow td:nth-child(n+2):not(:last-child){text-align:right}.allow thead th{font-size:13px;color:var(--muted)}
+.allow tr[data-low] td{color:var(--warn);font-weight:700}.allow .meter{margin:6px 0 0;width:140px}
+.needs{list-style:none;padding:0;margin:14px 0 6px}.needs li{padding:6px 0 6px 12px;border-left:3px solid var(--ok);margin-bottom:6px}
+.needs li[data-fits=no]{border-left-color:var(--warn)}
 .made{border-top:1px solid var(--rule);color:var(--muted);font-size:14px;padding-top:12px;margin-top:56px}
 '''
 
@@ -1156,7 +1243,8 @@ def page(m, stamp=''):
             ('', sum(1 for a in m['agents'] if a['status'] == 'working') + len(m['running']), 'agents and checks running'),
             ('', held, 'tickets held back'), ('', len(m['free']), 'free for an agent'), ('', len(m['prs']), 'open PRs'))
     errors = ''.join(f'<p>{_e(e)}</p>' for e in m['errors'])
-    nav = ''.join(f'<a href="#{i}">{w}</a>' for i, w in (('owner', 'Waits on you'), ('now', 'Right now'), ('held', 'Held back'),
+    nav = ''.join(f'<a href="#{i}">{w}</a>' for i, w in (('owner', 'Waits on you'), ('now', 'Right now'),
+                                                         ('allowance', 'Allowance'), ('held', 'Held back'),
                                                          ('pipeline', 'Pipeline'), ('specs', 'Specs'), ('road', 'Road to the Beta'),
                                                          ('checks', 'Checks'), ('today', 'Today')))
     head = m['note'].get('headline') or ''
@@ -1168,7 +1256,7 @@ def page(m, stamp=''):
             + (f'<p class="lede">The handoff note says: {_e(head)}</p>' if head else '')
             + '<div class="figs">' + ''.join(f'<div class="{c}"><b>{n}</b><span>{w}</span></div>' for c, n, w in figs) + '</div>'
             + (f'<div class="errors">{errors}</div>' if errors else '') + '</header><main>'
-            + _owner_html(m) + _now_html(m) + _held_html(m) + _pipeline_html(m) + _specs_html(m) + _road_html(m)
+            + _owner_html(m) + _now_html(m) + _allowance_html(m) + _held_html(m) + _pipeline_html(m) + _specs_html(m) + _road_html(m)
             + _checks_html(m) + _today_html(m)
             + '</main><p class="made">Drawn by tools/brain/statusboard.py from gh, herdr and ~/kaijuflow-notes, with no AI usage.'
             ' Served on this laptop only.</p></div>' + RELOAD % json.dumps(stamp) + '</body></html>')

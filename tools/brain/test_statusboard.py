@@ -124,7 +124,7 @@ class PageFromSnapshot(unittest.TestCase):
 
     def test_sections_in_order_with_the_owner_first(self):
         order = [m.group(1) for m in re.finditer(r'<section[^>]*\bid="([a-z-]+)"', self.page)]
-        self.assertEqual(order, ['owner', 'now', 'held', 'pipeline', 'specs', 'road', 'checks', 'today'])
+        self.assertEqual(order, ['owner', 'now', 'allowance', 'held', 'pipeline', 'specs', 'road', 'checks', 'today'])
 
     def test_waits_on_the_owner(self):
         owner = text_of(section(self.page, 'owner'))
@@ -398,6 +398,81 @@ class RunningCheck(unittest.TestCase):
         self.assertNotIn('class="check"', section(sb.page(sb.board(SNAPSHOT)), 'now'))  # no check folder: nothing said
 
 
+def standin_log(runs, folder, lines):
+    os.makedirs(os.path.join(runs, folder, 'logs'), exist_ok=True)
+    with open(os.path.join(runs, folder, 'logs', 'standin.log'), 'w') as f:
+        f.write('stand-in record list=check on 0.0.0.0:1340\n' + ''.join(ln + '\n' for ln in lines))
+
+
+class Allowance(unittest.TestCase):
+    """#496: each switched-on indexer's searches and downloads (Used, Limit, Left, its reset), read as `brainrun.py usage`
+    reads them, and what a quick and a full check need with whether each fits, as the preflight judges it; no request."""
+
+    def setUp(self):
+        from test_settings import make_copies, put_limits
+        self.td = make_copies(self, enabled=('ninjacentral', 'drunkenslug'), disabled=('althub',))
+        put_limits(os.path.join(self.td, 'indexers.json'), {'ninjacentral': (2000, 450), 'drunkenslug': (1000, 100),
+                                                             'althub': (500, 50)})
+        self.runs = os.path.join(os.path.dirname(self.td), 'runs')
+        t = int(epoch('2026-12-02T20:00:00Z') * 1000)
+        standin_log(self.runs, '2026-12-02T200000Z-quick-check',
+                    [f'RECORD drunkenslug api t=search&q=x -> 200 10 bytes from=1.2.3.4 t={t}'] * 200
+                    + [f'RECORD ninjacentral api t=movie&imdbid=1 -> 200 10 bytes from=1.2.3.4 t={t}'] * 3
+                    + [f'RECORD ninjacentral nzb abc -> 200 10 bytes from=1.2.3.4 t={t}',
+                       f'HIT ninjacentral api t=movie&imdbid=1 -> 200 10 bytes t={t}',  # a replay costs nothing
+                       f'RECORD althub api t=search&q=x -> 200 10 bytes from=1.2.3.4 t={t}'])
+
+    def read(self):
+        import socket
+        from unittest import mock
+        with mock.patch.object(socket, 'socket', side_effect=AssertionError('the allowance asked the network')):
+            return sb.read_allowance(self.td, self.runs, now=epoch('2026-12-02T23:50:00Z'))
+
+    def test_each_switched_on_indexers_used_limit_and_left_and_what_each_check_needs(self):
+        got = self.read()
+        self.assertIsNone(got['problem'])
+        self.assertEqual([(r['name'], r['backup'], r['search'], r['download'], r['reset']) for r in got['rows']], [
+            ('ninjacentral', False, {'used': 3, 'limit': 2000, 'left': 1997}, {'used': 1, 'limit': 450, 'left': 449},
+             'rolling: the last 24 hours'),
+            ('drunkenslug', False, {'used': 200, 'limit': 1000, 'left': 800}, {'used': 0, 'limit': 100, 'left': 100},
+             'rolling: the last 24 hours')])  # in the key file's order; althub is switched off: left out
+        quick, full = got['needs']
+        self.assertEqual((quick['kind'], quick['search'], quick['download'], quick['fits'], quick['why']),
+                         ('quick check', 127, 150, True, []))
+        self.assertEqual((full['kind'], full['search'], full['download'], full['backup'], full['fits']),
+                         ('full check', 902, 180, {'search': 182, 'download': 36}, False))
+        self.assertEqual(full['why'], ['drunkenslug has 800 searches left today, and the check may need 902: wait for its '
+                                       'reset (brainrun.py usage shows the allowance).'])
+        page = sb.page(sb.board(dict(SNAPSHOT, allowance=got)))
+        words = text_of(section(page, 'allowance'))
+        for said in ('drunkenslug rolling: the last 24 hours searches 200 1000 800 downloads 0 100 100',
+                     'ninjacentral rolling: the last 24 hours searches 3 2000 1997 downloads 1 450 449',
+                     'A quick check fits: it may need 127 searches of each indexer and 150 downloads between them.',
+                     'A full check does not fit: drunkenslug has 800 searches left today, and the check may need 902',
+                     "This counts this machine only: the stand-in's requests to the indexers."):
+            self.assertIn(said, words)
+        self.assertIn('href="#allowance"', page)
+
+    def test_a_clock_reset_says_when_it_last_reset_and_a_backup_its_part(self):
+        from test_settings import make_copies, put_limits
+        self.td = make_copies(self, enabled=('ninjacentral', 'drunkenslug'), backups=('drunkenslug',))
+        put_limits(os.path.join(self.td, 'indexers.json'), {'ninjacentral': (2000, 450)}, reset='04:00')
+        put_limits(os.path.join(self.td, 'indexers.json'), {'drunkenslug': (1000, 100)})
+        got = self.read()
+        rows = {r['name']: r for r in got['rows']}
+        self.assertEqual(rows['ninjacentral']['reset'], 'daily at 04:00 UTC, last at 2026-12-02T04:00:00Z')
+        self.assertTrue(rows['drunkenslug']['backup'])
+        words = text_of(section(sb.page(sb.board(dict(SNAPSHOT, allowance=got))), 'allowance'))
+        self.assertIn('drunkenslug (a backup indexer)', words)
+        self.assertIn('(182 searches and 36 downloads of a backup indexer)', words)
+
+    def test_limits_that_cannot_be_read_are_said_in_one_sentence(self):
+        os.remove(os.path.join(self.td, 'indexers.json'))
+        got = self.read()
+        self.assertIn('There is no key file yet', got['problem'])
+        self.assertIn('There is no key file yet', text_of(section(sb.page(sb.board(dict(SNAPSHOT, allowance=got))), 'allowance')))
+
+
 FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-02-statusboard', 'graphql.json')
 
 
@@ -442,7 +517,7 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.gh = FakeGh()
         listing = {'result': {'agents': [{'name': 'review-1', 'agent_status': 'blocked', 'cwd': '/x',
                                           'terminal_title_stripped': 'Reviewing PR #495'}]}}
-        self.gather = sb.Gatherer(run_gh=self.gh, clock=lambda: self.clock[0], list_agents=lambda: listing,
+        self.gather = sb.Gatherer(run_gh=self.gh, clock=lambda: self.clock[0], list_agents=lambda: listing, test_dir=os.path.join(d, 'td'),
                                   note=self.note, notes=d, runs=os.path.join(d, 'runs'), proc=os.path.join(d, 'proc'))
 
     def tearDown(self):
@@ -466,6 +541,7 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.assertIn('A real-use check (brainrun.py) check --full', now)
         self.assertEqual(now.count('A real-use check'), 1)
         self.assertIn('Full check starting Now: the preflight', now)  # #496: no folder yet, so in its preflight
+        self.assertIn('There is no key file yet', text_of(section(page, 'allowance')))  # #496: this world has no test folder
         self.assertIn('PR #423', text_of(section(page, 'pipeline')))
 
     def test_gh_is_asked_once_every_two_minutes_and_a_failure_keeps_the_last_facts(self):

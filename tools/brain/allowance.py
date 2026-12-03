@@ -153,6 +153,18 @@ def _compute(cfg, now):
     return limits, usage(limits, standin, now), None
 
 
+def rows(cfg, now=None):
+    """([{'slug', 'name', 'search': {'used', 'limit', 'left'}, 'download': {...}, 'reset', 'timezone', 'since'}], None) for
+    every indexer of the key file with limits, as the `usage` command counts them, or (None, the problem sentence). The
+    status board's allowance section (#496)."""
+    limits, used, problem = _compute(cfg, now or datetime.datetime.now(datetime.timezone.utc))
+    if problem:
+        return None, problem
+    return [{'slug': slug, 'name': lim['name'], 'reset': lim['reset'], 'timezone': lim['timezone'], 'since': used[slug]['since'],
+             **{kind: {'used': used[slug]['standin'][kind], 'limit': lim[kind], 'left': lim[kind] - used[slug]['standin'][kind]}
+                for kind in KINDS}} for slug, lim in limits.items()], None
+
+
 def usage_lines(cfg, now=None):
     """The `usage` command's text, one string per line. Limits that cannot be read give the one sentence."""
     limits, used, problem = _compute(cfg, now or datetime.datetime.now(datetime.timezone.utc))
