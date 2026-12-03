@@ -31,7 +31,7 @@ import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { clearRegenerationGroups, addToRegenerationGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, offerBackups, clearBackupAsks, type RegenerationCandidate } from '../play/index.js';
 import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
-import { kaijuSearch, backupFields, type BackupFields, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
+import { kaijuSearch, backupFields, type BackupFields, type SearchContext } from './searchOrchestrator.js';
 import { listRule, type ListFacts, type ListRule } from './listRule.js';
 import { flowTitleOf } from '../parsers/searchFlow.js';
 import { waysOf } from './kaijuSearch.js';
