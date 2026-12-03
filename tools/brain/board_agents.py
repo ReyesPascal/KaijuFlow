@@ -99,20 +99,38 @@ def gather(ctx):
     return {'agents': out}
 
 
+# the prototype's table colours (page.html's .st-working, .st-you, .st-done) and each status's icon
+ST = {'working': ('st-working', bs.WORKING), 'asking': ('st-you', bs.NEEDS_YOU), 'finished': ('st-done', bs.DONE),
+      'idle': ('st-idle', bs.NOT_A_TICKET)}
+
+
+def shown(a):
+    """Whether Agent activity lists an agent: working, asking or finished; idle only while building (it has a report
+    to write, from its kf-agent record) (#512, item 8). The snapshot keeps every agent: the main quest reads which
+    session sits on a step."""
+    return a['status'] != 'idle' or bool(a.get('report'))
+
+
 CSS = '''
-.agents{border-collapse:collapse;width:100%}.agents th,.agents td{text-align:left;padding:8px 14px 8px 0;
-border-bottom:1px solid var(--rule);vertical-align:top;overflow-wrap:anywhere}.agents thead th{color:var(--muted)}
-.agents [data-status=working] .st{color:var(--blue)}.agents [data-status=asking] .st{color:var(--magenta);font-weight:700}
-.agents [data-status=finished] .st{color:var(--gold)}.agents .hint{display:block}
+table.agents td{vertical-align:middle}.st-working{color:var(--blue);font-weight:700}.st-you{color:var(--you);font-weight:700}
+.st-done{color:var(--gold);font-weight:700}.st-idle{color:var(--muted)}
+.seat.sm{position:static;display:inline-grid;width:24px;height:24px;vertical-align:middle;margin-right:8px;place-items:center}
+.seat.sm .ic{width:20px;height:20px}
+.agents .hint{display:block;font-size:15px;color:var(--muted)}
 '''
 
 
 def section(snap):
-    rows = ''.join(
-        f'<tr data-status="{e(a["status"])}"><td><b>{e(a["name"])}</b></td><td>{e(a["doing"]) or "no task title yet"}'
-        + (f'<span class="hint">Progress {e(ago(a["progress"]["updated"], snap["taken"]))}: {e(a["progress"]["last"])}</span>'
-           if a.get('progress') else '')
-        + f'</td><td class="st">{e(bs.AGENT_STATUS.get(a["status"], a["status"]))}</td></tr>' for a in snap['agents'])
-    body = ('<table class="agents"><thead><tr><th>Agent</th><th>Doing</th><th>Status</th></tr></thead>'
-            f'<tbody>{rows}</tbody></table>') if rows else '<p class="quiet">No agent is open.</p>'
-    return f'<section id="agents" class="sec"><h2>Agent activity</h2>{body}</section><!--agents-->'
+    """Agent activity (the prototype's page.js `rightNow`): agent, doing, status."""
+    import board_quest_page as bqp  # here: board_quest_page reaches this part through board_quest
+    rows = ''
+    for a in (a for a in snap['agents'] if shown(a)):
+        cls, state = ST.get(a['status'], ('st-idle', bs.NOT_A_TICKET))
+        rows += (f'<tr data-status="{e(a["status"])}"><td><span class="seat sm">{bqp.icon(state, "sm")}</span>'
+                 f'<b>{e(a["name"])}</b></td><td>{e(a["doing"]) or "no task title yet"}'
+                 + (f'<span class="hint">Progress {e(ago(a["progress"]["updated"], snap["taken"]))}: '
+                    f'{e(a["progress"]["last"])}</span>' if a.get('progress') else '')
+                 + f'</td><td class="{cls}">{e(bs.AGENT_STATUS.get(a["status"], a["status"]))}</td></tr>')
+    rows = rows or '<tr><td colspan="3" class="muted">No agents running.</td></tr>'
+    return (f'<section id="agents"><h2>Agent activity</h2><table class="agents"><tr><th>Agent</th><th>Doing</th>'
+            f'<th>Status</th></tr>{rows}</table></section><!--agents-->')

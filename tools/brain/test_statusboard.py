@@ -65,14 +65,15 @@ class PageFromSnapshot(unittest.TestCase):
                      'finished', 'Slice 2 of 4: the refill test passes'):
             self.assertIn(said, agents)
         side = text_of(section(self.page, 'side'))
-        for said in ("Fix PR #831 : it conflicts with main and its checks failed, so it can't merge. An agent does it. Say: fix PR #831", '#850 Tidy the lamp test names',
+        for said in ("Fix PR #831 : it conflicts with main and its checks failed, so it can't merge. An agent does it. "
+                     'Say: fix PR #831', '#850 Tidy the lamp test names',
                      '#851 Spell the wick sizes one way'):
             self.assertIn(said, side)
         chores = text_of(section(self.page, 'chores'))
         self.assertIn('Delete the merged branches Say in any session: delete the 37 merged branches', chores)
         checks = text_of(section(self.page, 'checks'))
         for said in ('Full check', '2 of 20 titles done', 'Film 3', 'lampindexer', 'Quick check ✓ Fits now',
-                     'lampindexer searches may use 127 left after 673', 'searches may use 902 left after 102 short'):
+                     'lampindexer 127 → 673 left', '902 → 102 short'):
             self.assertIn(said, checks)
 
     def test_waits_on_you_and_the_strip(self):

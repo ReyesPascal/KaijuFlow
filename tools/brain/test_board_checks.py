@@ -151,7 +151,7 @@ class RunningCheck(unittest.TestCase):
                                                 '00:07:35 [3/25] Film 12: video list 2.0 s start 3.0 s; watched 120 s'])
             page = sb.page(s.snapshot(taken='2026-12-03T00:12:30Z', check=now))
             words = text_of(section(page, 'checks'))
-            for said in ('Full check', '2 of 20 titles done · 3 of 25 plays', 'Film 3', 'log wait', '2026-12-02T235000Z-full-check',
+            for said in ('Full check playing Film 3 log wait', '2 of 20 titles done · 3 of 25 plays',
                          'Film 12: video list 2.0 s start 3.0 s; watched 120 s'):
                 self.assertIn(said, words)
             self.assertIn('data-since="2026-12-03T00:12:05Z"', section(page, 'checks'))  # the step's time ticks in the page
@@ -250,7 +250,7 @@ class DidNotFinish(unittest.TestCase):
                                        ('stopped', 130, 'Stopped by SIGTERM in the plays after 1 of 25 plays.'),
                                        ('failed', 1, 'The check failed: the stand-in did not start.')):
             page = self.ended(result, code, headline)
-            self.assertIn('<span class="ico broke" aria-hidden="true">⚠</span>', page)
+            self.assertIn('<span class="ico broke" aria-hidden="true"><svg', page)
             self.assertIn(f"Full check didn't finish {headline}", text_of(page))
             self.assertNotIn('class="ico coin"', page)
 
@@ -327,18 +327,16 @@ class Allowance(unittest.TestCase):
         page = sb.page(s.snapshot(taken='2026-12-02T23:50:00Z', allowance=got))
         words = text_of(section(page, 'checks'))
         early, late = clock('2026-12-03T01:30:00Z'), clock('2026-12-03T20:00:00Z')
-        for said in ('Indexer Searches left Downloads left Frees up',
-                     f'drunkenslug 800 of 1000 100 of 100 Rolling: the last 24 hours; the oldest counted search frees up in '
-                     f'20 h 10 min at {late}; no download counted',
-                     f'ninjacentral 1996 of 2000 449 of 450 Rolling: the last 24 hours; the oldest counted search frees up in '
-                     f'1 h 40 min at {early}, the oldest counted download in 20 h 10 min at {late}',
-                     'Quick check ✓ Fits now At most 127 searches of each indexer and 150 downloads between them.',
-                     'Full check ✕ Does not fit now drunkenslug has 800 searches left today, and the check may need 902',
-                     "This counts this machine only: the stand-in's requests to the indexers."):
+        for said in ('Indexer Searches left Downloads left Frees up',  # the prototype's words (#512, item 7)
+                     f'drunkenslug 800 of 1,000 100 of 100 from {late}, bit by bit (the last 24 hours count)',
+                     f'ninjacentral 1,996 of 2,000 449 of 450 from {early}, bit by bit (the last 24 hours count)',
+                     'Quick check ✓ Fits now It may use 127 searches of each indexer and 150 downloads.',
+                     'Full check ✕ Does not fit now drunkenslug has 800 searches left today, and the check may need 902'):
             self.assertIn(said, words)
-        self.assertIn('data-until="2026-12-03T01:30:00Z"', section(page, 'checks'))  # the page counts down to it
+        for gone in ('counts this machine only', 'brainrun.py usage counts it', 'The indexers switched on'):
+            self.assertNotIn(gone, words)  # no explanation (owner, grill round 8; #512, item 7)
         self.assertNotIn('meter', section(page, 'checks').split('id="allowance"')[1])  # no bars by the indexers (owner, round 8)
-        self.assertEqual(bc._frees_html({'search': None, 'download': None}, '2026-12-02T23:50:00Z'), '; nothing counted in them')
+        self.assertEqual(bc._frees_words({'frees': {'search': None, 'download': None}}), 'nothing counted: all of it is free')
 
     def test_each_card_says_what_the_check_may_use_of_each_indexer_and_what_would_be_left_after(self):
         """#508: left after = left minus what the check may use; searches of each indexer, downloads up to the check's
@@ -353,11 +351,11 @@ class Allowance(unittest.TestCase):
         cards = section(sb.page(s.snapshot(taken='2026-12-02T23:50:00Z', allowance=self.read())), 'checks')
         quick_card, full_card = cards.split('data-card="quick check"')[1].split('data-card="full check"')
         self.assertIn('Fits now', text_of(quick_card))
-        for said in ('ninjacentral searches may use 127 left after 1869', 'downloads may use up to 150 left after 299',
-                     'drunkenslug searches may use 127 left after 673', 'downloads may use up to 100 left after 0'):
+        for said in ('May use → left after Searches Downloads', 'ninjacentral 127 → 1,869 left up to 150 → 299 left',
+                     'drunkenslug 127 → 673 left up to 100 → 0 left'):
             self.assertIn(said, text_of(quick_card))
         self.assertIn('Does not fit now', text_of(full_card))
-        self.assertIn('drunkenslug searches may use 902 left after 102 short', text_of(full_card))
+        self.assertIn('drunkenslug 902 → 102 short', text_of(full_card))
 
     def test_a_backup_indexers_card_row_is_its_own_part(self):
         from test_settings import make_copies, put_limits
@@ -367,8 +365,7 @@ class Allowance(unittest.TestCase):
         self.assertEqual([(u['name'], u['backup'], u['search']['use'], u['download']['use']) for u in quick['use']],
                          [('ninjacentral', False, 127, 150), ('drunkenslug', True, 27, 30)])
         words = text_of(section(sb.page(s.snapshot(allowance=self.read())), 'checks'))
-        self.assertIn('drunkenslug (a backup indexer) searches may use 27 left after 773 downloads may use 30 left after 70',
-                      words)
+        self.assertIn('drunkenslug (backup) 27 → 773 left 30 → 70 left', words)
 
     def test_a_clock_reset_says_when_it_last_reset_and_a_backup_its_part(self):
         from test_settings import make_copies, put_limits
@@ -381,7 +378,8 @@ class Allowance(unittest.TestCase):
                          ('daily at 04:00 UTC, last at 2026-12-02T04:00:00Z', None))  # it all frees up at its reset
         self.assertTrue(rows['drunkenslug']['backup'])
         words = text_of(section(sb.page(s.snapshot(allowance=got)), 'checks'))
-        self.assertIn('drunkenslug (a backup indexer)', words)
+        self.assertIn('drunkenslug (backup)', words)
+        self.assertIn('ninjacentral 1,997 of 2,000 449 of 450 all of it at 10:00 PM, every day', words)  # its 04:00 UTC reset
         self.assertIn('(182 searches and 36 downloads of a backup indexer)', words)
 
     def test_limits_that_cannot_be_read_are_said_in_one_sentence(self):

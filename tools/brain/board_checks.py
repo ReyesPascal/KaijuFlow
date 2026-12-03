@@ -12,7 +12,7 @@ import time
 import allowance
 import brainrun
 import checkkinds
-from board_words import clock, duration, e as _e, iso as _iso, since as _since, until as _until, when
+from board_words import clock, duration, e as _e, iso as _iso, since as _since, when
 from common import DEFAULT_TEST_DIR
 
 RUNS = os.path.expanduser('~/kaijuflow-notes/brain-runs')
@@ -191,149 +191,140 @@ CHECK_STEPS = {'preflight': 'the preflight: the setup check before anything is d
                'image build': f"building the {brainrun.IMAGE} image (the preflight's --rebuild-image)"}
 
 
-# a check's ending (#501): passed a gold coin, failed a red ✕, any other end without a verdict didn't finish, a magenta ⚠
-# (a check the owner stopped on purpose is not shown at all, read_check)
+# a check's ending (#501): passed the gold coin, failed the red ✕, any other end without a verdict didn't finish, the
+# magenta ⚠ (a check the owner stopped on purpose is not shown at all, read_check); the icons are the main quest's
 ENDINGS = {'pass': ('coin', 'passed'), 'FAIL': ('cross', 'failed')}
-ICONS = {'coin': '★', 'cross': '✕', 'broke': '⚠'}
 CUT_OFF = 'Its command is gone and it wrote no ending: no report, no verdict (killed, or the machine stopped).'
+SHOWN_LINES = 5  # a running check's newest result lines shown (its finished titles); an ended check shows none (#512)
 
 
 def _icon(kind):
-    return f'<span class="ico {kind}" aria-hidden="true">{ICONS[kind]}</span>'
+    import board_quest_page as bqp  # here: the drawing's icons, one set for the whole board
+    import board_snapshot as bs
+    svg = {'coin': bqp.icon(bs.DONE, 'sm'), 'cross': bqp.icon(bs.STUCK, 'sm'), 'play': bqp.icon(bs.WORKING, 'sm'),
+           'broke': '<svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" '
+                    'fill="var(--you)"/><path d="M12 7v6" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>'
+                    '<circle cx="12" cy="16.8" r="1.6" fill="#ffffff"/></svg>'}[kind]
+    return f'<span class="ico {kind}" aria-hidden="true">{svg}</span>'
+
+
+def _n(x):
+    return f'{x:,}'
 
 
 def _check_html(m):
-    """The check running now, or the one that ended lately (#496), from read_check."""
+    """The check running now, or the one that ended lately (#496), from read_check, as the prototype's check box."""
     c = m.get('check')
     if not c:
         return ''
     name = checkkinds.NAMES.get(c['kind'], c['kind'] or 'A check')
-    lines = ''.join(f'<li>{_e(ln)}</li>' for ln in c['lines'])
-    lines = (f'<p class="hint">What it printed, newest first (its clock is UTC):</p><ol class="lines">{lines}</ol>'
-             if lines else '')
-    folder = f'<span class="hint">Folder {_e(c["folder"])}</span>' if c.get('folder') else ''
     if c['state'] == 'ended':
         took = ''
         if when(c.get('started')) and when(c.get('ended_at')):
             took = f' after {duration((when(c["ended_at"]) - when(c["started"])).total_seconds())}'
         icon, said = ENDINGS.get(c['result'], ('broke', "didn't finish"))
-        return (f'<div class="check" data-state="ended" data-result="{_e(c["result"])}" data-end="{icon}"><h3>{_icon(icon)}'
-                f'{_e(name)} {said}</h3><p class="why">{_e(c["ended"])}</p><span class="hint">At {_e(clock(c["ended_at"]))}'
-                f'{_e(took)}, exit {_e(c["exit"])}; its report is in its folder.</span>{folder}{lines}</div>')
+        return (f'<div class="check" data-state="ended" data-result="{_e(c["result"])}" data-end="{icon}">'
+                f'<b>{_icon(icon)}{_e(name)} {said}</b><div class="why">{_e(c["ended"])}</div>'
+                f'<div class="muted">At {_e(clock(c["ended_at"]))}{_e(took)}, exit {_e(c["exit"])}; its report is in its '
+                'folder.</div></div>')
     planned, done = c.get('planned'), c.get('done') or 0
     if c['state'] == 'starting':
-        head, why = f'{_e(name)} <small>starting</small>', ''
-        far = ''
-        step = f'<p class="step-now"><b>Now:</b> {_e(CHECK_STEPS.get(c["step"], c["step"]))}</p>'
+        return (f'<div class="check" data-state="starting"><b>{_e(name)} starting</b>'
+                f'<div class="playing">{_icon("play")} <span class="muted">Now:</span> '
+                f'{_e(CHECK_STEPS.get(c["step"], c["step"]))}</div></div>')
+    if c['state'] == 'running':
+        head = f'<b>{_e(name)} playing</b>'
     else:
-        head = f'{_e(name)} <small>running</small>' if c['state'] == 'running' else f'{_icon("broke")}{_e(name)} didn\'t finish'
-        why = '' if c['state'] == 'running' else f'<p class="why">{_e(CUT_OFF)}</p>'
-        drawn, titles = c.get('titles_drawn'), c.get('titles_done') or 0
-        if drawn:  # titles done out of those drawn (#496), the plays beside (a next episode, a play stopped early)
-            said, pct = f'{titles} of {drawn} titles done', round(100 * titles / drawn)
-            said_more = f'{said} · {done} of {planned} plays' if planned else said
-        else:  # a check from before its progress file counted titles
-            said = said_more = f'{done} of {planned} plays done'
-            pct = round(100 * done / planned) if planned else 0
-        far = (f'<div class="meter" role="img" aria-label="{_e(said)}"><i style="width:{pct}%"></i></div>'
-               f'<span class="hint">{_e(said_more)}</span>' if drawn or planned else
-               '<span class="hint">Its titles are not drawn yet.</span>')
-        at = f' <span class="hint">for {_since(c["step_at"], m["taken"])}</span>' if c.get('step_at') and c['state'] == 'running' else ''
-        what = ' · '.join(_e(x) for x in (c.get('step'), c.get('title')) if x)
-        step = f'<p class="step-now"><b>{"Now" if c["state"] == "running" else "Last step"}:</b> {what or "starting"}{at}</p>'
-    since = (f'<span class="hint">Running for {_since(c["started"], m["taken"])}, since {_e(clock(c["started"]))}</span>'
+        head = f'<b>{_icon("broke")}{_e(name)} didn\'t finish</b><div class="why">{_e(CUT_OFF)}</div>'
+    drawn, titles = c.get('titles_drawn'), c.get('titles_done') or 0
+    if drawn:  # titles done out of those drawn (#496), the plays beside (a next episode, a play stopped early)
+        said, pct = f'<b>{titles} of {drawn}</b> titles done', round(100 * titles / drawn)
+        said += f' · {done} of {planned} plays' if planned else ''
+    elif planned:  # a check from before its progress file counted titles
+        said, pct = f'<b>{done} of {planned}</b> plays done', round(100 * done / planned)
+    else:
+        said, pct = 'Its titles are not drawn yet.', None
+    far = f'<div>{said}</div>' + (f'<div class="meter"><i style="width:{pct}%"></i></div>' if pct is not None else '')
+    at = f' <span class="muted">for {_since(c["step_at"], m["taken"])}</span>' if c.get('step_at') and c['state'] == 'running' else ''
+    playing = (f'<div class="playing">{_icon("play")} {_e(c.get("title") or "")} <span class="muted">{_e(c.get("step") or "")}'
+               f'</span>{at}</div>') if c.get('title') or c.get('step') else ''
+    results = ''.join(f'<li>{_e(LINE.sub(lambda x: x.group(6), ln))}</li>' for ln in (c.get('lines') or [])[:SHOWN_LINES])
+    since = (f'<div class="muted">Running for {_since(c["started"], m["taken"])}, since {_e(clock(c["started"]))}</div>'
              if c.get('started') and c['state'] != 'cut off' else '')
-    return (f'<div class="check" data-state="{_e(c["state"])}"><h3>{head}</h3>{why}{since}{folder}{far}{step}{lines}</div>')
+    return (f'<div class="check" data-state="{_e(c["state"])}">{head}{playing}{far}'
+            + (f'<ol class="results">{results}</ol>' if results else '') + since + '</div>')
 
 
-def _frees_html(frees, taken):
-    """When a rolling allowance frees up: as its oldest counted search and download turn 24 hours old (#496)."""
-    if not frees:
-        return ''
-    if not any(frees.values()):
-        return '; nothing counted in them'
-    said, none = [], []
-    for kind in allowance.KINDS:
-        if frees[kind]:
-            said.append(f'the oldest counted {kind}{" frees up" if not said else ""} in {_until(frees[kind], taken)} '
-                        f'at {_e(clock(frees[kind]))}')
-        else:
-            none.append(f'no {kind} counted')
-    return '; ' + ', '.join(said) + ''.join(f'; {n}' for n in none)
-
-
-def _left_after(n):
-    return f'<b class="short">{-n} short</b>' if n < 0 else str(n)
+def _frees_words(r):
+    """When an indexer's allowance frees up, in the prototype's words: a rolling one "from 7:54 AM, bit by bit (the
+    last 24 hours count)", as its oldest counted request turns 24 hours old; one with a clock reset, all of it then."""
+    frees = r.get('frees')
+    if frees is None:
+        last = re.search(r'last at (\S+)', r['reset'])
+        nxt = when(last.group(1)) + datetime.timedelta(hours=24) if last and when(last.group(1)) else None
+        return f'all of it at {clock(nxt.isoformat())}, every day' if nxt else r['reset']
+    first = min((t for t in frees.values() if t), default=None)
+    return f'from {clock(first)}, bit by bit (the last 24 hours count)' if first else 'nothing counted: all of it is free'
 
 
 def _card_html(n, backup):
-    """A quick or a full check's card (#501, #508): whether it fits now (the preflight's sentences when not), what it may
-    use of each indexer and what would be left of each after it."""
+    """A quick or a full check's card (the prototype's .fit; #508: what it may use of each indexer and what would be
+    left of each after it)."""
     name = checkkinds.NAMES[n['kind']]
-    need = (f"At most {n['search']} searches of each indexer and {n['download']} downloads between them"
+    need = (f"It may use {_n(n['search'])} searches of each indexer and {_n(n['download'])} downloads"
             + (f" ({n['backup']['search']} searches and {n['backup']['download']} downloads of a backup indexer)" if backup else '')
             + '.')
-    fits = ('<p class="fits">✓ Fits now</p>' if n['fits'] else
-            '<p class="fits">✕ Does not fit now</p>' + ''.join(f'<p class="why">{_e(w)}</p>' for w in n['why']))
-    rows = []
-    for u in n.get('use') or []:
-        who = _e(u['name']) + (' <span class="hint">(a backup indexer)</span>' if u['backup'] else '')
-        for i, kind in enumerate(allowance.KINDS):
-            c = u[kind]
-            up_to = 'up to ' if kind == 'download' and not u['backup'] else ''
-            rows.append('<tr>' + (f'<th rowspan="2">{who}</th>' if i == 0 else '') + f'<td>{allowance.KIND_NAMES[kind]}</td>'
-                        f'<td class="n">may use {up_to}{c["use"]}</td><td class="n">left after {_left_after(c["after"])}</td></tr>')
-    table = f'<table class="use"><tbody>{"".join(rows)}</tbody></table>' if rows else ''
-    return (f'<div class="card" data-card="{_e(n["kind"])}" data-fits="{"yes" if n["fits"] else "no"}"><h4>{_e(name)}</h4>'
-            f'{fits}<p class="hint">{_e(need)}</p>{table}</div>')
+    fits = ('<div class="y">✓ Fits now</div>' if n['fits'] else
+            '<div class="y no">✕ Does not fit now</div>' + ''.join(f'<div class="why">{_e(w)}</div>' for w in n['why']))
+    rows = ''.join(
+        f'<tr><td>{_e(u["name"])}{" <span class=muted>(backup)</span>" if u["backup"] else ""}</td>'
+        + ''.join(f'<td class="n">{"up to " if k == "download" and not u["backup"] else ""}{_n(u[k]["use"])} → '
+                  f'{_left_after(u[k]["after"])}</td>' for k in allowance.KINDS) + '</tr>'
+        for u in n.get('use') or [])
+    table = ('<table class="after"><tr><th>May use → left after</th><th>Searches</th><th>Downloads</th></tr>' + rows
+             + '</table>' if rows else '')
+    return (f'<div class="fit" data-card="{_e(n["kind"])}" data-fits="{"yes" if n["fits"] else "no"}">'
+            f'<div class="h">{_e(name)}</div>{fits}<div class="muted need">{_e(need)}</div>{table}</div>')
+
+
+def _left_after(n):
+    return f'<b class="short">{_n(-n)} short</b>' if n < 0 else f'{_n(n)} left'
 
 
 def _allowance_html(m):
-    """Each switched-on indexer's searches and downloads, and whether a quick and a full check fit (#496)."""
+    """The indexer allowance table and the quick and full check cards (the prototype's `checks`), no lede (#512)."""
     a = m.get('allowance')
-    head = '<div id="allowance"><h3>Indexer allowance</h3>'
     if not a:
-        return head + '<p class="quiet">The allowance could not be read yet.</p></div>'
+        return '<p class="muted">The allowance could not be read yet.</p>'
     if a['problem']:
-        return head + f'<p class="errors">{_e(a["problem"])}</p></div>'
-    rows = []
-    for r in a['rows']:
-        name = _e(r['name']) + (' <span class="hint">(a backup indexer)</span>' if r['backup'] else '')
-        left = ''.join(f'<td class="n"{" data-low" if r[k]["limit"] and r[k]["left"] < r[k]["limit"] / 10 else ""}>'
-                       f'{r[k]["left"]} of {r[k]["limit"]}</td>' for k in allowance.KINDS)
-        reset = r['reset'][:1].upper() + r['reset'][1:]
-        rows.append(f'<tr><th>{name}</th>{left}<td class="frees">{_e(reset)}{_frees_html(r.get("frees"), m.get("taken"))}</td></tr>')
-    table = ('<table class="allow"><thead><tr><th>Indexer</th><th>Searches left</th><th>Downloads left</th><th>Frees up</th></tr>'
-             f'</thead><tbody>{"".join(rows)}</tbody></table>' if rows else '<p class="quiet">No switched-on indexer has limits.</p>')
+        return f'<p class="errors">{_e(a["problem"])}</p>'
+    rows = ''.join(
+        f'<tr><td><b>{_e(r["name"])}</b>{" <span class=muted>(backup)</span>" if r["backup"] else ""}</td>'
+        + ''.join(f'<td class="n">{_n(r[k]["left"])} of {_n(r[k]["limit"])}</td>' for k in allowance.KINDS)
+        + f'<td class="muted">{_e(_frees_words(r))}</td></tr>' for r in a['rows'])
+    table = ('<table class="allow"><tr><th>Indexer</th><th>Searches left</th><th>Downloads left</th><th>Frees up</th></tr>'
+             f'{rows}</table>' if rows else '<p class="muted">No switched-on indexer has limits.</p>')
     cards = ''.join(_card_html(n, any(r['backup'] for r in a['rows'])) for n in a['needs'])
-    which = ('The indexers switched on in KaijuFlow\'s test copy' if a['switched'] else
-             "KaijuFlow's test copy could not be read, so every indexer of the key file")
-    return (head + f'<p class="lede">{which}: what each has left now, as <code>brainrun.py usage</code> '
-            'counts it (read from files, spending no request), and whether a check fits, as the preflight judges it.</p>'
-            + table + f'<div class="cards">{cards}</div><p class="hint">{_e(allowance.CAVEAT)}</p></div>')
+    return f'<div id="allowance">{table}<div class="fitcards">{cards}</div></div>'
 
 
+# page.html's checks styles, as they are
 CSS = '''
-.check{margin:0 0 22px;padding:14px 16px;background:var(--panel);border-radius:12px;border-left:4px solid var(--blue)}
-.check[data-end=coin]{border-left-color:var(--gold)}.check[data-end=cross]{border-left-color:var(--red)}
-.check[data-end=broke],.check[data-state="cut off"]{border-left-color:var(--magenta);background:var(--magenta-bg)}
-.ico{display:inline-grid;place-items:center;width:1.4em;height:1.4em;margin-right:.35em;border-radius:50%;font-size:.9em;vertical-align:-.1em}
-.ico.coin{color:#fff;background:var(--gold)}.ico.cross{color:var(--red);font-weight:900}
-.ico.broke{color:var(--magenta);font-weight:900}.check .why{margin:4px 0}
-.check h3{margin-bottom:4px}.meter{height:10px;background:var(--rule);border-radius:99px;overflow:hidden;margin:10px 0 2px;max-width:520px}
-.meter i{display:block;height:100%;background:var(--blue)}.step-now{margin:10px 0 6px}
-.lines{list-style:none;padding:0;margin:8px 0 0;max-height:22em;overflow-y:auto;font:15px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
-.lines li{border-bottom:1px solid var(--rule);padding:2px 0;overflow-wrap:anywhere}
-.allow{border-collapse:collapse;width:100%;max-width:900px;font-variant-numeric:tabular-nums}
-.allow th,.allow td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
-.allow td.n{text-align:right}.allow thead th{color:var(--muted)}.allow th .hint{font-weight:400}
-.allow td[data-low]{color:var(--red);font-weight:700}.allow td.frees{color:var(--muted)}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin:16px 0 6px}
-.card{border:2px solid var(--rule);border-radius:12px;padding:12px 16px}.card h4{font-size:20px;margin:0}
-.card .fits{font-weight:700;margin:2px 0}.card[data-fits=no] .fits{color:var(--red)}.card .why{margin:4px 0}
-.use{border-collapse:collapse;width:100%;margin-top:8px;font-variant-numeric:tabular-nums}
-.use th,.use td{text-align:left;padding:3px 8px 3px 0;border-bottom:1px solid var(--rule);vertical-align:top}
-.use td.n{text-align:right}.use .short{color:var(--red)}
+.check{border:2px solid var(--blue);border-radius:12px;padding:14px 16px;margin-bottom:18px}
+.check[data-end=coin]{border-color:#d9a62a}.check[data-end=cross]{border-color:var(--red)}
+.check[data-end=broke],.check[data-state="cut off"]{border-color:var(--you);background:var(--you-bg)}
+.check .playing{font-size:20px;font-weight:700;margin:6px 0}.check .playing .muted{font-weight:400}
+.check .why{margin:4px 0}
+.ico{display:inline-grid;vertical-align:-4px;margin-right:6px}.ico.broke{color:var(--magenta)}.ico.cross{color:var(--red)}
+.results{margin:6px 0 0;padding-left:0;list-style:none;font-size:15px;color:var(--muted)}
+.meter{height:12px;border-radius:6px;background:var(--panel);overflow:hidden;max-width:360px;margin:4px 0}
+.meter i{display:block;height:100%;background:var(--blue)}
+.fitcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:16px}
+.fit{border:2px solid var(--rule);border-radius:12px;padding:12px 16px}
+.fit .h{font-size:20px;font-weight:800}
+.fit .y{font-size:18px;font-weight:700;margin-top:2px}.fit .y.no{color:var(--red)}
+.fit .need,.fit .why{font-size:16px}.fit .why{color:var(--muted)}
+.after{font-size:15px;margin-top:8px}.after th,.after td{padding:3px 10px 3px 0}.after .short{color:var(--red)}
 '''
 
 
@@ -358,5 +349,5 @@ def gather(ctx):
 
 def section(snap):
     """Checks: the check running now (or ended lately) and the allowance with the quick and full check cards."""
-    return ('<section id="checks" class="sec"><h2>Checks</h2>' + _check_html(snap) + _allowance_html(snap)
+    return ('<section id="checks"><h2>Checks</h2>' + _check_html(snap) + _allowance_html(snap)
             + '</section><!--checks-->')

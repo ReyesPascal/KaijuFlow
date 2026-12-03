@@ -183,6 +183,23 @@ class ActivityFromRecords(unittest.TestCase):
         self.assertNotIn('other-1', html)
         self.assertNotIn('an old review', html)
 
+    def test_an_idle_session_not_building_is_left_out_of_the_table(self):
+        # #512, item 8: notes-tidy is idle and has no record (no report: not building); it stays in the snapshot,
+        # where the main quest reads which session sits on a step, but not in Agent activity
+        snap = dict(ba.gather(Ctx(self.listing, self.notes, [self.main, self.wt], last=self.lead)), taken='2026-12-03T02:14:00Z')
+        self.assertIn('notes-tidy', [a['name'] for a in snap['agents']])
+        self.assertNotIn('notes-tidy', ba.section(snap))
+        idle_builder = dict(snap['agents'][0], status='idle')  # has a report: building, between steps
+        self.assertIn('build-812', ba.section(dict(snap, agents=[idle_builder])))
+
+    def test_the_table_has_each_agents_icon_and_status_colour(self):
+        snap = dict(ba.gather(Ctx(self.listing, self.notes, [self.main, self.wt], last=self.lead)), taken='2026-12-03T02:14:00Z')
+        html = ba.section(snap)
+        self.assertIn('<td class="st-working">working</td>', html)
+        self.assertIn('<td class="st-you">asking you</td>', html)
+        self.assertIn('<td class="st-done">finished</td>', html)
+        self.assertIn('<span class="seat sm"><svg class="ic sm"', html)
+
     def test_worktrees_from_git_porcelain(self):
         listing = 'worktree /code/lantern\nHEAD 1\nbranch refs/heads/main\n\nworktree /code/wt-812\nHEAD 2\ndetached\n\n'
         self.assertEqual(ba.worktrees_from(listing), ['/code/lantern', '/code/wt-812'])
