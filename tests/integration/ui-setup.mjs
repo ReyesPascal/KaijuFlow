@@ -89,6 +89,7 @@ try {
     assert.deepEqual(setupState, {
       passed: { login: true, provider: false, tmdb: false, indexer: false, tvdb: false },
       needed: ['provider', 'tmdb', 'indexer'], installUnlocked: false, finished: false, next: '/setup/connect',
+      desktopSleepsWhenPluggedIn: false, // no Installer's helper's file here (#569)
     });
     assert.equal((await fetch(base + '/api/setup/state')).status, 401, 'the state needs the login');
   });
