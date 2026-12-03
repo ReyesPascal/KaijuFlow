@@ -20,6 +20,7 @@ import { evictReadyByVideoPath, markVideoPathBroken } from '../play/streamCache.
 import { incrementRedirectCounterOnUrl } from '../play/redirectHelpers.js';
 import { resolveBaseUrl } from '../utils/urlHelpers.js';
 import { userAgent } from '../userAgent.js';
+import { tuningEnv } from '../config/tuning.js';
 
 interface PlayDeps {
   config: Config;
@@ -95,7 +96,9 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
   // On mid-stream upstream drops, transparently reconnects from the last byte sent
   // using Range requests — the player never sees the interruption.
   const MAX_PROXY_RETRIES = 3;
-  const UPSTREAM_MAX_RECONNECTS = Number(process.env.PLAY_STREAM_MAX_RECONNECTS || process.env.STREAM_MAX_RECONNECTS) || 30;
+  // The reconnect limit (30): a tuning number (#556), STREAM_MAX_RECONNECTS its older name, set with the dev switch on.
+  const upstreamMaxReconnects = (): number =>
+    Number(tuningEnv('PLAY_STREAM_MAX_RECONNECTS') ?? tuningEnv('STREAM_MAX_RECONNECTS')) || 30;
   const RECONNECT_BASE_DELAY_MS = 50;
   const RECONNECT_MAX_DELAY_MS = 8000;
   const MAX_CONCURRENT_PER_FILE = 6;
@@ -470,7 +473,8 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
       }
 
       // Upstream failed while client is still alive — reconnect loop
-      for (let rc = 1; rc <= UPSTREAM_MAX_RECONNECTS; rc++) {
+      const maxReconnects = upstreamMaxReconnects();
+      for (let rc = 1; rc <= maxReconnects; rc++) {
         const resumeByte = streamRangeStart + bytesSent;
         const delay = Math.min(RECONNECT_BASE_DELAY_MS * 2 ** Math.min(rc - 1, 3), RECONNECT_MAX_DELAY_MS);
 
@@ -537,7 +541,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
         }
       }
 
-      console.error(`  \u26D4 Exhausted ${UPSTREAM_MAX_RECONNECTS} reconnect attempts for ${safePath}`);
+      console.error(`  \u26D4 Exhausted ${maxReconnects} reconnect attempts for ${safePath}`);
       if (!res.writableFinished) res.end();
     } catch (err: any) {
       if (err instanceof WebDav404Error) throw err;

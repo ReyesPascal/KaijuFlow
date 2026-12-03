@@ -15,8 +15,9 @@ let nextImdb = 1000001;
 
 /**
  * Offer movie Sources for a new title, in list order (same quality, sizes going down, so KaijuFlow's sort keeps
- * this order). Each spec: { tag, file? (its video file's name, a healthy one's), kind: 'healthy' | 'dead' | 'gone' | 'rejected' | 'never-ready' | 'first-byte-400' | 'scrambled-rar4' | 'disc-image' }
- * ('gone': the indexer answers 404 to every grab of it; 'first-byte-400': AltMount answers 400 to its first byte).
+ * this order). Each spec: { tag, file? (its video file's name, a healthy one's), kind: 'healthy' | 'dead' | 'gone' | 'rejected' | 'never-ready' | 'first-byte-400' | 'mid-stream-drops' | 'scrambled-rar4' | 'disc-image' }
+ * ('gone': the indexer answers 404 to every grab of it; 'first-byte-400': AltMount answers 400 to its first byte;
+ * 'mid-stream-drops': its stream breaks halfway through each of its first `drops` reads).
  * Returns { id, sources: [{ tag, title, media }] }.
  */
 function offerMovie({ backend, indexer }, specs) {
@@ -31,6 +32,7 @@ function offerMovie({ backend, indexer }, specs) {
       : kind === 'rejected' ? backend.addRejected(spec.tag, title)
       : kind === 'never-ready' ? backend.addNeverReady(spec.tag, title)
       : kind === 'first-byte-400' ? backend.addFirstByteFault(spec.tag, title, media, 'bad-request')
+      : kind === 'mid-stream-drops' ? backend.addMidStreamDrops(spec.tag, title, media, spec.drops)
       : backend.addRefused(spec.tag, title, kind);
     return { tag: spec.tag, title, media, link, size: (20 - i) * GB };
   });
@@ -210,13 +212,22 @@ async function withEnv(vars, fn) {
   try { return await fn(); } finally { set(saved); }
 }
 
-/** Run fn with these play settings on top of the suite's (the owner's tuning through its env), then put
- *  the suite's back. */
+/** Run fn with these tuning numbers set through their env and the dev switch on, as a test copy has it (they work only
+ *  with it on, #556), then put the suite's back. */
+async function withTuning(w, vars, fn) {
+  if (Object.keys(vars).length === 0) return fn();
+  const savedDev = w.configData.devDiagnostics;
+  w.configData.devDiagnostics = true;
+  try { return await withEnv(vars, fn); } finally { w.configData.devDiagnostics = savedDev; }
+}
+
+/** Run fn with these play settings on top of the suite's (the owner's tuning through its env, with the dev switch on),
+ *  then put the suite's back. */
 async function withSettings(w, patch, fn) {
   const env = {}, saved = w.configData.play, rest = {};
   for (const [k, v] of Object.entries(patch)) { if (TUNING_ENV[k]) env[TUNING_ENV[k]] = v; else rest[k] = v; }
   w.configData.play = { ...saved, ...rest };
-  try { return await withEnv(env, fn); } finally { w.configData.play = saved; }
+  try { return await withTuning(w, env, fn); } finally { w.configData.play = saved; }
 }
 
 /** Per Source tag, when the fake news server was first asked for one of its articles and when it last answered. */
@@ -2525,7 +2536,7 @@ export const scrambledSetScenarios = [
       const saved = w.configData.healthChecks;
       w.configData.healthChecks = { ...saved, maxTotalConnections: 3 };
       try {
-        const { result: r, lines } = await withEnv({ PLAY_CANDIDATE_COUNT: 5 }, () => withLogs(async lines => {
+        const { result: r, lines } = await withTuning(w, { PLAY_CANDIDATE_COUNT: 5 }, () => withLogs(async lines => {
           const played = await play((await w.list('movie', top.id))[0].url);
           w.news.slow('pans-slot-below', 0);
           await playEntryDone(lines, top.id);
@@ -2777,9 +2788,10 @@ function assertWithinExoPlayerBudget(r) {
   assert.ok(r.at >= 7000 && r.at < 10500, `it answered after ${r.at} ms, within the 8 s ExoPlayer budget`);
 }
 
-/** Run fn with AltMount's prepare timeout (seconds) set through its env (env only since #332), then put the suite's back. */
+/** Run fn with AltMount's prepare timeout (seconds) set through its env (a tuning number, #332, #556), then put the
+ *  suite's back. */
 async function withPrepareTimeout(w, sec, fn) {
-  return withEnv({ ALTMOUNT_PREPARE_TIMEOUT: sec }, fn);
+  return withTuning(w, { ALTMOUNT_PREPARE_TIMEOUT: sec }, fn);
 }
 
 /** One request of a play, its redirect not followed: { status, location, at } (at: ms it took). */
@@ -2905,6 +2917,170 @@ function assertWalkStoppedAt30(w, lines, prefix, tags) {
   assert.deepEqual([...grabbed].sort(), tags.slice(0, 30).sort(), 'the top 30 of the list');
   const said = lines.filter(l => /Walk stopped: 30 grabs/.test(l));
   assert.equal(said.length, 1, `one log line says the Walk stopped (${said.length})`);
+}
+
+/** The prepare wait the Play entry last gave AltMount, in seconds as AltMount was sent it (its upload's `timeout`: the
+ *  smaller of the prepare cap and the wait time left). */
+const lastPrepareWait = w => w.backend.submitFields.at(-1)?.timeout;
+
+/** Play a new film's Play entry (one healthy Source tagged `tag`) and return the prepare wait AltMount was sent. */
+async function filmPrepareWait(w, tag) {
+  const { id, sources } = offerMovie(w, [{ tag }]);
+  const r = await play((await w.list('movie', id))[0].url);
+  assertBytes(r.body, sources[0].media, 'The Play entry plays the film');
+  return lastPrepareWait(w);
+}
+
+/** Play a new show's S01E02 through the Play entry (one single-episode Source) and return the prepare wait. */
+async function episodePrepareWait(w, tag) {
+  const { id, sources } = offerEpisode(w, [{ tag }]);
+  const r = await play((await w.list('series', id))[0].url);
+  assertBytes(r.body, sources[0].media, 'The Play entry plays the episode');
+  return lastPrepareWait(w);
+}
+
+/** Play a new show's S01E02 through the Play entry from a season pack, found as a season pack (by the show's Cinemeta
+ *  name and season: `<name> S01`), and return the prepare wait. `word` names the show. */
+async function seasonPackPrepareWait(w, tag, word) {
+  const show = `tt${nextImdb++}`, name = `KaijuFlow Tune ${word}`;
+  w.cinemeta.addShow(show, { name, year: '2026', episodes: [1, 2, 3].map(episode => ({ season: 1, episode })) });
+  const episodes = [1, 2, 3].map(episode => ({ season: 1, episode, media: mediaFor(`${tag}-e${episode}`) }));
+  const title = `KaijuFlow.Tune.${word}.S01.2160p.WEB-DL.H265-GRP`;
+  w.indexer.offerByName(`${name} S01`, [{ title, link: w.backend.addSeries(tag, title, episodes), size: 30 * GB }]);
+  const r = await play((await w.list('series', `${show}:1:2`))[0].url);
+  assertBytes(r.body, episodes[1].media, 'The Play entry plays the episode from the season pack');
+  return lastPrepareWait(w);
+}
+
+/**
+ * The owner's tuning numbers follow the dev switch (#556, spec #554, ADR 0018), one scenario per number, each through
+ * the code that uses it, in its own suite (dev-switch-tuning.mjs). The world's dev switch is off, as in a Version; with
+ * it off a number set by env gives its default, and with it on (withTuning, as a test copy has it) it works as before.
+ * The Sources checked at once and the startup line are proved there too, on KaijuFlow started as a check starts it.
+ */
+export const tuningScenarios = [
+  {
+    id: 'the-film-prepare-wait-follows-the-dev-switch',
+    async run(w) {
+      const off = await withEnv({ PLAY_MOVIES_TIMEOUT: 7 }, () => filmPrepareWait(w, 'tune-film-off'));
+      assert.equal(off, '30', 'switch off: the film wait is its default, 30 s');
+      const on = await withTuning(w, { PLAY_MOVIES_TIMEOUT: 7 }, () => filmPrepareWait(w, 'tune-film-on'));
+      assert.equal(on, '7', 'switch on: the film wait the env sets');
+    },
+  },
+  {
+    id: 'the-episode-prepare-wait-follows-the-dev-switch',
+    async run(w) {
+      const off = await withEnv({ PLAY_TV_TIMEOUT: 7 }, () => episodePrepareWait(w, 'tune-ep-off'));
+      assert.equal(off, '15', 'switch off: the episode wait is its default, 15 s');
+      const on = await withTuning(w, { PLAY_TV_TIMEOUT: 7 }, () => episodePrepareWait(w, 'tune-ep-on'));
+      assert.equal(on, '7', 'switch on: the episode wait the env sets');
+    },
+  },
+  {
+    id: 'the-season-pack-prepare-wait-follows-the-dev-switch',
+    async run(w) {
+      const off = await withEnv({ PLAY_SEASON_PACK_TIMEOUT: 7 }, () => seasonPackPrepareWait(w, 'tune-pack-off', 'Off'));
+      assert.equal(off, '30', 'switch off: the season pack wait is its default, 30 s');
+      const on = await withTuning(w, { PLAY_SEASON_PACK_TIMEOUT: 7 }, () => seasonPackPrepareWait(w, 'tune-pack-on', 'On'));
+      assert.equal(on, '7', 'switch on: the season pack wait the env sets');
+    },
+  },
+  {
+    // The cap is the ceiling of the film's 30 s wait: 5 s with the switch on, its default (300 s) with it off.
+    id: 'the-altmount-prepare-cap-follows-the-dev-switch',
+    async run(w) {
+      const off = await withEnv({ ALTMOUNT_PREPARE_TIMEOUT: 5 }, () => filmPrepareWait(w, 'tune-cap-off'));
+      assert.equal(off, '30', 'switch off: the cap is its default (300 s), so the film wait (30 s) applies');
+      const on = await withTuning(w, { ALTMOUNT_PREPARE_TIMEOUT: 5 }, () => filmPrepareWait(w, 'tune-cap-on'));
+      assert.equal(on, '5', 'switch on: the cap the env sets');
+    },
+  },
+  {
+    // The env override of when the Play entry begins: with the switch off the saved setting applies (the Head start by
+    // default: a list request checks the top Source before any press), whatever the env says.
+    id: 'when-the-play-entry-begins-follows-the-dev-switch-and-the-saved-setting-applies',
+    async run(w) {
+      const headStart = async tag => {
+        const { id } = offerMovie(w, [{ tag }]);
+        await w.list('movie', id);
+        await new Promise(r => setTimeout(r, 1500));
+        return checked(w, tag) > 0;
+      };
+      assert.equal(await withEnv({ PLAY_WHEN_TO_RESOLVE: 'on-tile-selection' }, () => headStart('tune-begin-off')), true,
+        'switch off: the env is ignored, the saved setting (the Head start) checks the top Source at the list');
+      assert.equal(await withTuning(w, { PLAY_WHEN_TO_RESOLVE: 'on-tile-selection' }, () => headStart('tune-begin-on')), false,
+        'switch on: the env holds the Play entry back until a press');
+      assert.equal(await withSettings(w, { whenToResolve: 'on-tile-selection' }, () =>
+        withEnv({ PLAY_WHEN_TO_RESOLVE: 'on-results' }, () => headStart('tune-begin-saved'))), false,
+      'switch off: the saved setting (no Head start) applies, not the env');
+    },
+  },
+  {
+    // The switch to the next Source (25 s by default): a clicked list entry still loading after it gets the next Source
+    // prepared beside it. Its first Source takes 4 s; the env sets the switch to 1 s. No Head start, so only the list
+    // entry prepares.
+    id: 'the-switch-to-the-next-source-follows-the-dev-switch',
+    run: w => withSettings(w, { whenToResolve: 'on-tile-selection' }, async () => {
+      const clicked = async (tag, env, wrap) => {
+        const { id, sources } = offerMovie(w, [{ tag: `${tag}-a` }, { tag: `${tag}-b` }]);
+        w.backend.slowImports(`${tag}-a`, 4000);
+        try {
+          return await wrap(env, async () => {
+            const streams = await w.list('movie', id);
+            const entry = streams.find(s => !isPlayEntry(s) && entryTitle(s) === sources[0].title);
+            const r = await play(entry.url, undefined, 20000);
+            return sources.findIndex(src => r.body.equals(src.media));
+          });
+        } finally {
+          w.backend.slowImports(`${tag}-a`, 0);
+        }
+      };
+      const env = { PLAY_FIRST_SOURCE_SWITCH_MS: 1000 };
+      assert.equal(await clicked('tune-switch-off', env, withEnv), 0, 'switch off: the 25 s switch, so the clicked Source plays after 4 s');
+      assert.equal(await clicked('tune-switch-on', env, (e, fn) => withTuning(w, e, fn)), 1, 'switch on: after 1 s the next Source is prepared, and plays first');
+    }),
+  },
+  {
+    // The reconnect limit of a play (30 by default): the Source's stream breaks three times; the env sets the limit to 1.
+    // STREAM_MAX_RECONNECTS, its older name, follows the switch the same way.
+    id: 'the-reconnect-limit-follows-the-dev-switch',
+    async run(w) {
+      const played = async (tag, env, wrap) => {
+        const { id, sources } = offerMovie(w, [{ tag, kind: 'mid-stream-drops', drops: 3 }]);
+        return wrap(env, async () => {
+          const r = await play((await w.list('movie', id))[0].url).catch(e => e);
+          return r instanceof Error ? 'broken' : r.body.equals(sources[0].media) ? 'whole' : 'broken';
+        });
+      };
+      const tuned = (e, fn) => withTuning(w, e, fn);
+      for (const [i, name] of ['PLAY_STREAM_MAX_RECONNECTS', 'STREAM_MAX_RECONNECTS'].entries()) {
+        const env = { [name]: 1 };
+        assert.equal(await played(`tune-rc-off${i}`, env, withEnv), 'whole', `switch off: ${name} is ignored, KaijuFlow reconnects past three breaks`);
+        assert.equal(await played(`tune-rc-on${i}`, env, tuned), 'broken', `switch on: ${name}=1, the play ends at the second break`);
+      }
+    },
+  },
+];
+
+/**
+ * How many Sources the Play entry checks at once (#556's seam, dev-switch-tuning.mjs): a new film's list of seven dead
+ * Sources and a healthy one, each check held 150 ms, played through the Play entry. Returns the most whose checks were
+ * under way together, as the fake news server saw them.
+ */
+export async function sourcesCheckedAtOnce(w) {
+  const tags = [...Array(7).keys()].map(i => `atonce-dead-${i + 1}`).concat(['atonce-ok-8']);
+  const { id, sources } = offerMovie(w, tags.map(tag => ({ tag, kind: tag === 'atonce-ok-8' ? 'healthy' : 'dead' })));
+  w.news.slow('atonce-', 150);
+  try {
+    const streams = await w.list('movie', id);
+    const r = await play(streams[0].url);
+    assert.equal(r.status, 200, 'The Play entry plays');
+    assertBytes(r.body, sources[7].media, 'The Play entry plays the healthy Source');
+    return mostAtOnce(checkTimes(w.news, tags));
+  } finally {
+    w.news.slow('atonce-', 0);
+  }
 }
 
 /** Run these play-time scenarios (all of playTimeScenarios unless told). Returns per-scenario results. */
