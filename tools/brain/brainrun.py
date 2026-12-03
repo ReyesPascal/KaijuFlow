@@ -526,7 +526,26 @@ def read_version_file(number, command):
     r = command(['gh', 'release', 'download', tag, '--pattern', VERSION_FILE, '--output', '-'])
     if r.returncode != 0:
         return 'gh', _first_line(r.stderr)
-    return 'ok', json.loads(r.stdout)
+    try:
+        v = json.loads(r.stdout)
+    except ValueError:
+        return 'unreadable', 'it is not JSON'
+    why = version_file_fault(v, number)
+    return ('unreadable', why) if why else ('ok', v)
+
+
+def version_file_fault(v, number):
+    """Why the Version file `v` cannot be used for Version `number`, or None."""
+    if not isinstance(v, dict):
+        return 'it is not a JSON object'
+    if v.get('version') != number:
+        return f"it names Version {v.get('version')}"
+    if not re.fullmatch(r'[0-9a-f]{40}', str(v.get('commit'))):
+        return 'its commit is not a commit id'
+    for key in ('kaijuflow', 'altmount'):
+        if not fingerprint_of(v.get(key) if isinstance(v.get(key), str) else None):
+            return f'its {key} does not name an image by its fingerprint'
+    return None
 
 
 def fingerprint_of(ref):
@@ -1251,7 +1270,21 @@ def version_problems(number, io, seen=None):
     """1. (a check on a Version, #558) The test image is Version `number`'s, judged by its fingerprint: the Version file read
     from its Release, KaijuFlow's image downloaded by its fingerprint and made the test image when it is not that already,
     and AltMount's test copy made from the AltMount the Version names. `seen` gets the Version file as 'version'."""
+    tag = version_tag(number)
     state, v = io.version_file(number)
+    if state == 'no-release':
+        return [f'GitHub has no Release of Version {number} (tag {tag}), draft or published: check the number; a '
+                "Version's draft Release is made when the owner tags it."]
+    if state == 'gh':
+        return [f"GitHub could not be asked for Version {number}'s Release (gh: {v}): check that gh is logged in "
+                '(gh auth status) and that the network is up.']
+    if state == 'no-file':
+        return [f"Version {number}'s Release ({'draft' if v else 'published'}) holds no {VERSION_FILE}, the file naming "
+                "its images by fingerprint: the publishing workflow writes it, so see that workflow's run for the tag "
+                f'{tag} on GitHub; the owner tags the number again to make its draft anew.']
+    if state == 'unreadable':
+        return [f"Version {number}'s {VERSION_FILE} cannot be used: {v}. The publishing workflow writes it, so see that "
+                f"workflow's run for the tag {tag} on GitHub; the owner tags the number again to make its draft anew."]
     if not holds_fingerprint(v['kaijuflow'], io.test_image_fingerprints()):
         io.download_image(v['kaijuflow'])
     if seen is not None:

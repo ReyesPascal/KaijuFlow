@@ -121,6 +121,47 @@ class VersionPreflightTest(unittest.TestCase):
         self.assertEqual(world.rebuilt, [])  # never built on brain
         self.assertIn(f'The test image is Version {NUMBER}', text)
 
+    def assert_refused(self, world, *fragments):
+        code, text = run_command(self.cfg, world)
+        self.assertEqual(code, 1, text)
+        for f in fragments:
+            self.assertIn(f, text)
+        self.assertNotIn('The test image is Version', text)
+        self.assertNotIn(['docker', 'tag', KF, 'kaijuflow:test'], world.commands)
+        return text
+
+    def test_a_number_with_no_release_is_refused(self):
+        world = VersionWorld(self.cfg, github=FakeGitHub({}))
+        self.assert_refused(world, f'GitHub has no Release of Version {NUMBER} (tag {TAG}), draft or published',
+                            'check the number')
+        self.assertEqual([c for c in world.commands if c[0] == 'docker'], [])
+    def test_a_release_with_no_version_file_is_refused(self):
+        for draft, said in ((True, 'draft'), (False, 'published')):
+            with self.subTest(said):
+                world = VersionWorld(self.cfg, github=FakeGitHub({TAG: {'draft': draft, 'assets': {'notes.md': 'x'}}}))
+                self.assert_refused(world, f"Version {NUMBER}'s Release ({said}) holds no kaijuflow-version.json",
+                                    'the publishing workflow')
+
+    def test_gh_that_cannot_be_asked_is_refused_with_its_own_words(self):
+        class Down(FakeGitHub):
+            def __call__(self, argv):
+                return done(1, err='error connecting to api.github.com\ncheck your internet connection\n')
+        text = self.assert_refused(VersionWorld(self.cfg, github=Down({})),
+                                   f"GitHub could not be asked for Version {NUMBER}'s Release (gh: error connecting to "
+                                   'api.github.com)', 'gh auth status')
+        self.assertNotIn('has no Release', text)
+    def test_a_version_file_that_cannot_be_used_is_refused_saying_why(self):
+        for text, why in (('{not json', 'it is not JSON'),
+                          (version_file(version='0.1.0-test.2'), 'it names Version 0.1.0-test.2'),
+                          (version_file(commit='abc'), 'its commit is not a commit id'),
+                          (version_file(kaijuflow='ghcr.io/reyespascal/kaijuflow:0.1.0'),
+                           "its kaijuflow does not name an image by its fingerprint"),
+                          (json.dumps({'version': NUMBER, 'commit': VERSION_COMMIT, 'kaijuflow': KF}),
+                           "its altmount does not name an image by its fingerprint")):
+            with self.subTest(why):
+                world = VersionWorld(self.cfg, github=FakeGitHub({TAG: {'assets': {'kaijuflow-version.json': text}}}))
+                self.assert_refused(world, f"Version {NUMBER}'s kaijuflow-version.json cannot be used: {why}")
+                self.assertEqual([c for c in world.commands if c[0] == 'docker'], [])
 
 if __name__ == '__main__':
     unittest.main()
