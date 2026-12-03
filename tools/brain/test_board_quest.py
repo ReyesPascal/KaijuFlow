@@ -188,6 +188,13 @@ class ReadTheMap(unittest.TestCase):
         self.assertEqual(find(q, 820)['state'], bs.FREE)  # a session leads: the fallback objective is not marked
         self.assertEqual(q['paths'][0]['items'][0]['number'], 801)  # the path holding the lead's ticket first
 
+    def test_a_session_idle_on_a_step_says_to_go_on_in_it(self):
+        # #512: Agent activity leaves an idle session out, so the step says where it is and what to do
+        agents = [{'name': 'full-813', 'ticket': 813, 'status': 'idle', 'report': None}]
+        q = bq.read_quest([s.MAP_NODE], s.MAP_EXTRA, agents=agents)
+        self.assertEqual((find(q, 813)['state'], find(q, 813)['what_to_do']),
+                         (bs.WORKING, 'Its session full-813 is open and idle: go on in it.'))
+
     def test_no_map_labelled_means_no_milestone(self):
         self.assertEqual(bq.read_quest([], {}), s.NO_MILESTONE)
 

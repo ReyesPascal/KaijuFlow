@@ -201,6 +201,8 @@ def read_quest(maps, extra=None, now=None, agents=()):
 
     lead = now.get('ticket') if now else None
     on_it = {a['ticket']: a['name'] for a in agents or () if a.get('ticket') and a.get('status') != 'finished'}
+    # a session idle on it and not building: Agent activity leaves it out, so the step says where to go (#512)
+    idle = {a['ticket'] for a in agents or () if a.get('ticket') and a.get('status') == 'idle' and not a.get('report')}
 
     def state(key):
         if isinstance(key, str):
@@ -224,7 +226,9 @@ def read_quest(maps, extra=None, now=None, agents=()):
         node = nodes[key]
         own = _what_to_do(node)
         if st == bs.WORKING:
-            todo = (now.get('how') or own) if key == lead else f'An agent ({on_it[key]}) is on it.'
+            todo = ((now.get('how') or own) if key == lead else
+                    f'Its session {on_it[key]} is open and idle: go on in it.' if key in idle else
+                    f'An agent ({on_it[key]}) is on it.')
         elif st == bs.HELD:
             todo = _then(own)
         else:
