@@ -303,22 +303,25 @@ class ImportStalledOnStatsTest(unittest.TestCase):
 class RarPartNamesOutOfPostingOrderTest(unittest.TestCase):
     """rar-part-names-out-of-posting-order on The Iron Giant's capture (fixtures/2026-12-03-rar-part-names/): AltMount
     stopped the PoF set at 'rardecode: bad volume number', and its NZB posts part054 52nd, before part051 to part053 (read
-    live, part054 holds volume 51). The NZB and the log changed to the edge cases the capture does not hold."""
+    live, part054 holds the 51st volume, RAR5 volume number 50). The NZB and the log changed to the edge cases the
+    capture does not hold."""
     NZB = os.path.join(IRON_GIANT, 'nzbs', POF + '.nzb')
+    KEPT = object()  # ask(): the capture's own NZB
+    POSTED = {'part054': '052', 'part051': '053', 'part052': '054', 'part053': '055'}  # as the poster posted them
 
-    def ask(self, nzb=None, drop=(), release=POF):
+    def ask(self, nzb=KEPT, drop=(), release=POF):
         ev = evidence.read(IRON_GIANT)
         ev.am_lines = [line for line in ev.am_lines if not any(d in line for d in drop)]
-        if nzb is not None:
+        if nzb is not self.KEPT:
             ev.nzb = lambda r: nzb
         return clues.run('rar-part-names-out-of-posting-order', ev, {'release': release})
 
     def nzb_in_name_order(self):
-        """The capture's NZB with each part's posting number put back in its name's place."""
+        """The capture's NZB with each moved part's posting number put back in its name's place."""
         with open(self.NZB, 'rb') as f:
             body = f.read().decode()
-        for posted, name in (('052', 'part054'), ('053', 'part051'), ('054', 'part052'), ('055', 'part053')):
-            right = {'part051': '052', 'part052': '053', 'part053': '054', 'part054': '055'}[name]
+        for name, posted in self.POSTED.items():
+            right = f'{int(name[4:]) + 1:03d}'
             body = body.replace(f'[{posted}/148] - &quot;{POF}.{name}.rar', f'[{right}/148] - &quot;{POF}.{name}.rar')
         return body.encode()
 
@@ -329,6 +332,8 @@ class RarPartNamesOutOfPostingOrderTest(unittest.TestCase):
         self.assertIn('rardecode: bad volume number', text)
         self.assertIn(f'{POF}.part054.rar posted 52nd of 148', text)
         self.assertIn('4 of the 129 .partN.rar parts', text)
+        self.assertIn(f'AltMount read 50 segments of the set before it stopped; by name, 50 parts come before the first '
+                      f'one out of place ({POF}.part051.rar)', text)
 
     def test_parts_posted_in_name_order_cannot_tell(self):
         got = self.ask(nzb=self.nzb_in_name_order())
@@ -340,10 +345,9 @@ class RarPartNamesOutOfPostingOrderTest(unittest.TestCase):
         self.assertEqual(got['answer'], 'no', got['facts'])
 
     def test_no_kept_nzb_cannot_tell(self):
-        ev = evidence.read(IRON_GIANT)
-        ev.nzb = lambda r: None
-        got = clues.run('rar-part-names-out-of-posting-order', ev, {'release': POF})
+        got = self.ask(nzb=None)
         self.assertEqual(got['answer'], "can't tell", got['facts'])
+        self.assertIn('no NZB of', '\n'.join(got['facts']))
 
     def test_a_failure_with_no_source_cannot_tell(self):
         self.assertEqual(self.ask(release=None)['answer'], "can't tell")
