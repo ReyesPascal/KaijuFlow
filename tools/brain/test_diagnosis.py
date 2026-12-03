@@ -283,18 +283,75 @@ RECIPE_NO_CAPTURE_YET = [
 ]
 
 
+def edited_copy(case, folder, steps=None, files=None):
+    """A copy of a capture with its step lines changed by `steps(list of dicts)` (in place) and each of `files`
+    ({relative path: (old text, new text)}) changed once."""
+    copy = os.path.join(tempdir(case), os.path.basename(folder))
+    shutil.copytree(folder, copy)
+    if steps:
+        path = os.path.join(copy, 'steps.jsonl')
+        with open(path) as f:
+            lines = [json.loads(line) for line in f if line.strip()]
+        steps(lines)
+        with open(path, 'w') as f:
+            f.writelines(json.dumps(line) + '\n' for line in lines)
+    for rel, (old, new) in (files or {}).items():
+        path = os.path.join(copy, rel)
+        with open(path) as f:
+            text = f.read()
+        case.assertIn(old, text)
+        with open(path, 'w') as f:
+            f.write(text.replace(old, new))
+    return copy
+
+
+def played_lines(lines):
+    return [s for s in lines if s.get('step') == 'played']
+
+
 class Dec03CasesTest(unittest.TestCase):
     """The Clues built for 2026-12-03T184203Z-full-check's Case logs (#287): the damaged post AltMount tells in two other
     ways, and the two causes of one wrong-title fingerprint, told apart."""
 
+    def dropped(self, folder, release):
+        return clues.run('altmount-dropped-damaged-file', *failure_of(folder, release))
+
     def test_a_rar_set_excluded_at_the_early_fast_fail_check_is_a_dropped_damaged_file(self):
-        got = clues.run('altmount-dropped-damaged-file', *failure_of(LION_KING, LION_4K4U))
+        got = self.dropped(LION_KING, LION_4K4U)
         self.assertEqual(got['answer'], 'yes', got['facts'])
         self.assertIn('part097.rar', got['facts'][0])
+        self.assertFalse(any('by time only' in f for f in got['facts']))  # part097.rar is in AltMount's copy of its NZB
 
     def test_a_split_7z_part_left_unsized_by_a_430_is_a_dropped_damaged_file(self):
-        got = clues.run('altmount-dropped-damaged-file', *failure_of(MONTY, MONTY_7Z))
+        got = self.dropped(MONTY, MONTY_7Z)
+        self.assertEqual(got['answer'], 'yes', got['facts'])
         self.assertIn('7z.063', got['facts'][0])
+
+    def test_a_packs_other_episodes_dropped_break_nothing(self):
+        # The Wire S04E07: AltMount dropped S0408, S0409, S0405 and S0402 of the pack; its cause is the SSEE names
+        got = self.dropped(WIRE_S0407, CTRLHD)
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn('other-episode files dropped', got['facts'][0])
+
+    def test_a_dropped_file_not_in_the_sources_nzbs_is_another_sources(self):
+        folder = edited_copy(self, LION_KING, files={f'nzbs/altmount/{LION_4K4U}.nzb': ('part097.rar', 'part997.rar')})
+        got = self.dropped(folder, LION_4K4U)
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn("1 dropped files not in its NZB, so another Source's", got['facts'][0])
+
+    def test_with_no_nzb_kept_a_dropped_file_is_tied_by_time_and_says_so(self):
+        folder = edited_copy(self, MONTY)
+        shutil.rmtree(os.path.join(folder, 'nzbs'))
+        got = self.dropped(folder, MONTY_7Z)
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertIn('tied to it by time only', got['facts'][-1])
+
+    def test_the_dropped_file_is_read_from_both_of_altmounts_lines(self):
+        quoted = 'level=WARN msg="Skipping file due to early fast-fail segment check error" file="a \\"b\\".vol01+02.par2" x=1'
+        self.assertEqual(clues._dropped_file(quoted), 'a "b".vol01+02.par2')
+        other = ('msg="Failed to parse file" error="failed to normalize segment sizes for \\"x.7z.001\\": nntp: 451 busy" '
+                 'nzb_path=/tmp/.altmount-queue/Some.Film.430.2160p.nzb')
+        self.assertIsNone(clues._dropped_file(other))
 
     def test_the_two_wrong_title_clues_split_the_two_causes(self):
         got = {(os.path.basename(folder), name): clues.run(name, *failure_of(folder, None))['answer']
@@ -312,6 +369,36 @@ class Dec03CasesTest(unittest.TestCase):
     def test_the_short_name_that_mends_fallon_is_named(self):
         got = clues.run('right-by-search-name', *failure_of(FALLON, None))
         self.assertEqual(got['facts'][-1], 'it fits by a name KaijuFlow searched by: Jimmy Fallon')
+
+    def test_a_name_kept_for_proof_only_was_not_searched_by(self):
+        # the same play, its short name a proof name: no name KaijuFlow searched by fits, so the Clue says no
+        folder = edited_copy(self, FALLON, files={'steps.jsonl': ('"ask": "short"', '"ask": "proof"')})
+        got = clues.run('right-by-search-name', *failure_of(folder, None))
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn('nor a name KaijuFlow searched by (none)', got['facts'][-1])
+
+    def test_the_first_played_line_is_judged_as_the_judge_does(self):
+        def later_other(lines):
+            lines.append(dict(played_lines(lines)[0], title='The.Tonight.Show.Starring.Jimmy.Fallon.S03E40.720p.HDTV'))
+        got = clues.run('right-by-search-name', *failure_of(edited_copy(self, FALLON, steps=later_other), None))
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertIn('Jimmy.Fallon.2016.03.14', got['facts'][0])
+
+    def test_a_sure_film_is_not_a_maybe_film(self):
+        def sure(lines):
+            for s in played_lines(lines):
+                s['flow'] = 'sure'
+        got = clues.run('played-maybe-is-the-film', *failure_of(edited_copy(self, BATTLE_DRILL, steps=sure), None))
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn('kept it as sure, not maybe', got['facts'][-1])
+
+    def test_a_maybe_the_yearless_film_rule_does_not_pass_is_not_the_film(self):
+        def episode(lines):
+            for s in played_lines(lines):
+                s['title'] = '[Shridhuu] Battle Through the Heavens S05E12 [2160p HEVC]'
+        got = clues.run('played-maybe-is-the-film', *failure_of(edited_copy(self, BATTLE_DRILL, steps=episode), None))
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn('the yearless film rule does not pass it', got['facts'][-1])
 
 
 class SameNameRefusalTest(unittest.TestCase):

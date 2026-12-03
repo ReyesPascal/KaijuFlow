@@ -198,26 +198,63 @@ def check_passed_source(evidence, failure):
 # A file AltMount drops for an article it cannot get (#287, Case logs check-miss-import-wait-f6344f68 and -799ae47c): its
 # early fast-fail segment check fails on it (then a RAR set it belongs to is excluded whole), or the 430 of its last
 # article leaves it unsized (then a split 7z is opened without it, and its header cannot be read).
-DROPPED = (re.compile(r'early fast-fail segment check error".*?\bfile=(?:"([^"]+)"|(\S+))'),
-           re.compile(r'normalize segment sizes for \\?"([^"\\]+)\\?".*?\b430\b'))
+DROPPED = (re.compile(r'early fast-fail segment check error".*?\bfile=(?:"((?:[^"\\]|\\.)*)"|(\S+))'),
+           re.compile(r'normalize segment sizes for \\?"([^"\\]+)\\?".*?nntp: 430\b'))
+EPISODE_TAGS = re.compile(r'(?i)(?<![a-z0-9])(?:s(\d{1,2})[ ._-]?e(\d{1,4})|s(\d{2})(\d{2})|(\d{1,2})x(\d{2,4}))(?![0-9])')
 
 
 def _dropped_file(line):
     for pattern in DROPPED:
         m = pattern.search(line)
         if m:
-            return next(g for g in m.groups() if g)
+            return re.sub(r'\\(.)', r'\1', next(g for g in m.groups() if g))
     return None
+
+
+def _other_episode(name, title):
+    """True when the file `name` is named as an episode, and not the drawn one (`title` an episode's draw): a pack's
+    other episodes, which AltMount may drop with nothing lost (S04E08, The Wire's S0408, 4x08)."""
+    import quickcheck  # the judge's own reading of an episode label (it imports this module)
+    m = quickcheck.EPISODE_LABEL.match(title[2]) if title and title[0] == 'series' else None
+    if not m:
+        return False
+    tags = {tuple(int(g) for g in t if g) for t in EPISODE_TAGS.findall(name)}
+    return bool(tags) and (int(m.group(2)), int(m.group(3))) not in tags
+
+
+def _source_file_names(evidence, release):
+    """The file names the Source's kept NZBs list (as the indexer posted it, and AltMount's copy of its failed import,
+    unscrambled), or None when no NZB of it is kept."""
+    try:
+        bodies = [evidence.nzb(release)]
+    except OSError:  # evidence.json names an NZB the folder no longer keeps (a capture cut without it)
+        bodies = []
+    bodies += [_read_kept(evidence, a['nzb']) for a in evidence.meta.get('altmount_nzbs') or []
+               if a.get('nzb') and os.path.basename(a.get('from') or '') == release + '.nzb']
+    bodies = [b for b in bodies if b]
+    return {name for b in bodies for name, _ in nzb_files(b)} if bodies else None
+
+
+def _read_kept(evidence, path):
+    try:
+        with open(os.path.join(evidence.folder, path), 'rb') as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 @clue('altmount-dropped-damaged-file', "Did AltMount drop a file of the Source (par2 left out) for an article it could "
       'not get: its early fast-fail segment check failed on the file, or the 430 of its last article left it unsized?')
 def altmount_dropped_damaged_file(evidence, failure):
     """The damaged post of Casebook damaged-post-past-check-sample, told by AltMount in other words than its fast-fail
-    refusal (#287): a RAR set excluded whole once one of its parts fails the early fast-fail check (The Lion King, 4K4U;
-    only a .txt was left, refused for its extension), or a split 7z opened without the part whose last article answered
-    430 (Monty Python, Pan's Labyrinth, FraMeSToR; `failed to open password-protected 7zip archive ... unexpected EOF`).
-    A par2 file AltMount cannot size breaks nothing: it is left out of the import, so it is not counted."""
+    refusal (#287): a part dropped at the early fast-fail check (The Lion King, 4K4U: its RAR set then excluded whole,
+    only a .txt left, refused for its extension; Pan's Labyrinth, FraMeSToR: .7z.070 and .7z.076, before the whole
+    import was refused), or a split 7z opened without the part whose last article answered 430 (Monty Python,
+    FraMeSToR: `failed to open password-protected 7zip archive ... unexpected EOF`). A file whose loss breaks nothing is
+    not counted: a par2 file, and for an episode a pack's other episodes (The Wire's S0408 when S04E07 was drawn).
+    The early-check line names the file only, so a file is tied to the Source by the Source's kept NZBs when there are
+    any (another Source prepared at the same moment may drop one), and by time alone, said in a fact, when there are
+    none."""
     release = failure.get('release')
     if not release:
         return CANT, ['the failure names no Source, so no AltMount import is tied to it']
@@ -226,13 +263,24 @@ def altmount_dropped_damaged_file(evidence, failure):
         return CANT, [f'{release} has no prepare step, so AltMount was not handed it']
     if not lines:
         return CANT, [f"AltMount's log has no line while {release} was prepared"]
-    dropped = [(line, _dropped_file(line)) for line in lines]
-    said = [line for line, name in dropped if name and not _par2(name)]
+    dropped = [(line, name) for line, name in ((line, _dropped_file(line)) for line in lines) if name]
+    own = _source_file_names(evidence, release)
+    title = _drawn(evidence)
+    said, harmless, foreign = [], 0, 0
+    for line, name in dropped:
+        if own is not None and name not in own:
+            foreign += 1
+        elif _par2(name) or _other_episode(name, title):
+            harmless += 1
+        else:
+            said.append(line)
     if said:
-        return YES, said[:3]
-    par2 = sum(1 for _, name in dropped if name and _par2(name))
-    return NO, [f"none of AltMount's {len(lines)} lines while {release} was prepared says it dropped a file other than "
-                'par2 for an article it could not get' + (f' ({par2} par2 files dropped, which breaks nothing)' if par2 else '')]
+        tie = [] if own is not None else [f'no NZB of {release} is kept: the dropped file is tied to it by time only']
+        return YES, said[:3] + tie
+    notes = [f'{harmless} par2 or other-episode files dropped, which breaks nothing'] if harmless else []
+    notes += [f'{foreign} dropped files not in its NZB, so another Source\'s'] if foreign else []
+    return NO, [f"none of AltMount's {len(lines)} lines while the Source was prepared names a dropped file of it whose "
+                'loss matters' + (f" ({'; '.join(notes)})" if notes else '')]
 
 
 PRESS = '/stream hit'
@@ -273,9 +321,8 @@ def log_cut_at_press(evidence, failure):
 
 
 def _played(evidence):
-    """The play's last played line, or None."""
-    played = [s for s in evidence.steps if s.get('step') == 'played']
-    return played[-1] if played else None
+    """The play's first played line, the one the judge reads (quickcheck.judge), or None."""
+    return next((s for s in evidence.steps if s.get('step') == 'played'), None)
 
 
 def _drawn(evidence):
@@ -286,13 +333,16 @@ def _drawn(evidence):
 
 def searched_names(evidence):
     """The other names of the title the play's search line says KaijuFlow searched by (`other_names`, each a name or
-    {name, from, ask}), in order, or None when no search line carries the field (a build before it)."""
+    {name, from, ask}; only `asked` and `short` ones are searched by, a `proof` one is kept for Search Flow's proof
+    only), in order, or None when no search line carries the field (a build before it)."""
     lines = [s for s in evidence.steps if s.get('step') == 'search' and 'other_names' in s]
     if not lines:
         return None
     out = []
     for s in lines:
         for n in s.get('other_names') or []:
+            if isinstance(n, dict) and n.get('ask') not in ('asked', 'short'):
+                continue
             name = n.get('name') if isinstance(n, dict) else n
             if name and name not in out:
                 out.append(name)
@@ -332,15 +382,16 @@ def right_by_search_name(evidence, failure):
                                       f"({', '.join(names) or 'none'}) fits it"]
 
 
-@clue('played-maybe-is-the-film', 'Is the played release a film KaijuFlow kept as maybe by the yearless film rule, and '
-      'does that rule (release_of) say it is the drawn film?')
+@clue('played-maybe-is-the-film', 'Is the played release a film KaijuFlow kept as maybe, and does the yearless film rule '
+      '(release_of) say it is the drawn film?')
 def played_maybe_is_the_film(evidence, failure):
     """A false wrong title of the check before #359 (Case log wrong-title-first-byte-6f7606e1, Battle Through the
     Heavens): anime groups name a film without its year and in their own words, so the strict title rule fails it, while
     Search Flow kept it as maybe by its yearless film rule (`yearlessFilmMatch`, its copy release_of here). The judge has
     passed such a play since #359. Yes when the drawn title is a film, the played line says flow maybe and release_of
     passes the release by the label's name and the names KaijuFlow searched by; no for an episode, a sure or dropped
-    flow, or a release the rule does not pass."""
+    flow, or a release the rule does not pass. Since #359 the judge makes this same pass by TMDB's names, so on a later
+    build a yes on a wrong title means only that the names KaijuFlow searched by pass it where TMDB's did not."""
     played, title = _played(evidence), _drawn(evidence)
     if played is None:
         return CANT, ['no played line: no release played to judge']
