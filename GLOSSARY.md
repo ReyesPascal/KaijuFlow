@@ -39,24 +39,33 @@ The first Version the owner installs from GitHub with the Installer and uses eve
 _Avoid_: release candidate, v1, "beta" for a test image
 
 **Milestone**:
-The destination the owner has picked for now, such as the Beta: one at a time, and the next is picked once it is reached (from #501).
+The destination the owner has picked for now, such as the Beta: one at a time, and the next is picked once it is reached.
 _Avoid_: goal, target, release (a Release is one upload of a title)
 
 **Road**:
-The work, in build order, that takes KaijuFlow from today to the current Milestone: drawn by the Wayfinder map, shown first on the status board (from #484, #501).
+The work, in build order, that takes KaijuFlow from today to the current Milestone: drawn by the Wayfinder map, shown first on the status board (from #484).
 _Avoid_: roadmap, plan, backlog
 
 **Path**:
-One line of work on the Road: steps linked by what waits on what. The Road can have several Paths, worked side by side, and each ends at the Milestone (from #501).
+One line of work on the Road: steps linked by what waits on what. The Road can have several Paths, worked side by side, and each ends at the Milestone.
 _Avoid_: track, lane
 
 **Barrier**:
-The point on a Path where the steps after it wait for one step to be done; it lifts when that step is done (from #501).
+The point on a Path where the steps after it wait for one step to be done; it lifts when that step is done.
 _Avoid_: gate, frontier
 
 **Side quest**:
-A ticket that is not on the Road, is free to start, and conflicts with nothing on the Road, picked up while the Road waits at a Barrier (from #501).
+A ticket that is not on the Road, is free to start, and conflicts with nothing on the Road, picked up while the Road waits at a Barrier.
 _Avoid_: side work, side project, filler
+
+**Main quest**:
+The Road as the status board draws it: the current Milestone, its Paths and Barriers, and the current objective.
+
+**Current objective**:
+The one step the status board puts first: the lead session's ticket, else the first step that needs the owner, else the first an agent can do.
+
+**Step**:
+One ticket, or one piece of the map not a ticket yet, on a Path.
 
 ### Finding and playing
 

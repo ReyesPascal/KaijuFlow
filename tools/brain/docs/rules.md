@@ -447,11 +447,11 @@ A session that runs `/mattpocock-skills:wayfinder` runs on Opus 5.5 at high effo
 When the owner says "note to self", what they say after it is an idea for the app's future: it becomes one GitHub issue labelled `idea`, on no map and with no triage label, its body quoting the owner's words with the date, and it is not worked on until the owner picks it up.
 
 - **Why:** "I'll be able to say note to self, and then after I say note to self, whatever I say after that goes into ideas I have for future things for the app." and, for where: "A GitHub issue each" (owner, 2026-12-02, picked over a line on map #484 and a notes file, since GitHub already holds the plans for after the Beta).
-- **Enforced by:** the status board leaves `idea` issues out of its lanes of work (`test_statusboard.py`); `frontier.py` lists only the map's sub-issues; writing the issue, by hand.
+- **Enforced by:** the status board shows only the current milestone's steps and `side-quest` and `chore` issues, so an `idea` issue is in none of its work (#501); `frontier.py` lists only the map's sub-issues; writing the issue, by hand.
 
 ### The lead session says what it is doing
 
 The session leading KaijuFlow's work writes, at every step, what it is doing, what comes next and who that waits on, and writes it when the owner pauses something, where the status board reads it.
 
 - **Why:** "when it shows what's happening now, it makes it look like nothing's happening" (owner, 2026-12-03, of the board while a session ran #274's checks: `~/kaijuflow-notes/status-board-gaps-2026-12-03.md` rows 1, 2 and 13a); and, asked whether this is a standing rule: "Yes." (owner, 2026-12-02, the status board grilling, `~/kaijuflow-notes/grill-status-board.md` round 5).
-- **Enforced by:** no tool; by hand.
+- **Enforced by:** `kf-now` (`tools/brain/kf_now.py`, #505) writes it, and the status board shows it as the current objective and in its strip; `docs/agents/resume.md` ("Say what you are doing") and the build brief have the lead run it at each step; running it, by hand.
