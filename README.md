@@ -56,7 +56,7 @@ Use fabricated credentials and synthetic fixtures for testing. The things the sc
 <details>
 <summary><strong>Installation and setup</strong></summary>
 
-Setup and deployment details remain in the original [INSTALLATION.md](INSTALLATION.md) and [SETUP.md](SETUP.md); the original release README is preserved [verbatim](docs/upstream/README.v1.4.1.md).
+A Version installs from its Release page on Linux with Docker already installed: [INSTALLATION.md](INSTALLATION.md) and [SETUP.md](SETUP.md) say how. Upstream's old install guides and auto-installers are archived in [docs/upstream/install/](docs/upstream/install/README.md); the original release README is preserved [verbatim](docs/upstream/README.v1.4.1.md).
 
 Keep provider credentials, indexer keys, private configuration, logs, and runtime data out of Git.
 
