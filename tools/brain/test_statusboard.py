@@ -311,6 +311,25 @@ vm.runInContext(script, ctx);
 """
 
 
+# the same stand-in, with elements that animate once: barrier-801 was on the page before the swap, barrier-812 is new
+ONCE_HOOK = r"""
+const vm = require('vm'), fs = require('fs');
+const {script, answers} = JSON.parse(fs.readFileSync(0, 'utf8'));
+const el = (once, cls) => { const c = new Set(cls); return {dataset: {once}, classList: {remove: x => c.delete(x)}, c}; };
+let dom = [el('barrier-801', [])];
+const fresh = [el('barrier-801', ['fresh']), el('barrier-812', ['fresh'])];
+const board = {set innerHTML(v) { dom = fresh; }};
+const pick = q => q === '[data-once]' ? dom : q === '[data-once].fresh' ? dom.filter(x => x.c.has('fresh')) : [];
+const win = {scrollX: 0, scrollY: 0, scrollTo: () => 0};
+const ctx = {window: win, scrollTo: win.scrollTo, setInterval: () => 0, Date, isNaN, String, Math, JSON, Set,
+  document: {getElementById: () => board, querySelectorAll: pick},
+  fetch: async url => { const a = answers[url]; return {ok: true, json: async () => a, text: async () => a}; }};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+win.kfNews().then(() => process.stdout.write(JSON.stringify(Object.fromEntries(dom.map(x => [x.dataset.once, [...x.c]])))));
+"""
+
+
 class InPlaceUpdate(unittest.TestCase):
     """#501, story 24: the page swaps in new contents without a reload, keeping where the owner is scrolled."""
 
@@ -329,3 +348,14 @@ class InPlaceUpdate(unittest.TestCase):
         self.assertFalse(got['reloaded'])
         self.assertEqual(got['second'], False)  # the same stamp again: nothing swapped
         self.assertEqual(got['asked'], ['/stamp', '/board', '/stamp'])
+
+    def test_a_lifted_barrier_already_shown_does_not_animate_again_after_a_swap(self):
+        """#507: a barrier lifted in the last 24 hours animates once, not again at every swap of the contents."""
+        if not shutil.which('node'):
+            self.fail('node is needed to run the page script (npm run check installs it)')
+        script = re.search(r'<script>(.*?)</script>', sb.page(s.snapshot(), stamp='old'), re.S).group(1)
+        answers = {'/stamp': {'stamp': 'new', 'taken': '8:15 PM'}, '/board': 'new'}
+        done = subprocess.run(['node', '-e', ONCE_HOOK], input=json.dumps({'script': script, 'answers': answers}),
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), {'barrier-801': [], 'barrier-812': ['fresh']})

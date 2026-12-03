@@ -4,11 +4,12 @@ paths side by side, each step with its number, full title and what to do, each b
 
 Draws the snapshot's `quest` (board_snapshot.py; samples board_samples.QUEST and FOUR_PATHS).
 """
+import datetime
 import math
 
 import board_now
 import board_snapshot as bs
-from board_words import e, say
+from board_words import e, say, when
 
 def _star(cx, cy, outer, inner):
     """A five-pointed star's path, its first point up."""
@@ -75,15 +76,53 @@ def _step(st):
             + '</div></li>')
 
 
-def _items(items):
+FRESH = datetime.timedelta(hours=24)  # a barrier lifted this recently animates once as it opens (#501, story 16)
+_STEEL, _STEEL_EDGE = '#9aa3ad', '#3d434b'
+
+
+def _chain(x0, x1, fill, edge):
+    """Chain links from x0 to x1, an oval seen flat then one seen side on, in turn."""
+    out, x, flat = [], x0, True
+    while x <= x1:
+        out.append(f'<rect x="{x - 9}" y="19" width="18" height="10" rx="5" fill="none" stroke="{fill}" stroke-width="3.4"/>'
+                   if flat else f'<rect x="{x - 2.2}" y="17.5" width="4.4" height="13" rx="2.2" fill="{fill}" '
+                   f'stroke="{edge}" stroke-width=".7"/>')
+        x, flat = x + 14, not flat
+    return ''.join(out)
+
+
+def _barrier_art(lifted):
+    """A chain across the path with a padlock in its middle; lifted: gold, the chain fallen apart, the lock open and
+    glowing (where each part ends up is the CSS's, so a fresh one can move there)."""
+    fill, edge = ('var(--gold-mid)', 'var(--gold-deep)') if lifted else (_STEEL, _STEEL_EDGE)
+    glow = ('<g class="glow"><circle cx="120" cy="30" r="21" fill="var(--gold-light)" opacity=".75"/>'
+            '<path d="M120 1v6M105 6l4 4M135 6l-4 4" stroke="var(--gold-mid)" stroke-width="2" stroke-linecap="round"/></g>'
+            if lifted else '')
+    return (f'<svg class="chain" viewBox="0 0 240 50" preserveAspectRatio="xMidYMid meet" aria-hidden="true">{glow}'
+            f'<g class="left">{_chain(10, 94, fill, edge)}</g><g class="right">{_chain(146, 230, fill, edge)}</g>'
+            f'<g class="lock"><path class="shackle" d="M112 22v-8a8 8 0 0 1 16 0v8" fill="none" stroke="{fill}" '
+            f'stroke-width="4.2" stroke-linecap="round"/>'
+            f'<rect x="106" y="20" width="28" height="24" rx="5" fill="{fill}" stroke="{edge}" stroke-width="1.4"/>'
+            f'<circle cx="120" cy="30" r="3" fill="{edge}"/><path d="M120 31l-1.8 6h3.6z" fill="{edge}"/></g></svg>')
+
+
+def _barrier(it, taken):
+    h, lifted = it['holder'], it['lifted']
+    closed, now = when(it.get('closed_at')), when(taken)
+    fresh = lifted and closed and now and datetime.timedelta(0) <= now - closed < FRESH
+    cls = 'barrier' + (' lifted' if lifted else '') + (' fresh' if fresh else '')
+    words = (f'<b>Barrier lifted</b> · #{h["number"]} {e(h["title"])} is done' if lifted
+             else f'<b>Barrier</b> · lifts when #{h["number"]} {e(h["title"])} is done')
+    return (f'<li class="{cls}" data-holder="{h["number"]}" data-once="barrier-{h["number"]}">{_barrier_art(lifted)}'
+            f'<p class="bar">{words}</p></li>')
+
+
+def _items(items, taken):
+    """A path's items as one trail, top to bottom: a barrier comes just before the steps behind it."""
     out = []
     for it in items:
         if it['kind'] == 'barrier':
-            h = it['holder']
-            words = (f'Barrier lifted · #{h["number"]} {h["title"]} is done' if it['lifted']
-                     else f'Barrier · lifts when #{h["number"]} {h["title"]} is done')
-            out.append(f'<li class="barrier"{" data-lifted" if it["lifted"] else ""}><p class="bar">{e(words)}</p>'
-                       f'<ol class="items">{_items(it["items"])}</ol></li>')
+            out.append(_barrier(it, taken) + _items(it['items'], taken))
         else:
             out.append(_step(it))
     return ''.join(out)
@@ -98,7 +137,7 @@ def section(snap):
     if not q['milestone']:
         return head + board_now.objective_html(snap) + '<p class="quiet">No milestone is set.</p>' + tail
     m = q['milestone']
-    paths = ''.join(f'<div class="path" data-path="{p["n"]}"><h3>Path {p["n"]}</h3><ol class="items">{_items(p["items"])}</ol></div>'
+    paths = ''.join(f'<div class="path" data-path="{p["n"]}"><h3>Path {p["n"]}</h3><ol class="trail">{_items(p["items"], snap["taken"])}</ol></div>'
                     for p in q['paths'])
     return (head + f'<h2 class="qname"><a href="{e(m["url"])}" target="_blank" rel="noopener">{e(m["title"])}</a></h2>'
             + board_now.objective_html(snap) + f'<div class="paths">{paths}</div>'
@@ -111,12 +150,19 @@ font-size:15px;padding:4px 16px;border-radius:4px}
 .qname{margin-top:8px}
 .paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:20px}
 @media(min-width:1000px){.paths{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.items{list-style:none;padding:0;margin:0}
-.step{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--rule)}.step p{margin:2px 0}
-.seat{flex:none;width:34px;height:34px;border-radius:50%;background:var(--bg);display:grid;place-items:center}
-.ic{display:block;width:30px;height:30px}
-.barrier{margin:10px 0;padding:8px 0 0 10px;border-left:3px solid var(--muted)}
-.barrier[data-lifted]{border-left-color:var(--gold)}.barrier .bar{font-weight:700;margin:0 0 4px}
-.barrier[data-lifted]>.bar{color:var(--gold)}
+.trail{list-style:none;padding:0;margin:0}
+.step{position:relative;display:flex;gap:10px;padding:0 0 18px}.step p{margin:2px 0}
+.barrier{position:relative;padding:0 0 18px}
+.chain{display:block;width:100%;height:50px;overflow:visible;position:relative}
+.chain .left,.chain .right,.chain .shackle{transform-box:fill-box}
+.chain .left{transform-origin:0 50%}.chain .right{transform-origin:100% 50%}.chain .shackle{transform-origin:100% 100%}
+.lifted .chain .left{transform:translate(-4px,10px) rotate(-10deg)}.lifted .chain .right{transform:translate(4px,10px) rotate(10deg)}
+.lifted .chain .shackle{transform:translateY(-5px) rotate(28deg)}
+.lifted .chain .lock{filter:drop-shadow(0 0 4px var(--gold-mid))}
+.barrier .bar{position:relative;margin:4px 0 0;background:var(--bg);font-size:16px}.lifted .bar{color:var(--gold)}
+.fresh .chain .left,.fresh .chain .right{animation:kf-fall 1.4s .6s ease-in backwards}
+.fresh .chain .shackle{animation:kf-fall .8s .6s ease-out backwards}
+.fresh .chain .glow{animation:kf-glow 1.2s 1.4s ease-out backwards}
+@keyframes kf-fall{from{transform:none}}@keyframes kf-glow{from{opacity:0}}
 .chest{margin-top:18px;font-weight:700;color:var(--gold)}
 '''

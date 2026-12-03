@@ -16,14 +16,41 @@ class Drawing(unittest.TestCase):
     def setUp(self):
         self.html = bqp.section(s.snapshot())
 
-    def test_steps_behind_a_barrier_are_drawn_inside_it(self):
-        held = re.search(r'<li class="barrier"><p class="bar">Barrier · lifts when #812 The token bucket is done</p>'
-                         r'<ol class="items">(.*?)</ol></li>', self.html, re.S)
-        self.assertIsNotNone(held)
-        self.assertIn('#813 Retry on a busy answer', text_of(held.group(1)))
-        self.assertIn('Waits on #812 The token bucket.', text_of(held.group(1)))
-        self.assertIn('<li class="barrier" data-lifted><p class="bar">Barrier lifted · #801 A cache for the lookups is done',
-                      self.html)
+    def test_steps_behind_a_barrier_come_after_it_on_the_path(self):
+        words = text_of(self.html.split('<div class="paths"')[1])
+        self.assertLess(words.index('#812 The token bucket'), words.index('Barrier · lifts when #812 The token bucket is done'))
+        self.assertLess(words.index('Barrier · lifts when #812 The token bucket is done'), words.index('#813 Retry on a busy answer'))
+        self.assertIn('Waits on #812 The token bucket.', words)
+        self.assertLess(words.index('Barrier lifted · #801 A cache for the lookups is done'), words.index('#812 The token bucket'))
+
+    def barrier(self, html, number):
+        m = re.search(rf'<li class="barrier[^"]*"[^>]*data-holder="{number}"[^>]*>(.*?)</li>', html, re.S)
+        self.assertIsNotNone(m, f'no barrier held by #{number}')
+        return m.group(0)
+
+    def test_a_barrier_is_a_steel_chain_with_a_padlock_across_the_path(self):
+        closed = self.barrier(self.html, 812)
+        self.assertIn('<svg class="chain"', closed)
+        self.assertIn('class="lock"', closed)
+        self.assertNotIn('gold', closed)  # steel until it lifts
+        self.assertNotIn('lifted', closed)
+
+    def test_a_lifted_barrier_stays_gold_its_chain_fallen_apart_and_its_lock_open(self):
+        lifted = self.barrier(self.html, 801)
+        self.assertIn('class="barrier lifted"', lifted)
+        self.assertIn('var(--gold-mid)', lifted)
+        self.assertIn('class="shackle"', lifted)
+        self.assertIn('class="glow"', lifted)
+
+    def test_the_lifted_animation_runs_only_for_a_step_closed_in_the_last_24_hours(self):
+        self.assertNotIn('fresh', self.barrier(self.html, 801))  # closed 35 hours before the facts were taken
+        quest = s.snapshot()['quest']
+        quest['paths'][0]['items'][1]['closed_at'] = '2026-12-02T03:00:00Z'  # 23 h 14 min before
+        self.assertIn('class="barrier lifted fresh"', self.barrier(bqp.section(s.snapshot(quest=quest)), 801))
+        quest['paths'][0]['items'][1]['closed_at'] = '2026-12-02T02:00:00Z'  # 24 h 14 min before
+        self.assertNotIn('fresh', self.barrier(bqp.section(s.snapshot(quest=quest)), 801))
+        for rule in re.findall(r'([^{}]*)\{[^{}]*animation:', bqp.CSS):
+            self.assertIn('.fresh', rule)  # nothing else moves
 
     def test_a_piece_not_a_ticket_yet_says_what_it_waits_on(self):
         words = text_of(self.html)

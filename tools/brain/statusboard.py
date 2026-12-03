@@ -170,12 +170,15 @@ small{font-size:.75em;color:var(--muted);font-weight:600;margin-left:.3em}
 PART_CSS = ''.join(p.CSS for p in (board_quest_page, board_now, board_asks, board_agents, board_checks, board_sources))
 
 # the page asks for news every 10 s and, when the facts changed, swaps the board's contents in place, keeping the
-# scroll (#501, story 24); window.kfNews is the hook the tests call
+# scroll (#501, story 24); window.kfNews is the hook the tests call. Something that animates once ([data-once], class
+# fresh: a barrier just lifted, #507) and was already on the page does not play again after a swap
 SCRIPT = '''<script>
 let stamp=%s;
 window.kfNews=async function(){try{const r=await fetch('/stamp',{cache:'no-store'});const s=await r.json();
 if(s.stamp===stamp)return false;const b=await fetch('/board',{cache:'no-store'});if(!b.ok)return false;const t=await b.text();
-const x=window.scrollX,y=window.scrollY;document.getElementById('board').innerHTML=t;window.scrollTo(x,y);stamp=s.stamp;tick();
+const x=window.scrollX,y=window.scrollY,seen=new Set([...document.querySelectorAll('[data-once]')].map(e=>e.dataset.once));
+document.getElementById('board').innerHTML=t;window.scrollTo(x,y);stamp=s.stamp;tick();
+document.querySelectorAll('[data-once].fresh').forEach(e=>{if(seen.has(e.dataset.once))e.classList.remove('fresh')});
 return true}catch(e){return false}};
 setInterval(window.kfNews,10000);
 function dur(s){const p=n=>String(n).padStart(2,'0');return s<60?s+' s':s<3600?Math.floor(s/60)+' min '+p(s%%60)+' s':
