@@ -204,5 +204,40 @@ class DockerChecks(Install):
         self.assertIn('sudo systemctl start docker', out)
 
 
+def values(text):
+    return dict(line.split('=', 1) for line in text.splitlines() if line and not line.startswith('#'))
+
+
+class FirstInstall(Install):
+    def test_it_makes_the_folder_with_the_versions_compose_file_its_values_and_empty_settings_folders_all_the_users(self):
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        folder = self.laptop.at_start  # ~/kaijuflow as compose found it
+        self.assertEqual([a[-2:] for a in self.laptop.ran if 'up' in a], [['up', '-d']])
+        self.assertEqual(folder['docker-compose.yml'], version_compose())  # untouched: fingerprints as downloaded
+        self.assertIn(KF_IMAGE, folder['docker-compose.yml'])
+        self.assertEqual(values(folder['.env']), {'KAIJUFLOW_PORT': '1337', 'KAIJUFLOW_UID': str(UID),
+                                                  'KAIJUFLOW_GID': str(GID)})
+        self.assertEqual(sorted(folder), ['.env', 'altmount/', 'config/', 'docker-compose.yml'])
+        made = {'kaijuflow', *(os.path.join('kaijuflow', f.rstrip('/')) for f in folder)}
+        self.assertEqual({p: self.laptop.owners.get(p) for p in made}, {p: (UID, GID) for p in made})
+        self.assertIn(RELEASE + 'kaijuflow-compose.yml', self.laptop.asked)
+
+    def test_a_tag_not_of_a_versions_form_is_refused_before_anything_is_asked(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = kaijuflow.main(['install', '../v0.1.0'], self.laptop)
+        self.assertEqual(code, 2)
+        self.made_nothing()
+        self.assertEqual(self.laptop.asked, [])
+
+    def test_a_release_without_the_compose_file_stops_and_makes_nothing(self):
+        self.laptop.downloads.clear()
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn(f"Could not download KaijuFlow {TAG}'s compose file", out)
+        self.made_nothing()
+
+
 if __name__ == '__main__':
     unittest.main()

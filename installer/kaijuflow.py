@@ -7,15 +7,26 @@ Commands: install (#566). Every question to the laptop goes through Laptop, whic
 """
 import os
 import pwd
+import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 
 USAGE = 'usage: sudo python3 kaijuflow.py install <version tag, such as v0.1.0>'
+TAG = re.compile(r'^v\d+\.\d+\.\d+(-test\.\d+)?$')  # a Version's tag, or a Test Version's (ADR 0018)
+RELEASES = 'https://github.com/ReyesPascal/KaijuFlow/releases/download'
+# The Version's compose file as its Release holds it (made by the publishing script, #559), and its name in the folder.
+COMPOSE_ASSET, COMPOSE_FILE = 'kaijuflow-compose.yml', 'docker-compose.yml'
+FOLDER = 'kaijuflow'  # in the home folder of the user behind sudo (ADR 0016)
 
 
 class Stop(Exception):
     """The program stops here; the message says why in plain words."""
+
+
+class Unreachable(Exception):
+    """A download got no answer, or an error; the message says which."""
 
 
 class Laptop:
@@ -46,6 +57,16 @@ class Laptop:
             return 127, '', str(e)
         return r.returncode, r.stdout, r.stderr
 
+    def chown(self, path, uid, gid):
+        os.chown(path, uid, gid)
+
+    def download(self, url, timeout):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as r:
+                return r.read()
+        except (OSError, ValueError) as e:
+            raise Unreachable(str(getattr(e, 'reason', None) or e)) from e
+
 
 def install(laptop, tag):
     if laptop.euid() != 0:
@@ -57,6 +78,9 @@ def install(laptop, tag):
         raise Stop('Run the line with sudo from your own account, not as root: KaijuFlow goes in your home folder and\n'
                    'belongs to you.')
     check_docker(laptop)
+    compose = download_compose(laptop, tag)
+    folder = make_folder(laptop, owner, compose, port=1337)
+    start(laptop, folder)
 
 
 # --- 1. Docker checks: worded as upstream's auto-installers worded them, for Linux. Docker is never installed or changed.
@@ -73,10 +97,49 @@ def check_docker(laptop):
                    '  sudo systemctl start docker')
 
 
+# --- 2. The Version's compose file, from the Version's own Release (the tag is in the line).
+def download_compose(laptop, tag):
+    url = f'{RELEASES}/{tag}/{COMPOSE_ASSET}'
+    print(f'Downloading KaijuFlow {tag}')
+    try:
+        return laptop.download(url, timeout=60)
+    except Unreachable as e:
+        raise Stop(f"Could not download KaijuFlow {tag}'s compose file from its Release page ({e}):\n  {url}\n"
+                   'Check the laptop is online and the line was copied whole, then copy it again.') from e
+
+
+# --- 3. The folder: the compose file untouched, the folder's own values the compose file reads, empty settings folders,
+# all belonging to the user behind sudo.
+def make_folder(laptop, owner, compose, port):
+    uid, gid, home = owner
+    folder = os.path.join(home, FOLDER)
+    print(f'Making {folder}')
+    for path in (folder, os.path.join(folder, 'config'), os.path.join(folder, 'altmount')):
+        os.makedirs(path, exist_ok=True)
+        laptop.chown(path, uid, gid)
+    write(laptop, owner, os.path.join(folder, COMPOSE_FILE), compose)
+    write(laptop, owner, os.path.join(folder, '.env'), (
+        "# KaijuFlow's own values for this folder, read by docker-compose.yml (written by the install line).\n"
+        f'KAIJUFLOW_PORT={port}\nKAIJUFLOW_UID={uid}\nKAIJUFLOW_GID={gid}\n').encode())
+    return folder
+
+
+def write(laptop, owner, path, data):
+    with open(path, 'wb') as f:
+        f.write(data)
+    laptop.chown(path, owner[0], owner[1])
+
+
+# --- 5. Start.
+def start(laptop, folder):
+    print('Starting KaijuFlow')
+    laptop.run(['docker', 'compose', '--project-directory', folder, 'up', '-d'], cwd=folder)
+
+
 def main(argv=None, laptop=None):
     argv = sys.argv[1:] if argv is None else argv
     laptop = laptop or Laptop()
-    if len(argv) != 2 or argv[0] != 'install':
+    if len(argv) != 2 or argv[0] != 'install' or not TAG.match(argv[1]):
         print(USAGE, file=sys.stderr)
         return 2
     try:
