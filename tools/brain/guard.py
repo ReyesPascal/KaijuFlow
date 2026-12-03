@@ -26,6 +26,14 @@ Also refused: a force push (`git push --force`, `-f`, `--force-with-lease`, a `+
 commit (`gh api .../actions/runs?head_sha=...`, `gh run list --commit`) with `prwatch.py` named, which reads the PR's
 check runs (retro of #394); `gh run view <id> --log` and a plain `gh run list` stay allowed. The `gh` calls it refused
 on gh 2.46 all work on gh 2.106.0 (2026-12-02, retro of #394), so it no longer refuses them.
+Also refused, naming the rule "Only the owner publishes a Version" (ADR 0018, #525; agents push with the owner's GitHub
+account, so GitHub does not stop them): a push of a Version tag (`v0.1.0`, `refs/tags/v*`, `tag v*`, deleting one too) or
+of every tag (`--tags`, `--follow-tags`, `--mirror`, `push.followTags`), any push after `git tag v*` on the same line,
+`gh release create` without `--draft` (a pre-release is a Test Version, published too), `gh release edit --draft=false`
+or `--prerelease=false`, and `gh workflow run` of the publishing workflow (PUBLISHING_WORKFLOW until it is written). A
+bare name in a push counts as a Version tag only as `v<digit>...` (`voice-test-next` is a branch). Its known limits: a
+release or tag made through `gh api`, `gh run rerun` of a publishing run, a workflow named by its number, and a push of a
+tag made in an earlier call (with push.followTags off, a plain push does not send it).
 
     python3 -I -m unittest discover -s tools/brain -p 'test_guard.py'
 """
@@ -271,6 +279,27 @@ def _publishes_release(words):
     return False
 
 
+# ADR 0018's publishing workflow is not written yet and the ADR names none: until it is, a workflow whose name or file
+# says publish, release or version is taken for it (#525).
+PUBLISHING_WORKFLOW = re.compile(r'(?i)publish|release|version')
+WORKFLOW_RUN_VALUE_OPTIONS = {'-f', '--raw-field', '-F', '--field', '-r', '--ref', '-R', '--repo'}
+
+
+def _runs_publishing_workflow(words):
+    """`gh workflow run <workflow>` of the publishing workflow (PUBLISHING_WORKFLOW on its name or file)."""
+    if words[:3] != ['gh', 'workflow', 'run']:
+        return False
+    skip = False
+    for word in words[3:]:
+        if skip:
+            skip = False
+        elif word in WORKFLOW_RUN_VALUE_OPTIONS:
+            skip = True
+        elif not word.startswith('-'):
+            return bool(PUBLISHING_WORKFLOW.search(word))  # the first argument is the workflow
+    return False
+
+
 HEREDOC = re.compile(r'(?<!<)<<(-?)\s*([\'"]?)([\w.-]+)\2')
 SHELLS = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'ssh', 'eval', 'xargs', 'source', 'exec'}  # a heredoc they read runs
 DATA = {'cat', 'tee'}  # a heredoc they read is stored or printed
@@ -332,7 +361,8 @@ def check_command(command, cwd):
         if _force_push(words):
             return REFUSE_FORCE_PUSH
         git = _git(words)
-        if _pushes_version_tag(words) or (tagged and git and git[1] == 'push') or _publishes_release(words):
+        if (_pushes_version_tag(words) or (tagged and git and git[1] == 'push') or _publishes_release(words)
+                or _runs_publishing_workflow(words)):
             return REFUSE_PUBLISH
         tagged = tagged or _makes_version_tag(words)
         if _ci_by_commit(words):

@@ -388,6 +388,17 @@ class PublishVersionTest(GuardCase):
                              'gh release view v0.1.0', 'gh release list', 'gh release download v0.1.0 -p "*.yaml"',
                              'gh issue comment 525 --body "gh release create v0.1.0 then gh release edit v0.1.0 --draft=false"'))
 
+    def test_starting_the_publishing_workflow_is_refused(self):
+        """ADR 0018 names no workflow yet: one whose name or file says publish, release or version is taken for it."""
+        self.assert_refused(('gh workflow run publish.yml', 'gh workflow run release.yml --ref v0.1.0', 'gh workflow run "Publish a Version"',
+                             'gh workflow run -R o/r version.yml', 'gh workflow run --ref main .github/workflows/publish-version.yml -f tag=v0.1.0',
+                             'cd x && gh workflow run Release'))
+
+    def test_workflow_calls_that_look_alike_pass(self):
+        self.assert_allowed(('gh workflow run ci.yml', 'gh workflow run "KaijuFlow CI" --ref fix-525 -f note=release',
+                             'gh workflow run a4-isolated.yml -F why=version --repo o/r', 'gh workflow view release.yml',
+                             'gh workflow list', 'gh run list --workflow release.yml', 'gh workflow disable publish.yml'))
+
     def test_pushes_that_look_alike_pass(self):
         self.assert_allowed(('git push', 'git push -u origin fix-525', 'git push origin voice-test-next',
                              'git push origin HEAD:refs/heads/v2-board', 'git push --no-tags origin b', 'git push --no-follow-tags',

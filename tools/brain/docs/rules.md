@@ -345,7 +345,7 @@ Only the owner sets or changes the current Milestone, and only when they say so 
 Only the owner publishes a Version, against the bar the owner sets for that Version alone in their own words on its ticket, and with no bar there is no Version: no session, agent or tool sets a bar, reuses an earlier Version's bar or publishes.
 
 - **Why:** "For each version, I decide what the bar is independently of any other version, and I'm the only person who ever publishes." and, to one ticket per Version with the owner's bar on it and no bar meaning no Version: "Yes." (owner, 2026-12-03, the grilling of #492; ADR 0018).
-- **Enforced by:** by hand until #525 builds its check.
+- **Enforced by:** `tools/brain/guard.py` (`test_guard.py`).
 
 ## Secrets and the guard
 
