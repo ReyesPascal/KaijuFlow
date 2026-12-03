@@ -295,10 +295,11 @@ def _card_html(n, rows):
     for u in n.get('use') or []:
         s_, d = u['search'], u['download']
         up_to = '' if u['backup'] else 'up to '
-        left = (f'{_left_after(s_["after"], "searches")} and {_left_after(d["after"], "downloads")}'
-                if min(s_['after'], d['after']) < 0 else f'{_n(s_["after"])} and {_n(d["after"])} left')
+        left = (f'<span class="nw">{_left_after(s_["after"], "searches")},</span> '
+                f'<span class="nw">{_left_after(d["after"], "downloads")}</span>')
         body += (f'<tr><td>{_e(u["name"])}{" <span class=muted>(backup)</span>" if u["backup"] else ""}</td>'
-                 f'<td>{_n(s_["use"])} searches, {up_to}{_n(d["use"])} downloads</td><td>{left}</td></tr>')
+                 f'<td><span class="nw">{_n(s_["use"])} searches,</span> <span class="nw">{up_to}{_n(d["use"])} '
+                 f'downloads</span></td><td>{left}</td></tr>')
     table = ('<table class="after"><tr><th>Indexer</th><th>May use</th><th>Left after</th></tr>' + body + '</table>'
              if body else '')
     return (f'<div class="fit" data-card="{_e(n["kind"])}" data-fits="{"yes" if n["fits"] else "no"}">'
@@ -306,7 +307,7 @@ def _card_html(n, rows):
 
 
 def _left_after(n, kind):
-    return f'<b class="short">{_n(-n)} {kind} short</b>' if n < 0 else f'{_n(n)} {kind} left'
+    return f'<b class="short">{_n(-n)} {kind} short</b>' if n < 0 else f'{_n(n)} {kind}'
 
 
 def _allowance_html(m):
@@ -342,7 +343,7 @@ CSS = '''
 .fit .h{font-size:20px;font-weight:800}
 .fit .y{font-size:18px;font-weight:700;margin-top:2px}.fit .y.no{color:var(--red)}
 .fit .why{font-size:16px;color:var(--muted)}
-.after{font-size:15px;margin-top:8px}.after th,.after td{padding:3px 10px 3px 0}.after .short{color:var(--red)}
+.after{font-size:15px;margin-top:8px}.after .nw{white-space:nowrap}.after th,.after td{padding:3px 10px 3px 0}.after .short{color:var(--red)}
 '''
 
 

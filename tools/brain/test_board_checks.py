@@ -368,12 +368,13 @@ class Allowance(unittest.TestCase):
         cards = section(sb.page(s.snapshot(taken='2026-12-02T23:50:00Z', allowance=self.read())), 'checks')
         quick_card, full_card = cards.split('data-card="quick check"')[1].split('data-card="full check"')
         self.assertIn('Fits now', text_of(quick_card))
-        for said in ('Indexer May use Left after', 'ninjacentral 127 searches, up to 150 downloads 1,869 and 299 left',
-                     'drunkenslug 127 searches, up to 100 downloads 673 and 0 left'):
+        for said in ('Indexer May use Left after', 'ninjacentral 127 searches, up to 150 downloads 1,869 searches, 299 downloads',
+                     'drunkenslug 127 searches, up to 100 downloads 673 searches, 0 downloads'):
             self.assertIn(said, text_of(quick_card))
         self.assertIn('Does not fit now', text_of(full_card))
-        self.assertIn('drunkenslug 902 searches, up to 100 downloads 102 searches short and 0 downloads left',
+        self.assertIn('drunkenslug 902 searches, up to 100 downloads 102 searches short',
                       text_of(full_card))
+        self.assertIn('<span class="nw">1,869 searches,</span> <span class="nw">299 downloads</span>', quick_card)  # a number never wraps from its unit
         for gone in ('of each indexer', 'brainrun.py'):  # review-all-1 fix 4: said once, no note for agents
             self.assertNotIn(gone, text_of(cards))
 
@@ -385,7 +386,7 @@ class Allowance(unittest.TestCase):
         self.assertEqual([(u['name'], u['backup'], u['search']['use'], u['download']['use']) for u in quick['use']],
                          [('ninjacentral', False, 127, 150), ('drunkenslug', True, 27, 30)])
         words = text_of(section(sb.page(s.snapshot(allowance=self.read())), 'checks'))
-        self.assertIn('drunkenslug (backup) 27 searches, 30 downloads 773 and 70 left', words)
+        self.assertIn('drunkenslug (backup) 27 searches, 30 downloads 773 searches, 70 downloads', words)
 
     def test_a_clock_reset_says_when_it_last_reset_and_a_backup_its_part(self):
         from test_settings import make_copies, put_limits
