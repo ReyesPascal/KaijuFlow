@@ -57,6 +57,10 @@ class FakeLaptop(kaijuflow.Laptop):
         self.cards = {'lo': (False, '127.0.0.1'), 'enp3s0': (True, '192.168.1.20'), 'docker0': (False, '172.17.0.1')}
         self.default_route = 'enp3s0'
         self.rounds = None  # for run: what changes between its rounds, one callable each; it stops when none are left
+        # Docker's own things, for remove and a second install (#570): containers as dicts (name, project, state,
+        # working_dir, image), networks as (name, project), and the image references Docker holds. Compose up adds the
+        # folder's; others are the user's own, which nothing of KaijuFlow may touch.
+        self.containers, self.networks, self.images = [], [], set()
 
     # --- who runs it
     def euid(self):
@@ -161,10 +165,27 @@ class FakeLaptop(kaijuflow.Laptop):
         if argv[:2] == ['docker', 'info']:
             return (0, 'Server Version: 28.0.0', '') if self.daemon else (
                 1, '', 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?')
+        if argv[:2] == ['docker', 'ps'] and '--filter' in argv:
+            return self.docker_ps(argv)
         if argv[:2] == ['docker', 'ps']:
             return 0, '\n'.join(self.published), ''
+        if argv[:2] == ['docker', 'rm']:
+            return self.docker_rm(argv)
+        if argv[:3] == ['docker', 'network', 'ls']:
+            project = label(argv)
+            return 0, ''.join(f'{n}\n' for n, p in self.networks if p == project), ''
+        if argv[:3] == ['docker', 'network', 'rm']:
+            gone = set(argv[3:])
+            self.networks = [(n, p) for n, p in self.networks if n not in gone]
+            return 0, '', ''
+        if argv[:3] == ['docker', 'image', 'inspect']:
+            ref = argv[-1]
+            return (0, 'sha256:' + 'f' * 64 + '\n', '') if ref in self.images else (1, '', f'Error: No such image: {ref}\n')
+        if argv[:3] == ['docker', 'image', 'rm']:
+            return self.docker_image_rm(argv[3])
         if argv[:2] == ['docker', 'compose'] and 'up' in argv:
             self.at_start = snapshot(cwd)
+            self.compose_up(cwd)
             return (1, '', self.up_fails) if self.up_fails else (0, '', '')
         if argv[:2] == ['docker', 'compose'] and 'ps' in argv:
             return 0, ('{"Service":"altmount","State":"running","Health":"healthy"}\n'
@@ -173,7 +194,7 @@ class FakeLaptop(kaijuflow.Laptop):
             log = [f'kaijuflow-1  | log line {i}' for i in range(1, 101)]
             tail = int(argv[argv.index('--tail') + 1]) if '--tail' in argv else len(log)
             return 0, '\n'.join(log[-tail:]) + '\n', ''
-        if argv[0] == 'systemctl' and argv[1] in ('daemon-reload', 'enable', 'restart'):
+        if argv[0] == 'systemctl' and argv[1] in ('daemon-reload', 'enable', 'restart', 'disable'):
             return 0, '', ''
         if argv[:2] == ['systemctl', 'is-enabled']:
             return (0 if self.at_boot == 'enabled' else 1), self.at_boot + '\n', ''
@@ -183,6 +204,53 @@ class FakeLaptop(kaijuflow.Laptop):
             key = argv[-1]
             return 0, (self.sleep_type if key.endswith('-type') else self.sleep_timeout) + '\n', ''
         raise AssertionError(f'no stand-in for {argv}')
+
+
+    # --- Docker's own things (#570)
+    def compose_up(self, folder):
+        """What compose up leaves: the folder's images pulled, its network, and its two containers, running; when compose
+        up fails, AltMount unhealthy and KaijuFlow made but never started (a half install)."""
+        with open(os.path.join(folder, 'docker-compose.yml')) as f:
+            text = f.read()
+        project = re.search(r'^name: (\S+)$', text, re.M).group(1)
+        refs = dict(re.findall(r'^  (\w+):\n(?:    .*\n|\s*\n|    #.*\n)*?    image: (\S+)$', text, re.M))
+        self.images.update(refs.values())
+        self.networks = [n for n in self.networks if n[0] != f'{project}_default'] + [(f'{project}_default', project)]
+        for name, state in (('altmount', 'running'), ('kaijuflow', 'created' if self.up_fails else 'running')):
+            self.containers = [c for c in self.containers if c['name'] != f'{project}-{name}-1']
+            self.containers.append(dict(name=f'{project}-{name}-1', project=project, state=state, working_dir=folder,
+                                        image=refs[name]))
+
+    PS_FORMAT = '{{.Names}}\t{{.State}}\t{{.Label "com.docker.compose.project.working_dir"}}'
+
+    def docker_ps(self, argv):
+        assert argv[argv.index('--format') + 1] == self.PS_FORMAT, argv
+        project = label(argv)
+        found = [c for c in self.containers if c['project'] == project and ('-a' in argv or c['state'] == 'running')]
+        return 0, ''.join(f"{c['name']}\t{c['state']}\t{c['working_dir']}\n" for c in found), ''
+
+    def docker_rm(self, argv):
+        assert argv[2] == '-f', argv
+        gone = set(argv[3:])
+        self.containers = [c for c in self.containers if c['name'] not in gone]
+        return 0, '', ''
+
+    def docker_image_rm(self, ref):
+        if ref not in self.images:
+            return 1, '', f'Error response from daemon: No such image: {ref}\n'
+        users = [c['name'] for c in self.containers if c['image'] == ref]
+        if users:
+            return 1, '', (f'Error response from daemon: conflict: unable to delete {ref} (cannot be forced) - image is '
+                           f'being used by running container {users[0]}\n')
+        self.images.discard(ref)
+        return 0, f'Untagged: {ref}\n', ''
+
+
+def label(argv):
+    """The compose project a `docker ... --filter label=com.docker.compose.project=<name>` asks about."""
+    filters = [argv[i + 1] for i, a in enumerate(argv) if a == '--filter']
+    assert filters == [f for f in filters if f.startswith('label=com.docker.compose.project=')] and len(filters) == 1, argv
+    return filters[0].split('=', 2)[2]
 
 
 class Enough(Exception):
@@ -528,6 +596,66 @@ class TheEnd(Install):
         self.assertIn('Port: 1338', end)
         self.assertIn(f"Settings: {os.path.join(self.home, 'kaijuflow')}", end)
         self.assertIn('To remove KaijuFlow, copy the second line on its Release page', end)
+
+
+ALTMOUNT_IMAGE = 'ghcr.io/kipsilabs/altmount@sha256:2cf1660dcd19a453608a5111edb9dcbe3f7071c4f2d8b018bc3c685f9e89bcf3'
+
+
+class Remove(Install):
+    """The second line (#570): it takes off the compose project kaijuflow (containers, network), the two images its
+    compose file names by fingerprint, the icon and the helper, keeps ~/kaijuflow with the settings and says where, and
+    touches nothing else of Docker's."""
+
+    def setUp(self):
+        super().setUp()
+        # the user's own Docker things, and the development copy (project kaijuflow-dev): none of them KaijuFlow's to take
+        self.laptop.containers = [
+            dict(name='photos-web-1', project='photos', state='running', working_dir='/srv/photos', image='nginx:1.27'),
+            dict(name='kaijuflow-dev-kaijuflow-1', project='kaijuflow-dev', state='exited', working_dir='/srv/kf',
+                 image='kaijuflow:dev'),
+            dict(name='lonely', project='', state='exited', working_dir='', image='alpine:3')]
+        self.laptop.networks = [('photos_default', 'photos'), ('kaijuflow-dev_default', 'kaijuflow-dev'), ('bridge', '')]
+        self.laptop.images = {'nginx:1.27', 'kaijuflow:dev', 'alpine:3', 'postgres:17'}
+        self.others = ([dict(c) for c in self.laptop.containers], list(self.laptop.networks), set(self.laptop.images))
+        self.folder = os.path.join(self.home, 'kaijuflow')
+
+    def remove(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = kaijuflow.main(['remove'], self.laptop)
+        return code, out.getvalue()
+
+    def installed(self):
+        """A full install, with settings the user made since."""
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        for path, text in (('config/settings.json', '{"apiKey": "made-up"}'), ('altmount/config.yaml', 'made: up\n')):
+            with open(os.path.join(self.folder, path), 'w') as f:
+                f.write(text)
+        self.assertEqual(len(self.laptop.containers), 5)
+        return snapshot(self.folder)
+
+    def assert_only_kaijuflow_is_gone(self):
+        self.assertEqual((self.laptop.containers, self.laptop.networks, self.laptop.images), self.others)
+
+    def assert_icon_and_helper_gone(self):
+        for path in ('.local/share/applications/kaijuflow.desktop', '.local/share/icons/kaijuflow.png'):
+            self.assertFalse(os.path.lexists(os.path.join(self.home, path)), path)
+        for path in ('etc/systemd/system/kaijuflow-helper.service', 'usr/local/lib/kaijuflow'):
+            self.assertFalse(os.path.lexists(os.path.join(self.laptop.root, path)), path)
+
+    def test_it_takes_off_the_containers_network_both_images_the_icon_and_the_helper_and_keeps_the_folder(self):
+        kept = self.installed()
+        self.laptop.ran.clear()
+        code, out = self.remove()
+        self.assertEqual(code, 0, out)
+        self.assert_only_kaijuflow_is_gone()
+        self.assert_icon_and_helper_gone()
+        self.assertIn(['systemctl', 'disable', '--now', 'kaijuflow-helper.service'], self.laptop.ran)
+        self.assertIn(['systemctl', 'daemon-reload'], self.laptop.ran)
+        self.assertEqual(snapshot(self.folder), kept)  # the folder and the settings, untouched
+        self.assertIn(f'Kept {self.folder}', out)
+        self.assertNotIn('already gone', out)
 
 
 class Run(unittest.TestCase):

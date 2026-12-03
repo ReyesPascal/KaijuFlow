@@ -3,7 +3,8 @@ each Version's Release and run by the Release page's line with sudo.
 
     sudo python3 kaijuflow.py install v0.1.0
 
-Commands: install (#566); run, the helper's loop, as its system service starts it (#567). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
+Commands: install (#566); remove, the Release page's second line (#570); run, the helper's loop, as its system service
+starts it (#567). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
 """
 import fcntl
 import ipaddress
@@ -21,6 +22,7 @@ import time
 import urllib.request
 
 USAGE = ('usage: sudo python3 kaijuflow.py install <version tag, such as v0.1.0>\n'
+         '       sudo python3 kaijuflow.py remove   (keeps ~/kaijuflow with the settings)\n'
          '       kaijuflow.py run <the kaijuflow folder> <port>   (the helper, as its service starts it)')
 TAG = re.compile(r'^v\d+\.\d+\.\d+(-test\.\d+)?$')  # a Version's tag, or a Test Version's (ADR 0018)
 RELEASES = 'https://github.com/ReyesPascal/KaijuFlow/releases/download'
@@ -136,14 +138,7 @@ class Laptop:
 
 
 def install(laptop, tag):
-    if laptop.euid() != 0:
-        raise Stop('KaijuFlow installs with sudo: copy the whole line from the Release page, which starts it with sudo,\n'
-                   'and type your password when asked.')
-    name = laptop.sudo_user_name()
-    owner = laptop.user(name) if name and name != 'root' else None
-    if owner is None:
-        raise Stop('Run the line with sudo from your own account, not as root: KaijuFlow goes in your home folder and\n'
-                   'belongs to you.')
+    owner = owner_behind_sudo(laptop, 'installs')
     check_docker(laptop)
     compose = download_compose(laptop, tag)
     port = pick_port(laptop)
@@ -160,6 +155,19 @@ def install(laptop, tag):
           'To remove KaijuFlow, copy the second line on its Release page: it keeps this folder and your settings.')
     for note in filter(None, notes):
         print(f'\n{note}')
+
+
+def owner_behind_sudo(laptop, does):
+    """(user number, group number, home folder) of the user who ran the line with sudo; stops when there is none."""
+    if laptop.euid() != 0:
+        raise Stop(f'KaijuFlow {does} with sudo: copy the whole line from the Release page, which starts it with sudo,\n'
+                   'and type your password when asked.')
+    name = laptop.sudo_user_name()
+    owner = laptop.user(name) if name and name != 'root' else None
+    if owner is None:
+        raise Stop('Run the line with sudo from your own account, not as root: KaijuFlow goes in your home folder and\n'
+                   'belongs to you.')
+    return owner
 
 
 # --- 1. Docker checks: worded as upstream's auto-installers worded them, for Linux. Docker is never installed or changed.
@@ -402,6 +410,68 @@ def desktop_sleeps(laptop, owner):
     return kind[1].strip() != "'nothing'" and seconds > 0
 
 
+# --- remove: the Release page's second line (#570). It takes off the compose project kaijuflow (its containers and
+# network, found by Compose's own labels, so no other project's), the two images the folder's compose file names by
+# fingerprint, the icon and the helper, and keeps ~/kaijuflow with the settings. Each step goes on when its piece is
+# already gone, and says so; nothing else of Docker's is touched.
+PROJECT = 'kaijuflow'  # the everyday KaijuFlow's compose project (#554); the development copy is kaijuflow-dev
+PROJECT_LABEL = f'label=com.docker.compose.project={PROJECT}'
+
+
+def remove(laptop):
+    owner = owner_behind_sudo(laptop, 'removes')
+    folder = os.path.join(owner[2], FOLDER)
+    print('Removing KaijuFlow')
+    remove_containers(laptop)
+    remove_images(laptop, folder)
+    remove_icon(owner)
+    remove_helper(laptop)
+    print(f'\nKaijuFlow is removed. Kept {folder}, with your settings: copy the install line on a Release page to put\n'
+          'KaijuFlow back as it was.')
+
+
+def project_containers(laptop, every=True):
+    """[(name, state, the folder compose ran in)] of the project's containers; every=False: the running ones only."""
+    argv = ['docker', 'ps', *(['-a'] if every else []), '--filter', PROJECT_LABEL,
+            '--format', '{{.Names}}\t{{.State}}\t{{.Label "com.docker.compose.project.working_dir"}}']
+    return [tuple((line.split('\t') + ['', ''])[:3]) for line in laptop.run(argv)[1].splitlines() if line.strip()]
+
+
+def remove_containers(laptop):
+    names = [c[0] for c in project_containers(laptop)]
+    if names:
+        laptop.run(['docker', 'rm', '-f', *names])
+        print(f"Removed KaijuFlow's containers ({', '.join(names)})")
+    networks = laptop.run(['docker', 'network', 'ls', '--filter', PROJECT_LABEL, '--format', '{{.Name}}'])[1].split()
+    if networks:
+        laptop.run(['docker', 'network', 'rm', *networks])
+        print(f"Removed KaijuFlow's network ({', '.join(networks)})")
+
+
+def remove_images(laptop, folder):
+    with open(os.path.join(folder, COMPOSE_FILE)) as f:
+        refs = re.findall(r'^\s+image:\s*["\']?(\S+?@sha256:[0-9a-f]{64})', f.read(), re.M)
+    for ref in refs:
+        laptop.run(['docker', 'image', 'rm', ref])
+        print(f'Removed the image {ref}')
+
+
+def remove_icon(owner):
+    home = owner[2]
+    for path in (os.path.join(home, '.local', 'share', 'applications', 'kaijuflow.desktop'),
+                 os.path.join(home, '.local', 'share', 'icons', 'kaijuflow.png')):
+        os.remove(path)
+    print('Removed the KaijuFlow icon')
+
+
+def remove_helper(laptop):
+    laptop.run(['systemctl', 'disable', '--now', HELPER_UNIT])
+    os.remove(os.path.join(laptop.system_path(UNIT_PLACE), HELPER_UNIT))
+    laptop.run(['systemctl', 'daemon-reload'])
+    shutil.rmtree(laptop.system_path(HELPER_PLACE))
+    print("Removed KaijuFlow's helper")
+
+
 # --- run: the helper's loop (ADR 0017), run as root by its service. It reads only fixed files, as data, and never runs
 # or opens anything a file names. Its jobs, each once a round: the laptop's address (#567). The Updater's work joins
 # this loop later.
@@ -505,11 +575,14 @@ def main(argv=None, laptop=None):
     if len(argv) == 3 and argv[0] == 'run' and argv[2].isdigit() and os.path.isabs(argv[1]):
         run(laptop, os.path.normpath(argv[1]), int(argv[2]))
         return 0
-    if len(argv) != 2 or argv[0] != 'install' or not TAG.match(argv[1]):
+    if argv != ['remove'] and (len(argv) != 2 or argv[0] != 'install' or not TAG.match(argv[1])):
         print(USAGE, file=sys.stderr)
         return 2
     try:
-        install(laptop, argv[1])
+        if argv == ['remove']:
+            remove(laptop)
+        else:
+            install(laptop, argv[1])
     except Stop as stop:
         sys.stdout.flush()
         print(f'\n{stop}', file=sys.stderr)
