@@ -544,6 +544,11 @@ def read_version_file(number, command):
     return ('unreadable', why) if why else ('ok', v)
 
 
+def has_fingerprints(fingerprints):
+    """What an image has, as a refusal says it: `the fingerprint <f>, ...`, or `no fingerprint` (one built here)."""
+    return f"the fingerprint {', '.join(fingerprints)}" if fingerprints else 'no fingerprint'
+
+
 def holds_fingerprint(ref, fingerprints):
     """Whether an image whose fingerprints (RepoDigests) are `fingerprints` is the image `ref` names: the digest names
     the image's content, whichever repository holds it."""
@@ -1328,7 +1333,7 @@ def version_problems(number, io, seen=None):
                     'made public).']
         got = io.test_image_fingerprints()
         if not holds_fingerprint(v['kaijuflow'], got):
-            has = f"the fingerprint {', '.join(got)}" if got else 'no fingerprint'
+            has = has_fingerprints(got)
             return [f"The test image {IMAGE} has {has}, not Version {number}'s {v['kaijuflow']}, so the check would not run "
                     f"the Version's image: remove it (docker image rm {IMAGE}) and run the preflight again, which downloads "
                     'it anew.']
@@ -1350,7 +1355,7 @@ def altmount_version_problem(number, v, io):
     image, fingerprints = got
     if holds_fingerprint(v['altmount'], fingerprints):
         return None
-    has = f"the fingerprint {', '.join(fingerprints)}" if fingerprints else 'no fingerprint'
+    has = has_fingerprints(fingerprints)
     return (f"The test copy's AltMount ({image}) has {has}, not Version {number}'s {v['altmount']}, so a check would not "
             "cover the AltMount the Version ships: name the Version's AltMount in the test copy's compose file "
             f"(tools/brain/compose.test.yaml) and start it again ({TESTBED} reset altmount-kf), or check the Version made "

@@ -88,16 +88,26 @@ def write_outputs(env, **outputs):
             f.write(f'{key}={value}\n')
 
 
+def candidate(number):
+    """The candidate tag the workflow pushes Version `number`'s image under, before its draft is made."""
+    return f'{IMAGE}:{number}-candidate'
+
+
+def version_title(number, test):
+    """A Version's name, in its Release's title and at the head of its notes: `KaijuFlow 0.1.0-test.1 (Test Version)`."""
+    return f"KaijuFlow {number}{' (Test Version)' if test else ''}"
+
+
 def step_tag(env, root, command):
     number, _ = version_of_tag(env['GITHUB_REF_NAME'], root)
     refuse_published(number, github_releases(env, command))
-    write_outputs(env, number=number, candidate=f'{IMAGE}:{number}-candidate')
-    print(f'Version {number}: build {IMAGE}:{number}-candidate')
+    write_outputs(env, number=number, candidate=candidate(number))
+    print(f'Version {number}: build {candidate(number)}')
 
 
 def candidate_fingerprint(number, command):
     """KaijuFlow's image as the registry gives back its candidate tag: `ghcr.io/reyespascal/kaijuflow@sha256:...`."""
-    ref = f'{IMAGE}:{number}-candidate'
+    ref = candidate(number)
     r = command(['docker', 'buildx', 'imagetools', 'inspect', ref, '--format', '{{json .Manifest}}'])
     digest = json.loads(r.stdout).get('digest', '') if r.returncode == 0 and r.stdout.strip() else ''
     if not re.fullmatch(versionfile.DIGEST, digest):
@@ -162,7 +172,7 @@ def merged_pull_requests(root, since, commit, command):
 def draft_notes(number, test, since, prs):
     """The draft's notes: the merged pull requests, marked as a draft for the lead to rewrite, and the Installer's place."""
     lines = ['<!-- DRAFT NOTES, made by the publishing workflow: the lead rewrites them before the owner publishes. -->',
-             f"## KaijuFlow {number}{' (Test Version)' if test else ''}", '',
+             f'## {version_title(number, test)}', '',
              '> **DRAFT NOTES:** a first list of the work merged, made by the publishing workflow; the lead rewrites them in '
              'plain words, and the owner reads them before publishing.', '',
              '### Install', '', INSTALLER_PLACE, '',
@@ -191,9 +201,8 @@ def step_draft(env, root, command):
         r = command(['gh', 'api', '-X', 'DELETE', f"repos/{repo}/releases/{old['id']}"])
         if r.returncode != 0:
             raise Failed(f"gh could not delete the earlier draft of {tag} ({old['id']}): {r.stderr.strip()}")
-    title = f"KaijuFlow {number}{' (Test Version)' if test else ''}"
     r = command(['gh', 'release', 'create', tag, '--repo', repo, '--draft', *(['--prerelease'] if test else []),
-                 '--verify-tag', '--title', title, '--notes-file', os.path.join(folder, 'notes.md'),
+                 '--verify-tag', '--title', version_title(number, test), '--notes-file', os.path.join(folder, 'notes.md'),
                  os.path.join(folder, versionfile.FILE), os.path.join(folder, COMPOSE_FILE)])
     if r.returncode != 0:
         raise Failed(f'gh could not make the draft Release of {tag}: {r.stderr.strip()}')
