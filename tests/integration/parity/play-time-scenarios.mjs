@@ -2371,8 +2371,9 @@ export const scrambledSetScenarios = [
     // Newshosting, where AltMount said "first article is missing" and the live STAT of every article found all. The
     // check reads no part's first article (#411: reading them all cost every Scrambled RAR set's check up to its 15 s),
     // so it passes the set on its samples; Unscramble, which reads every part's first article to put the set in order,
-    // finds .19's missing: nothing is uploaded, the set is dead, and the next Healthy Source plays. With the dev switch
-    // on, the unscramble line names the read, as the drill-down's did.
+    // finds .19's missing, asked twice and once more after a pause on another connection (#463): nothing is uploaded,
+    // the set is dead, and the next Healthy Source plays. With the dev switch on, the unscramble line names the read, as
+    // the drill-down's did.
     id: 'unscramble-refuses-a-scrambled-set-whose-first-article-answers-stat-but-not-body',
     async run(w) {
       const top = offerCaptured(w, 'pans-d');
@@ -2392,6 +2393,15 @@ export const scrambledSetScenarios = [
         assert.deepEqual(unscrambles.map(s => s.result), ['missing-article'], 'Unscramble finds the first article missing');
         assert.match(String(unscrambles[0].why), /\.19: Fake News: 430 no such article$/, 'the step line names the read');
         assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
+        // Before calling it missing, Unscramble asked once more after its pause (1 s, MISSING_ASK_AGAIN_PAUSE_MS) on
+        // another connection (#463); that is all the time a really missing article adds: the pause, then one ask.
+        const asks = w.news.state.asks.filter(a => a.kind === 'BODY' && a.id === failing);
+        assert.equal(asks.length, 3, `asked twice back to back, then once more (${asks.length} asks)`);
+        assert.notEqual(asks[2].conn, asks[1].conn, 'the last ask is on another connection');
+        const paused = asks[2].asked - asks[1].answered;
+        assert.ok(paused >= 1000, `the last ask comes after the pause (${paused} ms)`);
+        const added = Date.parse(unscrambles[0].t) - asks[1].answered;
+        assert.ok(added < 1000 + 750, `the extra ask added ${added} ms: the pause and one ask on loopback`);
         const again = (await w.list('movie', top.id)).filter(s => !isPlayEntry(s)).map(entryTitle);
         assert.ok(!again.includes(top.item.title), 'the set is dead: its title\'s next list no longer offers it');
       } finally {
