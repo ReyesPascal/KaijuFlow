@@ -39,9 +39,11 @@ Step:   kind 'step'; number (int, or None for a piece not a ticket yet); title (
 Barrier: kind 'barrier'; holder {'number', 'title'} (the step whose being done lifts it); lifted (bool);
         closed_at (ISO or None: when the holder closed, for the one-time animation within 24 hours); items [Item]
 
-Agent (#509; `kf-agent`'s record joined with herdr):
-    name; ticket (int or None); doing (what it is doing); status (one of AGENT_STATUS); report (its report path or
-    None); progress ({'updated': ISO, 'last': str} or None); cwd
+Agent (#509; `kf-agent`'s record joined with herdr; only agents in the KaijuFlow repo, its worktrees or the notes,
+never the lead session):
+    name; ticket (int or None); doing (what it is doing); status (one of AGENT_STATUS: 'finished' when its report
+    ends with `DONE <branch> <sha>`, 'asking' when herdr says blocked, 'working', else 'idle'); report (its report
+    path, from its record, or None); progress ({'updated': ISO, 'last': str}, from `<report>-progress.md`, or None); cwd
 
 SideQuest (#510): kind ('pr' or 'issue'); number; title; url; why (a stuck PR's reason, or ''); say (the words to
     say to start it); done (bool: a closed `side-quest` issue stays, gold)
