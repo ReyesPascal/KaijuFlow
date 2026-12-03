@@ -461,6 +461,31 @@ class PackLacksEpisodeTest(unittest.TestCase):
         self.assertIn('[c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ #2 not healthy (No file of the '
                       'pack is S01E71: its files name S01E01 to S01E08) — ' + BLOOM, got['facts'][0])
 
+    def blocked_play(self, change):
+        """The Clue on a copy of the Drill-down whose two Sources KaijuFlow blocked as a pack without S01E71
+        (fixtures/2026-12-01-sources-by-name/), its KaijuFlow log run through `change`."""
+        copy_dir = os.path.join(tempdir(self), 'by-name')
+        shutil.copytree(BY_NAME, copy_dir)
+        log = os.path.join(copy_dir, 'logs', 'kaijuflow-test.log')
+        with open(log) as f:
+            text = f.read()
+        with open(log, 'w') as f:
+            f.write(change(text))
+        return clues.run('pack-lacks-episode', evidence.read(copy_dir), {'release': None, 'kind': 'nothing to play'})
+
+    def test_another_plays_blocks_cannot_tell(self):
+        got = self.blocked_play(lambda text: text.replace(':series:tt0476078:1:71]', ':series:tt0306414:4:7]'))
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+        self.assertNotIn('No file of the pack', '\n'.join(got['facts']))
+
+    def test_a_source_stopped_for_another_reason_cannot_tell(self):
+        got = self.blocked_play(lambda text: text.replace(
+            '#1 not healthy (No file of the pack is S01E71: its files name S01E01 to S01E08)',
+            '#1 not healthy (Archive header unreadable)'))
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+        self.assertEqual(got['facts'][-1], 'KaijuFlow blocked 1 of the 2 Sources it stopped for this play as a pack '
+                                           'without the episode')
+
 
 class CheckPassedEpisodeNotInPackTest(unittest.TestCase):
     """check-passed-episode-not-in-pack on the two pass-rule escapes (fixtures/2026-12-02-pass-rule-escapes/) and on the
