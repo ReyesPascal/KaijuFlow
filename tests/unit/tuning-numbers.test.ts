@@ -45,7 +45,7 @@ test('the user settings env can set work with the dev switch off', () => {
     assert.equal(config.searchTimeoutOverride, 20, "the indexers' search timeout");
     assert.equal(config.proxyMode, 'http', 'the proxy');
     assert.equal(config.proxyUrl, 'http://proxy.example:8080', "the proxy's address");
-    assert.equal(config.healthChecks.providers[0]?.host, 'news.example', 'the health-check provider');
+    assert.equal(config.healthChecks?.providers[0]?.host, 'news.example', 'the health-check provider');
     assert.equal(config.altmountUrl, 'http://altmount.example:8080', "AltMount's address");
     assert.equal(userAgent(), 'SomeAgent/1.0', 'the User-Agent override');
   });
