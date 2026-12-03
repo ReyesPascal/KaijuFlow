@@ -7,7 +7,8 @@
 # names as AltMount listed them in tools/brain/fixtures/2026-12-01-episode-match/05-soul-mate-s01e71), and two
 # releases with no file for the asked episode (#461, made-up bytes; the names as the Play-time check and AltMount
 # listed them in brain-runs/2026-12-02T135955Z-full-check): iVy's Star Wars Clone Wars S01 RAR5 set, one file
-# S01E01-E10 in its folder, and TrashEnthusiast's Rent-a-Girlfriend S01 7z, only the NCED and NCOP under Extras.
+# S01E01-E10 in its folder, and TrashEnthusiast's Rent-a-Girlfriend S01 7z, only the NCED and NCOP under Extras; and
+# a made-up episode, Show.S01E01, as a 7z and a RAR5 set, the first archive of a season pack of one per episode.
 # Run from this folder: bash make.sh
 set -euo pipefail
 RAR=${RAR:-$HOME/.local/share/rarlab/rar/rar}
@@ -28,6 +29,7 @@ mkdir "$work/$ivy" "$work/Extras"
 head -c 3000 /dev/urandom > "$work/$ivy/Star.Wars.Clone.Wars.S01E01-E10.Chapter.I.-Chapter.X.1080p.WEBRip.10bit.EAC3.2.0.x265-iVy.mkv"
 head -c 300 /dev/urandom > "$work/Extras/[TrashEnthusiast] Rent-a-Girlfriend - NCED (BD Remux 1080p FLAC) [7FAEAD98].mkv"
 head -c 300 /dev/urandom > "$work/Extras/[TrashEnthusiast] Rent-a-Girlfriend - NCOP (BD Remux 1080p FLAC) [1BD7D6C4].mkv"
+head -c 1500 /dev/urandom > "$work/Show.S01E01.1080p.WEB.H264-GRP.mkv"
 rm -f ./*.7z ./*.7z.0* ./*.zip ./*.rar ./*.r0?
 here=$PWD
 (
@@ -41,6 +43,7 @@ here=$PWD
   7z a -bd -mx0 "$here/nested.7z" Movie.rar                         # an archive inside
   7z a -bd -mx0 -v1k "$here/soul-mate-bloom.7z" "$bloom"           # Copy, split, a folder of 8 episodes (#346)
   7z a -bd -mx0 "$here/rent-a-girlfriend-extras.7z" Extras         # Copy, one file: a folder of 2 extras (#461)
+  7z a -bd -mx0 "$here/show-s01e01.7z" Show.S01E01.1080p.WEB.H264-GRP.mkv # one episode (#461 review)
   zip -q -0 "$here/stored.zip" Movie.mkv
   "$RAR" a -idq -ma5 -m0 -v1k "$here/rar5-stored.rar" Movie.mkv     # .part1.rar ... .part4.rar
   "$RAR" a -idq -ma5 -m3 "$here/rar5-compressed.rar" Packable.mkv
@@ -48,6 +51,7 @@ here=$PWD
   "$RAR" a -idq -ma5 -m0 -hpsecret "$here/rar5-encrypted-names.rar" Movie.mkv # headers encrypted too
   "$RAR" a -idq -ma5 -m0 "$here/rar5-nested.rar" Movie.rar
   "$RAR" a -idq -ma5 -m0 -v1k "$here/star-wars-ivy.rar" "$ivy"     # .part1.rar ...: a folder of 1 file (#461)
+  "$RAR" a -idq -ma5 -m0 -v1k "$here/show-s01e01.rar" Show.S01E01.1080p.WEB.H264-GRP.mkv # .part1.rar, .part2.rar (#461 review)
   "$RAR4" a -idq -ma4 -m0 -v1k -vn "$here/rar4-stored.rar" Movie.mkv # old style: .rar, .r00, .r01 ...
   "$RAR4" a -idq -ma4 -m0 "$here/rar4-stored-single.rar" Movie.mkv     # one part, no volumes (#536)
   "$RAR4" a -idq -ma4 -m3 "$here/rar4-compressed.rar" Packable.mkv
