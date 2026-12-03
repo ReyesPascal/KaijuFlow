@@ -32,7 +32,7 @@ def tip_of(html, number):
 
 
 def barrier(html, number):
-    m = re.search(rf'<li class="gate[^"]*" data-holder="{number}">(.*?)</li>', html, re.S)
+    m = re.search(rf'<li class="barrier[^"]*" data-holder="{number}">(.*?)</li>', html, re.S)
     return m.group(0) if m else None
 
 
@@ -48,10 +48,10 @@ class TheCard(unittest.TestCase):
         self.assertRegex(self.css, r'(^|\})\s*\.quest\{[^}]*border:2px solid var\(--ink\)[^}]*border-radius:16px')
         self.assertTrue(self.html.startswith('<section id="quest" class="quest"><div class="banner"><span>Main quest'))
         self.assertEqual(text_of(re.search(r'<div class="qname">(.*?)</div>', self.html).group(1)), 'The Lantern release')
-        self.assertLess(self.html.index('class="objective'), self.html.index('<div class="tracks"'))
+        self.assertLess(self.html.index('class="objective'), self.html.index('<div class="paths"'))
 
     def test_paths_are_framed_columns_up_to_four_a_row(self):
-        self.assertEqual(re.findall(r'<div class="track" data-path="(\d)"><div class="tn">Path \d</div>', self.html), ['1', '2'])
+        self.assertEqual(re.findall(r'<div class="path" data-path="(\d)"><div class="tn">Path \d</div>', self.html), ['1', '2'])
         self.assertIn('style="--n:2"', self.html)
         five = dict(s.FOUR_PATHS, paths=s.FOUR_PATHS['paths'] + [{'n': 5, 'items': [s.step(870, 'Wick lengths', 'free')]}])
         html = bqp.section(s.snapshot(quest=five))
@@ -59,7 +59,7 @@ class TheCard(unittest.TestCase):
         self.assertEqual(re.search(r'<div class="converge"[^>]*>(.*?)</div><!--converge-->', html).group(1).count('<i></i>'), 4)
 
     def test_the_paths_flow_into_one_gold_line_ending_at_the_framed_chest(self):
-        self.assertLess(self.html.index('<div class="tracks"'), self.html.index('<div class="converge"'))
+        self.assertLess(self.html.index('<div class="paths"'), self.html.index('<div class="converge"'))
         self.assertRegex(self.css, r'\.converge\{[^}]*border-bottom:4px solid #d9a62a')
         reward = re.search(r'<div class="reward" tabindex="0">(.*)</div><!--reward-->', self.html, re.S).group(1)
         self.assertIn('<svg class="ic xl"', reward)
@@ -73,7 +73,7 @@ class TheCard(unittest.TestCase):
         self.assertIn(f'top:{seat // 2}px', line)
         self.assertIn(f'bottom:-{seat // 2}px', line)
         self.assertIn('.tpath>li:last-child::before{display:none}', self.css)
-        self.assertIn('.tpath>li.done::before,.tpath>li.gate.open::before{background:#d9a62a}', self.css)
+        self.assertIn('.tpath>li.done::before,.tpath>li.barrier.open::before{background:#d9a62a}', self.css)
 
     def test_nothing_is_fetched_from_outside_and_nothing_moves(self):
         page = sb.page(s.snapshot(quest=s.FOUR_PATHS))
@@ -90,7 +90,7 @@ class Steps(unittest.TestCase):
         self.html = bqp.section(s.snapshot())
 
     def test_steps_behind_a_barrier_come_after_it_on_the_path(self):
-        words = seen(self.html.split('<div class="tracks"')[1])
+        words = seen(self.html.split('<div class="paths"')[1])
         self.assertLess(words.index('#812 The token bucket'), words.index('Barrier · lifts when #812 The token bucket is done'))
         self.assertLess(words.index('Barrier · lifts when #812 The token bucket is done'), words.index('#813 Retry on a busy answer'))
         self.assertLess(words.index('Barrier lifted · #801 A cache for the lookups is done'), words.index('#812 The token bucket'))
@@ -116,7 +116,7 @@ class Steps(unittest.TestCase):
     def test_owner_1_a_step_being_worked_on_shows_its_purpose_not_its_state(self):
         # owner-1 (3A): "being worked on" only repeats the sword
         self.assertEqual(step_words(self.html, 812), '#812 The token bucket Requests wait their turn. ▸ An agent does it.')
-        self.assertNotIn('being worked on', seen(self.html.split('<div class="tracks"')[1]))
+        self.assertNotIn('being worked on', seen(self.html.split('<div class="paths"')[1]))
 
     def test_a_step_waiting_on_another_path_too_says_so_in_one_line(self):
         quest = s.snapshot()['quest']
@@ -181,7 +181,7 @@ class Barriers(unittest.TestCase):
 
     def test_owner_1_the_lifted_barrier_is_the_closed_one_turned_gold_unbroken(self):
         # owner-1: "just turn the chain to gold, the same chain that's already there"
-        closed, lifted = bqp.barrier_art(812, False), bqp.barrier_art(801, True)
+        closed, lifted = bqp.barrier_art(False), bqp.barrier_art(True)
         chain = lambda art: art.split('<g class="lock"')[0]  # noqa: E731
         self.assertEqual(chain(lifted).count('stroke-width="3.8"'), chain(closed).count('stroke-width="3.8"'))
         self.assertEqual(re.findall(r'<rect class="post" x="(-?\d+)"', lifted), re.findall(r'<rect class="post" x="(-?\d+)"', closed))
@@ -190,47 +190,47 @@ class Barriers(unittest.TestCase):
         self.assertNotIn('rotate(', chain(lifted))
 
     def test_owner_1_the_lifted_lock_is_gold_open_and_hangs_off_the_chain(self):
-        lock = bqp.barrier_art(801, True).split('<g class="lock"')[1]
+        lock = bqp.barrier_art(True).split('<g class="lock"')[1]
         self.assertIn('url(#goldm)', lock)
         self.assertIn('rotate(16 -6 13)', lock)  # turned about the hook on the chain (owner-2)
         self.assertNotIn('v9"', lock)  # the shackle open: no closing leg
-        closed = bqp.barrier_art(812, False).split('<g class="lock"')[1]
+        closed = bqp.barrier_art(False).split('<g class="lock"')[1]
         self.assertIn('url(#iron)', closed)
         self.assertIn('v9"', closed)
         self.assertNotIn('rotate(', closed)
 
     def test_owner_1_the_lifted_rows_words_and_spacing(self):
         css = ' '.join(bqp.CSS.split())
-        self.assertIn('.gate.open .gl{color:var(--gold)}', css)  # under the chain, as the closed one's
-        self.assertIn('<g transform="translate(0 14)">', bqp.barrier_art(801, True))  # the chain mid-box, as the prototype's
+        self.assertIn('.barrier.open .gl{color:var(--gold)}', css)  # under the chain, as the closed one's
+        self.assertIn('<g transform="translate(0 14)">', bqp.barrier_art(True))  # the chain mid-box, as the prototype's
         self.assertNotIn('padding-right:44px', css)
 
     def test_owner_2_closed_and_lifted_rows_are_spaced_the_same(self):
         css = ' '.join(bqp.CSS.split())
-        self.assertRegex(css, r'\.tpath>li\.gate\{[^}]*padding-top:60px')
-        self.assertIn('.tpath>li.gate .gl{padding-top:0;min-height:0}', css)
-        self.assertRegex(css, r'\.gate \.chain\{height:66px\}')
-        self.assertNotIn('.tpath>li.gate.open{padding-top', css)
-        self.assertIn('.tpath>li.gate:not(.open)::before{display:block;top:0;bottom:auto;height:34px;background:var(--rule)}', css)
+        self.assertRegex(css, r'\.tpath>li\.barrier\{[^}]*padding-top:60px')
+        self.assertIn('.tpath>li.barrier .gl{padding-top:0;min-height:0}', css)
+        self.assertRegex(css, r'\.barrier \.chain\{height:66px\}')
+        self.assertNotIn('.tpath>li.barrier.open{padding-top', css)
+        self.assertIn('.tpath>li.barrier:not(.open)::before{display:block;top:0;bottom:auto;height:34px;background:var(--rule)}', css)
         for lifted in (False, True):
-            self.assertIn('<g transform="translate(0 14)">', bqp.barrier_art(812, lifted))
+            self.assertIn('<g transform="translate(0 14)">', bqp.barrier_art(lifted))
 
     def test_owner_2_the_lifted_lock_reads_as_open(self):
-        art = bqp.barrier_art(801, True)
+        art = bqp.barrier_art(True)
         lock = art.split('<g class="lock"')[1]
         self.assertLess(art.index('stroke-width="3.8"'), art.index('<g class="lock"'))  # drawn after the chain
         self.assertIn('transform="translate(30 10) rotate(16 -6 13)"', '<g class="lock"' + lock)
         self.assertIn('stroke="#7a5200" stroke-width="5.6"', lock)  # the shackle outlined, as the links
         self.assertIn('stroke="#e8b923" stroke-width="3.6"', lock)  # in solid gold
         self.assertIn('rotate(-30 -6 16)', lock)
-        closed = bqp.barrier_art(812, False).split('<g class="lock"')[1]
+        closed = bqp.barrier_art(False).split('<g class="lock"')[1]
         self.assertNotIn('5.6', closed)
 
     def test_the_band_spans_the_column_and_the_path_stops_at_a_closed_one(self):
         css = ' '.join(bqp.CSS.split())
         chain = re.search(r'\.chain\{([^}]*)\}', css).group(1)
         self.assertIn('width:calc(100% + 28px)', chain)
-        self.assertIn('.tpath>li.gate:not(.open)::before{display:block;top:0;bottom:auto;height:34px', css)  # into the lock
+        self.assertIn('.tpath>li.barrier:not(.open)::before{display:block;top:0;bottom:auto;height:34px', css)  # into the lock
 
 
 class Tooltips(unittest.TestCase):

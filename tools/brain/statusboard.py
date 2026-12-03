@@ -1,15 +1,18 @@
 """The status board (#479, rebuilt by #501): a page on this laptop, open in a browser tab, that is a quest log for the
 current Milestone: the main quest (the current objective and the milestone's paths and barriers), then one row of
-Waits on you, Side quests and When you have a minute, then Agent activity and Checks. It keeps itself up to date with
-no AI usage: a plain script reads herdr, the processes and the notes folder every 10 s and the tracker every two
-minutes; the open tab swaps in new contents in place, keeping its scroll.
+Waits on you, Side quests and When you have a minute, then Agent activity and Checks. A plain script keeps it up to
+date: it reads herdr, the processes and the notes folder every 10 s and the tracker every two minutes (one GraphQL call,
+and a second small one when the map's pieces wait on tickets on no path, board_quest._extra); the open tab swaps in new
+contents in place, keeping its scroll. Its only AI use: when a feed fails for a cause it does not know, it starts one
+Sonnet fixing agent (`kf-agent`, a herdr pane) at most once a problem a day, recorded in
+~/.local/state/kf-statusboard/fixes.json (board_feeds.py).
 
     python3 -I tools/brain/statusboard.py serve [--port 8479] [--open]   # serve on http://127.0.0.1:8479/
     python3 -I tools/brain/statusboard.py once [--out FILE]              # gather once and write the page (default: print)
     python3 -I tools/brain/statusboard.py install                        # start it at login (a systemd user service)
 
-The board has two halves, the gatherer (every source into one snapshot, board_snapshot.py its written shape) and the
-page builder (snapshot in, page out, no I/O), and one part per section and source, each a module with its own tests:
+The board has two halves, the gatherer (every feed into one snapshot, board_snapshot.py its written shape) and the
+page builder (snapshot in, page out, no I/O), and one part per section and feed, each a module with its own tests:
 
     board_now.py         the lead session's now-file and the current objective       (#505)
     board_quest.py       the milestone, its paths and barriers, each step's words    (#506)
@@ -17,11 +20,11 @@ page builder (snapshot in, page out, no I/O), and one part per section and sourc
     board_checks.py      the running check, the allowance, the quick and full cards  (#496, #508)
     board_agents.py      Agent activity                                              (#509)
     board_asks.py        the strip, Waits on you, Side quests, When you have a minute (#510)
-    board_sources.py     a source that cannot be read, and fixing it                 (#511)
+    board_feeds.py       a feed that cannot be read, and fixing it                   (#511)
     board_words.py       shared words: times (12-hour, US Central), escaping, what to say
 
-This file is the shell: the Gatherer runs each part's `gather` (through board_sources.Keeper: a part that fails keeps its
-last facts and its section says since when), one GraphQL call every two minutes made of each part's `graphql` fields, the page made of each
+This file is the shell: the Gatherer runs each part's `gather` (through board_feeds.Keeper: a part that fails keeps its
+last facts and its section says since when), the GraphQL call every two minutes made of each part's `graphql` fields, the page made of each
 part's `section` and `CSS`, the in-place update and the server. Served on 127.0.0.1 only; the page holds tracker titles
 and the notes' lines, never a key or a login.
 """
@@ -43,12 +46,11 @@ import board_now  # noqa: E402
 import board_quest  # noqa: E402
 import board_quest_page  # noqa: E402
 import board_snapshot as bs  # noqa: E402
-import board_sources  # noqa: E402
+import board_feeds  # noqa: E402
 from board_words import clock, e, iso  # noqa: E402
 from common import DEFAULT_TEST_DIR  # noqa: E402
 
-REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-NOTES = os.path.expanduser('~/kaijuflow-notes')
+from kf_state import NOTES, REPO_DIR  # noqa: E402
 RUNS = os.path.join(NOTES, 'brain-runs')
 PORT = 8479
 TRACKER_EVERY = 120  # seconds between gh calls (#501: GitHub every 2 minutes)
@@ -58,7 +60,7 @@ SERVICE = os.path.expanduser('~/.config/systemd/user/kf-statusboard.service')
 # the parts the gatherer runs, in order (a later part may read what an earlier one put in the snapshot), and what each
 # is called when it cannot be read
 PARTS = (board_now, board_agents, board_quest, board_asks, board_checks)  # the quest reads the now-file and agents
-SOURCE = {board_now: 'the now-file', board_quest: 'the milestone', board_agents: 'herdr', board_asks: 'the PRs',
+FEED = {board_now: 'the now-file', board_quest: 'the milestone', board_agents: 'herdr', board_asks: 'the PRs',
           board_checks: 'the checks'}
 FIX = {board_agents: 'read herdr again'}  # the board's own fix for a part, said on the page (else "read <it> again")
 
@@ -103,12 +105,13 @@ def read_tracker(repo, run_gh=gh, parts=PARTS):
 
 class Gatherer:
     """gather(): one snapshot (board_snapshot.py) of everything the board shows. gh is asked at most once every
-    TRACKER_EVERY seconds. Every read goes through `keep` (board_sources.Keeper, #511): a source that fails keeps its
-    last good facts, is said with since when in the `sources` fact, gets the board's own fix once, and an unknown
+    TRACKER_EVERY seconds. Every read goes through `keep` (board_feeds.Keeper, #511): a feed that fails keeps its
+    last good facts, is said with since when in the `feeds` fact, gets the board's own fix once, and an unknown
     cause a fixing agent (`start_agent`, its record in `fixes`; None: none). Each part's
     gather(ctx) reads this object: `tracker` (the last GraphQL answer, None before the first), `read_at` (when it
     was read), `clock`, `list_agents`,
-    `list_worktrees` (the KaijuFlow repo's checkouts), `notes`, `runs`, `proc`, `test_dir`, and `kept` (a dict a part may keep its own last facts in)."""
+    `list_worktrees` (the KaijuFlow repo's checkouts), `notes`, `runs`, `proc`, `test_dir`, `read` (a feed of its own,
+    kept and said, board_checks) and `kept` (a dict a part may keep its own last facts in)."""
 
     def __init__(self, run_gh=gh, clock=time.time, list_agents=None, notes=NOTES, runs=RUNS, proc='/proc',
                  test_dir=DEFAULT_TEST_DIR, parts=PARTS, list_worktrees=None, fixes=None, start_agent=None):
@@ -117,7 +120,16 @@ class Gatherer:
         self.notes, self.runs, self.proc, self.test_dir, self.parts = notes, runs, proc, test_dir, parts
         self.repo, self.tracker, self.tried_at, self.read_at = None, None, None, None
         self.kept, self.last = {}, {}
-        self.keep = board_sources.Keeper(clock, state=fixes, start_agent=start_agent)
+        self.keep = board_feeds.Keeper(clock, state=fixes, start_agent=start_agent)
+
+    def read(self, name, read):
+        """For a part that reads more than one feed: read() through the Keeper under its own `name`, else the last
+        it gave (None before the first). The part's section says it with board_feeds.said."""
+        try:
+            self.kept[name] = self.keep.read(name, read)
+        except board_feeds.Unread:
+            pass
+        return self.kept.get(name)
 
     def _tracker(self):
         if self.tried_at is not None and self.clock() - self.tried_at < TRACKER_EVERY:
@@ -133,7 +145,7 @@ class Gatherer:
         try:
             self.tracker = self.keep.read('GitHub', read, restart, fix='restarted its GitHub reader', plain=(GhError,))
             self.read_at = self.tried_at
-        except board_sources.Unread:
+        except board_feeds.Unread:
             pass  # the last answer stays
 
     def __call__(self):
@@ -141,21 +153,21 @@ class Gatherer:
         snap = bs.empty(iso(self.clock()), self.repo or '')
         errors = []
         for part in self.parts:
-            name = SOURCE.get(part, part.__name__)
+            name = FEED.get(part, part.__name__)
             try:
                 got = self.keep.read(name, lambda: part.gather(self), fix=FIX.get(part))
                 self.last[part] = (got, self.clock())
-            except board_sources.Unread:
+            except board_feeds.Unread:
                 got = self.last.get(part, ({}, None))[0]
             errors += got.get('errors', [])
             snap.update({k: v for k, v in got.items() if k != 'errors'})
-        snap['errors'], snap['sources'] = errors, self.keep.fact()
+        snap['errors'], snap['feeds'] = errors, self.keep.fact()
         return snap
 
 
 def service_gatherer():
     """The Gatherer the service runs: fixing agents started through kf-agent, recorded in the board's own state."""
-    return Gatherer(fixes=board_sources.FIXES, start_agent=board_sources.kf_agent)
+    return Gatherer(fixes=board_feeds.FIXES, start_agent=board_feeds.kf_agent)
 
 
 # ---------------------------------------------------------------------------------------------------------- the page
@@ -193,7 +205,7 @@ th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--rule)
 th{font-size:14px;color:var(--muted)}td.n{font-variant-numeric:tabular-nums}
 .facts{font-size:14px;color:var(--muted);margin-top:30px}
 ''')
-PART_CSS = ''.join(p.CSS for p in (board_quest_page, board_now, board_asks, board_agents, board_checks, board_sources))
+PART_CSS = ''.join(p.CSS for p in (board_quest_page, board_now, board_asks, board_agents, board_checks, board_feeds))
 
 # the gradients the icons and barriers fill with (page.html's defs), once on the page, outside the swapped contents
 DEFS = ('<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'
@@ -240,16 +252,18 @@ addEventListener('focusout',()=>{T.style.display='none'});
 
 
 def board_html(snap):
-    """The board's contents (what the page swaps in): the strip, any source not read, the main quest and the row under
-    it, Agent activity, Checks, the facts' time (the prototype's page.js `render`); each section says its sources not
+    """The board's contents (what the page swaps in): the strip, any feed not read, the main quest and the row under
+    it, Agent activity, Checks, the facts' time (the prototype's page.js `render`); each section says its feeds not
     read, with since when (#511)."""
-    said = board_sources.said
-    return (board_asks.strip_html(snap) + '<main class="wrap">' + board_sources.errors_html(snap)
+    said = board_feeds.said
+    return (board_asks.strip_html(snap) + '<main class="wrap">' + board_feeds.errors_html(snap)
             + '<div class="log">' + said(snap, ('GitHub', 'the now-file', 'the milestone'), board_quest_page.section(snap))
             + said(snap, ('GitHub', 'the PRs'), board_asks.section(snap)) + '</div>'
-            + said(snap, ('herdr',), board_agents.section(snap)) + said(snap, ('the checks',), board_checks.section(snap))
+            + said(snap, ('herdr',), board_agents.section(snap)) + said(snap, ('the checks', *board_checks.FEEDS), board_checks.section(snap))
             + f'<p class="facts">Facts as of {e(clock(snap["taken"]))}: GitHub every 2 minutes; sessions, agents and checks '
-            'every 10 s. Drawn by tools/brain/statusboard.py with no AI usage. Served on this laptop only.</p></main>')
+            'every 10 s. Drawn by tools/brain/statusboard.py, a plain script. Its only AI use: one Sonnet fixing agent at '
+            'most once a problem a day, when a feed fails for a cause it does not know. Served on this laptop only.'
+            '</p></main>')
 
 
 def page(snap, stamp=''):

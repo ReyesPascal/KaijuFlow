@@ -14,9 +14,9 @@ One snapshot is a dict:
     prs          [Pr]                         open PRs as the tracker gives them (#510 makes stuck ones side quests)
     check        dict or None                 the running check (#496; board_checks.read_check; #508)
     allowance    dict or None                 the indexer allowance and the quick and full check cards (#496; #508)
-    sources      {name: Source}               each source's freshness (#511)
-    errors       [str]                        a problem a part reports itself, one line each (a source the board
-                                              cannot read is in `sources`, said in its own section)
+    feeds      {name: Feed}               each feed's freshness (#511)
+    errors       [str]                        a problem a part reports itself, one line each (a feed the board
+                                              cannot read is in `feeds`, said in its own section)
 
 NowFile (written by `kf-now`, one per session, #505):
     session      the session's name (herdr's)          at        ISO UTC time written
@@ -35,14 +35,14 @@ Path:   {'n': 1, 'items': [Item]}  ("Path 1", "Path 2": no titles)
 Item:   a Step ({'kind': 'step', ...}) or a Barrier ({'kind': 'barrier', ...}), in path order: done steps first, then
         steps nothing open in the path holds, then each barrier followed (inside it) by the steps behind it, nested.
 Step:   kind 'step'; number (int, or None for a piece not a ticket yet); title (no "(spec #n)"); purpose; url;
-        state (one of STATES); what_to_do ("What to do", or a held step's "Then: …", commands in backticks:
-        board_words.say); story ("How you got here"); waits_on [{'number', 'title'}]; closed_at (ISO or None)
+        state (one of STATES); what_to_do ("What to do", its own words: a held step's is said "Then: …" by the
+        page; commands in backticks: board_words.say); story ("How you got here"); waits_on [{'number', 'title'}]; closed_at (ISO or None)
 Barrier: kind 'barrier'; holder {'number', 'title'} (the step whose being done lifts it); lifted (bool);
         closed_at (ISO or None: when the holder closed, for the one-time animation within 24 hours); items [Item]
 
 Agent (#509; `kf-agent`'s record joined with herdr; only agents in the KaijuFlow repo, its worktrees or the notes,
 never the lead session):
-    name; ticket (int or None); doing (what it is doing); status (one of AGENT_STATUS: 'finished' when its report
+    name; ticket (int or None: from its kf-agent record only, never its title); doing (what it is doing); status (one of AGENT_STATUS: 'finished' when its report
     ends with `DONE <branch> <sha>`, 'asking' when herdr says blocked, 'working', else 'idle'); report (its report
     path, from its record, or None); progress ({'updated': ISO, 'last': str}, from `<report>-progress.md`, or None); cwd
 
@@ -51,7 +51,7 @@ SideQuest (#510): kind ('pr' or 'issue'); number; title; url; why (a stuck PR's 
 
 Chore (#510, a `chore` issue): number; title; url; say (the body's "Say: `<words>`")
 
-Source (#511, board_sources.Keeper): name ('GitHub', 'herdr', 'the now-file', 'the milestone', 'the PRs',
+Feed (#511, board_feeds.Keeper): name ('GitHub', 'herdr', 'the now-file', 'the milestone', 'the PRs',
     'the checks'); ok (bool); read_at (ISO: its last good read, or None); since (ISO: failing since, or None); error
     (str); owner_fix (what the owner types, for the strip, or None); fixed (what the board fixed by itself and when,
     for an hour, or None); agent (the fixing agent asked for on this problem, {'name', 'at', 'said'}, or None)
@@ -67,9 +67,9 @@ AGENT_STATUS = {'working': 'working', 'asking': 'asking you', 'finished': 'finis
 
 
 def empty(taken='', repo=''):
-    """A snapshot with no facts yet: what each part shows before its source is read."""
+    """A snapshot with no facts yet: what each part shows before its feed is read."""
     return {'taken': taken, 'repo': repo, 'now': None, 'quest': None, 'agents': [], 'side_quests': [], 'chores': [],
-            'prs': [], 'check': None, 'allowance': None, 'sources': {}, 'errors': []}
+            'prs': [], 'check': None, 'allowance': None, 'feeds': {}, 'errors': []}
 
 
 def steps(items):

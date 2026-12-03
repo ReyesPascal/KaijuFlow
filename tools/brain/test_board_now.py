@@ -163,9 +163,21 @@ class Objective(unittest.TestCase):
         self.assertEqual((o['number'], o['title'], o['needs_owner'], o['lead']['session']),
                          (812, 'The token bucket', False, 'lead-7'))
         box = text_of(bn.objective_html(s.snapshot()))
-        self.assertIn('Current objective #812 The token bucket Building the token bucket How you got here: The cache layer '
+        self.assertIn('Current objective #812 The token bucket Building the token bucket Next: review the token bucket; it '
+                      'waits on an agent. How you got here: The cache layer '
                       'merged this morning, so the token bucket could start. What to do: Wait for the builder', box)
         self.assertNotIn('No session is leading', box)
+
+    def test_the_lead_says_what_comes_next_and_who_that_waits_on(self):
+        # #512 review, Spec 4 (#501 story 46): kf-now's --next and --waits-on, under what it is doing
+        box = text_of(bn.objective_html(s.snapshot()))
+        self.assertIn('Building the token bucket Next: review the token bucket; it waits on an agent. How you got here', box)
+        for waits, said in (('owner', 'Next: review the token bucket; it waits on you.'),
+                            (813, 'Next: review the token bucket; it waits on #813 Retry on a busy answer.'),
+                            (None, 'Next: review the token bucket. How')):
+            self.assertIn(said, text_of(bn.objective_html(s.snapshot(now=dict(s.NOW, waits_on=waits)))))
+        box = text_of(bn.objective_html(s.snapshot(now=dict(s.NOW, next='', waits_on=None))))
+        self.assertNotIn('Next:', box)
 
     def test_with_no_lead_the_paths_objective(self):
         o = bn.objective(s.snapshot(now=None))

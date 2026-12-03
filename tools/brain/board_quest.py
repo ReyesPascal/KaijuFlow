@@ -150,8 +150,8 @@ def paths(steps, links, done=(), first=None):
         return _no_empty(items)
 
     # the paths, grown holders first: a step joins its holders' paths, unless it waits on two or more paths that are
-    # tracks already (two steps or more): then it sits on its barrier's holder's path alone and merges nothing (#501,
-    # story 19: no step "where the tracks meet")
+    # chains already (two steps or more): then it sits on its barrier's holder's path alone and merges nothing (#501,
+    # story 19: no step "where the paths meet")
     group = {k: k for k in keys}
 
     def root(k):
@@ -228,10 +228,6 @@ def after(numbers):
     return 'after ' + (', '.join(refs[:-1]) + ' and ' + refs[-1] if len(refs) > 1 else refs[0])
 
 
-def _then(words):
-    return 'Then: ' + (words[:1].lower() + words[1:] if words[:1].isupper() else words)
-
-
 def read_quest(maps, extra=None, now=None, agents=()):
     """The Quest from the tracker's answer: `maps` the open issues labelled `milestone:current` (the lowest number is
     the milestone), `extra` {n: issue} the tickets its pieces wait on that are on no path, `now` the lead's now-file,
@@ -294,7 +290,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
             own = f"Type in a new session: `/kf #{m['number']}` to make it a ticket."
             line = next(p['line'] for p in parts if p['title'] == key)
             return {'kind': 'step', 'number': None, 'title': key, 'purpose': line, 'url': '', 'state': st,
-                    'what_to_do': _then(own) if any(b['open'] for b in bl) else own,
+                    'what_to_do': own,
                     'story': f'{on_map}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
         node = nodes[key]
         own = _what_to_do(node)
@@ -302,8 +298,6 @@ def read_quest(maps, extra=None, now=None, agents=()):
             todo = ((now.get('how') or own) if key == lead else
                     f'Say `go` in the `{on_it[key]}` session, or type `/kf #{key}` in a new one.' if key in idle else
                     f'An agent ({on_it[key]}) is on it.')
-        elif st == bs.HELD:
-            todo = _then(own)
         else:
             todo = '' if st == bs.DONE else own
         done_bl = [b['number'] for b in bl if not b['open']]
@@ -316,21 +310,15 @@ def read_quest(maps, extra=None, now=None, agents=()):
     keys = list(nodes) + [p['title'] for p in parts]
     steps = {k: make(k) for k in keys}
 
-    def walk(items):
-        for it in items:
-            if it['kind'] == 'barrier':
-                yield from walk(it['items'])
-            else:
-                yield it['key']
-    order = [k for path in paths(keys, links, done) for k in walk(path)]
-    def owners(ks):
-        return [k for k in ks if not {x['name'] for x in nodes[k]['labels']['nodes']} & AGENT_LABELS]
+    order = [k for path in paths(keys, links, done) for k in _keys(path)]
+    def labelled(ks, labels):
+        return [k for k in ks if {x['name'] for x in nodes[k]['labels']['nodes']} & labels]
     free = [k for k in order if steps[k]['state'] == bs.FREE]
     working = [k for k in order if steps[k]['state'] == bs.WORKING]
-    owner = owners(free)
-    # the first free step that needs the owner, else the first an agent can do, else the first being worked on (the
-    # box is never empty while work exists, #501 story 7)
-    pick = (owner or free or owners(working) or working or [None])[0]
+    owner = labelled(free, OWNER_LABELS)
+    # the first free step labelled for the owner, else the first an agent can do, else the first free one, else the
+    # first being worked on, the owner's first (the box is never empty while work exists, #501 story 7)
+    pick = (owner or labelled(free, AGENT_LABELS) or free or labelled(working, OWNER_LABELS) or working or [None])[0]
     if pick is not None and not (now and now.get('ticket')) and pick in owner:
         steps[pick]['state'] = bs.NEEDS_YOU
 

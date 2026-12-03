@@ -2,7 +2,7 @@
 very top whenever anything does), Side quests and When you have a minute; and the open PRs read from the tracker.
 
 Snapshot facts: `side_quests`, `chores` and `prs` (board_snapshot.py); Waits on you is worked out from `agents`,
-`now`, the objective (board_now.objective) and `sources` (a fix only the owner can make, #511). The tracker gives
+`now`, the objective (board_now.objective) and `feeds` (a fix only the owner can make, #511). The tracker gives
 the open PRs (the stuck ones are side quests), the `side-quest` issues (closed ones stay, gold) and the open `chore`
 issues, each ending "Say: `<words>`".
 """
@@ -97,7 +97,7 @@ def gather(ctx):
 def waits(snap):
     """What stops work until the owner acts, first first: [{'what', 'say'}] (`say` with commands in backticks)."""
     out = []
-    for s in (snap.get('sources') or {}).values():
+    for s in (snap.get('feeds') or {}).values():
         if s.get('owner_fix'):
             out.append({'what': f"{s['name']} cannot be read: {s.get('error') or 'it needs you'}", 'say': s['owner_fix']})
     now = snap.get('now')
@@ -107,7 +107,8 @@ def waits(snap):
         out.append({'what': f"The lead session waits on you: {now['doing']}", 'say': now['how']})
     for a in snap.get('agents') or []:
         if a['status'] == 'asking':
-            out.append({'what': f"Agent {a['name']} is asking you: {a['doing']}", 'say': 'Its herdr pane holds the question.'})
+            out.append({'what': f"Agent {a['name']} is asking you: {a['doing']}",
+                        'say': f"Type `herdr agent focus {a['name']}` in a terminal to open its pane, and answer it there."})
     o = board_now.objective(snap)
     if o and o['needs_owner'] and not o['lead']:
         out.append({'what': f"#{o['number']} {o['title']}" if o['number'] else o['title'], 'say': o['how']})

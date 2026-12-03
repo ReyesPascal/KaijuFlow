@@ -54,8 +54,8 @@ class Paths(unittest.TestCase):
                                                    [30, ('barrier', 30, False, [31])], [40]])
 
     def test_a_step_waiting_on_two_paths_sits_on_one_and_does_not_merge_them(self):
-        # two tracks (1 holds 2; 5 holds 6) and a piece that waits on 2 and 6: the tracks stay two paths (#501, story
-        # 19: no step "where the tracks meet"); the piece sits behind the open holder's barrier, on its path alone
+        # two chains (1 holds 2; 5 holds 6) and a piece that waits on 2 and 6: the chains stay two paths (#501, story
+        # 19: no step "where the paths meet"); the piece sits behind the open holder's barrier, on its path alone
         got = bq.paths([1, 2, 5, 6, 'build order'], [(1, 2), (5, 6), (2, 'build order'), (6, 'build order')],
                        done={1, 5, 6})
         self.assertEqual([shape(p) for p in got], [
@@ -63,7 +63,7 @@ class Paths(unittest.TestCase):
             [5, ('barrier', 5, True, [6])]])
 
     def test_a_step_waiting_on_one_track_and_lone_steps_joins_them(self):
-        # 3 waits on the track 1-2 and on 7 and 8, which hold nothing else: one path, as a grilling waits on
+        # 3 waits on the chain 1-2 and on 7 and 8, which hold nothing else: one path, as a grilling waits on
         # several look-overs
         got = bq.paths([1, 2, 3, 7, 8], [(1, 2), (2, 3), (7, 3), (8, 3)], done={7, 8})
         self.assertEqual(len(got), 1)
@@ -158,6 +158,18 @@ class ReadTheMap(unittest.TestCase):
         self.assertEqual((quest['objective']['number'], quest['objective']['state']), (812, bs.FREE))
         self.assertEqual(quest['paths'][0]['items'][0]['number'], 801)
 
+    def test_a_step_not_labelled_for_the_owner_never_needs_the_owner(self):
+        # #512 review, Spec 10 (#501 story 7, "a step labelled for the owner"): an untriaged step and an unlabelled
+        # one are not the owner's; the first an agent can do is the objective, and nothing says needs you
+        steps = [s.issue_node(901, 'Untriaged', labels=['needs-triage']), s.issue_node(902, 'Unlabelled'),
+                 s.issue_node(903, 'For an agent', labels=['ready-for-agent'])]
+        node = dict(s.MAP_NODE, body='', subIssues={'nodes': steps})
+        quest = bq.read_quest([node], {})
+        self.assertEqual((quest['objective']['number'], quest['objective']['state']), (903, bs.FREE))
+        self.assertEqual({st for p in flat(quest) for _, st in p}, {bs.FREE})
+        quest = bq.read_quest([dict(node, subIssues={'nodes': steps[:2]})], {})  # nor an agent's: the first free one
+        self.assertEqual((quest['objective']['number'], quest['objective']['state']), (901, bs.FREE))
+
     def test_with_nothing_free_the_objective_is_the_step_being_worked_on(self):
         # #812 has an agent on it and #813 waits on it: the box is never empty while work exists (#501, story 7)
         node = dict(s.MAP_NODE, body='', subIssues={'nodes': s.MAP_NODE['subIssues']['nodes'][:3]})
@@ -187,17 +199,17 @@ class ReadTheMap(unittest.TestCase):
     def test_each_step_not_done_says_what_to_do(self):
         q = self.quest
         self.assertEqual(find(q, 812)['what_to_do'], 'An agent does it.')
-        self.assertEqual(find(q, 813)['what_to_do'], 'Then: an agent does it.')
-        self.assertEqual(find(q, 821)['what_to_do'], 'Then: say `go` in the lamp session once the file is in.')
+        # the step's own words: the page says "Then:" for a held one (#512 review: no prefix added here and parsed there)
+        self.assertEqual(find(q, 813)['what_to_do'], 'An agent does it.')
+        self.assertEqual(find(q, 821)['what_to_do'], 'Say `go` in the lamp session once the file is in.')
         self.assertEqual(find(q, 870)['what_to_do'], 'Type in a new session: `/kf #870`')
         self.assertEqual(find(q, 'The lamp fixes the release needs')['what_to_do'],
-                         'Then: type in a new session: `/kf #800` to make it a ticket.')
+                         'Type in a new session: `/kf #800` to make it a ticket.')
         for p in q['paths']:
             for st in bs.steps(p['items']):
                 if st['state'] != bs.DONE:
                     self.assertTrue(st['what_to_do'], st)
-                if st['state'] in (bs.HELD, bs.NOT_A_TICKET):
-                    self.assertTrue(st['what_to_do'].startswith('Then: '), st)
+                    self.assertFalse(st['what_to_do'].startswith('Then'), st)
 
     def test_a_held_step_and_a_piece_say_what_they_wait_on(self):
         self.assertEqual(find(self.quest, 813)['waits_on'], [{'number': 812, 'title': 'The token bucket'}])

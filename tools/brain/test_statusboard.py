@@ -22,7 +22,7 @@ import board_checks
 import board_quest
 import board_samples as s
 import board_snapshot as bs
-import board_sources
+import board_feeds
 import kf_agent_record
 import statusboard as sb
 
@@ -146,7 +146,7 @@ class PageFromSnapshot(unittest.TestCase):
         self.assertIn(said, text_of(section(page, 'quest')))
         self.assertIn(said, text_of(section(page, 'waits')))
         self.assertNotIn(said, text_of(section(page, 'agents')))
-        self.assertNotIn("Couldn't read", text_of(sb.page(s.snapshot(sources={}))))
+        self.assertNotIn("Couldn't read", text_of(sb.page(s.snapshot(feeds={}))))
         self.assertIn('could not read (x)', text_of(sb.page(s.snapshot(errors=['Running check: could not read (x)']))))
 
     def test_no_milestone_and_a_quest_not_read_yet(self):
@@ -247,6 +247,10 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.assertNotIn('(spec #800)', quest)
         self.assertIn('Reviewing PR #831', text_of(section(page, 'agents')))
         self.assertIn('Facts as of 8:14 PM', text_of(page))
+        # #512 review, Standards 3: the footer says what AI the board may use, never "no AI usage"
+        self.assertIn('Its only AI use: one Sonnet fixing agent at most once a problem a day, when a feed fails for a '
+                      'cause it does not know.', text_of(page))
+        self.assertNotIn('no AI usage', page)
         self.assertEqual(snap['side_quests'], s.SIDE_QUESTS)
         self.assertEqual(snap['chores'], s.CHORES)
         self.assertIn("Fix PR #831 : it conflicts with main and its checks failed, so it can't merge. An agent does it. Say: fix PR #831 #850 Tidy the lamp test "
@@ -265,7 +269,7 @@ class GatherTheWholeBoard(unittest.TestCase):
             self.clock[0] += sb.TRACKER_EVERY
             snap = self.gather()
         self.assertEqual(snap['errors'], [])
-        github = snap['sources']['GitHub']
+        github = snap['feeds']['GitHub']
         self.assertEqual((github['ok'], github['since'], github['read_at']),
                          (False, '2026-12-03T02:17:00Z', '2026-12-03T02:14:00Z'))
         self.assertEqual(snap['prs'], first['prs'])
@@ -302,7 +306,7 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.gather.repo = None
         self.clock[0] += sb.TRACKER_EVERY
         snap = self.gather()
-        self.assertTrue(snap['sources']['GitHub']['ok'])
+        self.assertTrue(snap['feeds']['GitHub']['ok'])
         self.assertIn('Fixed by the board: restarted its GitHub reader at 8:16 PM (it had said: gh: Post',
                       text_of(section(sb.page(snap), 'quest')))
 
@@ -313,9 +317,24 @@ class GatherTheWholeBoard(unittest.TestCase):
         with mock.patch.object(board_checks, 'read_check', side_effect=ValueError("time data '2026-13-45T100000Z' does not match")):
             snap = self.gather()
         self.assertEqual(snap['check'], first['check'])
-        self.assertEqual(snap['errors'], ["Running check: could not read (ValueError: time data '2026-13-45T100000Z' "
-                                          "does not match); showing what it said at 8:14 PM"])
-        self.assertIn('Full check starting', text_of(section(sb.page(snap), 'checks')))
+        self.assertEqual(snap['errors'], [])  # said in the Checks section, with since when (#501 story 49)
+        checks = text_of(section(sb.page(snap), 'checks'))
+        self.assertIn("Couldn't read the running check since 8:15 PM: ValueError: time data '2026-13-45T100000Z' does "
+                      'not match. Showing what it said at 8:14 PM.', checks)
+        self.assertIn('Full check starting', checks)
+
+    def test_an_allowance_that_cannot_be_read_keeps_the_last_one_read_and_says_since_when(self):
+        # #512 review, Spec 2 (#501 story 49): its facts kept, said in one line in the section showing them
+        first = self.gather()
+        self.clock[0] += 60
+        with mock.patch.object(board_checks, 'read_allowance', side_effect=OSError('the key file is half written')):
+            snap = self.gather()
+        self.assertEqual(snap['allowance'], first['allowance'])
+        self.assertEqual(snap['errors'], [])
+        checks = text_of(section(sb.page(snap), 'checks'))
+        self.assertIn("Couldn't read the allowance since 8:15 PM: OSError: the key file is half written. Showing what it "
+                      'said at 8:14 PM.', checks)
+        self.assertIn('There is no key file yet', checks)  # the last one read
 
     def test_a_part_that_fails_keeps_its_last_facts(self):
         first = self.gather()
@@ -324,7 +343,7 @@ class GatherTheWholeBoard(unittest.TestCase):
         snap = self.gather()
         self.assertEqual(snap['agents'], first['agents'])
         self.assertEqual(snap['errors'], [])
-        self.assertEqual(snap['sources']['herdr']['since'], '2026-12-03T02:15:00Z')
+        self.assertEqual(snap['feeds']['herdr']['since'], '2026-12-03T02:15:00Z')
         self.assertIn("Couldn't read herdr since 8:15 PM: AttributeError: 'NoneType' object has no attribute 'get'. "
                       'Showing what it said at 8:14 PM.', text_of(section(sb.page(snap), 'agents')))
 
@@ -333,7 +352,7 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.clock[0] += 60
         self.herdr_fails = 2  # the now-file's reader and Agent activity's first read
         snap = self.gather()
-        self.assertTrue(snap['sources']['herdr']['ok'])
+        self.assertTrue(snap['feeds']['herdr']['ok'])
         self.assertIn('Fixed by the board: read herdr again at 8:15 PM (it had said: OSError: herdr: connection refused).',
                       text_of(section(sb.page(snap), 'agents')))
 
@@ -343,15 +362,15 @@ class GatherTheWholeBoard(unittest.TestCase):
             for _ in range(30):  # half an hour of reads
                 self.clock[0] += 60
                 snap = self.gather()
-        self.assertEqual([(p['source'], p['error']) for p in self.started], [('the milestone', "KeyError: 'nodes'")])
+        self.assertEqual([(p['feed'], p['error']) for p in self.started], [('the milestone', "KeyError: 'nodes'")])
         quest = text_of(section(sb.page(snap), 'quest'))
         self.assertIn("Couldn't read the milestone since 8:15 PM: KeyError: 'nodes'. Showing what it said at 8:14 PM. "
-                      'Its cause is not one the board knows: a fixing agent, board-fix-the-milestone-1202, was asked '
-                      'for at 8:20 PM (started it).', quest)
+                      'Its cause is not one the board knows: a fixing agent, board-fix-the-milestone-1202, was started '
+                      'at 8:20 PM (started it).', quest)
 
     def test_the_service_starts_fixing_agents_and_keeps_its_own_state(self):
         g = sb.service_gatherer()
-        self.assertEqual((g.keep.state, g.keep.start_agent), (board_sources.FIXES, board_sources.kf_agent))
+        self.assertEqual((g.keep.state, g.keep.start_agent), (board_feeds.FIXES, board_feeds.kf_agent))
 
 
 class Serve(unittest.TestCase):

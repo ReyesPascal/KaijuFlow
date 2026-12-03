@@ -160,6 +160,28 @@ class RunningCheck(unittest.TestCase):
             self.assertEqual((gone['state'], gone['title']), ('cut off', 'Film 3'))
             self.assertIn("didn't finish", text_of(section(sb.page(s.snapshot(check=gone)), 'checks')))
 
+    def test_a_running_check_shows_every_finished_titles_result_and_the_allowance_used_so_far(self):
+        # #512 review, Spec 3 (#501 story 53): each finished title's result, not the newest five alone, and what the
+        # check has used of each indexer so far (its own folder's stand-in log; a replay costs nothing)
+        with tempfile.TemporaryDirectory() as d:
+            runs = os.path.join(d, 'runs')
+            folder = '2026-12-02T100000Z-full-check'
+            write_progress(runs, folder, ['10:00:00 [0/?] full check started', '10:00:09 [0/7] titles: 0 of 7 done']
+                           + [f'10:0{i}:30 [{i}/7] Film {i}: video list 2.0 s start 3.0 s' for i in range(1, 8)])
+            t = int(epoch('2026-12-02T10:05:00Z') * 1000)
+            standin_log(runs, folder, [f'RECORD drunkenslug api t=search&q=x -> 200 10 bytes from=1.2.3.4 t={t}'] * 2
+                        + [f'RECORD drunkenslug nzb abc -> 200 10 bytes from=1.2.3.4 t={t}',
+                           f'HIT drunkenslug api t=search&q=x -> 200 10 bytes t={t}',
+                           f'RECORD ninjacentral api t=movie&imdbid=1 -> 200 10 bytes from=1.2.3.4 t={t}'])
+            proc = fake_proc(d, {4242: (FULL_CMD, epoch('2026-12-02T09:59:00Z'))})
+            now = bc.read_check(runs, proc, now=epoch('2026-12-02T10:08:00Z'))
+            self.assertEqual(now['used'], {'drunkenslug': {'search': 2, 'download': 1},
+                                           'ninjacentral': {'search': 1, 'download': 0}})
+            words = text_of(section(sb.page(s.snapshot(taken='2026-12-02T10:08:00Z', check=now)), 'checks'))
+            for i in range(1, 8):
+                self.assertIn(f'Film {i}: video list 2.0 s start 3.0 s', words)
+            self.assertIn('Used so far: drunkenslug 2 searches, 1 download; ninjacentral 1 search, 0 downloads', words)
+
     def test_an_ended_check_says_its_result_and_exit_and_links_the_checks(self):
         ended = {'state': 'ended', 'kind': 'quick check', 'folder': '2026-12-02T120000Z-quick-check', 'started': '2026-12-02T12:00:00Z',
                  'done': 1, 'planned': 1, 'title': None, 'step': None, 'step_at': None, 'result': 'FAIL', 'exit': 4,

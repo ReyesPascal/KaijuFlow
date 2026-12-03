@@ -27,12 +27,16 @@ FAKE_HERDR = textwrap.dedent('''\
     say = lambda d: print(json.dumps({'result': d}))
     if args[:2] == ['agent', 'get']:
         sys.exit(1)  # no agent by that name yet
-    elif args[:2] == ['pane', 'current']:
-        say({'pane': {'pane_id': 'p1', 'workspace_id': 'w1'}})
+    elif args[:2] == ['pane', 'current']:  # outside herdr: the focused pane, here in another workspace
+        say({'pane': {'pane_id': 'p1', 'workspace_id': 'w1' if os.environ.get('HERDR_ENV') == '1' else 'w9'}})
+    elif args[:2] == ['workspace', 'list']:
+        say({'workspaces': [{'workspace_id': 'w9', 'label': 'Notes', 'focused': True}]
+             + ([] if os.environ.get('FAKE_HERDR_NO_KAIJUFLOW') else [{'workspace_id': 'w1', 'label': 'KaijuFlow'}])})
     elif args[:2] == ['tab', 'list']:
-        say({'tabs': [{'tab_id': 't1', 'label': 'agents', 'workspace_id': 'w1'}]})
+        say({'tabs': [{'tab_id': 't9', 'label': 'agents', 'workspace_id': 'w9'},
+                      {'tab_id': 't1', 'label': 'agents', 'workspace_id': 'w1'}]})
     elif args[:2] == ['pane', 'list']:
-        say({'panes': [{'pane_id': 'p2', 'tab_id': 't1'}]})
+        say({'panes': [{'pane_id': 'p8', 'tab_id': 't9'}, {'pane_id': 'p2', 'tab_id': 't1'}]})
     elif args[:2] == ['pane', 'split']:
         say({'pane': {'pane_id': 'p3'}})
     elif args[:2] in (['agent', 'start'], ['agent', 'prompt']):
@@ -173,6 +177,21 @@ class ActivityFromRecords(unittest.TestCase):
         self.write(os.path.join(self.notes, 'build-800'), 'report-801.md', 'Half way.\nDONE is the last line, later.\n')
         got = {a['name']: a for a in self.gather()}
         self.assertEqual(got['build-801']['status'], 'idle')
+
+    def test_a_done_line_without_a_sha_is_finished_too(self):
+        # #512 review, Spec 8 (story 44: "finished (its report says DONE)"): a review's and an owner fix's DONE
+        for last in ('DONE review-spec', 'DONE owner-2', 'DONE board-fix-the-prs-1202 abc1234'):
+            self.write(os.path.join(self.notes, 'build-800'), 'report-801.md', f'Reviewed.\n\n{last}\n')
+            got = {a['name']: a for a in self.gather()}
+            self.assertEqual(got['build-801']['status'], 'finished', last)
+
+    def test_a_ticket_comes_from_the_record_never_from_the_terminal_title(self):
+        # #512 review, Spec 9 (stories 43, 47): an idle session titled "#274" is not working on #274
+        got = {a['name']: a for a in self.gather()}
+        self.assertIsNone(got['review-831']['ticket'])  # titled "Reviewing PR #831", no record
+        self.listing['result']['agents'].append(herdr('notes-274', 'idle', self.notes, '#274'))
+        got = {a['name']: a for a in self.gather()}
+        self.assertIsNone(got['notes-274']['ticket'])
 
     def test_the_page_from_the_records(self):
         snap = dict(ba.gather(Ctx(self.listing, self.notes, [self.main, self.wt], last=self.lead)), taken='2026-12-03T02:14:00Z')

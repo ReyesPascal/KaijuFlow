@@ -47,7 +47,7 @@ PATH_1 = {'n': 1, 'items': [
         step(812, 'The token bucket', bs.WORKING, what_to_do='An agent does it.', story='The cache merged, so it could start.',
              waits_on=[(801, 'A cache for the lookups')], purpose='Requests wait their turn.'),
         barrier(812, 'The token bucket', items=[
-            step(813, 'Retry on a busy answer', bs.HELD, what_to_do='Then: an agent does it.',
+            step(813, 'Retry on a busy answer', bs.HELD, what_to_do='An agent does it.',
                  waits_on=[(812, 'The token bucket')], purpose='A busy answer is asked again later.'),
         ]),
     ]),
@@ -58,7 +58,7 @@ PATH_2 = {'n': 2, 'items': [
     step(821, 'Lamp colours read from the file', bs.FREE, what_to_do='Type in a new session: `/kf #821`',
          purpose='Each lamp keeps its colour.'),
     barrier(820, 'Which lamps the release needs', items=[
-        step(None, 'The lamp fixes the release needs', bs.NOT_A_TICKET, what_to_do='Then: the map gets a ticket for it.',
+        step(None, 'The lamp fixes the release needs', bs.NOT_A_TICKET, what_to_do='The map gets a ticket for it.',
              waits_on=[(820, 'Which lamps the release needs')]),
     ]),
 ]}
@@ -193,9 +193,9 @@ ALLOWANCE = {'switched': True, 'problem': None, 'rows': [
                     'download': {'use': 100, 'left': 100, 'after': 0}}]}]}
 
 
-# ------------------------------------------------------------------ #511: sources
+# ------------------------------------------------------------------ #511: feeds
 
-SOURCES = {'GitHub': {'name': 'GitHub', 'ok': False, 'read_at': '2026-12-03T02:00:00Z', 'since': '2026-12-03T02:02:00Z',
+FEEDS = {'GitHub': {'name': 'GitHub', 'ok': False, 'read_at': '2026-12-03T02:00:00Z', 'since': '2026-12-03T02:02:00Z',
                       'error': 'HTTP 502', 'owner_fix': None, 'fixed': None, 'agent': None},
            'herdr': {'name': 'herdr', 'ok': True, 'read_at': TAKEN, 'since': None, 'error': '', 'owner_fix': None,
                      'fixed': None, 'agent': None}}
@@ -204,7 +204,7 @@ SOURCES = {'GitHub': {'name': 'GitHub', 'ok': False, 'read_at': '2026-12-03T02:0
 # ------------------------------------------------------------------ the whole sample
 
 SNAPSHOT = dict(bs.empty(TAKEN, REPO), now=NOW, quest=QUEST, agents=AGENTS, side_quests=SIDE_QUESTS, chores=CHORES,
-                prs=PRS, check=CHECK, allowance=ALLOWANCE, sources=SOURCES)
+                prs=PRS, check=CHECK, allowance=ALLOWANCE, feeds=FEEDS)
 
 
 def snapshot(**facts):
