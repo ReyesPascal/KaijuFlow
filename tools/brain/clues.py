@@ -718,18 +718,19 @@ def pack_lacks_episode(evidence, failure):
 
 
 VIDEO = re.compile(rf'\.{MEDIA}$', re.I)
-PASS_RULE = 'health/altmountPassRule'  # KaijuFlow's port of AltMount v0.4.0's matcher, and its pack rule (#346)
+PASS_RULE = 'health/altmountPassRule'  # KaijuFlow's port of AltMount v0.4.0's matcher, and its pack rule (#346, #461)
 
 
 @clue('check-passed-episode-not-in-pack', "Did the Play-time check pass a Source in which no video file is one AltMount's "
       'matcher reads as the requested episode (a single file of many episodes, or only extras), not named SSEE?')
 def check_passed_episode_not_in_pack(evidence, failure):
     """KaijuFlow's (#287, Case log check-miss-import-wait-f98e6990): whyPackLacksEpisode (src/health/altmountPassRule.ts,
-    #346) refuses a pack only when two or more of its videos name other episodes of the season, so a release of one
+    #346) refused a pack only when two or more of its videos named other episodes of the season, so a release of one
     video (Star.Wars.Clone.Wars.S01E01-E10...mkv, read as episodes 1 and 10) or of videos that name no episode (only the
-    NCOP and NCED extras) passes the check, and AltMount then finds no file for the episode. A file named SSEE (S0407)
-    is the other cause, AltMount's (altmount-episode-name-unread), and answers no here. KaijuFlow's own
-    altMountReadsEpisode and whyPackLacksEpisode answer, run by kaijuflow_code (ADR 0015: no Python copy)."""
+    NCOP and NCED extras) passed the check, and AltMount then found no file for the episode; #461 refuses both. A pack
+    of two or more videos naming other episodes, not extras, is #346's case and answers no; so does a file named SSEE
+    (S0407), the other cause, AltMount's (altmount-episode-name-unread). KaijuFlow's own altMountReadsEpisode,
+    whyPackLacksEpisode and isExtra answer, run by kaijuflow_code (ADR 0015: no Python copy)."""
     passed = [s for s in _check_lines(evidence, failure.get('release')) if s.get('ok')]
     if not passed:
         return NO, [f"the Play-time check did not pass {failure.get('release')}"]
@@ -750,7 +751,7 @@ def check_passed_episode_not_in_pack(evidence, failure):
     if ssee:
         return NO, facts + [f'{ssee} names {_ep(season, episode)} with no E: the SSEE cause, AltMount\'s']
     [lacks] = kaijuflow_code.call(PASS_RULE, 'whyPackLacksEpisode', [[names, season, episode]])
-    if lacks:
+    if lacks and len(videos) > 1 and not all(kaijuflow_code.call(PASS_RULE, 'isExtra', [[v] for v in videos])):
         return NO, facts + [f"{_files(len(videos))}: {lacks}; a pack of other episodes, which the pass rule refuses since "
                             '#346, not one of its escapes']
     return YES, facts + [f"none of the {br.plural(len(videos), 'video')} AltMount listed is read by its "

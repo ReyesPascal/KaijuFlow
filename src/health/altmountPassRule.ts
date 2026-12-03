@@ -159,9 +159,10 @@ const EXTRAS_FOLDER = /^(?:extras?|bonus|featurettes?|trailers?|deleted[ ._-]sce
 /** A file named as an opening or ending without credits: `NCOP`, `NCED2`, `NC OP`, `Creditless` (#461). */
 const EXTRA_MARK = /(?:^|[^a-z0-9])(?:nc[ ._-]?(?:op|ed)\d*|creditless)(?![a-z])/i;
 
-/** True when the video file is named as an extra (#461): marked NCOP / NCED / Creditless, or in an extras folder, and
- *  naming no episode AltMount's matcher reads. */
-function isExtra(path: string): boolean {
+/** True when the video file (its path in the release) is named as an extra (#461): marked NCOP / NCED / Creditless, or
+ *  in an extras folder, and naming no episode AltMount's matcher reads. Also run by the brain tools' Clue
+ *  check-passed-episode-not-in-pack, to tell #461's escapes from #346's pack of other episodes. */
+export function isExtra(path: string): boolean {
   if (episodesAltMountReads(path).length > 0) return false;
   const parts = path.split(/[\\/]/);
   const name = parts.pop()!;
