@@ -274,11 +274,11 @@ A sign should be a stable string or field that names the kind of failure, with n
 **Play-time check.** Read the `play_check` line's `status` together with the message in `not healthy (<message>)`:
 
 6. `check-blocked:encrypted`: `Encrypted archive (password in NZB)` or `(no password)`.
-7. `check-blocked:rar4`: `RAR4 archive`.
+7. `check-blocked:rar4`: `RAR4 archive` (since #536 only a RAR4 set not properly named: number-named, or hash-named with no `.rar`).
 8. `check-blocked:nested`: `Nested archive`.
 9. `check-blocked:no-video-in-archive`: `No video files in archive`.
 10. `check-blocked:header-430`: `Archive header unreadable`, with `Archive inspection failed (<provider>): Article not found: 430 No Such Article` just before it for the same release tag.
-11. `check-blocked:header-unknown`: `Archive header unreadable` with no inspection warning before it.
+11. `check-blocked:header-unknown`: `Archive header unreadable` with no inspection warning before it. Since #536 a video cut into plain pieces (`.mkv.001` …) reads `Video cut into plain pieces: AltMount refuses them` instead.
 12. `check-blocked:segments-missing`: `Missing <n> of <m> segments`, or `→ Blocked: <n>/<m> missing`.
 13. `check-error:provider-down`: `Check failed: All providers failed to connect`, together with `getaddrinfo EAI_AGAIN` or `Pool check failed`.
 14. `check-blocked:disc-image`: `→ Blocked: disc image (` or the message `Disc image`.
