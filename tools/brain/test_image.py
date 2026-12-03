@@ -101,5 +101,23 @@ class BuildContextTest(unittest.TestCase):
         self.assertEqual({p: let_in(p, patterns) for p in cases}, cases)
 
 
+# Node 20 reached its end of life in 2026 (spec #554, "The image"); 24 is the LTS the image is built and run on.
+NODE = '24'
+
+
+class NodeTest(unittest.TestCase):
+    def test_every_stage_of_the_image_is_built_and_run_on_node_24(self):
+        with open(os.path.join(brainrun.REPO, 'Dockerfile')) as f:
+            stages = re.findall(r'^FROM node:(\S+?)(?:-\S*)? AS (\S+)', f.read(), re.M)
+        self.assertEqual({name for _, name in stages}, {'ui-builder', 'backend-builder', 'runtime'})
+        self.assertEqual({name: major for major, name in stages}, dict.fromkeys(('ui-builder', 'backend-builder', 'runtime'), NODE))
+
+    def test_cis_main_check_runs_on_the_node_the_image_ships(self):
+        with open(os.path.join(brainrun.REPO, '.github', 'workflows', 'ci.yml')) as f:
+            ci = f.read()
+        self.assertIn('run: npm run check', ci)
+        self.assertEqual(re.findall(r'node-version:\s*[\'"]?([^\'"\s]+)', ci), [NODE])
+
+
 if __name__ == '__main__':
     unittest.main()
