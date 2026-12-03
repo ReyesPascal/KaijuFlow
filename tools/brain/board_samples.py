@@ -72,10 +72,11 @@ FOUR_PATHS = dict(QUEST, paths=[PATH_1, PATH_2,
 NO_MILESTONE = {'milestone': None, 'paths': [], 'objective': None}
 
 
-def issue_node(number, title, state='OPEN', labels=(), body='', closed_at=None, blocked_by=()):
+def issue_node(number, title, state='OPEN', labels=(), body='', closed_at=None, blocked_by=(), assignees=()):
     """An issue as the tracker's GraphQL answer gives it (board_quest.read_quest reads it back)."""
     return {'number': number, 'title': title, 'url': url(number), 'state': state, 'closedAt': closed_at, 'body': body,
-            'labels': {'nodes': [{'name': n} for n in labels]}, 'blockedBy': {'nodes': list(blocked_by)}}
+            'labels': {'nodes': [{'name': n} for n in labels]}, 'assignees': {'nodes': [{'login': a} for a in assignees]},
+            'blockedBy': {'nodes': list(blocked_by)}}
 
 
 # the map labelled `milestone:current` as the tracker gives it: a done step and two held behind it; a grilling with a

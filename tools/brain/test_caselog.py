@@ -19,7 +19,8 @@ import caselog
 import clues
 import diagnosis
 import drill
-from test_diagnosis import DEAD_PACK, INDEXER_DOWN, READ_ERROR, SIC, TWO_REFUSALS, casebook_copy, stored_check, variant
+from test_diagnosis import (CTRLHD, DEAD_PACK, INDEXER_DOWN, IVY, READ_ERROR, RENT_EXTRAS, SIC, STAR_WARS_ONE_FILE,
+                            TRASH, TWO_REFUSALS, WIRE_S0407, casebook_copy, stored_check, variant)
 from test_evidence import run_failed_check
 from test_quickcheck import read
 from test_settings import tempdir
@@ -422,7 +423,7 @@ class SolvedTest(CaseWrites):
         code, out = case_cmd(self.cases, 'repeat', self.id, os.path.join(again, 'evidence', '01-218-witcher-two-refusals'))
         self.assertEqual((code, out.strip()), (0, f'{self.id}: occurrence 2 added (repeat); now proved'))
         log = logs(self.cases)[self.id]
-        self.assertEqual((log['status'], log['conclusion']['passed_on']), ('proved', [1, 2]))
+        self.assertEqual((log['status'], log['conclusions'][0]['passed_on']), ('proved', [1, 2]))
         code, out = case_cmd(self.cases, 'repeat', self.id, os.path.join(self.run_dir, 'evidence', '01-218-witcher-two-refusals'))
         self.assertEqual((code, out.strip()), (1, 'refused: that evidence folder is occurrence 1 already (check)'))
         code, out = case_cmd(self.cases, 'repeat', self.id, INDEXER_DOWN)
@@ -439,7 +440,7 @@ class SolvedTest(CaseWrites):
 
         log = logs(self.cases)[self.id]
         self.assertEqual([o['how'] for o in log['occurrences']], ['check', 'repeat'])
-        self.assertEqual((log['status'], log['conclusion']['passed_on']), ('proved', [1, 2]))
+        self.assertEqual((log['status'], log['conclusions'][0]['passed_on']), ('proved', [1, 2]))
         self.assertEqual(summary['cases'], [{'id': self.id, 'status': 'proved', 'occurrences': 2, 'new': False}])
         code, out = case_cmd(self.cases, 'repeat', self.id, folder)
         self.assertEqual((code, out.strip()), (1, 'refused: that evidence folder is occurrence 2 already (repeat)'))
@@ -479,17 +480,412 @@ class SolvedTest(CaseWrites):
         self.assertIn("the Source's articles are gone", sections['Ruled out'])
         self.assertIn('Probable, not proved', sections['How it was proved'])
         self.assertIn(SIC_REFUSED, sections['Signs'])
-        self.assertEqual(logs(self.cases)[self.id]['entry'], 'altmount-extension-refused-file')
+        self.assertEqual(logs(self.cases)[self.id]['conclusions'][0]['entry'], 'altmount-extension-refused-file')
+        self.assertEqual(caselog.count_open(self.cases), 0)
 
         [_, sic] = diagnosis.diagnose(TWO_REFUSALS, entries=diagnosis.load_index(book))['failures']  # the next one
         self.assertEqual((sic['release'], sic['verdict'], sic['cause']), (SIC, 'found', 'altmount-extension-refused-file'))
         self.assertEqual(case_cmd(self.cases, 'entry', self.id, 'unscramble-read-error', '--casebook', book),
-                         (1, 'refused: the Casebook has an entry unscramble-read-error already\n'))
+                         (1, 'refused: cause 1 is written up already (Casebook entry altmount-extension-refused-file)\n'))
 
     def test_an_unconcluded_case_is_not_written_up(self):
         self.assertEqual(case_cmd(self.cases, 'entry', self.id, 'x-y', '--casebook', casebook_copy(self)),
                          (1, f'refused: {self.id} is not concluded yet (open)\n'))
 
+
+
+# --------------------------------------------------------------------------- several causes under one fingerprint (#471)
+
+def repeated(case, folder, name):
+    """The evidence folder a Drill-down of the captured play left: a copy of it, its kind a Drill-down's."""
+    _, run_dir = stored_check(case, name=name, plays=(folder,))
+    [copy] = [os.path.join(run_dir, 'evidence', n) for n in os.listdir(os.path.join(run_dir, 'evidence'))]
+    with open(os.path.join(copy, 'evidence.json')) as f:
+        meta = json.load(f)
+    put_json(os.path.join(copy, 'evidence.json'), dict(meta, kind=drill.KIND))
+    return copy
+
+
+def fact(log, clue, n):
+    """The first fact a Clue gave on one occurrence of the log, to quote."""
+    return next(r['facts'][0] for r in log['clue_runs'] if r['clue'] == clue and r['occurrence'] == n).rstrip('…')
+
+
+class CausesUnderOneFingerprint(unittest.TestCase):
+    """A Case log whose fingerprint more than one cause shares (#471): each cause concluded for the occurrences it covers."""
+    entries = ()  # the Casebook's entries a check diagnoses with: none yet
+
+    def check(self, name, plays, **kw):
+        _, run_dir = stored_check(self, name=name, plays=plays)
+        return diagnosis.after_check(run_dir, os.path.dirname(run_dir), cases=self.cases, entries=list(self.entries), **kw)
+
+    def add(self, write):
+        path = os.path.join(tempdir(self), 'write.json')
+        put_json(path, write)
+        return case_cmd(self.cases, 'add', self.id, path)
+
+    def ok(self, write):
+        code, out = self.add(write)
+        self.assertEqual(code, 0, out)
+        return out.strip()
+
+    def log(self):
+        return logs(self.cases)[self.id]
+
+    def held(self, says, *quotes, refuted=False):
+        n = len(self.log()['hypotheses']) + 1
+        self.ok({'write': 'hypothesis', 'says': says, 'refuted_if': 'its recipe says no on its occurrences',
+                 'quotes': list(quotes)})
+        self.ok({'write': 'result', 'hypothesis': n, 'now': 'refuted' if refuted else 'holds', 'says': says,
+                 'quotes': list(quotes)})
+        return n
+
+    def conclude(self, hypothesis, recipe, occurrences=None, **kw):
+        write = dict({'write': 'conclude', 'hypothesis': hypothesis, 'title': f'cause {hypothesis}',
+                      'saw': 'Nothing played from this Source.', 'cause': f'the cause of hypothesis {hypothesis}',
+                      'whose': 'KaijuFlow', 'step': 'play_check', 'recipe': recipe,
+                      'quotes': self.log()['hypotheses'][hypothesis - 1]['quotes']}, **kw)
+        if occurrences is not None:
+            write['occurrences'] = occurrences
+        return self.add(write)
+
+    def entry(self, entry_id, *more):
+        return case_cmd(self.cases, 'entry', self.id, entry_id, '--casebook', self.book, *more)
+
+
+SSEE = [{'clue': 'altmount-episode-name-unread', 'answer': 'yes'}]
+PASSED_NOT_IN_PACK = [{'clue': 'check-passed-episode-not-in-pack', 'answer': 'yes'}]
+
+
+class TwoCauses(CausesUnderOneFingerprint):
+    """Case log check-miss-import-wait-f98e6990: `AltMount returned no ready file for this Source` for The Wire's CtrlHD
+    pack (AltMount cannot read S0407) and for Star Wars' one-video release and Rent-a-Girlfriend's extras-only 7z (the
+    Play-time check passed a release no file of which is the episode), real captures in fixtures/2026-12-01-episode-match/
+    and fixtures/2026-12-02-pass-rule-escapes/."""
+    def setUp(self):
+        self.cases = os.path.join(tempdir(self), 'cases')
+        self.book = tempdir(self)
+        self.check('2026-12-01T004045Z-quick-check', (WIRE_S0407,))
+        self.check('2026-12-02T135955Z-full-check', (STAR_WARS_ONE_FILE, RENT_EXTRAS))
+        [self.id] = [i for i in logs(self.cases) if i.startswith('check-miss-')]  # Rent-a-Girlfriend's wrong title has its own
+        log = self.log()
+        self.assertEqual([o['release'] for o in log['occurrences']], [CTRLHD, IVY, TRASH])
+        self.ssee = self.held("AltMount v0.4.0 cannot read the CtrlHD pack's S0407", {
+            'occurrence': 1, 'clue': 'altmount-episode-name-unread', 'text': fact(log, 'altmount-episode-name-unread', 1)})
+        self.held('the Usenet articles of the episode were gone', {
+            'occurrence': 1, 'clue': 'altmount-episode-name-unread', 'text': fact(log, 'altmount-episode-name-unread', 1)},
+            refuted=True)
+        self.passed = self.held('the Play-time check passed a release no video of which is the episode', *[
+            {'occurrence': n, 'clue': 'check-passed-episode-not-in-pack',
+             'text': fact(log, 'check-passed-episode-not-in-pack', n)} for n in (2, 3)])
+
+
+class TwoCausesTest(TwoCauses):
+    def test_each_cause_is_concluded_for_its_own_occurrences_and_the_log_closes_when_every_one_is_under_one(self):
+        self.assertEqual(self.conclude(self.passed, PASSED_NOT_IN_PACK)[1].strip(),  # no occurrences named: all of them
+                         'refused: the recipe says no on occurrence 1: check-passed-episode-not-in-pack answered no '
+                         '(wanted yes); a cause that covers only some occurrences names them (occurrences)')
+
+        self.assertEqual(self.conclude(self.ssee, SSEE, [1]), (0, f'{self.id}: concluded cause 1: probable (the recipe '
+                                                                  'passed on occurrence 1; not repeated at will); '
+                                                                  'occurrences 2, 3 are under no cause yet: still open\n'))
+        self.assertEqual(self.log()['status'], 'open')
+        self.assertEqual(self.conclude(self.passed, PASSED_NOT_IN_PACK, [2, 3]),
+                         (0, f'{self.id}: concluded cause 2: probable (the recipe passed on occurrences 2, 3; not '
+                             'repeated at will); every occurrence is under a cause\n'))
+
+        log = self.log()
+        self.assertEqual(log['status'], 'probable')
+        self.assertEqual([(c['n'], c['hypothesis'], c['occurrences'], c['passed_on'], c['result']) for c in log['conclusions']],
+                         [(1, self.ssee, [1], [1], 'probable'), (2, self.passed, [2, 3], [2, 3], 'probable')])
+        self.assertIn('## Conclusions', caselog.show(self.cases, self.id))
+
+    def test_a_cause_is_proved_by_its_own_repeat_and_the_log_by_every_cause_proved(self):
+        self.conclude(self.ssee, SSEE, [1])
+        self.conclude(self.passed, PASSED_NOT_IN_PACK, [2, 3])
+        rent = repeated(self, RENT_EXTRAS, '2026-12-02T161012Z-drill-down')
+        self.assertEqual(case_cmd(self.cases, 'repeat', self.id, rent),
+                         (0, f'{self.id}: occurrence 4 added (repeat); under cause 2, now proved\n'))
+        log = self.log()
+        self.assertEqual([(c['occurrences'], c['result']) for c in log['conclusions']], [([1], 'probable'), ([2, 3, 4], 'proved')])
+        self.assertEqual(log['status'], 'probable')  # cause 1 is not repeated yet
+        wire = repeated(self, WIRE_S0407, '2026-12-01T021148Z-drill-down')
+        self.assertEqual(case_cmd(self.cases, 'repeat', self.id, wire),
+                         (0, f'{self.id}: occurrence 5 added (repeat); under cause 1, now proved\n'))
+        self.assertEqual(self.log()['status'], 'proved')
+
+    def test_a_recipe_that_does_not_tell_its_cause_from_another_is_refused(self):
+        self.conclude(self.ssee, SSEE, [1])
+        self.assertEqual(self.conclude(self.passed, PASSED_NOT_IN_PACK, [1, 2, 3]),
+                         (1, 'refused: occurrence 1 is under cause 1 already\n'))
+        both = [{'clue': 'check-passed-source', 'answer': 'yes'}]  # yes on all three: it tells no cause from another
+        self.assertEqual(self.conclude(self.passed, both, [2, 3]),
+                         (1, 'refused: the recipe passes on occurrence 1 too, which cause 1 covers: a recipe tells its '
+                             'cause from the others\n'))
+        self.assertEqual(self.conclude(self.ssee, SSEE, [2]), (1, f'refused: hypothesis {self.ssee} is concluded already '
+                                                                  '(cause 1)\n'))
+        self.assertEqual(self.conclude(self.passed, PASSED_NOT_IN_PACK, [4]),
+                         (1, 'refused: this Case log has no occurrence 4\n'))
+
+    def test_case_entry_writes_each_causes_entry_and_diagnosis_finds_each_on_its_own_capture(self):
+        self.conclude(self.ssee, SSEE, [1])
+        self.assertEqual(self.entry('wire-ssee'), (1, f'refused: {self.id} is not concluded yet (open): occurrences 2, 3 '
+                                                      'are under no cause (--cause <n> writes up one cause alone)\n'))
+        self.conclude(self.passed, PASSED_NOT_IN_PACK, [2, 3])
+        self.assertEqual(self.entry('wire-ssee'), (1, f'refused: {self.id} has 2 causes: name the one to write up '
+                                                      '(--cause 1 or 2)\n'))
+
+        self.assertEqual(self.entry('wire-ssee', '--cause', '1'),
+                         (0, f'{self.id}: Casebook entry wire-ssee written for cause 1, index written again: commit both '
+                             'through review\n'))
+        self.assertFalse(caselog.written_up(self.log()))  # cause 2 is not written up yet
+        self.assertEqual(self.entry('wire-ssee', '--cause', '2'), (1, 'refused: the Casebook has an entry wire-ssee already\n'))
+        self.assertEqual(self.entry('passed-not-in-pack', '--cause', '2')[0], 0)
+        self.assertEqual(self.entry('again', '--cause', '2'),
+                         (1, 'refused: cause 2 is written up already (Casebook entry passed-not-in-pack)\n'))
+
+        self.assertEqual(casebook.problems(self.book), [])
+        entries, _ = casebook.load(self.book)
+        self.assertEqual([s['play'] for s in entries['wire-ssee']['seen']], ['evidence/01-04-the-wire-s04e07'])
+        self.assertEqual([s['play'] for s in entries['passed-not-in-pack']['seen']],
+                         ['evidence/01-04-star-wars-clone-wars-s01e04', 'evidence/02-08-rent-a-girlfriend-s01e41'])
+        self.assertEqual(entries['passed-not-in-pack']['confirm'], PASSED_NOT_IN_PACK)
+        ruled = {e: casebook.read_entry(os.path.join(self.book, e + '.md'))[1]['Ruled out']
+                 for e in ('wire-ssee', 'passed-not-in-pack')}
+        self.assertIn('the Usenet articles of the episode were gone', ruled['wire-ssee'])  # it quoted occurrence 1 only
+        self.assertNotIn('the Usenet articles of the episode were gone', ruled['passed-not-in-pack'])
+        index = diagnosis.load_index(self.book)
+        for folder, release, cause in ((WIRE_S0407, CTRLHD, 'wire-ssee'), (STAR_WARS_ONE_FILE, IVY, 'passed-not-in-pack'),
+                                       (RENT_EXTRAS, TRASH, 'passed-not-in-pack')):
+            with self.subTest(capture=os.path.basename(folder)):
+                [f] = [f for f in diagnosis.diagnose(folder, entries=index)['failures'] if f['release'] == release]
+                self.assertEqual((f['verdict'], f['cause']), ('found', cause))
+        log = self.log()
+        self.assertTrue(caselog.written_up(log))
+        self.assertEqual([c['entry'] for c in log['conclusions']], ['wire-ssee', 'passed-not-in-pack'])
+        self.assertIn('wire-ssee', caselog.show(self.cases, self.id))
+
+    def test_a_new_occurrence_of_either_cause_leaves_its_log_closed_and_starts_no_agent(self):
+        self.conclude(self.ssee, SSEE, [1])
+        self.conclude(self.passed, PASSED_NOT_IN_PACK, [2, 3])
+        started = []
+
+        summary = self.check('2026-12-04T060000Z-full-check', (WIRE_S0407, RENT_EXTRAS),
+                             agent=lambda cases, ids, run_dir: started.append(ids))
+
+        log = self.log()
+        self.assertEqual([c['occurrences'] for c in log['conclusions']], [[1, 4], [2, 3, 5]])
+        self.assertEqual(log['status'], 'probable')
+        self.assertIn({'id': self.id, 'status': 'probable', 'occurrences': 5, 'new': False}, summary['cases'])
+        self.assertFalse(any(self.id in ids for ids in started))  # only Rent-a-Girlfriend's wrong title, its own log
+
+
+class LeadsRuledOutTest(TwoCauses):
+    """The checks diagnose with the Casebook but AltMount's entry: yearless-pack-of-another-show, whose sign fits, is
+    tried on each occurrence and ruled out."""
+    def setUp(self):
+        self.entries = [e for e in diagnosis.load_index(casebook_copy(self)) if e['id'] != 'altmount-ssee-episode-names']
+        super().setUp()
+
+    def test_each_causes_entry_rules_out_the_lead_as_tried_on_its_own_occurrences(self):
+        self.conclude(self.ssee, SSEE, [1])
+        self.conclude(self.passed, PASSED_NOT_IN_PACK, [2, 3])
+        tried = [o['occurrence'] for o in self.log()['observations'] if ': ruled out:' in o['says']]
+        self.assertEqual(tried, [1, 2])  # can't tell on Rent-a-Girlfriend's 7z
+        self.assertEqual(self.entry('wire-ssee', '--cause', '1')[0], 0)
+        self.assertEqual(self.entry('passed-not-in-pack', '--cause', '2')[0], 0)
+        lead = ('- looked like yearless-pack-of-another-show (`* | import_wait not ok | AltMount returned no ready file for '
+                'this Source`); its confirming test: ruled out: pack-lacks-episode answered no (wanted yes) (Case log '
+                f'`{self.id}`).')
+        for e in ('wire-ssee', 'passed-not-in-pack'):
+            with self.subTest(entry=e):  # each tried once on the cause's own occurrences, not on the other's
+                ruled = casebook.read_entry(os.path.join(self.book, e + '.md'))[1]['Ruled out'].split('\n')
+                self.assertEqual(ruled.count(lead), 1)
+
+
+class OpenAgainTest(CausesUnderOneFingerprint):
+    def test_a_new_occurrence_no_causes_recipe_passes_on_opens_the_log_again(self):
+        self.cases = os.path.join(tempdir(self), 'cases')
+        self.check('2026-12-01T004045Z-quick-check', (WIRE_S0407,))
+        [self.id] = logs(self.cases)
+        q = {'occurrence': 1, 'clue': 'altmount-episode-name-unread',
+             'text': fact(self.log(), 'altmount-episode-name-unread', 1)}
+        self.held("AltMount v0.4.0 cannot read the CtrlHD pack's S0407", q)
+        self.held('the Usenet articles of the episode were gone', q, refuted=True)
+        self.assertEqual(self.conclude(1, SSEE)[0], 0)  # no occurrences named: every one, as before #471
+        self.assertEqual(self.log()['status'], 'probable')
+
+        _, run_dir = stored_check(self, name='2026-12-02T135955Z-full-check', plays=(STAR_WARS_ONE_FILE,))
+        summary = diagnosis.after_check(run_dir, os.path.dirname(run_dir), cases=self.cases, entries=[])
+
+        log = self.log()
+        self.assertEqual((log['status'], [c['occurrences'] for c in log['conclusions']]), ('open', [[1]]))
+        self.assertEqual(summary['cases'], [{'id': self.id, 'status': 'open', 'occurrences': 2, 'new': False}])
+        shown = caselog.show(self.cases, self.id)  # one cause no longer over every occurrence: named, the rest said
+        self.assertIn('Cause 1, occurrence 1: **probable**', shown)
+        self.assertIn('Under no cause yet: occurrence 2.', shown)
+
+
+class OneConclusionBefore471Test(CausesUnderOneFingerprint):
+    """A Case log written before #471 has one `conclusion` and the log's `entry`, its recipe's `against` the occurrences
+    that opened it again (as check-miss-import-wait-f98e6990 has): read as one cause over the occurrences it passed on."""
+    def test_its_other_occurrences_can_be_concluded_as_a_second_cause(self):
+        self.cases = os.path.join(tempdir(self), 'cases')
+        self.check('2026-12-01T004045Z-quick-check', (WIRE_S0407,))
+        [self.id] = logs(self.cases)
+        log = self.log()
+        q = {'occurrence': 1, 'clue': 'altmount-episode-name-unread', 'text': fact(log, 'altmount-episode-name-unread', 1)}
+        self.held("AltMount v0.4.0 cannot read the CtrlHD pack's S0407", q)
+        self.held('the Usenet articles of the episode were gone', q, refuted=True)
+        self.assertEqual(self.conclude(1, SSEE)[0], 0)
+        d = os.path.join(self.cases, self.id)
+        old = caselog.load(d)
+        [c] = old.pop('conclusions')
+        for k in ('n', 'occurrences', 'entry'):
+            c.pop(k)
+        put_json(os.path.join(d, caselog.CASE), dict(old, format=1, conclusion=c, entry='altmount-ssee-episode-names'))
+        self.check('2026-12-02T135955Z-full-check', (STAR_WARS_ONE_FILE, RENT_EXTRAS))
+        log = self.log()
+        self.assertEqual(log['status'], 'open')
+        self.assertEqual([(c['occurrences'], c['entry']) for c in log['conclusions']], [([1], 'altmount-ssee-episode-names')])
+        self.assertFalse(caselog.written_up(log))  # its entry covers cause 1 only
+
+        n = self.held('the Play-time check passed a release no video of which is the episode', *[
+            {'occurrence': n, 'clue': 'check-passed-episode-not-in-pack',
+             'text': fact(log, 'check-passed-episode-not-in-pack', n)} for n in (2, 3)])
+        self.assertEqual(self.conclude(n, PASSED_NOT_IN_PACK, [2, 3])[0], 0)
+        self.assertEqual(self.log()['status'], 'probable')
+
+
+F_NOTHING = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', '2026-12-03-nothing-to-play-causes')
+SOUL_MATE_71 = os.path.join(F_NOTHING, '01-soul-mate-s01e71')
+ROCKY = os.path.join(F_NOTHING, '03-i-play-rocky')
+ROCK_LEE = os.path.join(F_NOTHING, '25-naruto-spin-off-rock-lee-his-ninja-pals-s01e34')
+GODDESS = os.path.join(F_NOTHING, '18-ah-my-goddess-s01e18')
+
+
+def _blocks(ev):
+    return [line.split('Blocked: ', 1)[1] for line in ev.kf_lines if 'Blocked: ' in line]
+
+
+def _other_episodes(ev, failure):
+    b = _blocks(ev)
+    if not b:
+        return clues.CANT, ['no Source was blocked']
+    return (clues.YES if all(x.startswith('No file of the pack is') for x in b) else clues.NO), b[:1]
+
+
+def _rar4(ev, failure):
+    b = _blocks(ev)
+    rar4 = any(x.startswith('RAR4 archive') for x in b) and not any(x.startswith('No file of the pack is') for x in b)
+    return (clues.YES if rar4 else clues.NO), b[:1] or ['no Source was blocked']
+
+
+def _backup(ev, failure):
+    said = next((s.get('backup') for s in ev.steps if s.get('step') == 'list' and 'backup' in s), None)
+    if said is None:
+        return clues.CANT, ['the list line says nothing of the backup']
+    return (clues.YES if said == 'not needed' else clues.NO), [f'the backup indexer: {said}']
+
+
+STAND_INS = {  # stand-ins for the Clues the diagnosing agent plans for this log (its attempt 8): they read real lines
+    'every-block-names-other-episodes': _other_episodes, 'pass-rule-blocked-rar4': _rar4,
+    'backup-not-asked': _backup}
+
+
+class ThreeCausesTest(CausesUnderOneFingerprint):
+    """Case log nothing-to-play-play-check-05259b79: `every Source KaijuFlow looked at failed its check` for four
+    plays (fixtures/2026-12-03-nothing-to-play-causes/), three causes: nothing exists (Soul Mate), the pass rule blocks
+    a stored RAR4 set AltMount streams (I Play Rocky, Rock Lee), the backup indexer never asked (Ah! My Goddess)."""
+    def setUp(self):
+        for name, run in STAND_INS.items():
+            clues.CLUES[name] = clues.Clue(name, name, run)
+            self.addCleanup(clues.CLUES.pop, name)
+        self.cases = os.path.join(tempdir(self), 'cases')
+        self.book = tempdir(self)
+        self.check('2026-12-01T045653Z-drill-down', (SOUL_MATE_71,))
+        self.check('2026-12-02T135955Z-full-check', (ROCKY, ROCK_LEE))
+        self.check('2026-12-03T061151Z-full-check', (GODDESS,))
+        [self.id] = logs(self.cases)
+        self.assertEqual([o['label'] for o in self.log()['occurrences']],
+                         ['Soul Mate S01E71', 'I Play Rocky', 'NARUTO Spin-Off: Rock Lee & His Ninja Pals S01E34',
+                          'Ah! My Goddess S01E18'])
+
+        def kf(n, text):
+            return {'occurrence': n, 'file': KF_LOG, 'text': text}
+        self.nothing = self.held('nothing of the episode exists', kf(1, 'Blocked: No file of the pack is S01E71'))
+        self.rar4 = self.held('the pass rule blocks a stored RAR4 set AltMount streams', kf(2, 'Blocked: RAR4 archive'),
+                              kf(3, 'Blocked: RAR4 archive'))
+        self.held('AltMount cannot stream a RAR4 set', kf(2, 'Blocked: RAR4 archive'), refuted=True)
+        self.backup = self.held('the backup indexer was never asked',
+                                {'occurrence': 4, 'file': 'steps.jsonl', 'text': '"backup": "not needed"'})
+
+    def test_each_of_three_causes_is_concluded_and_written_up_on_its_own(self):
+        self.assertEqual(self.conclude(self.nothing, [{'clue': 'every-block-names-other-episodes', 'answer': 'yes'}], [1],
+                                       whose='indexer', step='search')[0], 0)
+        self.assertEqual(self.conclude(self.rar4, [{'clue': 'pass-rule-blocked-rar4', 'answer': 'yes'}], [2, 3])[0], 0)
+        self.assertEqual(self.log()['status'], 'open')
+        code, out = self.conclude(self.backup, [{'clue': 'backup-not-asked', 'answer': 'yes'},
+                                                {'clue': 'pass-rule-blocked-rar4', 'answer': 'no'}], [4], step='search')
+        self.assertEqual((code, out), (0, f'{self.id}: concluded cause 3: probable (the recipe passed on occurrence 4; '
+                                          'not repeated at will); every occurrence is under a cause\n'))
+        log = self.log()
+        self.assertEqual(log['status'], 'probable')
+        self.assertEqual([(c['hypothesis'], c['occurrences']) for c in log['conclusions']],
+                         [(self.nothing, [1]), (self.rar4, [2, 3]), (self.backup, [4])])
+
+        for n, entry in ((1, 'nothing-of-the-episode'), (2, 'pass-rule-blocks-stored-rar4'), (3, 'backup-never-asked')):
+            self.assertEqual(self.entry(entry, '--cause', str(n))[0], 0)
+        self.assertEqual(casebook.problems(self.book), [])
+        self.assertEqual(caselog.count_open(self.cases), 0)
+        summary = self.check('2026-12-06T060000Z-full-check', (ROCKY,))  # the RAR4 cause again
+        self.assertEqual(summary['open_cases'], 0)  # the number the check's report shows
+        log = self.log()
+        self.assertEqual(([c['occurrences'] for c in log['conclusions']], log['status']),
+                         ([[1], [2, 3, 5], [4]], 'probable'))
+
+    def test_a_new_occurrence_the_only_causes_recipe_cannot_tell_is_under_no_cause_while_others_are_left(self):
+        backup = [{'clue': 'backup-not-asked', 'answer': 'yes'}, {'clue': 'pass-rule-blocked-rar4', 'answer': 'no'}]
+        self.assertEqual(self.conclude(self.backup, backup, [4], step='search')[0], 0)  # 1-3 under no cause yet
+
+        summary = self.check('2026-12-06T060000Z-full-check', (SOUL_MATE_71,))  # no list line: the backup Clue can't tell
+
+        log = self.log()
+        self.assertEqual([c['occurrences'] for c in log['conclusions']], [[4]])
+        self.assertIn({'id': self.id, 'status': 'open', 'occurrences': 5, 'new': False}, summary['cases'])
+        self.assertIn('Under no cause yet: occurrences 1, 2, 3, 5.', caselog.show(self.cases, self.id))
+
+
+class TwoRecipesPassTest(CausesUnderOneFingerprint):
+    """Three causes told apart on Soul Mate, I Play Rocky and Ah! My Goddess; Rock Lee then comes in, on which the
+    backup cause's recipe and the RAR4 cause's both pass."""
+    def test_a_new_occurrence_two_causes_recipes_pass_on_is_under_neither_and_opens_the_log_again(self):
+        for name, run in STAND_INS.items():
+            clues.CLUES[name] = clues.Clue(name, name, run)
+            self.addCleanup(clues.CLUES.pop, name)
+        self.cases = os.path.join(tempdir(self), 'cases')
+        self.check('2026-12-01T045653Z-drill-down', (SOUL_MATE_71,))
+        self.check('2026-12-02T135955Z-full-check', (ROCKY,))
+        self.check('2026-12-03T061151Z-full-check', (GODDESS,))
+        [self.id] = logs(self.cases)
+        backup = self.held('the backup indexer was never asked',
+                           {'occurrence': 3, 'file': 'steps.jsonl', 'text': '"backup": "not needed"'})
+        rar4 = self.held('the pass rule blocks a stored RAR4 set AltMount streams',
+                         {'occurrence': 2, 'file': KF_LOG, 'text': 'Blocked: RAR4 archive'})
+        nothing = self.held('nothing of the episode exists',
+                            {'occurrence': 1, 'file': KF_LOG, 'text': 'Blocked: No file of the pack is S01E71'})
+        self.assertEqual(self.conclude(backup, [{'clue': 'backup-not-asked', 'answer': 'yes'}], [3], step='search')[0], 0)
+        self.assertEqual(self.conclude(rar4, [{'clue': 'pass-rule-blocked-rar4', 'answer': 'yes'}], [2])[0], 0)
+        self.assertEqual(self.conclude(nothing, [{'clue': 'every-block-names-other-episodes', 'answer': 'yes'}], [1],
+                                       whose='indexer', step='search')[0], 0)
+        self.assertEqual(self.log()['status'], 'probable')
+
+        rock_lee = repeated(self, ROCK_LEE, '2026-12-04T060000Z-drill-down')
+        self.assertEqual(case_cmd(self.cases, 'repeat', self.id, rock_lee),
+                         (0, f"{self.id}: occurrence 4 added (repeat); the recipes of causes 1 and 2 both pass on it: "
+                             'open again\n'))
+        log = self.log()
+        self.assertEqual(([c['occurrences'] for c in log['conclusions']], log['status']), ([[3], [2], [1]], 'open'))
 
 
 class EntrySignsTest(unittest.TestCase):
