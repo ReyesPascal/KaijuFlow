@@ -39,7 +39,8 @@ try {
   cinemeta.add('tt6718170', { name: 'The Super Mario Bros. Movie', year: '2023' });
   world = await createUiWorld({
     root,
-    config: { healthChecks: { providers: [] }, indexers: [] },
+    // The dev switch on: the wait times below are tuning numbers, set by env only with it on (#556).
+    config: { healthChecks: { providers: [] }, indexers: [], devDiagnostics: true },
     redirects: { 'https://v3-cinemeta.strem.io': cinemeta.url },
     // AltMount is given time for the slow import (env only, #332): the movies' wait (0: no limit of KaijuFlow's) and
     // AltMount's own prepare timeout (the fake's setup sets 20 s).

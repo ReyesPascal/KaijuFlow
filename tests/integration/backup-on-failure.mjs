@@ -12,8 +12,8 @@ import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-wo
 import { assertBytes } from './parity/bytes.mjs';
 import { filmOffers, withIndexers, parity, caught, listed, plays, playEntryPlays, isPlayEntry, entryTitle } from './parity/backups.mjs';
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
-// The first-Source switch (#192) at 2 s instead of 25 s, so a clicked Source still warming fits the suite's time. Read
-// once, when KaijuFlow's stream handler loads (the world loads it).
+// The first-Source switch (#192) at 2 s instead of 25 s, so a clicked Source still warming fits the suite's time. A
+// tuning number: it works with the dev switch on (#556), which `caught` turns on for each play.
 const SWITCH_MS = 2000;
 process.env.PLAY_FIRST_SOURCE_SWITCH_MS = String(SWITCH_MS);
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));

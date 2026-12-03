@@ -28,10 +28,8 @@ import { UI_PAGE_PATH, OLD_UI_PATH } from './uiPages.js';
 import { initAnimeDatabase, startDailyRefresh, stopDailyRefresh, getDatabaseStatus } from './anime/animeDatabase.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createRequire } from 'node:module';
 
-const _require = createRequire(import.meta.url);
-const { version: APP_VERSION } = _require('../package.json');
+import { KAIJUFLOW_VERSION } from './version.js';
 
 // Route modules
 import { createAuthRoutes, createAccountRoutes } from './routes/auth.js';
@@ -93,7 +91,7 @@ app.get('/health', (req, res) => {
     animeDbLoaded: animeDb.loaded,
     animeDbLastRefresh: animeDb.lastRefresh,
     animeDbMappings: animeDb.totalMappings,
-    version: APP_VERSION,
+    version: KAIJUFLOW_VERSION,
   });
 });
 
@@ -192,7 +190,7 @@ app.use('/api/lookups', createTitleLookupRoutes({
 
 // The Status page (#329): Clear cache forgets saved searches and remembered Sources (ready and dead); settings stay.
 app.use('/api/status', createStatusRoutes({
-  version: APP_VERSION,
+  version: KAIJUFLOW_VERSION,
   clearCache: () => ({ searches: clearSearchCache(), sources: clearReadyCache() + forgetDeadSources() }),
 }));
 

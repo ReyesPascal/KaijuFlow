@@ -28,6 +28,7 @@ export const PLAY_TIME_BOUNDARIES = ['Fake indexer answers every search with the
  * `Infinity` holds every answer until it is slowed less, which sends the held ones at once, so a test orders events
  * by it rather than by the clock (#354). Each search's `answered` says when its answer went out.
  * `names` lists each search by name as asked ({ t, q, season, ep }), so a scenario sees the names KaijuFlow asked by.
+ * Each search's `ua` is the User-Agent it came with (#555: indexers see `KaijuFlow/<version>`).
  * `refuseSearches(how)` answers every search so from then on (`{ status: 500 }`, or `{ status: 200, body }` with a
  * Newznab error payload, such as "limit reached"), still counting it in `searches`; undefined answers again (#448).
  * `answerCaps(xml)` answers `t=caps` with these caps (not counted as a search); without it a caps request is a search.
@@ -38,7 +39,7 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
   const offers = new Map(); // imdb id without "tt" -> [{ title, link, size }]
   const named = new Map(); // a name query's text (`q`) -> [{ title, link, size }] (#380)
   const requests = [];
-  const searches = []; // { imdbid, at, answered }
+  const searches = []; // { imdbid, at, answered, ua }
   const names = []; // { t, q, season, ep }
   const held = []; // answers of searches held until the indexer is slowed less (see `slow`)
   const grabbedTags = [];
@@ -79,7 +80,7 @@ async function createFakeIndexer(listen, { refuseGrabs } = {}) {
       return;
     }
     requests.push(u.searchParams.get('t'));
-    const search = { imdbid: u.searchParams.get('imdbid'), at: Date.now(), answered: undefined };
+    const search = { imdbid: u.searchParams.get('imdbid'), at: Date.now(), answered: undefined, ua: req.headers['user-agent'] };
     searches.push(search);
     if (u.searchParams.get('q')) names.push({ t: u.searchParams.get('t'), q: u.searchParams.get('q'), season: u.searchParams.get('season'), ep: u.searchParams.get('ep') });
     if (searchRefusal) { search.answered = Date.now(); refuse(res, searchRefusal); return; }

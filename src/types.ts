@@ -115,7 +115,7 @@ export interface Config {
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory: string;                   // Accessor default 'kaijuflow'
-  altmountPrepareTimeout: number;             // Seconds, accessor default 300; env only (ALTMOUNT_PREPARE_TIMEOUT, #332)
+  altmountPrepareTimeout: number;             // Seconds, accessor default 300; env only (ALTMOUNT_PREPARE_TIMEOUT, #332), a tuning number (#556)
   searchTimeoutOverride?: number; // SEARCH_TIMEOUT env var override (seconds, 1-120)
 }
 

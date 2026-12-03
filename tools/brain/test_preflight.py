@@ -51,6 +51,9 @@ class FakeWorld(brainrun.RealIO):
     def git_info(self):
         return self.head, self.dirty
 
+    def everyday_containers(self):  # no everyday KaijuFlow runs in this world (test_everyday.py has one, #560)
+        return []
+
     def allowance_left(self):
         return (self.allowance, None) if self.allowance is not None else super().allowance_left()
 
@@ -155,7 +158,7 @@ def make_repo(case):
     git(repo, 'init', '-q')
     first = commit(repo, {'src/server.ts': 'one', 'ui/src/App.tsx': 'one', 'ui/package.json': '{}', 'package.json': '{}',
                           'package-lock.json': '{}', 'tsconfig.json': '{}', 'tsconfig.test.json': '{}', 'Dockerfile': 'FROM scratch',
-                          '.dockerignore': 'dist/', 'scripts/docker-entrypoint.sh': 'one', 'scripts/docker-build.sh': 'one',
+                          '.dockerignore': 'dist/', 'scripts/docker-entrypoint.sh': 'one', 'scripts/docker-clean.sh': 'one',
                           'docs/note.md': 'one', 'README.md': 'one', 'tools/brain/brainrun.py': 'one', 'tests/a.test.ts': 'one'})
     return repo, first
 
@@ -780,7 +783,7 @@ class BuildInputsTest(unittest.TestCase):
                  ('package.json', True), ('package-lock.json', True), ('tsconfig.json', True), ('Dockerfile', True),
                  ('.dockerignore', True), ('.gitattributes', True), ('scripts/docker-entrypoint.sh', True),
                  ('docs/note.md', False), ('README.md', False), ('docs/src/note.md', False), ('tools/brain/brainrun.py', False),
-                 ('tests/a.test.ts', False), ('tsconfig.test.json', False), ('scripts/docker-build.sh', False)]
+                 ('tests/a.test.ts', False), ('tsconfig.test.json', False), ('scripts/docker-clean.sh', False)]
         for path, expected in cases:
             after = commit(repo, {path: 'changed'})
             self.assertIs(brainrun.build_inputs_changed(repo, before), expected, path)

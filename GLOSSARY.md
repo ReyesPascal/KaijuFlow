@@ -23,7 +23,7 @@ A Version marked as a test (a GitHub pre-release), published only to prove the I
 _Avoid_: beta (that is the first real Version), preview, nightly
 
 **Dev switch**:
-The one setting that turns on what only development needs: Diagnosis's recording, extra logging and the owner's tuning numbers; off in a Version, on in the test copies (from #492 for the tuning numbers).
+The one setting that turns on what only development needs: Diagnosis's recording, extra logging and the owner's tuning numbers; off in a Version, on in the test copies.
 _Avoid_: debug mode, developer options
 
 **Installer**:

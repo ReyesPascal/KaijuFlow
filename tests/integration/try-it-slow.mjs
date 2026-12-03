@@ -22,8 +22,9 @@ const IMPORT_MS = 65_000;
 const results = [];
 try {
   const w = tryItIn(await createPlayTimeWorld({ root, listen }));
-  // AltMount is given time for the slow import (env only, #332): the movies' wait (0: no limit of KaijuFlow's; else 30 s)
-  // and AltMount's own prepare timeout (the fake's setup sets 20 s).
+  // AltMount is given time for the slow import (env only, #332; tuning numbers, so with the dev switch on, #556): the
+  // movies' wait (0: no limit of KaijuFlow's; else 30 s) and AltMount's own prepare timeout (the fake's setup sets 20 s).
+  w.configData.devDiagnostics = true;
   process.env.PLAY_MOVIES_TIMEOUT = '0';
   process.env.ALTMOUNT_PREPARE_TIMEOUT = '120';
   const started = Date.now();

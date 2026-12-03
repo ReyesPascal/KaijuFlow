@@ -175,7 +175,10 @@ const scenarios = [
       const refused = offerMario({ backend: w.backend, indexer: w.refusing }, [{ kind: 'refused' }, { kind: 'refused' }], { top: 42 });
       const [played] = offerMario(w, [{ kind: 'healthy' }]);
       const before = w.refusing.grabbedTags.length;
-      process.env.PLAY_CANDIDATE_COUNT = '1'; // one Source at a time: the second refused one is passed by, never grabbed
+      // One Source at a time, a tuning number (#556: env, with the dev switch on): the second refused one is passed by.
+      const dev = w.configData.devDiagnostics;
+      w.configData.devDiagnostics = true;
+      process.env.PLAY_CANDIDATE_COUNT = '1';
       try {
         await withIndexers(w, [{ entry: w.refusing.entry }, { entry: parity(w) }], async () => {
           const r = await w.tryIt();
@@ -186,7 +189,7 @@ const scenarios = [
           assert.equal(r.json.skipped, 2, JSON.stringify(r.json));
           assert.match(r.json.message, /, from the 3rd Source; 2 were skipped\.$/, r.json.message);
         });
-      } finally { delete process.env.PLAY_CANDIDATE_COUNT; }
+      } finally { delete process.env.PLAY_CANDIDATE_COUNT; w.configData.devDiagnostics = dev; }
     },
   },
   {
