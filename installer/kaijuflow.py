@@ -26,8 +26,8 @@ USAGE = ('usage: sudo python3 kaijuflow.py install <version tag, such as v0.1.0>
          '       kaijuflow.py run <the kaijuflow folder> <port>   (the helper, as its service starts it)')
 TAG = re.compile(r'^v\d+\.\d+\.\d+(-test\.\d+)?$')  # a Version's tag, or a Test Version's (ADR 0018)
 RELEASES = 'https://github.com/ReyesPascal/KaijuFlow/releases/download'
-# The Version's compose file as its Release holds it (made by the publishing script, #559), and its name in the folder.
-COMPOSE_ASSET, COMPOSE_FILE = 'kaijuflow-compose.yml', 'docker-compose.yml'
+# The Version's compose file: its name on the Release (made by the publishing script, #559) and in the folder.
+COMPOSE_FILE = 'docker-compose.yml'
 FOLDER = 'kaijuflow'  # in the home folder of the user behind sudo (ADR 0016)
 
 
@@ -205,7 +205,7 @@ def not_running_already(laptop, folder):
 
 # --- 2. The Version's compose file, from the Version's own Release (the tag is in the line).
 def download_compose(laptop, tag):
-    url = f'{RELEASES}/{tag}/{COMPOSE_ASSET}'
+    url = f'{RELEASES}/{tag}/{COMPOSE_FILE}'
     print(f'Downloading KaijuFlow {tag}')
     try:
         return laptop.download(url, timeout=60)

@@ -23,8 +23,10 @@ IMAGE = 'ghcr.io/reyespascal/kaijuflow'  # where a Version's KaijuFlow image is 
 VERSION_TAG = re.compile(r'^v(\d+\.\d+\.\d+)(-test\.\d+)?$')  # v0.1.0, or a Test Version's v0.1.0-test.1 (spec #554 (b))
 VERSION_FILE = 'kaijuflow-version.json'  # the Version file, read by `brainrun.py --version` (#558) and the Updater (ADR 0017)
 COMPOSE_FILE = 'docker-compose.yml'  # the Version's compose file, made from the development one (the repo's own)
-# The marked place in a Version's notes for the Installer's line: ADR 0016's spec fills it in.
+# The marked place in a Version's notes for the Installer's lines, filled by `installer_lines` (spec #565, #571).
 INSTALLER_PLACE = "<!-- INSTALLER LINE: the Installer's one line goes here (ADR 0016) -->"
+# The Installer's program (spec #565, ADR 0016), shipped on each Version's Release from the tagged commit, and its name there
+PROGRAM, PROGRAM_FILE = os.path.join('installer', 'kaijuflow.py'), 'kaijuflow.py'
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 
 
@@ -171,6 +173,21 @@ def draft_notes(number, test, since, prs):
     return '\n'.join(lines) + '\n'
 
 
+def installer_lines(repo, tag):
+    """The install line and the removal line of Version tag `tag`, for its notes' marked place: each downloads that
+    Version's program from its own Release with Python (on every Ubuntu, and all the program needs) and runs it with
+    sudo, so a line installs exactly its Version (spec #565, "The two lines")."""
+    url = f'https://github.com/{repo}/releases/download/{tag}/{PROGRAM_FILE}'
+    fetch = f'python3 -c "import urllib.request; urllib.request.urlretrieve(\'{url}\', \'{PROGRAM_FILE}\')"'
+    return '\n'.join([
+        "<!-- INSTALLER LINES (spec #565): keep both lines as they are when rewriting the notes. -->",
+        'On Linux with Docker already installed, copy this line into a terminal and type your password when asked:', '',
+        '```sh', f'{fetch} && sudo python3 {PROGRAM_FILE} install {tag}', '```', '',
+        'To remove KaijuFlow, copy this line. It keeps `~/kaijuflow` with your settings, so the install line puts '
+        'KaijuFlow back as it was:', '',
+        '```sh', f'{fetch} && sudo python3 {PROGRAM_FILE} remove', '```'])
+
+
 def step_draft(env, root, command):
     number, test = version_of_tag(env['GITHUB_REF_NAME'], root)
     releases = github_releases(env, command)
@@ -180,14 +197,18 @@ def step_draft(env, root, command):
         compose, altmount = version_compose(f.read(), number, kaijuflow)
     commit = env['GITHUB_SHA']
     since = last_published_version(number, releases)
+    repo, tag = env['GITHUB_REPOSITORY'], 'v' + number
     notes = draft_notes(number, test, since, merged_pull_requests(root, since, commit, command))
+    notes = notes.replace(INSTALLER_PLACE, installer_lines(repo, tag))
+    program = os.path.join(root, PROGRAM)
+    if not os.path.isfile(program):
+        raise Failed(f"the tagged commit has no {PROGRAM}, the Installer's program its Release must carry")
     folder = tempfile.mkdtemp(prefix='version-', dir=env.get('RUNNER_TEMP'))
     files = {VERSION_FILE: json.dumps({'version': number, 'commit': commit, 'kaijuflow': kaijuflow, 'altmount': altmount},
                                       indent=2) + '\n', COMPOSE_FILE: compose, 'notes.md': notes}
     for name, text in files.items():
         with open(os.path.join(folder, name), 'w') as f:
             f.write(text)
-    repo, tag = env['GITHUB_REPOSITORY'], 'v' + number
     for old in [r for r in releases if r['tag_name'] == tag and r['draft']]:  # tagging a number again replaces its draft
         r = command(['gh', 'api', '-X', 'DELETE', f"repos/{repo}/releases/{old['id']}"])
         if r.returncode != 0:
@@ -195,7 +216,7 @@ def step_draft(env, root, command):
     title = f"KaijuFlow {number}{' (Test Version)' if test else ''}"
     r = command(['gh', 'release', 'create', tag, '--repo', repo, '--draft', *(['--prerelease'] if test else []),
                  '--verify-tag', '--title', title, '--notes-file', os.path.join(folder, 'notes.md'),
-                 os.path.join(folder, VERSION_FILE), os.path.join(folder, COMPOSE_FILE)])
+                 os.path.join(folder, VERSION_FILE), os.path.join(folder, COMPOSE_FILE), program])
     if r.returncode != 0:
         raise Failed(f'gh could not make the draft Release of {tag}: {r.stderr.strip()}')
     print(f'Version {number}: draft Release made ({kaijuflow}); the lead rewrites its notes, the owner publishes it.')

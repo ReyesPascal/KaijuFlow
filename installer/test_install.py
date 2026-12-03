@@ -51,7 +51,7 @@ class FakeLaptop(kaijuflow.Laptop):
         self.listening, self.published = set(), []  # ports something listens on; `docker ps` Ports lines
         self.answers_after = 3  # health asks before KaijuFlow answers; None: it never does
         self.up_fails = None  # compose up's error, when it fails
-        self.downloads = {RELEASE + 'kaijuflow-compose.yml': version_compose().encode()}
+        self.downloads = {RELEASE + 'docker-compose.yml': version_compose().encode()}
         self.ran, self.owners, self.asked, self.at_start, self.clock = [], {}, [], None, 0.0
         # the network cards: name -> (a real card, its IPv4 address or None); the card the default route goes out on
         self.cards = {'lo': (False, '127.0.0.1'), 'enp3s0': (True, '192.168.1.20'), 'docker0': (False, '172.17.0.1')}
@@ -357,7 +357,7 @@ class FirstInstall(Install):
         self.assertEqual(sorted(folder), ['.env', 'altmount/', 'config/', 'config/helper.json', 'docker-compose.yml'])
         made = {'kaijuflow', *(os.path.join('kaijuflow', f.rstrip('/')) for f in folder)}
         self.assertEqual({p: self.laptop.owners.get(p) for p in made}, {p: (UID, GID) for p in made})
-        self.assertIn(RELEASE + 'kaijuflow-compose.yml', self.laptop.asked)
+        self.assertIn(RELEASE + 'docker-compose.yml', self.laptop.asked)
 
     def test_a_tag_not_of_a_versions_form_is_refused_before_anything_is_asked(self):
         out = io.StringIO()
@@ -782,7 +782,7 @@ class SecondInstall(DockerWorld):
         kept = self.installed()
         self.assertEqual(self.remove()[0], 0)
         newer = version_compose().replace(KF_IMAGE, KF_IMAGE.replace('a' * 64, 'b' * 64))
-        self.laptop.downloads[RELEASE + 'kaijuflow-compose.yml'] = newer.encode()
+        self.laptop.downloads[RELEASE + 'docker-compose.yml'] = newer.encode()
         self.laptop.listening = set(listening)
         return kept, newer
 
