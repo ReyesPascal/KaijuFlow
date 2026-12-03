@@ -223,15 +223,17 @@ class Allowance(unittest.TestCase):
         page = sb.page(s.snapshot(taken='2026-12-02T23:50:00Z', allowance=got))
         words = text_of(section(page, 'checks'))
         early, late = clock('2026-12-03T01:30:00Z'), clock('2026-12-03T20:00:00Z')
-        for said in (f'drunkenslug rolling: the last 24 hours; the oldest counted search frees up in 20 h 10 min at {late}; '
-                     'no download counted searches 200 1000 800 downloads 0 100 100',
-                     f'ninjacentral rolling: the last 24 hours; the oldest counted search frees up in 1 h 40 min at {early}, '
-                     f'the oldest counted download in 20 h 10 min at {late} searches 4 2000 1996 downloads 1 450 449',
+        for said in ('Indexer Searches left Downloads left Frees up',
+                     f'drunkenslug 800 of 1000 100 of 100 Rolling: the last 24 hours; the oldest counted search frees up in '
+                     f'20 h 10 min at {late}; no download counted',
+                     f'ninjacentral 1996 of 2000 449 of 450 Rolling: the last 24 hours; the oldest counted search frees up in '
+                     f'1 h 40 min at {early}, the oldest counted download in 20 h 10 min at {late}',
                      'Quick check ✓ Fits now At most 127 searches of each indexer and 150 downloads between them.',
                      'Full check ✕ Does not fit now drunkenslug has 800 searches left today, and the check may need 902',
                      "This counts this machine only: the stand-in's requests to the indexers."):
             self.assertIn(said, words)
         self.assertIn('data-until="2026-12-03T01:30:00Z"', section(page, 'checks'))  # the page counts down to it
+        self.assertNotIn('meter', section(page, 'checks').split('id="allowance"')[1])  # no bars by the indexers (owner, round 8)
         self.assertEqual(bc._frees_html({'search': None, 'download': None}, '2026-12-02T23:50:00Z'), '; nothing counted in them')
 
     def test_each_card_says_what_the_check_may_use_of_each_indexer_and_what_would_be_left_after(self):

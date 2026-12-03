@@ -321,22 +321,18 @@ def _allowance_html(m):
     rows = []
     for r in a['rows']:
         name = _e(r['name']) + (' <span class="hint">(a backup indexer)</span>' if r['backup'] else '')
-        for i, kind in enumerate(allowance.KINDS):
-            c = r[kind]
-            low = ' data-low' if c['limit'] and c['left'] < c['limit'] / 10 else ''
-            reset = _e(r['reset']) + _frees_html(r.get('frees'), m.get('taken'))
-            rows.append(f'<tr{low}>' + (f'<th rowspan="2">{name}<span class="hint">{reset}</span></th>' if i == 0 else '')
-                        + f'<td>{allowance.KIND_NAMES[kind]}</td><td class="n">{c["used"]}</td><td class="n">{c["limit"]}</td><td class="n">{c["left"]}</td>'
-                        + f'<td><div class="meter" aria-hidden="true"><i style="width:{min(100, round(100 * c["used"] / c["limit"])) if c["limit"] else 100}%">'
-                        '</i></div></td></tr>')
-    table = ('<table class="allow"><thead><tr><th>Indexer</th><th>What</th><th>Used</th><th>Limit</th><th>Left</th><th></th></tr>'
+        left = ''.join(f'<td class="n"{" data-low" if r[k]["limit"] and r[k]["left"] < r[k]["limit"] / 10 else ""}>'
+                       f'{r[k]["left"]} of {r[k]["limit"]}</td>' for k in allowance.KINDS)
+        reset = r['reset'][:1].upper() + r['reset'][1:]
+        rows.append(f'<tr><th>{name}</th>{left}<td class="frees">{_e(reset)}{_frees_html(r.get("frees"), m.get("taken"))}</td></tr>')
+    table = ('<table class="allow"><thead><tr><th>Indexer</th><th>Searches left</th><th>Downloads left</th><th>Frees up</th></tr>'
              f'</thead><tbody>{"".join(rows)}</tbody></table>' if rows else '<p class="quiet">No switched-on indexer has limits.</p>')
     cards = ''.join(_card_html(n, any(r['backup'] for r in a['rows'])) for n in a['needs'])
     which = ('The indexers switched on in KaijuFlow\'s test copy' if a['switched'] else
              "KaijuFlow's test copy could not be read, so every indexer of the key file")
-    return (head + f'<p class="lede">{which}: what each has used since it last reset, as <code>brainrun.py usage</code> '
+    return (head + f'<p class="lede">{which}: what each has left now, as <code>brainrun.py usage</code> '
             'counts it (read from files, spending no request), and whether a check fits, as the preflight judges it.</p>'
-            + table + f'<div class="cards">{cards}</div><p class="hint">{_e(allowance.COLUMNS)} {_e(allowance.CAVEAT)}</p></div>')
+            + table + f'<div class="cards">{cards}</div><p class="hint">{_e(allowance.CAVEAT)}</p></div>')
 
 
 CSS = '''
@@ -349,7 +345,7 @@ CSS = '''
 .allow{border-collapse:collapse;width:100%;max-width:900px;font-variant-numeric:tabular-nums}
 .allow th,.allow td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
 .allow td.n{text-align:right}.allow thead th{color:var(--muted)}.allow th .hint{font-weight:400}
-.allow tr[data-low] td{color:var(--red);font-weight:700}.allow .meter{margin:6px 0 0;width:140px}
+.allow td[data-low]{color:var(--red);font-weight:700}.allow td.frees{color:var(--muted)}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin:16px 0 6px}
 .card{border:2px solid var(--rule);border-radius:12px;padding:12px 16px}.card h4{font-size:20px;margin:0}
 .card .fits{font-weight:700;margin:2px 0}.card[data-fits=no] .fits{color:var(--red)}.card .why{margin:4px 0}
