@@ -3,28 +3,61 @@
  *
  * AltMount is KaijuFlow's one Backend, and the health check passes a Source
  * only when AltMount is shown to stream it: plain video, stored RAR5 (in
- * volume order, hash-named, or put in order by Unscramble at play time) and
- * stored 7z. Everything else is blocked, each case with its own message.
- * Nothing that was not seen to play passes: "proven only".
+ * volume order, hash-named, or put in order by Unscramble at play time), a
+ * stored RAR4 set whose parts are properly named (#536) and stored 7z.
+ * Everything else is blocked, each case with its own message. Nothing that was
+ * not seen to play passes: "proven only".
  */
 
 import type { ArchiveInfo } from '../archive/index.js';
 import { hasVideoContent } from '../archive/index.js';
 import { VIDEO_EXTENSIONS } from './fileClassifier.js';
 
+/** The NZB's archive files, as the health check names them: the part whose header it read, and every archive file. */
+export interface ArchiveNames {
+  checked: string;
+  parts: string[];
+}
+
+const PART_RAR = /^(.+)\.part\d+\.rar$/;
+const OLD_STYLE_PART = /^(.+)\.r\d{2,3}$/;
+
+/**
+ * True when the archive files are one RAR set properly named (#536): every one `name.partNN.rar` (any number of
+ * digits), or one `name.rar` with the rest `name.rNN`, or a single `name.rar`. Case does not count.
+ */
+function properlyNamedRarSet(parts: string[]): boolean {
+  const names = parts.map(p => p.toLowerCase());
+  const partStems = names.map(n => PART_RAR.exec(n)?.[1]);
+  if (partStems.every(Boolean)) return new Set(partStems).size === 1;
+  const first = names.filter(n => n.endsWith('.rar'));
+  if (first.length !== 1) return false;
+  const stem = first[0].slice(0, -'.rar'.length);
+  return names.every(n => n === first[0] || OLD_STYLE_PART.exec(n)?.[1] === stem);
+}
+
+/** A video file's name followed by a piece number: `Movie.mkv.001`. */
+function isPlainPiece(name: string): boolean {
+  const video = /^(.+)\.\d+$/.exec(name.toLowerCase())?.[1];
+  return !!video && VIDEO_EXTENSIONS.some(ext => video.endsWith(ext));
+}
+
 /**
  * Why AltMount can't stream this archive, or null when it can. `info` is the
- * archive inspection (null when no provider could read the header);
- * `password` is the NZB's password, if it has one.
+ * archive inspection (null when no provider could read the header); `names`
+ * the NZB's archive files; `password` is the NZB's password, if it has one.
  */
-export function whyAltMountCannotStream(info: ArchiveInfo | null, password?: string): string | null {
+export function whyAltMountCannotStream(info: ArchiveInfo | null, names: ArchiveNames, password?: string): string | null {
   if (!info) return 'Archive header unreadable';
   // Encrypted with or without a password: not seen to play.
   if (info.encrypted) return password ? 'Encrypted archive (password in NZB)' : 'Encrypted archive (no password)';
   if (info.hasNestedArchive) return 'Nested archive';
   if (info.format === 'zip') return 'ZIP archive';
-  // Unscramble reads RAR5 only, and AltMount refused a Scrambled RAR4 set ("all files failed validation").
-  if (info.format === 'rar4') return 'RAR4 archive';
+  // AltMount v0.4.0 streamed a stored RAR4 set named `.partNN.rar` and one named `.rar` + `.rNN` (probe of 2026-12-03
+  // on its test copy, #536), and refused a Scrambled one ("all files failed validation"); Unscramble reads RAR5 only.
+  if (info.format === 'rar4' && !properlyNamedRarSet(names.parts)) return 'RAR4 archive';
+  // AltMount v0.4.0 refused a video cut into `.mkv.001`, `.002` ... at once ("no files with allowed extensions found").
+  if (info.format === 'unknown' && isPlainPiece(names.checked)) return 'Video cut into plain pieces: AltMount refuses them';
   if (info.format === 'unknown' || info.files.length === 0) return 'Archive header unreadable';
   // AltMount: "Only uncompressed files are supported".
   if (info.compression !== 'stored') return 'Compressed archive';

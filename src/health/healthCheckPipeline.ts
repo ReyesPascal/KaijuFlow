@@ -6,8 +6,8 @@
  * article availability across providers.
  *
  * It passes only what AltMount streams (ADR 0009, `altmountPassRule.ts`):
- * plain video, stored RAR5 and stored 7z. Everything else is blocked before
- * a segment is sampled.
+ * plain video, stored RAR5, a stored RAR4 set properly named and stored 7z.
+ * Everything else is blocked before a segment is sampled.
  */
 
 import * as net from 'net';
@@ -286,7 +286,8 @@ async function checkNzb(
 
     // Pass only what AltMount streams (ADR 0009); decided before any segment is sampled
     if (fileType === 'archive') {
-      const blockedBecause = whyAltMountCannotStream(archiveInfo, password);
+      const names = { checked: extractFilename(fileToCheck.subject), parts: archiveFiles.map(f => extractFilename(f.subject)) };
+      const blockedBecause = whyAltMountCannotStream(archiveInfo, names, password);
       if (blockedBecause) {
         log(`→ Blocked: ${blockedBecause}`);
         return {
