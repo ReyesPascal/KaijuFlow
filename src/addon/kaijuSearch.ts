@@ -255,7 +255,7 @@ export function logSearchLines(
 function line(log: (fields: Record<string, unknown>) => void, source: string, way: FoundBy, asked: string[], kept: Marked[], dropped: Map<string, string>): void {
   const keptNames = new Set(kept.map(r => r.title));
   const gone = [...dropped].filter(([release]) => !keptNames.has(release)).map(([release, why]) => ({ release, flow: 'dropped', why }));
-  // Search Flow's marks of what this way found (`flow_`), not what the list keeps of them (`listRule`, #449): a sure
+  // Search Flow's marks of what this way found (`flow_`), not what the list keeps of them (listRule.ts, #449): a sure
   // Source here can be dead or hidden, and the backups asked for "no sure Source".
   log({
     source, way, asked, count: kept.length + gone.length, kept: kept.length,

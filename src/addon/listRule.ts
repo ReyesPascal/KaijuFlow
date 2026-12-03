@@ -11,12 +11,14 @@
 
 import { logStep } from '../utils/stepTiming.js';
 import { deduplicateAndPreFilter, applyUserFilters } from './resultProcessor.js';
-import { markSources, type FlowTitle } from '../parsers/searchFlow.js';
+import { markSources, flowTitleOf, type FlowTitle } from '../parsers/searchFlow.js';
 import { releaseSourcesOf } from './kaijuSearch.js';
 import { candidatesOf } from './streamBuilder.js';
 import { recall } from '../play/sourceMemory.js';
-import type { PlayContext } from '../play/playContext.js';
+import { makePlayContext, type PlayContext } from '../play/playContext.js';
 import type { RegenerationCandidate } from '../play/types.js';
+import type { ResolvedTitleInfo } from './titleResolver.js';
+import type { SearchContext } from './searchOrchestrator.js';
 
 /** The title's facts the list's order reads: its Search Flow title, and the remake filter's. */
 export interface ListFacts {
@@ -37,8 +39,42 @@ export interface ListRule {
   candidates(found: any[]): RegenerationCandidate[];
 }
 
-/** The list's rule for a title (its facts) and a play context (whose dead marks count). */
-export function listRule(facts: ListFacts, play: PlayContext): ListRule {
+/** A title's facts as its search keeps them (#449): what the list's order reads (`ListFacts`), and what the list's
+ *  Streams and play context read. */
+export type TitleFacts = ListFacts & { episodesInSeason?: number; episodeAired?: string; runtime?: number };
+
+/** A title's facts (#449) from its title lookup and its search context: its Search Flow title, the remake filter's, and
+ *  what the list's Streams read. */
+export function titleFactsOf(
+  titleInfo: Pick<ResolvedTitleInfo, 'hasRemake' | 'episodeName' | 'year' | 'titleYear' | 'episodesInSeason' | 'episodeAired' | 'runtime'>,
+  searchCtx: SearchContext,
+): TitleFacts {
+  return {
+    flow: flowTitleOf(searchCtx),
+    hasRemake: titleInfo.hasRemake, episodeName: titleInfo.episodeName, year: titleInfo.year, titleYear: titleInfo.titleYear,
+    episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, runtime: titleInfo.runtime,
+  };
+}
+
+/** The title asked for, as its play context names it: whose list it is (`manifestKey`), the title, and for an episode its
+ *  show (Search memory's, `showOf`). */
+export interface AskedTitle { manifestKey: string; type: string; imdbId: string; season?: number; episode?: number; show?: string }
+
+/** The list's rule for a title, with what it was made of: the title's facts and its play context (#246: whose dead marks
+ *  count; the list's Regeneration group keeps it, every play of the list reads it). */
+export interface TitleRule { facts: TitleFacts; play: PlayContext; rule: ListRule }
+
+/** The list's rule for a title (#449): the one maker the list path, Try it and the tests share. */
+export function listRuleForTitle(asked: AskedTitle, facts: TitleFacts): TitleRule {
+  const play = makePlayContext({
+    manifestKey: asked.manifestKey, type: asked.type, imdbId: asked.imdbId, season: asked.season, episode: asked.episode,
+    aired: facts.episodeAired, episodesInSeason: facts.episodesInSeason, flow: facts.flow, show: asked.show,
+  });
+  return { facts, play, rule: listRule(facts, play) };
+}
+
+/** The list's rule for a title's facts and a play context (whose dead marks count). */
+function listRule(facts: ListFacts, play: PlayContext): ListRule {
   const keeps = (found: any[], { logged = false } = {}): any[] => {
     // Tag results with their origin (searchers don't emit it natively).
     const tagged = found.map(r => (r.origin ? r : { ...r, origin: 'indexer' }));

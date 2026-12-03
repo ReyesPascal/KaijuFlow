@@ -112,7 +112,7 @@ export const backupFields = (b: BackupAsked): BackupFields => ({ backup: b.backu
 
 export interface IndexerSearchOptions {
   onAnswer?: OnAnswer;
-  /** Whether these Sources hold a sure one the list keeps (the list's rule, `listRule`, #449; Kaiju Search's list
+  /** Whether these Sources hold a sure one the list keeps (the list's rule, listRule.ts, #449; Kaiju Search's list
    *  deadline, #301): the backups are asked only when the others' do not (#448). */
   holdsSure: (sources: any[]) => boolean;
   /** Told once whether the backups were asked, as soon as it is known. */
@@ -221,7 +221,7 @@ export interface KaijuListAnswer extends KaijuAnswer { late?: Promise<KaijuAnswe
  * The list deadline (#301): the search answers as soon as an indexer's answer holds a sure Source the list keeps
  * while others are still to answer; their Sources come in `late`, merged into the Releases. Otherwise it waits for
  * every indexer, each bounded by its own timeout. The same test decides whether the backup indexers are asked (#448).
- * The test is the list's (`rule`, `listRule` in listRule.ts, #449): whether the list would keep a sure Source of the
+ * The test is the list's (`rule`, from listRule.ts, #449): whether the list would keep a sure Source of the
  * Releases so far (spec #298's review P7), so a sure Source the list drops does not send it out early. Kaiju Search
  * holds no rule of its own for what the list keeps.
  */

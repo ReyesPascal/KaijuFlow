@@ -60,7 +60,7 @@ export function applyUserFilters(results: any[], deprioritizedPacks?: any[], opt
   results = sorted(() => sortResults(results, filterConfig));
   results = [...results, ...filteredDeprioritized];
   results = applyStreamLimits(results, filterConfig);
-  // Printed only for the list's own pass (`listRule`'s logged `keeps`, #449); its other asks are quiet.
+  // Printed only for the list's own pass (listRule.ts's logged `keeps`, #449); its other asks are quiet.
   if (!options?.quiet) {
     console.log(`📊 Returning ${results.length} streams after filtering`);
     if (results.length > 0) {

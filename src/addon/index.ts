@@ -29,11 +29,10 @@ import { config } from '../config/index.js';
 import { SEARCH_CACHE_TTL_SECONDS } from '../config/fixedValues.js';
 import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { clearRegenerationGroups, addToRegenerationGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, offerBackups, clearBackupAsks, type RegenerationCandidate } from '../play/index.js';
-import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
+import { sessionKeyOf, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
 import { kaijuSearch, backupFields, type BackupFields, type SearchContext } from './searchOrchestrator.js';
-import { listRule, type ListFacts, type ListRule } from './listRule.js';
-import { flowTitleOf } from '../parsers/searchFlow.js';
+import { listRuleForTitle, titleFactsOf, type ListRule, type TitleFacts, type TitleRule } from './listRule.js';
 import { waysOf } from './kaijuSearch.js';
 import { buildStreams } from './streamBuilder.js';
 import { showOf, rememberedWay } from '../play/searchMemory.js';
@@ -55,12 +54,8 @@ const cache = new NodeCache({ stdTTL: 0 });
  */
 const pendingLate = new Map<string, Promise<any[] | undefined>>();
 
-/** A title's facts as its search keeps them (#449): what the list's order reads (`ListFacts`), and what the list's
- *  Streams and play context read. */
-type TitleFacts = ListFacts & { episodesInSeason?: number; episodeAired?: string; runtime?: number };
-
 /** A saved search (#449, answer 4): what Kaiju Search found and the title's facts; a hit runs the list's whole order
- *  again (`listRule`), with the dead marks and the viewer's settings of its time. */
+ *  again (`listRuleForTitle`), with the dead marks and the viewer's settings of its time. */
 interface SavedSearch { found: any[]; facts: TitleFacts }
 
 /** Forget every saved search (and what hangs on them); returns how many searches were saved. */
@@ -330,17 +325,13 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       if (headStartOn()) timeStepSync({ step: 'head_start' }, () => headStart(play, regenerationCandidates ?? [], config.play!, more));
     };
 
-    // === SHARED: what the list keeps (#449: one rule, `listRule`), and the list built from it ===
-    // The play context (#246): made here, stored with the list's Regeneration group, read by every play of it; the
-    // list's rule for the title, whose dead marks are this play context's.
-    const sortingOf = (facts: TitleFacts): { play: PlayContext; rule: ListRule } => {
-      const play = makePlayContext({
-        manifestKey: requestManifestKey, type, imdbId, season, episode,
-        aired: facts.episodeAired, episodesInSeason: facts.episodesInSeason, flow: facts.flow,
-        show: type === 'series' ? showOf(imdbId, showTvdbIdOf(imdbId, tvdbIdFromRequest, animeResolved)) : undefined,
-      });
-      return { play, rule: listRule(facts, play) };
-    };
+    // === SHARED: what the list keeps (#449: one rule, `listRuleForTitle`), and the list built from it ===
+    // The list's rule for this title, with its play context (#246): made here, stored with the list's Regeneration
+    // group, read by every play of it.
+    const ruleFor = (facts: TitleFacts): TitleRule => listRuleForTitle({
+      manifestKey: requestManifestKey, type, imdbId, season, episode,
+      show: type === 'series' ? showOf(imdbId, showTvdbIdOf(imdbId, tvdbIdFromRequest, animeResolved)) : undefined,
+    }, facts);
     // A list's late Sources (#301): the whole answer's candidates, given to the list's Regeneration group (its entries keep
     // their places) and returned for the running Walk. The list's own candidates when the answer failed.
     const lateCandidates = (late: Promise<any[] | undefined>, rule: ListRule,
@@ -355,7 +346,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // The list's Streams of what Kaiju Search found: what the list keeps (its step lines and logs), built.
     // No health check here (#191): the list goes out at once, unchecked; each Source is checked when it is about to be
     // played (Play-time check, #190).
-    const listFrom = (found: any[], facts: TitleFacts, { play, rule }: { play: PlayContext; rule: ListRule }) => {
+    const listFrom = (found: any[], { facts, play, rule }: TitleRule) => {
       const allResults = rule.keeps(found, { logged: true });
       // Build streams (and the list's Regeneration group, written once)
       const { streams, regenerationCandidates, regenerationGroupId } = timeStepSync({ step: 'list_build' }, () => buildStreams({
@@ -374,13 +365,13 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
         console.log(`💾 Cache hit for ${type} ${imdbId}`);
 
         // The list's whole order again, with the current dead marks and settings, and streams built (#449, answer 4)
-        const sorting = sortingOf(cached.facts);
-        const { streams, regenerationCandidates, regenerationGroupId } = listFrom(cached.found, cached.facts, sorting);
+        const titleRule = ruleFor(cached.facts);
+        const { streams, regenerationCandidates, regenerationGroupId } = listFrom(cached.found, titleRule);
 
         // The cache holds only the fast indexer's answer while a slower one is still out (#301): its Sources join this
         // list's Regeneration group and its Walk when they come.
         const late = pendingLate.get(cacheKey);
-        startHeadStart(regenerationCandidates, sorting.play, late && lateCandidates(late, sorting.rule, regenerationGroupId, regenerationCandidates));
+        startHeadStart(regenerationCandidates, titleRule.play, late && lateCandidates(late, titleRule.rule, regenerationGroupId, regenerationCandidates));
         Object.assign(listLine, { cache: 'hit', streams: streams.length });
         return { streams };
       }
@@ -427,15 +418,15 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // Kaiju Search (#285): every indexer by ID and by name at once. The list goes out as soon as an indexer's answer
     // holds a sure Source the list keeps (#301, spec #298's review P7), and the backup indexers are asked only when the
     // others' answers hold none (#448): both ask the list's rule (#449); a slower indexer's Sources come later (`late`).
-    const sorting = sortingOf(facts);
-    const { play, rule } = sorting;
+    const titleRule = ruleFor(facts);
+    const { play, rule } = titleRule;
     const answer = await kaijuSearch(searchCtx, rule);
 
     // === STEP 3: WHAT THE LIST KEEPS, BUILT (no health check, #191) ===
     console.log('');
     console.log('═══ Results Processing ' + '═'.repeat(40));
     console.log(`📊 Found ${answer.indexer.length} total results (indexer: ${answer.indexer.length})`);
-    const { streams, regenerationCandidates, regenerationGroupId } = listFrom(answer.indexer, facts, sorting);
+    const { streams, regenerationCandidates, regenerationGroupId } = listFrom(answer.indexer, titleRule);
     cacheList(answer.indexer);
 
     // The backups were not needed (#537): a hunt of this showing whose every sure Source failed asks them then, once.
@@ -493,20 +484,10 @@ export async function findSources(type: 'movie' | 'series', imdbId: string): Pro
   const { titleInfo, searchCtx } = await resolveTitleAndBuildSearchCtx({
     type, imdbId, season: undefined, episode: undefined, animeId: null, animeResolved: null,
   });
-  const facts = titleFactsOf(titleInfo, searchCtx);
-  const rule = listRule(facts, makePlayContext({ manifestKey: requestContext.getStore()?.manifestKey || '', type, imdbId, flow: facts.flow }));
+  const { rule } = listRuleForTitle({ manifestKey: requestContext.getStore()?.manifestKey || '', type, imdbId }, titleFactsOf(titleInfo, searchCtx));
   const first = await kaijuSearch(searchCtx, rule);
   const answer = first.late ? await first.late : first;
   return { title: titleInfo.title, year: titleInfo.year, sources: rule.candidates(answer.indexer) };
-}
-
-/** A title's facts (#449): its Search Flow title, the remake filter's, and what the list's Streams read. */
-function titleFactsOf(titleInfo: ResolvedTitleInfo, searchCtx: SearchContext): TitleFacts {
-  return {
-    flow: flowTitleOf(searchCtx),
-    hasRemake: titleInfo.hasRemake, episodeName: titleInfo.episodeName, year: titleInfo.year, titleYear: titleInfo.titleYear,
-    episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, runtime: titleInfo.runtime,
-  };
 }
 
 export { manifest as addonManifest };
