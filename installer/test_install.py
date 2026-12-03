@@ -13,12 +13,15 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 
 import kaijuflow
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, 'tools', 'brain'))
+import publishversion  # noqa: E402  the publishing script, which makes a Version's compose file (#559)
 TAG = 'v0.1.0'
 USER, UID, GID = 'owner', 1234, 1235  # the made-up user behind sudo
 KF_IMAGE = 'ghcr.io/reyespascal/kaijuflow@sha256:' + 'a' * 64
@@ -28,15 +31,10 @@ WALL = 1_800_000_000  # the stand-in's wall clock at the start, in seconds since
 
 
 def version_compose():
-    """The Version's compose file as the publishing script makes it from the development one (#559): project kaijuflow,
-    no build line, both images by fingerprint."""
+    """The Version's compose file, made by the publishing script from the development one (#559): project kaijuflow, no
+    build line, KaijuFlow's image by fingerprint and AltMount's by tag and fingerprint, as its pin is."""
     with open(os.path.join(REPO, 'docker-compose.yml')) as f:
-        text = f.read()
-    text = re.sub(r'^name: kaijuflow-dev$', 'name: kaijuflow', text, flags=re.M)
-    text = re.sub(r'^\s+build: \.\n', '', text, flags=re.M)
-    text = text.replace('image: kaijuflow:dev', f'image: {KF_IMAGE}')
-    text = re.sub(r'altmount:v[\d.]+@', 'altmount@', text)
-    return text
+        return publishversion.version_compose(f.read(), '0.1.0', KF_IMAGE)[0]
 
 
 class FakeLaptop(kaijuflow.Laptop):
@@ -77,7 +75,8 @@ class FakeLaptop(kaijuflow.Laptop):
     def user(self, name):
         return (UID, GID, self.home) if name == USER else None
 
-    def chown(self, path, uid, gid):
+    def chown(self, fd, uid, gid):
+        path = os.readlink(f'/proc/self/fd/{fd}')  # the file or folder the change of owner really reaches
         inside = os.path.commonpath([path, self.home]) == self.home
         self.owners[os.path.relpath(path, self.home) if inside else '/' + os.path.relpath(path, self.root)] = (uid, gid)
 
@@ -207,7 +206,8 @@ class FakeLaptop(kaijuflow.Laptop):
             return 0, '', ''
         if argv[:3] == ['docker', 'image', 'inspect']:
             ref = argv[-1]
-            return (0, 'sha256:' + 'f' * 64 + '\n', '') if ref in self.images else (1, '', f'Error: No such image: {ref}\n')
+            return (0, 'sha256:' + 'f' * 64 + '\n', '') if stored(ref) in self.images else (
+                1, '', f'Error: No such image: {ref}\n')
         if argv[:3] == ['docker', 'image', 'rm']:
             return self.docker_image_rm(argv[3])
         if argv[:2] == ['docker', 'compose'] and 'up' in argv:
@@ -241,7 +241,7 @@ class FakeLaptop(kaijuflow.Laptop):
             text = f.read()
         project = re.search(r'^name: (\S+)$', text, re.M).group(1)
         refs = dict(re.findall(r'^  (\w+):\n(?:    .*\n|\s*\n|    #.*\n)*?    image: (\S+)$', text, re.M))
-        self.images.update(refs.values())
+        self.images.update(stored(r) for r in refs.values())
         self.networks = [n for n in self.networks if n[0] != f'{project}_default'] + [(f'{project}_default', project)]
         for name, state in (('altmount', 'running'), ('kaijuflow', 'created' if self.up_fails else 'running')):
             self.containers = [c for c in self.containers if c['name'] != f'{project}-{name}-1']
@@ -263,14 +263,25 @@ class FakeLaptop(kaijuflow.Laptop):
         return 0, '', ''
 
     def docker_image_rm(self, ref):
-        if ref not in self.images:
+        if stored(ref) not in self.images:
             return 1, '', f'Error response from daemon: No such image: {ref}\n'
-        users = [c['name'] for c in self.containers if c['image'] == ref]
+        users = [c['name'] for c in self.containers if stored(c['image']) == stored(ref)]
         if users:
-            return 1, '', (f'Error response from daemon: conflict: unable to delete {ref} (cannot be forced) - image is '
-                           f'being used by running container {users[0]}\n')
-        self.images.discard(ref)
-        return 0, f'Untagged: {ref}\n', ''
+            return 1, '', (f'Error response from daemon: conflict: unable to remove repository reference "{ref}" (must '
+                           f'force) - container {users[0]} is using its referenced image {"f" * 12}\n')
+        self.images.discard(stored(ref))
+        return 0, f'Untagged: {ref}\nDeleted: sha256:{"f" * 64}\n', ''
+
+
+def stored(ref):
+    """An image reference as Docker keeps and finds it: one both tagged and digested is name@digest, its tag dropped.
+    moby's reference store ("If reference contains both tag and digest, only lookup by digest as it takes precedence
+    over tag", daemon/internal/refstore/store.go; pulled, only name@digest is stored), and its containerd image store
+    finds it by repository and digest (daemon/containerd/image.go, resolveImage)."""
+    name, at, digest = ref.partition('@')
+    if at and ':' in name.rsplit('/', 1)[-1]:
+        name = name.rsplit(':', 1)[0]
+    return name + at + digest
 
 
 def label(argv):
@@ -623,9 +634,21 @@ class TheEnd(Install):
         self.assertIn('Port: 1338', end)
         self.assertIn(f"Settings: {os.path.join(self.home, 'kaijuflow')}", end)
         self.assertIn('To remove KaijuFlow, copy the second line on its Release page', end)
+        # the address the TV will use (spec, install step 9; story 16): the laptop's own on a real card, with the port
+        self.assertIn('For the TV: http://192.168.1.20:1338', end)
+
+    def test_with_no_address_on_a_home_network_the_closing_words_say_so_plainly(self):
+        self.laptop.cards = {'lo': (False, '127.0.0.1'), 'docker0': (False, '172.17.0.1'), 'wlp2s0': (True, None)}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        end = out[out.index('KaijuFlow is running.'):]
+        self.assertIn('For the TV: no address yet', end)
+        self.assertNotIn('http://172.17.0.1', end)
 
 
-ALTMOUNT_IMAGE = 'ghcr.io/kipsilabs/altmount@sha256:2cf1660dcd19a453608a5111edb9dcbe3f7071c4f2d8b018bc3c685f9e89bcf3'
+# AltMount's image as the Version's compose file names it, by tag and fingerprint, and as Docker keeps it once pulled
+ALTMOUNT_IMAGE = re.search(r'image: (ghcr\.io/kipsilabs/altmount:\S+@sha256:\w+)$', version_compose(), re.M).group(1)
+ALTMOUNT_KEPT = stored(ALTMOUNT_IMAGE)
 
 
 def tree(folder):
@@ -696,6 +719,9 @@ class Remove(DockerWorld):
         self.assert_icon_and_helper_gone()
         self.assertIn(['systemctl', 'disable', '--now', 'kaijuflow-helper.service'], self.laptop.ran)
         self.assertIn(['systemctl', 'daemon-reload'], self.laptop.ran)
+        for ref in (KF_IMAGE, ALTMOUNT_IMAGE):  # both images, AltMount's named by tag and fingerprint as Docker takes it
+            self.assertIn(['docker', 'image', 'rm', ref], self.laptop.ran)
+            self.assertIn(f'Removed the image {ref}', out)
         self.assertEqual(snapshot(self.folder), kept)  # the folder and the settings, untouched
         self.assertIn(f'Kept {self.folder}', out)
         self.assertNotIn('already gone', out)
@@ -753,10 +779,10 @@ class Remove(DockerWorld):
                                            image=ALTMOUNT_IMAGE))
         code, out = self.remove()
         self.assertEqual(code, 1, out)
-        self.assertIn(ALTMOUNT_IMAGE, self.laptop.images)
+        self.assertIn(ALTMOUNT_KEPT, self.laptop.images)
         self.assertNotIn(KF_IMAGE, self.laptop.images)
         self.assertIn(f'Kept the image {ALTMOUNT_IMAGE}', out)
-        self.assertIn('being used by running container mine-1', out)
+        self.assertIn('container mine-1 is using its referenced image', out)
         self.assertIn('mine-1', [c['name'] for c in self.laptop.containers])
 
     def test_a_network_another_container_is_on_is_kept_and_said_and_the_line_fails(self):
@@ -845,6 +871,88 @@ class SecondInstall(DockerWorld):
         self.assertEqual(code, 0, out)
         self.assertIn('KaijuFlow keeps port 1337.', out)
         self.assertNotIn("The TV's link", out)
+
+
+class LinksInTheFolder(DockerWorld):
+    """The program runs as root, and KaijuFlow's and AltMount's containers can write config/ and altmount/ (KaijuFlow's
+    as root): a link planted in the folder never makes the install write, or give the user, a file outside it (story 37,
+    "a flaw in KaijuFlow cannot become control of my laptop")."""
+
+    def setUp(self):
+        super().setUp()
+        self.target = os.path.join(self.laptop.root, 'etc', 'shadow')  # a file of the laptop's own, root's
+        os.makedirs(os.path.dirname(self.target))
+        with open(self.target, 'w') as f:
+            f.write('root:secret:\n')
+
+    def plant(self, path):
+        path = os.path.join(self.folder, path)
+        if os.path.lexists(path):
+            os.remove(path)
+        os.symlink(self.target, path)
+
+    def assert_target_untouched(self, link):
+        with open(self.target) as f:
+            self.assertEqual(f.read(), 'root:secret:\n')
+        self.assertNotIn('/etc/shadow', self.laptop.owners)  # never given to the user
+        self.assertFalse(os.path.islink(os.path.join(self.folder, link)), link)  # the link itself is replaced
+
+    def test_a_link_at_the_helpers_file_is_never_written_through_on_a_put_back(self):
+        self.laptop.sleep_type, self.laptop.sleep_timeout = "'suspend'", '1200'
+        self.installed()
+        self.assertEqual(self.remove()[0], 0)
+        self.plant('config/helper.json')  # by KaijuFlow, root in its container, while it ran
+        self.laptop.owners.clear()
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        self.assert_target_untouched('config/helper.json')
+        with open(os.path.join(self.folder, 'config', 'helper.json')) as f:
+            self.assertEqual(json.load(f), {'desktopSleepsWhenPluggedIn': True})
+
+    def test_a_link_at_the_folders_values_or_compose_file_is_never_written_through(self):
+        for name in ('.env', 'docker-compose.yml'):
+            with self.subTest(name=name):
+                os.makedirs(self.folder, exist_ok=True)
+                self.plant(name)
+                self.laptop.owners.clear()
+                code, out = self.install()
+                self.assertEqual(code, 0, out)
+                self.assert_target_untouched(name)
+                self.assertEqual(self.remove()[0], 0)
+
+    def test_a_settings_folder_that_is_a_link_stops_the_install_and_nothing_is_written_through_it(self):
+        elsewhere = os.path.join(self.laptop.root, 'etc', 'cron.d')
+        os.makedirs(elsewhere)
+        os.makedirs(self.folder)
+        os.symlink(elsewhere, os.path.join(self.folder, 'config'))
+        code, out = self.install()
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"{os.path.join(self.folder, 'config')} is a link", out)
+        self.assertEqual(os.listdir(elsewhere), [])
+        self.assertNotIn('/etc/cron.d', self.laptop.owners)
+        self.assertFalse([a for a in self.laptop.ran if 'up' in a], 'compose was started')
+
+    def test_a_link_at_the_icon_is_never_written_through(self):
+        icons = os.path.join(self.home, '.local', 'share', 'icons')
+        os.makedirs(icons)
+        os.symlink(self.target, os.path.join(icons, 'kaijuflow.png'))
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        with open(self.target) as f:
+            self.assertEqual(f.read(), 'root:secret:\n')
+        self.assertNotIn('/etc/shadow', self.laptop.owners)
+
+    def test_a_folder_of_the_icons_that_is_a_link_is_left_alone_and_the_install_still_ends_well(self):
+        elsewhere = os.path.join(self.laptop.root, 'usr', 'share')
+        os.makedirs(elsewhere)
+        os.makedirs(os.path.join(self.home, '.local'))
+        os.symlink(elsewhere, os.path.join(self.home, '.local', 'share'))
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(os.listdir(elsewhere), [])
+        self.assertNotIn('/usr/share', self.laptop.owners)
+        self.assertIn(f"No KaijuFlow icon: {os.path.join(self.home, '.local', 'share')} is a link", out)
+        self.assertIn('KaijuFlow is running.', out)
 
 
 class Run(unittest.TestCase):

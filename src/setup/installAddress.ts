@@ -48,7 +48,8 @@ function splitHost(hostHeader: string): { host: string; port?: string } {
   return m ? { host: m[1].toLowerCase(), port: m[2] } : { host: h };
 }
 
-const privateV4 = (a: string) => /^10\./.test(a) || /^192\.168\./.test(a) || /^172\.(1[6-9]|2\d|3[01])\./.test(a);
+/** A private IPv4 address (10/8, 172.16/12, 192.168/16): one on a home network. */
+export const privateV4 = (a: string) => /^10\./.test(a) || /^192\.168\./.test(a) || /^172\.(1[6-9]|2\d|3[01])\./.test(a);
 /** Docker's and Podman's bridges: an address on one is the host's side of a container network, not the LAN. */
 const bridgeName = (name: string) => /^(docker|br-|veth|cni|podman|virbr|lxc|lxd)/.test(name);
 

@@ -4,8 +4,11 @@ each Version's Release and run by the Release page's line with sudo.
     sudo python3 kaijuflow.py install v0.1.0
 
 Commands: install (#566); remove, the Release page's second line (#570); run, the helper's loop, as its system service
-starts it (#567, #569). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
+starts it (#567, #569). Laptop holds what the tests replace with stand-ins: who runs it, the programs it runs, the
+downloads, the ports and network cards, the clocks, the sleep lock, the laptop's own places and the change of owner.
+Files are written directly, in the user's folders never through a link (folder_fd, swap_in).
 """
+import errno
 import fcntl
 import ipaddress
 import json
@@ -19,6 +22,7 @@ import struct
 import subprocess
 import sys
 import time
+import typing
 import urllib.request
 
 USAGE = ('usage: sudo python3 kaijuflow.py install <version tag, such as v0.1.0>\n'
@@ -31,8 +35,29 @@ COMPOSE_FILE = 'docker-compose.yml'
 FOLDER = 'kaijuflow'  # in the home folder of the user behind sudo (ADR 0016)
 
 
+class Owner(typing.NamedTuple):
+    """The user who ran the line with sudo: KaijuFlow's folder is theirs."""
+    name: str
+    uid: int
+    gid: int
+    home: str
+
+    @property
+    def folder(self):
+        return os.path.join(self.home, FOLDER)
+
+
 class Stop(Exception):
     """The program stops here; the message says why in plain words."""
+
+
+class NotAFolder(Stop):
+    """A place KaijuFlow writes in, as root, is a link or a file, not a folder."""
+
+    def __init__(self, path):
+        super().__init__(f'{path} is a link or a file, not a folder. KaijuFlow, which installs as root, writes only in\n'
+                         'folders of its own: move it away, then copy the line again.')
+        self.path = path
 
 
 class Unreachable(Exception):
@@ -40,7 +65,7 @@ class Unreachable(Exception):
 
 
 class Laptop:
-    """Everything the program asks of the laptop it runs on."""
+    """What the program asks of the laptop it runs on, which the tests answer by hand (files are written directly)."""
 
     proc = '/proc'
     root = '/'  # where the laptop's own folders (/usr, /etc) are
@@ -70,8 +95,9 @@ class Laptop:
             return 127, '', str(e)
         return r.returncode, r.stdout, r.stderr
 
-    def chown(self, path, uid, gid):
-        os.chown(path, uid, gid)
+    def chown(self, fd, uid, gid):
+        """Gives the open file or folder to the user (or to root): by its descriptor, so never through a link."""
+        os.fchown(fd, uid, gid)
 
     def system_path(self, path):
         """A path of the laptop's own folders, such as /etc/systemd/system."""
@@ -164,17 +190,17 @@ class Laptop:
 
 def install(laptop, tag):
     owner = owner_behind_sudo(laptop, 'installs')
+    folder = owner.folder
     check_docker(laptop)
-    not_running_already(laptop, os.path.join(owner[2], FOLDER))
+    not_running_already(laptop, folder)
     compose = download_compose(laptop, tag)
-    folder = os.path.join(owner[2], FOLDER)
     kept = None
     if any(os.path.isdir(os.path.join(folder, d)) for d in ('config', 'altmount')):  # a put-back (#570)
         print(f'Putting KaijuFlow back with the settings kept in {folder}')
         kept = kept_port(folder)
     port = pick_port(laptop, kept)
-    folder = make_folder(laptop, owner, compose, port)
-    sleep_note = desktop_sleep(laptop, owner, folder)  # written before the helper starts writing the same file
+    make_folder(laptop, owner, compose, port)
+    sleep_note = desktop_sleep(laptop, owner)  # written before the helper starts writing the same file
     set_up_helper(laptop, folder, port)
     start(laptop, folder, port)
     add_icon(laptop, owner, port)
@@ -182,8 +208,12 @@ def install(laptop, tag):
         "The TV's link to KaijuFlow changed with the port: add KaijuFlow on the TV again, with the link KaijuFlow's\n"
         'Install page shows.')
     notes = [tv_note, docker_at_boot(laptop), sleep_note]
+    address = laptop_address(laptop)  # as the helper finds it and tells KaijuFlow (#567)
+    tv = (f'http://{address}:{port} (KaijuFlow\'s Install page gives the link to add on the TV)' if address else
+          'no address yet: this laptop is on no home network now. Once it is, KaijuFlow\'s Install page shows the link')
     print(f'\nKaijuFlow is running.\n'
           f'  On this laptop: http://localhost:{port} (or the KaijuFlow icon among your apps), where first-time setup starts\n'
+          f'  For the TV: {tv}\n'
           f'  Port: {port}\n'
           f'  Settings: {folder}\n'
           'To remove KaijuFlow, copy the second line on its Release page: it keeps this folder and your settings.')
@@ -192,16 +222,16 @@ def install(laptop, tag):
 
 
 def owner_behind_sudo(laptop, does):
-    """(user number, group number, home folder) of the user who ran the line with sudo; stops when there is none."""
+    """The user who ran the line with sudo; stops when there is none."""
     if laptop.euid() != 0:
         raise Stop(f'KaijuFlow {does} with sudo: copy the whole line from the Release page, which starts it with sudo,\n'
                    'and type your password when asked.')
     name = laptop.sudo_user_name()
-    owner = laptop.user(name) if name and name != 'root' else None
-    if owner is None:
+    found = laptop.user(name) if name and name != 'root' else None
+    if found is None:
         raise Stop('Run the line with sudo from your own account, not as root: KaijuFlow goes in your home folder and\n'
                    'belongs to you.')
-    return owner
+    return Owner(name, *found)
 
 
 # --- 1. Docker checks: worded as upstream's auto-installers worded them, for Linux. Docker is never installed or changed.
@@ -242,31 +272,81 @@ def download_compose(laptop, tag):
 # --- 3. The folder: the compose file untouched, the folder's own values the compose file reads, empty settings folders,
 # all belonging to the user behind sudo.
 def make_folder(laptop, owner, compose, port):
-    uid, gid, home = owner
-    folder = os.path.join(home, FOLDER)
-    print(f'Making {folder}')
-    for path in (folder, os.path.join(folder, 'config'), os.path.join(folder, 'altmount')):
-        make_dirs(laptop, owner, path)
-    write(laptop, owner, os.path.join(folder, COMPOSE_FILE), compose)
-    write(laptop, owner, os.path.join(folder, '.env'), (
+    print(f'Making {owner.folder}')
+    for settings in ('config', 'altmount'):
+        with users_folder(laptop, owner, FOLDER, settings):
+            pass
+    write(laptop, owner, (FOLDER, COMPOSE_FILE), compose)
+    write(laptop, owner, (FOLDER, '.env'), (
         "# KaijuFlow's own values for this folder, read by docker-compose.yml (written by the install line).\n"
-        f'KAIJUFLOW_PORT={port}\nKAIJUFLOW_UID={uid}\nKAIJUFLOW_GID={gid}\n').encode())
-    return folder
+        f'KAIJUFLOW_PORT={port}\nKAIJUFLOW_UID={owner.uid}\nKAIJUFLOW_GID={owner.gid}\n').encode())
 
 
-def make_dirs(laptop, owner, path):
-    """Makes the folder and any missing folders above it, each the user's; folders already there are left as they are."""
-    if os.path.isdir(path):
-        return
-    make_dirs(laptop, owner, os.path.dirname(path))
-    os.mkdir(path)
-    laptop.chown(path, owner[0], owner[1])
+# Everything the program changes in the user's home folder, it changes as root in folders the user, and KaijuFlow's and
+# AltMount's containers (config/, altmount/; KaijuFlow's as root), can write. So it opens each folder down from the home
+# folder without following a link, and swaps each file in whole: a link planted there is replaced, never written through.
+class folder_fd:
+    """An open descriptor of <top>/<names...>, opened without following a link at any of the names. With `make`
+    (laptop, owner), a missing folder is made and given to the user; folders already there are left as they are."""
+
+    def __init__(self, top, names, make=None):
+        self.top, self.names, self.make = top, names, make
+
+    def __enter__(self):
+        self.fds = [os.open(self.top or '/', os.O_RDONLY | os.O_DIRECTORY)]
+        try:
+            for name in self.names:
+                made = False
+                if self.make:
+                    try:
+                        os.mkdir(name, dir_fd=self.fds[-1])
+                        made = True
+                    except FileExistsError:
+                        pass
+                self.fds.append(os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self.fds[-1]))
+                if made:
+                    laptop, owner = self.make
+                    laptop.chown(self.fds[-1], owner.uid, owner.gid)
+        except BaseException:
+            self.__exit__()
+            raise
+        return self.fds[-1]
+
+    def __exit__(self, *_):
+        for fd in self.fds:
+            os.close(fd)
 
 
-def write(laptop, owner, path, data):
-    with open(path, 'wb') as f:
+def users_folder(laptop, owner, *names):
+    """The folder <home>/<names...>, made the user's where missing; stops when one of them is a link or no folder."""
+    for i in range(1, len(names) + 1):
+        path = os.path.join(owner.home, *names[:i])
+        if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
+            raise NotAFolder(path)
+    return folder_fd(owner.home, names, make=(laptop, owner))
+
+
+def swap_in(laptop, folder, name, data, uid, gid):
+    """The file `name` in the open folder, written whole beside it and swapped in: a link or anything else at the name
+    is replaced, never followed."""
+    new = f'.{name}.new'
+    try:
+        os.unlink(new, dir_fd=folder)
+    except FileNotFoundError:
+        pass
+    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=folder)
+    with os.fdopen(fd, 'wb') as f:
+        os.fchmod(fd, 0o644)
         f.write(data)
-    laptop.chown(path, owner[0], owner[1])
+        f.flush()
+        os.replace(new, name, src_dir_fd=folder, dst_dir_fd=folder)
+        laptop.chown(fd, uid, gid)
+
+
+def write(laptop, owner, names, data):
+    """The user's file <home>/<names...>, its folders made where missing."""
+    with users_folder(laptop, owner, *names[:-1]) as folder:
+        swap_in(laptop, folder, names[-1], data, owner.uid, owner.gid)
 
 
 # --- 4. The port: 1337 when nothing listens there and no container publishes it, else the next free one up.
@@ -317,14 +397,10 @@ PYTHON = '/usr/bin/python3'  # Ubuntu's own, never a python the user could chang
 
 def set_up_helper(laptop, folder, port):
     print('Setting up the helper, which tells KaijuFlow this laptop\'s address and keeps it awake while a video plays')
-    place = laptop.system_path(HELPER_PLACE)
-    os.makedirs(place, exist_ok=True)
-    laptop.chown(place, 0, 0)
-    os.chmod(place, 0o755)
     with open(os.path.abspath(__file__), 'rb') as f:
-        write_as_root(laptop, os.path.join(place, 'kaijuflow.py'), f.read())
+        write_as_root(laptop, HELPER_PLACE, 'kaijuflow.py', f.read())
     program = f'{HELPER_PLACE}/kaijuflow.py'
-    write_as_root(laptop, os.path.join(laptop.system_path(UNIT_PLACE), HELPER_UNIT), (
+    write_as_root(laptop, UNIT_PLACE, HELPER_UNIT, (
         '[Unit]\n'
         "Description=KaijuFlow's helper: tells KaijuFlow this laptop's address, keeps it awake while a video plays (spec #565, ADR 0017)\n"
         'After=docker.service network-online.target\n'
@@ -347,16 +423,16 @@ def unit_arg(text):
     return '"' + text.replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%').replace('$', '$$') + '"'
 
 
-def write_as_root(laptop, path, data):
-    """A file only root can change, swapped in whole so a running helper never reads half of it."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    new = path + '.new'
-    with open(new, 'wb') as f:
-        f.write(data)
-    laptop.chown(new, 0, 0)
-    os.chmod(new, 0o644)
-    os.replace(new, path)
-    laptop.chown(path, 0, 0)
+def write_as_root(laptop, place, name, data):
+    """A file only root can change, in one of the laptop's own folders, swapped in whole so a running helper never reads
+    half of it."""
+    path = laptop.system_path(place)
+    os.makedirs(path, exist_ok=True)
+    with folder_fd(path, ()) as folder:
+        if place == HELPER_PLACE:  # the helper's own folder: root's, whatever was there
+            laptop.chown(folder, 0, 0)
+            os.fchmod(folder, 0o755)
+        swap_in(laptop, folder, name, data, 0, 0)
 
 
 # --- 6. Start: compose up in the folder, then wait until KaijuFlow answers on its port (after AltMount is healthy). When
@@ -366,7 +442,7 @@ WAIT, EVERY, LOG_LINES = 180, 2, 30
 
 def start(laptop, folder, port):
     print('Starting KaijuFlow (the first start downloads it, which can take a few minutes)')
-    code, _, errors = laptop.run(['docker', 'compose', '--project-directory', folder, 'up', '-d'], cwd=folder)
+    code, _, errors = laptop.run([*compose(folder), 'up', '-d'], cwd=folder)
     if code != 0:
         raise Stop(f'KaijuFlow did not start:\n  {errors.strip()}\n' + not_running(laptop, folder))
     print(f'Waiting for KaijuFlow to answer on port {port}')
@@ -386,10 +462,14 @@ def answers(laptop, url):
     return True
 
 
+def compose(folder):
+    """Docker Compose, on the folder's compose project."""
+    return ['docker', 'compose', '--project-directory', folder]
+
+
 def not_running(laptop, folder):
     """What of the folder's compose project is not running, and the last lines of its log."""
-    compose = ['docker', 'compose', '--project-directory', folder]
-    out = laptop.run([*compose, 'ps', '-a', '--format', 'json'], cwd=folder)[1].strip()
+    out = laptop.run([*compose(folder), 'ps', '-a', '--format', 'json'], cwd=folder)[1].strip()
     try:
         found = json.loads(out) if out.startswith('[') else [json.loads(line) for line in out.splitlines() if line]
     except ValueError:
@@ -397,28 +477,33 @@ def not_running(laptop, folder):
     down = [f"{c.get('Service')} ({', '.join(x for x in (c.get('State'), c.get('Health')) if x)})" for c in found
             if c.get('State') != 'running' or c.get('Health') == 'unhealthy']
     words = f"Not running: {', '.join(down)}." if down else 'Its containers are running, but KaijuFlow does not answer.'
-    log = laptop.run([*compose, 'logs', '--no-color', '--tail', str(LOG_LINES)], cwd=folder)[1].rstrip()
+    log = laptop.run([*compose(folder), 'logs', '--no-color', '--tail', str(LOG_LINES)], cwd=folder)[1].rstrip()
     return (f'{words}\nThe last lines of its log:\n{log}\n'
             f'KaijuFlow is left as it is in {folder}; the removal line on the Release page takes it off.')
 
 
 # --- 7. The icon: a desktop entry for the user, with KaijuFlow's icon as the image serves it, opening KaijuFlow.
+# Both in the user's home folder, as its folders' names.
+ICON = ('.local', 'share', 'icons', 'kaijuflow.png')
+DESKTOP_ENTRY = ('.local', 'share', 'applications', 'kaijuflow.desktop')
+
+
 def add_icon(laptop, owner, port):
-    home = owner[2]
-    icon = os.path.join(home, '.local', 'share', 'icons', 'kaijuflow.png')
-    entry = os.path.join(home, '.local', 'share', 'applications', 'kaijuflow.desktop')
     lines = ['[Desktop Entry]', 'Type=Application', 'Name=KaijuFlow', 'Comment=Open KaijuFlow in the browser',
              f'Exec=xdg-open http://localhost:{port}', 'Terminal=false', 'Categories=AudioVideo;Video;']
     try:
         png = laptop.download(f'http://localhost:{port}/icon-512.png', timeout=10)
     except Unreachable:
         png = None  # the entry still opens KaijuFlow, with the desktop's own icon
-    if png:
-        make_dirs(laptop, owner, os.path.dirname(icon))
-        write(laptop, owner, icon, png)
-        lines.append(f'Icon={icon}')
-    make_dirs(laptop, owner, os.path.dirname(entry))
-    write(laptop, owner, entry, ('\n'.join(lines) + '\n').encode())
+    try:
+        if png:
+            write(laptop, owner, ICON, png)
+            lines.append(f'Icon={os.path.join(owner.home, *ICON)}')
+        write(laptop, owner, DESKTOP_ENTRY, ('\n'.join(lines) + '\n').encode())
+    except NotAFolder as e:  # KaijuFlow runs already: the icon is left out, and the rest goes on
+        print(f'No KaijuFlow icon: {e.path} is a link or a file, not a folder, and KaijuFlow writes only in folders of\n'
+              f'its own. Open KaijuFlow at http://localhost:{port}.')
+        return
     print('Added a KaijuFlow icon to your apps')
 
 
@@ -434,21 +519,17 @@ SLEEP_SCHEMA = 'org.gnome.settings-daemon.plugins.power'
 HELPER_FILE = 'helper.json'  # in KaijuFlow's settings folder: the laptop's facts KaijuFlow reads (#567, #569)
 
 
-def desktop_sleep(laptop, owner, folder):
+def desktop_sleep(laptop, owner):
     """Whether the user's desktop sleeps by itself when plugged in, asked as the user; the fact goes in the helper's file,
     where KaijuFlow's first-time setup reads it (#569)."""
     sleeps = desktop_sleeps(laptop, owner)
     if sleeps is None:
         return ('Could not tell whether this laptop sleeps by itself when plugged in. If it does, the TV loses KaijuFlow\n'
                 'while it sleeps: look in Settings → Power, under Automatic Suspend.')
-    path = os.path.join(folder, 'config', HELPER_FILE)
-    try:
-        with open(path) as f:
-            facts = json.load(f)
-    except (OSError, ValueError):
-        facts = {}
-    facts['desktopSleepsWhenPluggedIn'] = sleeps
-    write(laptop, owner, path, (json.dumps(facts, indent=2) + '\n').encode())
+    with users_folder(laptop, owner, FOLDER, 'config') as config:
+        facts = read_facts(config)
+        facts['desktopSleepsWhenPluggedIn'] = sleeps
+        write_facts(laptop, config, facts, owner.uid, owner.gid)
     if not sleeps:
         return None
     return ('This laptop goes to sleep by itself when plugged in, and the TV loses KaijuFlow while it sleeps.\n'
@@ -456,10 +537,9 @@ def desktop_sleep(laptop, owner, folder):
 
 
 def desktop_sleeps(laptop, owner):
-    uid, _, home = owner
-    name = laptop.sudo_user_name()
-    as_user = ['runuser', '-u', name, '--', 'env', f'HOME={home}', f'XDG_RUNTIME_DIR=/run/user/{uid}',
-               f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus', 'gsettings', 'get', SLEEP_SCHEMA]
+    run = f'/run/user/{owner.uid}'
+    as_user = ['runuser', '-u', owner.name, '--', 'env', f'HOME={owner.home}', f'XDG_RUNTIME_DIR={run}',
+               f'DBUS_SESSION_BUS_ADDRESS=unix:path={run}/bus', 'gsettings', 'get', SLEEP_SCHEMA]
     kind = laptop.run([*as_user, 'sleep-inactive-ac-type'])
     timeout = laptop.run([*as_user, 'sleep-inactive-ac-timeout'])
     if kind[0] != 0 or timeout[0] != 0:
@@ -481,7 +561,7 @@ PROJECT_LABEL = f'label=com.docker.compose.project={PROJECT}'
 
 def remove(laptop):
     owner = owner_behind_sudo(laptop, 'removes')
-    folder = os.path.join(owner[2], FOLDER)
+    folder = owner.folder
     print('Removing KaijuFlow')
     left = []  # what could not be removed, said at the end; the line then fails
     if not laptop.which('docker'):
@@ -553,11 +633,17 @@ def remove_images(laptop, folder):
 
 
 def remove_icon(owner):
-    home = owner[2]
-    found = [p for p in (os.path.join(home, '.local', 'share', 'applications', 'kaijuflow.desktop'),
-                         os.path.join(home, '.local', 'share', 'icons', 'kaijuflow.png')) if os.path.lexists(p)]
-    for path in found:
-        os.remove(path)
+    found = False
+    for names in (DESKTOP_ENTRY, ICON):
+        try:
+            with folder_fd(owner.home, names[:-1]) as folder:
+                os.unlink(names[-1], dir_fd=folder)  # a link there is taken off itself, never what it points at
+            found = True
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except OSError as e:
+            if e.errno != errno.ELOOP:  # a folder on the way that is a link: not KaijuFlow's to touch
+                raise
     print('Removed the KaijuFlow icon' if found else 'The KaijuFlow icon was already gone')
 
 
@@ -620,7 +706,8 @@ def tell_address(laptop, folder, port):
             if facts.get('address') == address and facts.get('port') == port:
                 return
             facts.update(address=address, port=port)
-            write_facts(config, facts)
+            owner = os.fstat(config)  # the file belongs to the settings folder's owner
+            write_facts(laptop, config, facts, owner.st_uid, owner.st_gid)
         print(f'This laptop\'s address for KaijuFlow: {address}:{port}', flush=True)
     except OSError as e:
         print(f"Could not write the laptop's address into {os.path.join(folder, 'config', HELPER_FILE)}: {e}",
@@ -666,22 +753,10 @@ def playing_now(laptop, folder):
     return stat.S_ISREG(st.st_mode) and -AHEAD <= age <= FRESH
 
 
-class settings_folder:
+def settings_folder(folder):
     """KaijuFlow's settings folder (<folder>/config), opened without following a link at the folder or in it: the
     folder is the user's, and the helper runs as root."""
-
-    def __init__(self, folder):
-        self.folder = folder
-
-    def __enter__(self):
-        self.fds = [os.open(os.path.dirname(self.folder) or '/', os.O_RDONLY | os.O_DIRECTORY)]
-        for name in (os.path.basename(self.folder), 'config'):
-            self.fds.append(os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self.fds[-1]))
-        return self.fds[-1]
-
-    def __exit__(self, *_):
-        for fd in self.fds:
-            os.close(fd)
+    return folder_fd(os.path.dirname(folder), (os.path.basename(folder), 'config'))
 
 
 def read_facts(config):
@@ -701,20 +776,9 @@ def read_facts(config):
     return facts if isinstance(facts, dict) else {}
 
 
-def write_facts(config, facts):
-    """The helper's file, swapped in whole and belonging to the settings folder's owner."""
-    owner = os.fstat(config)
-    new = f'.{HELPER_FILE}.new'
-    try:
-        os.unlink(new, dir_fd=config)
-    except FileNotFoundError:
-        pass
-    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=config)
-    with os.fdopen(fd, 'wb') as f:
-        os.fchown(fd, owner.st_uid, owner.st_gid)
-        os.fchmod(fd, 0o644)
-        f.write((json.dumps(facts, indent=2) + '\n').encode())
-    os.replace(new, HELPER_FILE, src_dir_fd=config, dst_dir_fd=config)
+def write_facts(laptop, config, facts, uid, gid):
+    """The helper's file, swapped in whole and belonging to the user."""
+    swap_in(laptop, config, HELPER_FILE, (json.dumps(facts, indent=2) + '\n').encode(), uid, gid)
 
 
 def main(argv=None, laptop=None):

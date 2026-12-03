@@ -24,8 +24,9 @@ IMAGE = 'ghcr.io/reyespascal/kaijuflow'  # where a Version's KaijuFlow image is 
 VERSION_TAG = re.compile(r'^v(\d+\.\d+\.\d+)(-test\.\d+)?$')  # v0.1.0, or a Test Version's v0.1.0-test.1 (spec #554 (b))
 VERSION_FILE = 'kaijuflow-version.json'  # the Version file, read by `brainrun.py --version` (#558) and the Updater (ADR 0017)
 COMPOSE_FILE = 'docker-compose.yml'  # the Version's compose file, made from the development one (the repo's own)
-# The marked place in a Version's notes for the Installer's lines, filled by `installer_lines` (spec #565, #571).
-INSTALLER_PLACE = "<!-- INSTALLER LINE: the Installer's one line goes here (ADR 0016) -->"
+# The marked place in a Version's draft notes for the Installer's two lines, the install line and the removal line: filled
+# by `installer_lines` in the same run, before the draft is made, so no Release ever shows it (spec #565, #571).
+INSTALLER_PLACE = "<!-- INSTALLER LINES: the install line and the removal line go here (ADR 0016) -->"
 # The Installer's program (spec #565, ADR 0016), shipped on each Version's Release from the tagged commit, and its name there
 PROGRAM, PROGRAM_FILE = os.path.join('installer', 'kaijuflow.py'), 'kaijuflow.py'
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
