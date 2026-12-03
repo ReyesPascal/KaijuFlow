@@ -761,6 +761,36 @@ class SecondInstall(DockerWorld):
         self.assertFalse([a for a in self.laptop.ran if a[0] == 'systemctl' or 'up' in a or 'rm' in a])
 
 
+    def removed(self, listening=()):
+        """Installed (on 1337 unless taken), used, removed; then a newer Version's compose file on the Release, and
+        `listening` taken by something else."""
+        kept = self.installed()
+        self.assertEqual(self.remove()[0], 0)
+        newer = version_compose().replace(KF_IMAGE, KF_IMAGE.replace('a' * 64, 'b' * 64))
+        self.laptop.downloads[RELEASE + 'kaijuflow-compose.yml'] = newer.encode()
+        self.laptop.listening = set(listening)
+        return kept, newer
+
+    def settings(self):
+        return {p: v for p, v in tree(self.folder).items() if p.startswith(('config', 'altmount'))
+                and p != 'config/helper.json'}  # the helper's file holds the laptop's facts, not settings
+
+    def test_after_a_remove_it_puts_kaijuflow_back_with_the_settings_untouched_and_the_same_port(self):
+        self.laptop.listening = {1337}  # the first install took 1338; 1337 is free again by the put-back
+        kept, newer = self.removed()
+        settings = self.settings()
+        self.assertIn('config/settings.json', settings)
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        self.assertIn(f'Putting KaijuFlow back with the settings kept in {self.folder}', out)
+        self.assertEqual(self.settings(), settings)
+        folder = self.laptop.at_start
+        self.assertEqual(folder['docker-compose.yml'], newer)  # the Version's compose file replaces the old one
+        self.assertEqual(values(folder['.env'])['KAIJUFLOW_PORT'], '1338')
+        self.assertIn('KaijuFlow keeps port 1338.', out)
+        self.assertIn('On this laptop: http://localhost:1338', out)
+
+
 class Run(unittest.TestCase):
     """The helper's run command, as its service starts it: `run <folder> <port>` (#567). Its first job: the laptop's
     address, a private IPv4 on a real network card, written with the port into KaijuFlow's settings folder."""

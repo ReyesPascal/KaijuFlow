@@ -142,7 +142,11 @@ def install(laptop, tag):
     check_docker(laptop)
     not_running_already(laptop, os.path.join(owner[2], FOLDER))
     compose = download_compose(laptop, tag)
-    port = pick_port(laptop)
+    folder = os.path.join(owner[2], FOLDER)
+    kept = kept_port(folder)
+    if kept is not None:
+        print(f'Putting KaijuFlow back with the settings kept in {folder}')
+    port = pick_port(laptop, kept)
     folder = make_folder(laptop, owner, compose, port)
     sleep_note = desktop_sleep(laptop, owner, folder)  # written before the helper starts writing the same file
     set_up_helper(laptop, folder, port)
@@ -240,13 +244,30 @@ def write(laptop, owner, path, data):
 PORT = 1337
 
 
-def pick_port(laptop):
+def pick_port(laptop, kept=None):
+    """A put-back (#570) keeps the port it had when that is still free."""
     taken = laptop.listening_ports() | published_ports(laptop)
+    if kept is not None and kept not in taken:
+        print(f'KaijuFlow keeps port {kept}.')
+        return kept
     port = PORT
     while port in taken:
         port += 1
     print(f'Port {PORT} is taken, so KaijuFlow uses port {port}.' if port != PORT else f'KaijuFlow uses port {port}.')
     return port
+
+
+def kept_port(folder):
+    """The port of a removed KaijuFlow whose folder was kept with its settings (a put-back, #570), from the folder's own
+    values; None for a first install."""
+    if not any(os.path.isdir(os.path.join(folder, d)) for d in ('config', 'altmount')):
+        return None
+    try:
+        with open(os.path.join(folder, '.env')) as f:
+            found = re.search(r'^KAIJUFLOW_PORT=(\d{1,5})\s*$', f.read(), re.M)
+    except OSError:
+        found = None
+    return int(found.group(1)) if found and 0 < int(found.group(1)) < 65536 else PORT
 
 
 def published_ports(laptop):
