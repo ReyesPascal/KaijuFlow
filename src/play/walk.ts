@@ -22,6 +22,9 @@
  *   grab failed only because every link it knew was gone is grabbed again when a late copy joins it (`joined`). While open, a
  *   Walk whose Sources all failed waits instead of ending, and a healthy maybe is not handed to the Backend: a sure
  *   Source still to come goes first. A held maybe leaves its place in the Walk to a sure Source, never to a maybe. The sure Sources entered are handed over before the maybes, each in list order.
+ * - The backups asked when every sure Source fails (#537): when the title's backup indexers were not needed (`backups`),
+ *   a Walk with no sure Source left (none walked, none still to reach) and none still to come asks them once
+ *   (`askBackups`) and is open until their Sources have joined it (`more`, then `closed`), as a slower indexer's do.
  * - Each Source of the list is a Release (#300; GLOSSARY: Release): one grab, one check, one dead mark, whichever of its
  *   indexers' NZBs the grab fetched (releaseGrab.ts). A Release is passed by for refusals only when every indexer that
  *   has it refused; one grab counts once against the 30, however many of its indexers it asked.
@@ -87,7 +90,7 @@ export type WalkEvent =
   | { type: 'more'; at: number; count: number }
   /** A late copy of the Release joined its Sources (#301): grabbed again when its grab failed for gone links only. */
   | { type: 'joined'; index: number }
-  /** The list is whole: no more Sources will come. */
+  /** The list is whole: no more Sources will come (the slower indexers', or the backups', have joined it). */
   | { type: 'closed' }
   | { type: 'stop' };
 
@@ -110,6 +113,8 @@ export type WalkDecision =
   | { type: 'ceiling'; grabs: number }
   /** A library hit kept beside the played Source. */
   | { type: 'backup'; index: number }
+  /** No sure Source is left (#537): ask the backup indexers. Their Sources come as `more`, then `closed`. */
+  | { type: 'askBackups' }
   /** ADR 0004: a bad Source. `cause` says which mark: a gone grab, a blocked check (for this episode only, or the Source) or a prepare. */
   | { type: 'markDead'; index: number; cause: 'grab' | 'check' | 'check-episode' | 'prepare' };
 
@@ -128,6 +133,8 @@ export interface WalkOptions {
   open?: boolean;
   /** A maybe Source (Search Flow), read when the Walk reaches it: while the Walk is open it is not handed over. */
   isMaybe?: (index: number) => boolean;
+  /** The title's backup indexers were not needed (#537): asked once, when no sure Source is left. */
+  backups?: boolean;
 }
 
 /** Where one Source of the Walk stands. */
@@ -159,11 +166,13 @@ export class Walk {
   private ended: WalkEnd | null = null;
   private size: number;
   private open: boolean;
+  private backupsLeft: boolean;
   private readonly hits: Map<number, string>;
 
   constructor(private readonly opts: WalkOptions) {
     this.size = opts.size;
     this.open = opts.open === true;
+    this.backupsLeft = opts.backups === true;
     this.hits = new Map(opts.hits);
   }
 
@@ -267,12 +276,30 @@ export class Walk {
     while (this.room() && this.enter(out)) {
       if (this.settled()) return;
     }
+    this.askBackups(out);
     this.handOver(out);
     if (this.settled()) return;
     if (this.members.every(m => this.finished(m)) && !this.canEnter() && (!this.open || this.limits.stopped)) {
       this.ended = this.limits.stopped ? 'ceiling' : 'ran-out';
       out.push({ type: 'settleNone', end: this.ended });
     }
+  }
+
+  /** No sure Source left and none to come (#537): the backups not needed by the list are asked now, once, and the Walk
+   *  is open until their Sources have joined it, a healthy maybe held meanwhile. Not past the Walk's grabs. */
+  private askBackups(out: WalkDecision[]): void {
+    if (!this.backupsLeft || this.open || this.limits.stopped || !this.noSureLeft()) return;
+    this.backupsLeft = false;
+    this.open = true;
+    out.push({ type: 'askBackups' });
+  }
+
+  /** Every sure Source the Walk reached failed (a maybe its check proved sure counts as sure), and none of the list's
+   *  Sources it has not reached is sure: a Release a late copy joined is sure until grabbed again. */
+  private noSureLeft(): boolean {
+    if (this.members.some(m => !m.maybe && (!this.finished(m) || m.again))) return false;
+    for (let i = this.next; i < this.size; i++) if (!this.passedBy(i) && !this.opts.isMaybe?.(i)) return false;
+    return true;
   }
 
   /** A healthy maybe held while the list is open (#301): it waits for the sure Sources still to come. */

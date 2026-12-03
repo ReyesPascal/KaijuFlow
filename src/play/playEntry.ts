@@ -30,6 +30,7 @@ import { Walk, WALK_MAX_GRABS, type WalkDecision, type WalkEvent } from './walk.
 import { episodeOf, type PlayContext } from './playContext.js';
 import { sureFirst, videoProof } from '../parsers/searchFlow.js';
 import { failedFor } from './searchMemory.js';
+import { backupsOf } from './backupAsk.js';
 
 // ── Active session tracking ─────────────────────────────────────────
 
@@ -338,7 +339,10 @@ export async function playEntryFromCandidates(
     const indexerMap = settings.healthCheckIndexers;
     const eligible = (cs: RegenerationCandidate[]) => (indexerMap ? cs.filter(c => indexerMap[c.indexerName] !== false) : cs);
     const list = sureFirst(eligible(candidates));
-    if (list.length === 0 && !more) {
+    // The backups the list's search did not need (#537): asked once no sure Source is left, by whichever hunt of the
+    // showing gets there first.
+    const backups = backupsOf(sessionKey);
+    if (list.length === 0 && !more && !backups) {
       console.log(`${tag} No eligible candidates`);
       return;
     }
@@ -366,6 +370,7 @@ export async function playEntryFromCandidates(
       hits: new Map([...hits].map(([index, data]) => [index, data.videoPath])),
       open: more !== undefined,
       isMaybe: index => list[index].flow === 'maybe',
+      backups: backups !== undefined,
     });
     const runs = new Map<number, SourceRun>();
     const runOf = (index: number): SourceRun => { let r = runs.get(index); if (!r) runs.set(index, r = {}); return r; };
@@ -529,6 +534,11 @@ export async function playEntryFromCandidates(
           console.log(`${tag}   📦 #${d.index + 1} Backup ready (library hit, videoPath: ${data.videoPath}) — ${c.title.substring(0, 60)} [${c.indexerName}]`);
           return;
         }
+        case 'askBackups':
+          console.log(`${tag} 🛟 No sure Source left: asking the backup indexers, the maybes held meanwhile`);
+          backups!().then(whole => takeLate(whole, 'the backup indexers'))
+            .finally(() => { if (!walk.done) post({ type: 'closed' }); });
+          return;
         case 'skipIndexer':
           console.log(`${tag} ⏭️ ${d.indexer} refused a grab: skipped for the rest of the Walk, its Sources kept (ADR 0004)`);
           return;
@@ -565,7 +575,7 @@ export async function playEntryFromCandidates(
       shiftPlaces(hits, at, late.length);
       post({ type: 'more', at, count: late.length });
     };
-    const takeLate = (whole: RegenerationCandidate[]) => {
+    const takeLate = (whole: RegenerationCandidate[], from = 'a slower indexer') => {
       if (walk.done) return;
       const fresh = mergeLate(list, sureFirst(eligible(whole)));
       // A late copy of a Release the Walk grabbed joined its Sources (here, or already in the list's Regeneration group,
@@ -577,13 +587,13 @@ export async function playEntryFromCandidates(
       const firstMaybe = list.findIndex((c, i) => i >= walk.reached && c.flow === 'maybe');
       insert(firstMaybe < 0 ? list.length : firstMaybe, sure);
       insert(list.length, fresh.filter(c => c.flow === 'maybe'));
-      if (fresh.length > 0) console.log(`${tag} ➕ ${fresh.length} late Source(s) from a slower indexer joined the Walk`);
+      if (fresh.length > 0) console.log(`${tag} ➕ ${fresh.length} late Source(s) from ${from} joined the Walk`);
     };
 
     for (const d of walk.start()) run(d);
     if (walk.done) finish();
     if (more) {
-      more.then(takeLate).catch(err => console.error(`${tag} Late Sources not taken:`, err))
+      more.then(whole => takeLate(whole)).catch(err => console.error(`${tag} Late Sources not taken:`, err))
         .finally(() => { if (!walk.done) post({ type: 'closed' }); });
     }
     await finished;

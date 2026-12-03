@@ -36,6 +36,7 @@ interface SerializedRegenerationGroup {
   candidates: RegenerationCandidate[];
   context: PlayContext;
   createdAt: number;
+  backupsFrom?: number;
 }
 
 function loadRegenerationGroupsFromDisk(): void {
@@ -88,11 +89,14 @@ export function createRegenerationGroup(id: string, candidates: RegenerationCand
 /**
  * Late candidates (#301): the ones a list's group does not hold yet (same NZB link and release name) are put at its
  * end, so the list's entries keep their places; one it holds takes the late one's fields but its Search Flow mark,
- * so a late copy of a Release joins its Sources (`sources`, #300). One disk write. Nothing when the group is gone.
+ * so a late copy of a Release joins its Sources (`sources`, #300). `backups`: the answer of the backups asked when every
+ * sure Source failed (#537): the group keeps where they begin (`backupsFrom`), the first time. One disk write. Nothing
+ * when the group is gone.
  */
-export function addToRegenerationGroup(id: string, candidates: RegenerationCandidate[]): void {
+export function addToRegenerationGroup(id: string, candidates: RegenerationCandidate[], { backups = false } = {}): void {
   const group = getRegenerationGroup(id);
   if (!group) return;
+  if (backups && group.backupsFrom === undefined) group.backupsFrom = group.candidates.length;
   group.candidates.push(...mergeLate(group.candidates, candidates));
   saveRegenerationGroupsToDisk();
 }

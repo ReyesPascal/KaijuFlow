@@ -56,4 +56,7 @@ export interface RegenerationGroup {
   /** What a play of this list is for, made once when the list was built (#246). */
   context: PlayContext;
   createdAt: number;
+  /** Where the backup indexers' Sources begin in `candidates`, once the backups asked when every sure Source failed
+   *  have answered (#537): a clicked entry's hunt puts them after its sure Sources. Absent until then. */
+  backupsFrom?: number;
 }

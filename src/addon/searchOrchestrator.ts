@@ -11,7 +11,7 @@ import { withBuffer, flushBuffer, withSubBuffer, slog, type LogEntry } from '../
 import { trackQuery } from '../statsTracker.js';
 import { resolveExternalId } from '../idResolver.js';
 import { UsenetIndexer, type IndexerCaps } from '../types.js';
-import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, asking, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type SearchWay, type RememberedWay } from './kaijuSearch.js';
+import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, asking, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type MemoryAsked, type SearchWay, type RememberedWay } from './kaijuSearch.js';
 import { namesAsked, type OtherNames } from '../anime/otherNames.js';
 import { withFlowTitle, droppedBy, flowTitleOf, markSources, type FlowTitle } from '../parsers/searchFlow.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
@@ -98,8 +98,12 @@ function memoryAsk(ctx: SearchContext, fromStart: boolean): { name: string; numb
 
 /** Whether Kaiju Search asked a title's backup indexers (GLOSSARY: Backup indexer; #448, ADR 0014), and why: the other
  *  indexers' answers held Sources but no sure one the list keeps, held nothing, or none of them answered (an error,
- *  "limit reached", a timeout). Absent when no enabled indexer is a backup, or every one is: all are asked at once. */
-export type BackupAsked = { backup: 'not needed' } | { backup: 'asked'; why: 'no sure Source' | 'nothing found' | 'no answer' };
+ *  "limit reached", a timeout); or, asked later by the hunt, every sure Source of it failed (#537). Absent when no enabled
+ *  indexer is a backup, or every one is: all are asked at once. */
+export type BackupAsked = { backup: 'not needed' } | { backup: 'asked'; why: 'no sure Source' | 'nothing found' | 'no answer' | 'every sure Source failed' };
+
+/** The backups asked by the hunt once every sure Source of it failed (#537, ADR 0014's note of 2026-12-03). */
+const ASKED_LATE: BackupAsked = { backup: 'asked', why: 'every sure Source failed' };
 
 /** A step line's fields saying whether the backups were asked (`backup`) and why (`backup_why`, only when asked). */
 export type BackupFields = { backup: BackupAsked['backup']; backup_why?: Extract<BackupAsked, { backup: 'asked' }>['why'] };
@@ -112,6 +116,9 @@ export interface IndexerSearchOptions {
   holdsSure?: (sources: any[]) => boolean;
   /** Told once whether the backups were asked, as soon as it is known. */
   onBackup?: (asked: BackupAsked) => void;
+  /** Told, when the backups were not needed, how to ask them later (#537): the backup half run then, its finds merged
+   *  after the others' whole answer, the step line saying why (ASKED_LATE). */
+  onLater?: (askBackups: () => Promise<any[]>) => void;
 }
 
 /** Whether Search Flow marks one of these Sources sure: the test when no list rule is handed in (#301, #448). */
@@ -124,7 +131,10 @@ const marksHoldSure = (sources: any[], title: FlowTitle) => markSources(sources,
 export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {}): Promise<any[]> {
   const title = flowTitleOf(ctx);
   const dev = devSwitchOn();
-  return withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, async memory => {
+  // The title's search: its Search Flow title and the names it asks by. A later ask of the backups runs in it again.
+  const inSearch = <T>(fn: (memory: MemoryAsked) => T, record: boolean): T =>
+    withFlowTitle(title, () => withNames({ ...ctx, remembered: ctx.remembered?.way }, fn), record);
+  return inSearch(async memory => {
     const asked: AskedIndexer[] = [];
     const enabled = config.indexers.filter(i => i.enabled);
     // An indexer with unknown caps has them fetched in the background (#297) and never waited on: this search asks it
@@ -134,6 +144,11 @@ export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {
     const backups = enabled.filter(i => i.backup), others = enabled.filter(i => !i.backup);
     let backup: BackupAsked | undefined;
     const decide = (b: BackupAsked) => { if (!backup) { backup = b; opts.onBackup?.(b); } };
+    // Kaiju Search's backup half (#448): the backups asked the ways the others were, their finds after the others'.
+    const askBackups = async (first: any[], into: AskedIndexer[], onAnswer?: OnAnswer) => {
+      const more = await askIndexers(ctx, backups, into, onAnswer && ((soFar, waitingFor) => onAnswer([...first, ...soFar], waitingFor)));
+      return mergeFound([...first, ...more]);
+    };
     let results: any[];
     if (backups.length === 0 || others.length === 0) {
       results = await askIndexers(ctx, enabled, asked, opts.onAnswer);
@@ -149,10 +164,16 @@ export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {
       if (backup || holdsSure(first)) {
         decide({ backup: 'not needed' });
         results = first;
+        // Asked later by the hunt, when every sure Source of it failed (#537): the same half, in the title's search.
+        opts.onLater?.(() => inSearch(async () => {
+          const late: AskedIndexer[] = [];
+          const found = await askBackups(first, late);
+          if (devSwitchOn()) logPassLines(ctx, ASKED_LATE, backups, late, markSources(found, title));
+          return found;
+        }, devSwitchOn()));
       } else {
         decide({ backup: 'asked', why: first.length > 0 ? 'no sure Source' : heard.size > 0 ? 'nothing found' : 'no answer' });
-        const more = await askIndexers(ctx, backups, asked, opts.onAnswer && ((soFar, waitingFor) => opts.onAnswer!([...first, ...soFar], waitingFor)));
-        results = mergeFound([...first, ...more]);
+        results = await askBackups(first, asked, opts.onAnswer);
       }
     }
     // One miss forgets it (#387): the remembered way was asked, answered, and found nothing. A search an indexer did not
@@ -163,12 +184,17 @@ export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {
     if (dev) {
       // The other names this search received (spec #369): in their order, each with where it came from and how it is asked.
       searchLog(ctx)({ other_names: ctx.otherNames?.list ?? [], at_once: !!ctx.otherNames?.atOnce });
-      const said = backup as BackupAsked | undefined;
-      if (said) searchLog(ctx)({ ...backupFields(said), backups: backups.map(i => i.name) });
-      logSearchLines(searchLog(ctx), asked, markSources(results, title), droppedBy());
+      logPassLines(ctx, backup as BackupAsked | undefined, backups, asked, markSources(results, title));
     }
     return results;
-  }), dev);
+  }, dev);
+}
+
+/** The dev `search` lines of a pass: whether the backups were asked and why, naming them (none said when no indexer is a
+ *  backup, or every one is), then one per indexer and way asked (#285). */
+function logPassLines(ctx: SearchContext, said: BackupAsked | undefined, backups: UsenetIndexer[], asked: AskedIndexer[], marked: any[]): void {
+  if (said) searchLog(ctx)({ ...backupFields(said), backups: backups.map(i => i.name) });
+  logSearchLines(searchLog(ctx), asked, marked, droppedBy());
 }
 
 /**
@@ -178,8 +204,10 @@ export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {
  */
 export type OnAnswer = (sources: any[], waitingFor: string[]) => boolean;
 
-/** What Kaiju Search found: the indexers' Releases, and whether it asked the backup indexers (#448). */
-export interface KaijuAnswer { indexer: any[]; backup?: BackupAsked }
+/** What Kaiju Search found: the indexers' Releases, and whether it asked the backup indexers (#448). `askBackups`, when
+ *  the backups were not needed: asks them once, for the hunt whose every sure Source failed (#537), and answers every
+ *  indexer's Releases, the backups' among them (the same answer every time it is called). */
+export interface KaijuAnswer { indexer: any[]; backup?: BackupAsked; askBackups?: () => Promise<KaijuAnswer> }
 
 /** Kaiju Search's answer for the list. `late`: every indexer's answer, when the list goes out before the slower ones
  *  (`notWaitedFor`, by name) have answered (#301); the Releases already listed come first in it, in their order. */
@@ -204,10 +232,12 @@ export async function kaijuSearch(ctx: SearchContext, opts: { listed?: (releases
   const early = new Promise<{ soFar: any[]; notWaitedFor: string[] }>(resolve => { goOut = resolve; });
   let gone = false;
   let backup: BackupAsked | undefined;
+  let later: (() => Promise<any[]>) | undefined;
   const holdsSure = (soFar: any[]) => (opts.listed ? opts.listed(mergeReleases(mergeFound(soFar))).some(s => s.flow === 'sure') : marksHoldSure(soFar, title));
   const sources = indexerSearch(ctx, {
     holdsSure,
     onBackup: b => { backup = b; },
+    onLater: ask => { later = ask; },
     onAnswer: (soFar, waitingFor) => {
       if (waitingFor.length === 0 || gone) return false;
       if (holdsSure(soFar)) {
@@ -218,7 +248,11 @@ export async function kaijuSearch(ctx: SearchContext, opts: { listed?: (releases
       return false;
     },
   });
-  const backupOf = () => (backup ? { backup } : {});
+  // The backups' later ask (#537): once, after every other indexer has answered.
+  let askedLate: Promise<KaijuAnswer> | undefined;
+  const askBackups = (): Promise<KaijuAnswer> => (askedLate ??= all.then(() => (later ? later() : Promise.reject(new Error('Kaiju Search kept no later ask of the backups'))))
+    .then(found => ({ indexer: mergeReleases(found), backup: ASKED_LATE })));
+  const backupOf = () => (backup ? { backup, ...(backup.backup === 'not needed' ? { askBackups } : {}) } : {});
   const all: Promise<KaijuAnswer> = sources.then(found => {
     const indexer = mergeReleases(found);
     if (devSwitchOn()) logStrictAlone(searchLog(ctx), markSources(indexer, title));
