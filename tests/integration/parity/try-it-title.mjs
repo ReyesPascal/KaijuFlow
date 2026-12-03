@@ -4,6 +4,9 @@
 /** Try it's title (GLOSSARY Try it, #391 answer 24). */
 export const MARIO = { imdbId: 'tt6718170', name: 'The Super Mario Bros. Movie', year: '2023' };
 const GB = 1024 ** 3;
+
+/** A reason as Try it ends a sentence with it: a full stop added unless it has one. */
+export const sentence = s => (/[.!?]$/.test(s) ? s : `${s}.`);
 let scenarioNo = 0;
 
 /**

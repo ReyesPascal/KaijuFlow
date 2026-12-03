@@ -16,6 +16,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { createUiWorld, UI_WORLD_BOUNDARIES, TMDB_KEY } from './ui-world/world.mjs';
 import { createFakeCinemeta } from './parity/fake-cinemeta.mjs';
 import { createReleaseIndexer } from './ui-world/release-indexer.mjs';
+import { sentence } from './parity/try-it-title.mjs';
 
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
@@ -164,7 +165,9 @@ try {
     } finally { indexer.offer([gone, top]); }
   });
 
-  await check('every Source failing fails, with Pulse Hunt\'s words (the Status page\'s reason)', async () => {
+  // That the words are Pulse Hunt's, the reason a Player's press records for the same list, is try-it.mjs's check: here
+  // the page shows the sentence of Try it's showing.
+  await check('every Source failing fails: the page says so, with the reason of Try it\'s showing on the Status page', async () => {
     const lost = { title: 'The.Super.Mario.Bros.Movie.2023.1080p.WEB-DL.x264-KFLOST', size: 6 * GB };
     lost.link = backend.addMovie('kflost', lost.title, Buffer.from('synthetic try-it bytes kflost'), { dead: true });
     const balked = { title: 'The.Super.Mario.Bros.Movie.2023.1080p.WEB-DL.x264-KFBALKED', size: 5 * GB };
@@ -175,12 +178,10 @@ try {
       await tryIt.getByRole('button', { name: 'Try again' }).click();
       const said = tryIt.getByRole('status').getByText(/^Found 2 Sources, but KaijuFlow could not play The Super Mario Bros\. Movie \(2023\): /);
       await said.waitFor({ timeout: 30_000 });
-      // Pulse Hunt's words: the reason the Status page gives the showing.
       const showing = (await api('/api/status')).json.plays[0];
       assert.equal(showing.result, 'failed', JSON.stringify(showing));
       assert.equal(showing.by, 'try-it', JSON.stringify(showing));
-      const reason = /[.!?]$/.test(showing.reason) ? showing.reason : `${showing.reason}.`;
-      assert.equal(await said.textContent(), `Found 2 Sources, but KaijuFlow could not play The Super Mario Bros. Movie (2023): ${reason}`);
+      assert.equal(await said.textContent(), `Found 2 Sources, but KaijuFlow could not play The Super Mario Bros. Movie (2023): ${sentence(showing.reason)}`);
     } finally { indexer.offer([gone, top]); }
   });
 

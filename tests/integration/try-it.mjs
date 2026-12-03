@@ -9,7 +9,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-world.mjs';
 import { assertBytes } from './parity/bytes.mjs';
-import { MARIO, offerMario, tryItIn } from './parity/try-it-title.mjs';
+import { MARIO, offerMario, sentence, tryItIn } from './parity/try-it-title.mjs';
 import { withIndexers, parity } from './parity/backups.mjs';
 
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
@@ -51,21 +51,27 @@ const scenarios = [
     },
   },
   {
-    id: 'every Source failing fails, with Pulse Hunt\'s words',
+    id: 'every Source failing fails, with Pulse Hunt\'s words: the reason a Player\'s press of Pulse Hunt records for the same list',
     async run(w) {
       const [dead, refused] = offerMario(w, [{ kind: 'dead' }, { kind: 'rejected' }]);
       const r = await w.tryIt();
       assert.equal(r.status, 200, JSON.stringify(r.json));
       assert.equal(r.json.ok, false, JSON.stringify(r.json));
       assert.equal(r.json.played, undefined, JSON.stringify(r.json));
-      // Pulse Hunt's words for a showing that found nothing to play: the reason the Status page gives it.
-      const showing = (await w.load('status/plays')).recentPlays()[0];
-      assert.equal(showing.result, 'failed', JSON.stringify(showing));
-      assert.ok(showing.reason, JSON.stringify(showing));
-      const reason = /[.!?]$/.test(showing.reason) ? showing.reason : `${showing.reason}.`;
-      assert.equal(r.json.message, `Found 2 Sources, but KaijuFlow could not play The Super Mario Bros. Movie (2023): ${reason}`);
       assert.equal(w.backend.submitsFor(dead.tag), 0, 'the Source that failed its check was never handed to AltMount');
       assert.ok(w.backend.submitsFor(refused.tag) >= 1, 'the healthy one was handed to AltMount, which refused it');
+      // A Player presses Pulse Hunt on the same title, its list the same Sources (new uploads of each: Try it's dead
+      // marks would keep the first ones out): it gets the failure video, and the reason its showing records is the one
+      // Try it gave.
+      offerMario(w, [{ kind: 'dead' }, { kind: 'rejected' }]);
+      const streams = await w.list('movie', MARIO.imdbId);
+      const res = await fetch(streams[0].url, { signal: AbortSignal.timeout(60_000) });
+      await res.arrayBuffer();
+      const players = (await w.load('status/plays')).recentPlays()[0];
+      assert.equal(players.by, undefined, 'the Player\'s showing: ' + JSON.stringify(players));
+      assert.equal(players.result, 'failed', JSON.stringify(players));
+      assert.ok(players.reason, JSON.stringify(players));
+      assert.equal(r.json.message, `Found 2 Sources, but KaijuFlow could not play The Super Mario Bros. Movie (2023): ${sentence(players.reason)}`);
     },
   },
   {
