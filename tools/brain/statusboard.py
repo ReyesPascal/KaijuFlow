@@ -217,9 +217,9 @@ function show(el){const s=el&&el.querySelector(':scope>.tip');if(!s){T.style.dis
 T.innerHTML=s.innerHTML;T.style.display='block';return true}
 function place(x,y){const w=T.offsetWidth,h=T.offsetHeight;let a=x+16,b=y+16;if(a+w>innerWidth-8)a=x-w-16;
 if(b+h>innerHeight-8)b=y-h-16;T.style.left=Math.max(8,a)+'px';T.style.top=Math.max(8,b)+'px'}
-addEventListener('mouseover',ev=>show(ev.target.closest('.step')));
+addEventListener('mouseover',ev=>show(ev.target.closest('.step,.reward')));
 addEventListener('mousemove',ev=>{if(T.style.display==='block')place(ev.clientX,ev.clientY)});
-addEventListener('focusin',ev=>{const el=ev.target.closest('.step');if(show(el)){const r=el.getBoundingClientRect();place(r.left+30,r.top+20)}});
+addEventListener('focusin',ev=>{const el=ev.target.closest('.step,.reward');if(show(el)){const r=el.getBoundingClientRect();place(r.left+30,r.top+20)}});
 addEventListener('focusout',()=>{T.style.display='none'});
 </script>'''
 

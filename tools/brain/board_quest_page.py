@@ -206,6 +206,14 @@ def _items(items, waiters, path_of, here):
     return ''.join(out)
 
 
+def _reward_tip(m):
+    """The chest's tooltip (the prototype's reward, page.js `quest`)."""
+    return ('<div class="tip" role="tooltip">'
+            f'<div><b>The reward at the end of every path: {e(m["title"])}.</b></div>'
+            '<div>How it got here: When every path is done. New paths can appear on the way: once the decisions are '
+            'made, their building steps are added as paths of their own.</div></div>')
+
+
 def section(snap):
     q = snap.get('quest')
     head = '<section id="quest" class="quest"><div class="banner"><span>Main quest</span></div>'
@@ -228,7 +236,8 @@ def section(snap):
     return (head + f'<div class="qname"><a href="{e(m["url"])}" target="_blank" rel="noopener">{e(m["title"])}</a></div>'
             + board_now.objective_html(snap) + f'<div class="tracks" style="--n:{n}">{tracks}</div>'
             + f'<div class="converge" style="--n:{n}">{"<i></i>" * n}</div><!--converge-->'
-            + f'<div class="reward">{CHEST}<div><b>{e(m["title"])}</b><div class="muted">Every path ends here.</div></div></div>'
+            + f'<div class="reward" tabindex="0">{CHEST}<div><b>{e(m["title"])}</b><div class="muted">Every path ends here.</div>'
+            f'</div>{_reward_tip(m)}</div>'
             '<!--reward-->' + tail)
 
 
@@ -258,7 +267,7 @@ CSS = '''
 .seat{position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--bg);display:grid;place-items:center;z-index:1}
 .seat .ic{width:28px;height:28px}
 .step{cursor:help}.step:focus{outline:none}.step:focus-visible .seat{outline:3px solid var(--blue);outline-offset:2px}
-.step>.tip{display:none}
+.step>.tip,.reward>.tip{display:none}.reward{cursor:help}
 .tpath>li.gate{padding:0 0 16px 0;min-height:0}
 .tpath>li.gate:not(.open)::before{display:none}
 .tpath>li.gate.open::before{top:0}

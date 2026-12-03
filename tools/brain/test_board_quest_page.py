@@ -61,11 +61,11 @@ class TheCard(unittest.TestCase):
     def test_the_paths_flow_into_one_gold_line_ending_at_the_framed_chest(self):
         self.assertLess(self.html.index('<div class="tracks"'), self.html.index('<div class="converge"'))
         self.assertRegex(self.css, r'\.converge\{[^}]*border-bottom:4px solid #d9a62a')
-        reward = re.search(r'<div class="reward">(.*?)</div><!--reward-->', self.html, re.S).group(1)
+        reward = re.search(r'<div class="reward" tabindex="0">(.*)</div><!--reward-->', self.html, re.S).group(1)
         self.assertIn('<svg class="ic xl"', reward)
-        self.assertEqual(text_of(reward), 'The Lantern release Every path ends here.')
+        self.assertEqual(seen(reward.split('<div class="tip"')[0]), 'The Lantern release Every path ends here.')
         self.assertRegex(self.css, r'\.reward\{[^}]*border:2.5px solid #d9a62a')
-        self.assertLess(self.html.index('<div class="reward">'), self.html.index('</section><!--quest-->'))
+        self.assertLess(self.html.index('<div class="reward"'), self.html.index('</section><!--quest-->'))
 
     def test_the_line_runs_icon_centre_to_icon_centre_gold_where_done(self):
         seat = int(re.search(r'\.seat\{[^}]*height:(\d+)px', self.css).group(1))
@@ -226,12 +226,23 @@ class Tooltips(unittest.TestCase):
         self.assertIn('Waiting on it: The lamp fixes the release needs; #822 Lamps, wicks, and oil.',
                       tip_of(bqp.section(s.snapshot(quest=quest)), 820))
 
+    def test_the_chest_has_its_tooltip(self):
+        # review-all-1 fix 5, as the prototype's reward (page.js 151)
+        reward = re.search(r'<div class="reward" tabindex="0">(.*)</div><!--reward-->', self.html, re.S).group(1)
+        tip = text_of(re.search(r'<div class="tip" role="tooltip">(.*?)</div>$', reward, re.S).group(1))
+        self.assertEqual(tip, 'The reward at the end of every path: The Lantern release. How it got here: When every path '
+                              'is done. New paths can appear on the way: once the decisions are made, their building '
+                              'steps are added as paths of their own.')
+        script = re.findall(r'<script>(.*?)</script>', sb.page(s.snapshot()), re.S)[1]
+        self.assertIn("closest('.step,.reward')", script)
+        self.assertIn('.step>.tip,.reward>.tip{display:none}', ' '.join(bqp.CSS.split()))
+
     def test_the_purpose_is_in_the_tooltip_not_on_the_path(self):
         self.assertNotIn('Requests wait their turn.', seen(self.html))
 
     def test_the_tip_is_shown_small_by_the_pointer_or_the_focused_step(self):
         page = sb.page(s.snapshot())
-        self.assertIn('.step>.tip{display:none}', ' '.join(bqp.CSS.split()))
+        self.assertIn('.step>.tip,.reward>.tip{display:none}', ' '.join(bqp.CSS.split()))
         tip = re.search(r'#tip\{([^}]*)\}', ' '.join(sb.CSS.split())).group(1)
         self.assertIn('position:fixed', tip)
         self.assertIn('max-width:360px', tip)
