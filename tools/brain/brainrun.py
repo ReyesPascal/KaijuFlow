@@ -1883,7 +1883,8 @@ def play_check(cfg, io, kind, steps):
             secrets = io.secret_values()
             check['settings'] = io.snapshot()
             check['head'], check['dirty'] = io.git_info()
-            check['commit'] = io.image_label()
+            check['version'] = seen.get('version')  # the Version the preflight judged the test image by (#558)
+            check['commit'] = check['version']['commit'] if check['version'] else io.image_label()
             _write(os.path.join(run_dir, 'settings.json'), json.dumps(check['settings'], indent=1, sort_keys=True))
             say(f'{STEP}{DRAW}')
             plan = steps(check)
@@ -2133,6 +2134,8 @@ def write_check_ending(cfg, io, check, started, logbuf):
                                       'start_load', 'machine', 'tvdb', 'size')}
     if check['kind'] == drill.KIND:  # #401: which one named the title (null: an earlier evidence folder did)
         meta['named_by'] = check.get('named_by')
+    if check.get('version'):  # #558: the Version the check ran on, its commit and both fingerprints
+        meta['version'] = check['version']
     _write(os.path.join(run_dir, 'meta.json'), json.dumps(meta, indent=1, sort_keys=True))
     br.append_index_row(os.path.join(cfg['runs_root'], 'INDEX.md'), {
         'date': check['started'], 'name': cfg['name'], 'result': check_result(check), 'changed': [], 'headline': check['headline'],

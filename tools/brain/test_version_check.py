@@ -7,11 +7,13 @@ by its fingerprint. The sample fingerprints are made up.
     python3 -I -m unittest discover -s tools/brain -p 'test_version_check.py'
 """
 import json
+import os
 import subprocess
 import unittest
 
 import brainrun
 from test_preflight import PLENTY, FakeWorld, make_cfg, run_command
+from test_quickcheck import CheckWorld, check_cfg, read, run_check
 from test_settings import make_copies
 
 NUMBER = '0.1.0-test.1'
@@ -194,6 +196,86 @@ class VersionPreflightTest(unittest.TestCase):
                                                                            version_file(altmount=tagged)}}}))
         code, text = run_command(self.cfg, world)
         self.assertEqual(code, 0, text)
+    def test_without_a_version_github_and_the_registry_are_never_asked_and_the_image_is_judged_by_its_commit(self):
+        cfg = make_cfg(self.td)
+        world = VersionWorld(cfg, label='b' * 40)  # an image built from a commit this repository does not have
+        code, text = run_command(cfg, world)
+        self.assertEqual(code, 1, text)
+        self.assertIn('The test image was built from commit bbbbbbb, which this repository does not have', text)
+        self.assertEqual(world.commands, [])
+
+    def test_with_a_version_the_image_is_not_judged_by_the_repositorys_commit_nor_its_uncommitted_changes(self):
+        world = VersionWorld(self.cfg, label='b' * 40, dirty=True)
+        code, text = run_command(self.cfg, world)
+        self.assertEqual(code, 0, text)
+        self.assertNotIn('commit', text.split('The test image is Version')[0])
+
+    def test_fix_never_builds_a_versions_image(self):
+        self.cfg['fix'] = True
+        world = VersionWorld(self.cfg, label='b' * 40)
+        code, text = run_command(self.cfg, world)
+        self.assertEqual((code, world.rebuilt), (0, []), text)
+
+
+class VersionCheckWorld(CheckWorld):
+    """CheckWorld (a quick check's world) whose preflight runs the real image step, with GitHub and Docker stood in."""
+
+    def __init__(self, cfg, github=None, docker=None, after_reset_altmount=None, **kw):
+        super().__init__(**kw)
+        self.cfg = cfg
+        self.github = github or FakeGitHub({TAG: {'draft': True, 'assets': {'kaijuflow-version.json': version_file()}}})
+        self.docker = docker or FakeDocker(registry={KF: [KF]})
+        self.after_reset_altmount = after_reset_altmount  # AltMount's fingerprints once the reset has started it again
+        self.commands = []
+
+    command = VersionWorld.command
+    version_file = brainrun.RealIO.version_file
+    test_image_fingerprints = brainrun.RealIO.test_image_fingerprints
+    download_image = brainrun.RealIO.download_image
+    altmount_fingerprints = brainrun.RealIO.altmount_fingerprints
+
+    def preflight(self, seen=None):
+        problems = super().preflight(seen)
+        return brainrun.image_problems(self.cfg, self, seen)[0] + problems
+
+    def reset(self, sides, log=print):
+        super().reset(sides, log)
+        if self.after_reset_altmount:
+            self.docker.images[self.docker.altmount[1]] = list(self.after_reset_altmount)
+
+
+class VersionCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.cfg = dict(check_cfg(self), version=NUMBER)
+        self.folder = os.path.join(self.cfg['runs_root'], '2026-11-25T100000Z-quick-check')
+
+    def test_the_checks_record_and_report_name_the_version_its_commit_and_both_fingerprints(self):
+        world = VersionCheckWorld(self.cfg)
+        code, out = run_check(self.cfg, world)
+        self.assertEqual(code, 0, out)
+        self.assertIn(['docker', 'tag', KF, 'kaijuflow:test'], world.commands)
+        meta = json.loads(read(os.path.join(self.folder, 'meta.json')))
+        self.assertEqual(meta['version'], {'version': NUMBER, 'commit': VERSION_COMMIT, 'kaijuflow': KF, 'altmount': AM})
+        self.assertEqual(meta['commit'], VERSION_COMMIT)  # the Version's commit, not a label of an image built here
+        report = read(os.path.join(self.folder, 'report.md'))
+        self.assertIn(f'Version {NUMBER}, commit {VERSION_COMMIT}: KaijuFlow {KF}, AltMount {AM}.', report)
+
+    def test_a_check_without_a_version_records_none(self):
+        cfg = check_cfg(self)
+        code, out = run_check(cfg, CheckWorld())
+        self.assertEqual(code, 0, out)
+        folder = os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check')
+        meta = json.loads(read(os.path.join(folder, 'meta.json')))
+        self.assertNotIn('version', meta)
+        self.assertEqual(meta['commit'], 'img1')  # the test image's label, as today
+        self.assertNotIn('Version', read(os.path.join(folder, 'report.md')).split('\n## ')[0])
+
+    def test_a_refused_version_starts_no_check(self):
+        world = VersionCheckWorld(self.cfg, github=FakeGitHub({}))
+        code, out = run_check(self.cfg, world)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f'GitHub has no Release of Version {NUMBER}', out)
+        self.assertFalse(os.path.exists(self.folder))
 
 if __name__ == '__main__':
     unittest.main()
