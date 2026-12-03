@@ -722,6 +722,58 @@ def check_passed_episode_not_in_pack(evidence, failure):
                          f"matcher as {_ep(season, episode)}: {', '.join(videos)}"]
 
 
+# --------------------------------------------------------------------------- RAR parts posted out of their names' order (#287)
+
+POSTED = re.compile(r'^\s*\[(\d+)/(\d+)\]')
+PART_NAME = re.compile(r'\.part(\d+)\.rar$', re.I)
+BAD_VOLUME = 'rardecode: bad volume number'
+SEGMENT_READS = re.compile(r'msg="Import segment cache" component=rar-processor .*?\bmisses=(\d+)')
+Part = collections.namedtuple('Part', 'posted total number name')
+
+
+def _ordinal(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def _rar_parts(body):
+    """The .partN.rar files of an NZB whose subject starts [n/total], as Parts."""
+    out = []
+    for subject, name, _ in nzb_entries(body):
+        posted, number = POSTED.match(subject), PART_NAME.search(name)
+        if posted and number:
+            out.append(Part(int(posted.group(1)), int(posted.group(2)), int(number.group(1)), name))
+    return out
+
+
+@clue('rar-part-names-out-of-posting-order', "Did AltMount stop the Source's RAR set at 'bad volume number' while its NZB "
+      'posts the .partN.rar parts in an order their names disagree with (the poster misnamed parts, whose names AltMount '
+      'follows)?')
+def rar_part_names_out_of_posting_order(evidence, failure):
+    said, facts = _altmount_said(evidence, failure, re.escape(BAD_VOLUME), "rardecode's 'bad volume number'")
+    if said != YES:
+        return said, facts
+    release = failure['release']
+    body = evidence.nzb(release)
+    if body is None:
+        return CANT, facts + [f'no NZB of {release} was kept, so its parts\' posting order is unknown']
+    parts = _rar_parts(body)
+    if len(parts) < 2:
+        return CANT, facts + [f'the NZB of {release} posts no .partN.rar set under [n/total] subjects']
+    by_name = sorted(parts, key=lambda p: p.number)
+    moved = [p for p, q in zip(by_name, sorted(parts, key=lambda p: p.posted)) if p is not q]
+    if not moved:
+        return CANT, facts + [f'the {len(parts)} .partN.rar parts are posted in the order of their names, so the NZB '
+                              'cannot tell a misnamed part']
+    facts.append(f'{len(moved)} of the {len(parts)} .partN.rar parts are posted out of the order of their names:')
+    facts += [f'{p.name} posted {_ordinal(p.posted)} of {p.total}' for p in sorted(moved)[:6]]
+    reads = [int(m.group(1)) for m in map(SEGMENT_READS.search, altmount_lines(evidence, release)) if m]
+    first = by_name.index(moved[0])  # how many parts come before the first one out of place, by name
+    if reads:
+        facts.append(f'AltMount read {reads[-1]} segments of the set before it stopped; by name, {first} parts come '
+                     f'before the first one out of place ({moved[0].name})')
+    return YES, facts
+
+
 # --------------------------------------------------------------------------- live read-only Clues (#284)
 #
 # A live Clue asks the provider, read-only, about the Source's NZB: `(evidence, failure, usenet) -> (answer, facts)`,
@@ -766,18 +818,24 @@ def run_live(name, evidence, failure, usenet):
     return {'clue': name, 'answer': answer, 'facts': [fact(f) for f in facts]}
 
 
-def nzb_files(body):
-    """[(file name, [(segment number, bytes, message-id)] in number order)] of an NZB's bytes; the name is the one in the
-    subject's quotes, else the subject."""
-    import xml.etree.ElementTree as ET  # an NZB is the indexer's XML: parsed only when a live Clue needs it
+def nzb_entries(body):
+    """[(subject, file name, [(segment number, bytes, message-id)] in number order)] of an NZB's bytes, in the NZB's
+    order; the name is the one in the subject's quotes, else the subject."""
+    import xml.etree.ElementTree as ET  # an NZB is the indexer's XML: parsed only when a Clue needs it
     out = []
     for f in ET.fromstring(body).iter(NZB_NS + 'file'):
         subject = f.get('subject') or ''
         m = SUBJECT_NAME.search(subject)
         segs = sorted(((int(s.get('number') or 0), int(s.get('bytes') or 0), (s.text or '').strip())
                        for s in f.iter(NZB_NS + 'segment')), key=lambda s: s[0])
-        out.append((m.group(1) if m else subject, segs))
+        out.append((subject, m.group(1) if m else subject, segs))
     return out
+
+
+def nzb_files(body):
+    """[(file name, [(segment number, bytes, message-id)] in number order)] of an NZB's bytes (nzb_entries less the
+    subject)."""
+    return [(name, segs) for _, name, segs in nzb_entries(body)]
 
 
 def _par2(name):
