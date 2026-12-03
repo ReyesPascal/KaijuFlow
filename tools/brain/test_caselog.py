@@ -835,7 +835,8 @@ class ThreeCausesTest(CausesUnderOneFingerprint):
             self.assertEqual(self.entry(entry, '--cause', str(n))[0], 0)
         self.assertEqual(casebook.problems(self.book), [])
         self.assertEqual(caselog.count_open(self.cases), 0)
-        self.check('2026-12-06T060000Z-full-check', (ROCKY,))  # the RAR4 cause again
+        summary = self.check('2026-12-06T060000Z-full-check', (ROCKY,))  # the RAR4 cause again
+        self.assertEqual(summary['open_cases'], 0)  # the number the check's report shows
         log = self.log()
         self.assertEqual(([c['occurrences'] for c in log['conclusions']], log['status']),
                          ([[1], [2, 3, 5], [4]], 'probable'))
