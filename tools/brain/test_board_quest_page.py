@@ -1,5 +1,5 @@
 """Tests for board_quest_page.py, the status board's main quest drawing (#501, #507): the paths side by side, each
-step's words, each barrier with the steps behind it.
+step's words and icon, each barrier and its art, the chest and the tooltips.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_board_quest_page.py'
 """

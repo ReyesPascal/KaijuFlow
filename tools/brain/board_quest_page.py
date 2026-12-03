@@ -1,6 +1,12 @@
-"""The status board's main quest drawing (#501; #507 draws the quest look: icons, the chain-and-lock barrier, the
-treasure chest, tooltips): the "Main quest" banner, the milestone's name, the current objective (board_now) and the
-paths side by side, each step with its number, full title and what to do, each barrier with the steps behind it.
+"""The status board's main quest drawing (#501, #507): the "Main quest" banner, the milestone's name, the current
+objective (board_now) and the paths as columns side by side, up to four a row, flowing into one gold line that ends at a
+treasure chest with the milestone's name.
+
+Each path is one trail, top to bottom: each step's icon (its own shape and colour, ICON) sits on a round seat, the line
+running icon centre to icon centre, gold where done; a barrier (a steel chain with a padlock) comes just before the steps
+behind it, and once lifted stays in place, gold, the chain fallen apart and the lock open, animating once when its step
+closed in the last 24 hours (the page script keeps it from playing again at each swap). Each step shows its number, full
+title and what to do; hovering or focusing it shows its tooltip. Everything is drawn inline: nothing is fetched.
 
 Draws the snapshot's `quest` (board_snapshot.py; samples board_samples.QUEST and FOUR_PATHS).
 """
