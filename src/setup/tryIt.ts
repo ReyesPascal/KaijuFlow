@@ -1,39 +1,65 @@
 /**
- * Setup's Try it (spec #323 story 16, #328): KaijuFlow searches a well-known title by itself, as a player's list would,
- * and runs the Play-time check on the top Source, so the stranger sees it work before installing. The answer is in
- * words. Nothing is played, prepared or handed to AltMount.
+ * Setup's Try it (#328, #391; GLOSSARY Try it): a showing with no Player, as a press of Pulse Hunt would be. KaijuFlow
+ * searches a well-known title by itself, as a Player's list would (#449: the list's own rule), and hunts down that list
+ * with Pulse Hunt's own hunt (`playEntryFromCandidates`, the same code, not a copy): a few Sources at a time, sure first,
+ * the same 30 grabs and refusing-indexer skip; the first healthy Source is handed to AltMount and Try it waits for its
+ * video's first bytes, hunting on when AltMount refuses one. Its dead and ready marks are kept as any showing's, the
+ * Status page shows it and Search memory learns from it; its step lines are a showing's, marked `by: "try-it"`.
+ *
+ * Its words say only what it proved: the video arrived, in how many seconds, from which Source, and how many were
+ * skipped. It fails only when Pulse Hunt would, with Pulse Hunt's words (the Status page's reason). Setup's only: its one
+ * caller is setup's route (routes/setup.ts); nothing in search or showing calls it.
  */
 
-import type { HealthCheckResult } from '../health/types.js';
-import { checkSource, isHealthy, type SourceToCheck } from '../play/playTimeCheck.js';
+import { config } from '../config/index.js';
 import { findSources } from '../addon/index.js';
+import { claimSession, getSessionHunt, getSessionPromise, playEntryFromCandidates } from '../play/playEntry.js';
+import { playedFrom } from '../play/searchMemory.js';
+import { pressOf } from '../status/plays.js';
+import { logPlayed, withStepMark } from '../utils/stepTiming.js';
 
-/** The title Try it searches: well known and on every general indexer. */
-export const TRY_TITLE = { type: 'movie' as const, imdbId: 'tt0133093', name: 'The Matrix', year: '1999' };
+/** The title Try it shows (#391 answer 24): a family film with long lists on every general indexer. */
+export const TRY_TITLE = { type: 'movie' as const, imdbId: 'tt6718170', name: 'The Super Mario Bros. Movie', year: '2023' };
+
+/** Whose list Try it's showing is, in its session key: Try it's own, never a Player's manifest. */
+const TRY_MANIFEST = 'try-it';
+
+/** The Slow showing's 60 s (GLOSSARY Slow showing; tools/brain/docs/rules.md "What is reported but is not a fail"): a
+ *  showing whose video comes later is slow, not failed. Past it the page says Try it is still waiting. */
+export const SLOW_SHOWING_MS = 60_000;
 
 export interface TryResult {
-  /** The title searched, as shown: "The Matrix (1999)". */
+  /** The title searched, as shown: "The Super Mario Bros. Movie (2023)". */
   title: string;
   found: number;
-  top?: { title: string; indexer?: string; healthy: boolean; message: string };
-  /** True when the top Source checked healthy: KaijuFlow can play. */
+  /** True when the video arrived: KaijuFlow played the title. */
   ok: boolean;
+  /** The Source whose video arrived: its release name, indexer, and place in the list (1 = the top). */
+  played?: { title: string; indexer?: string; place: number };
+  /** Sources above it the hunt skipped (their grab failed, their Health check did not pass, or AltMount refused them). */
+  skipped?: number;
+  /** Title to video, for a showing that played. */
+  seconds?: number;
+  /** Its video came past the Slow showing's 60 s. */
+  slow?: boolean;
   message: string;
 }
 
-export interface TryDeps {
-  find: (type: 'movie', imdbId: string) => Promise<{ title?: string; year?: string; sources: (SourceToCheck & { title?: string })[] }>;
-  check: (source: SourceToCheck) => Promise<HealthCheckResult>;
-  isHealthy: (result: HealthCheckResult) => boolean;
+const sources = (n: number) => `${n} Source${n === 1 ? '' : 's'}`; // GLOSSARY: one indexer's NZB is a Source
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
+
+/** Try it, as setup's route runs it. */
+export function tryIt(): Promise<TryResult> {
+  return withStepMark('try-it', showing);
 }
 
-const sources = (n: number) => `${n} Source${n === 1 ? '' : 's'}`; // GLOSSARY: one indexer's NZB is a Source
-
-export async function tryIt(deps: TryDeps): Promise<TryResult> {
-  let found: Awaited<ReturnType<TryDeps['find']>>;
+async function showing(): Promise<TryResult> {
+  const startedAt = Date.now();
   const fallbackTitle = `${TRY_TITLE.name} (${TRY_TITLE.year})`;
+  let found: Awaited<ReturnType<typeof findSources>>;
   try {
-    found = await deps.find(TRY_TITLE.type, TRY_TITLE.imdbId);
+    found = await findSources(TRY_TITLE.type, TRY_TITLE.imdbId, TRY_MANIFEST);
   } catch (e) {
     return { title: fallbackTitle, found: 0, ok: false, message: `The search failed: ${(e as Error).message}. Check your indexer, then try again.` };
   }
@@ -42,22 +68,31 @@ export async function tryIt(deps: TryDeps): Promise<TryResult> {
   if (n === 0) {
     return { title, found: 0, ok: false, message: `Your indexers found no Sources of ${title}. Check your indexer on Connect, then try again.` };
   }
-  const source = found.sources[0];
-  let result: HealthCheckResult;
-  try {
-    result = await deps.check(source);
-  } catch (e) {
-    result = { status: 'error', message: (e as Error).message, playable: false };
-  }
-  const healthy = deps.isHealthy(result);
-  const top = { title: source.title ?? 'The top Source', indexer: source.indexerName, healthy, message: result.message };
-  return {
-    title, found: n, top, ok: healthy,
-    message: healthy
-      ? `Found ${sources(n)}. The top one checked healthy, so KaijuFlow can play it.`
-      : `Found ${sources(n)}, but the top one did not pass its check: ${result.message}. When you press Play, KaijuFlow skips a Source that fails and plays the next.`,
-  };
-}
 
-/** Try it as setup's route runs it (server.ts): the real search and Health check. */
-export const runTryIt = (): Promise<TryResult> => tryIt({ find: findSources, check: checkSource, isHealthy });
+  // A press of Pulse Hunt with no Player: its hunt starts here (no Head start), and the press claims it, so no Player's
+  // list request stops it before its video arrives. The Status page's showing began with Try it's search.
+  const { play, sources: list } = found;
+  const press = pressOf({ key: play.sessionKey, sessionKey: play.sessionKey, title, releases: list.map(c => c.title), fresh: true, startedAt, by: 'try-it' });
+  playEntryFromCandidates(play, list, config.play!).catch(err => console.error('❌ Try it\'s hunt:', err));
+  claimSession(play.sessionKey);
+  try {
+    const video = await getSessionPromise(play.sessionKey)!;
+    const source = list.find(c => c.title === video.sourceTitle) ?? { title: video.sourceTitle ?? '', indexerName: undefined };
+    const recorded = press.played(source.title, source.indexerName);
+    playedFrom(play, source);
+    logPlayed(source.title, source.indexerName, { video: video.videoPath?.split('/').pop() });
+    const { place, skipped } = getSessionHunt(play.sessionKey) ?? { place: 1, skipped: 0 };
+    const seconds = recorded?.seconds ?? Math.round((Date.now() - startedAt) / 100) / 10;
+    const slow = seconds * 1000 > SLOW_SHOWING_MS;
+    return {
+      title, found: n, ok: true, played: { title: source.title, indexer: source.indexerName, place }, skipped, seconds, slow,
+      message: `KaijuFlow played ${title}: video in ${Math.round(seconds)} s${slow ? ', a slow showing' : ''}, from the ${ordinal(place)} Source`
+        + `${skipped > 0 ? `; ${skipped} ${skipped === 1 ? 'was' : 'were'} skipped` : ''}.`,
+    };
+  } catch {
+    // Pulse Hunt found nothing to play: Try it fails, with the reason the Status page gives the showing.
+    const recorded = press.didNotPlay();
+    const reason = recorded?.reason ?? 'No Source in the list could play';
+    return { title, found: n, ok: false, message: `Found ${sources(n)}, but KaijuFlow could not play ${title}: ${sentence(reason)}` };
+  }
+}

@@ -41,6 +41,8 @@ export interface PlayRecord {
   failedSources: number;
   /** Why it did not play, in KaijuFlow's words. */
   reason?: string;
+  /** Whose showing it was when not a Player's: `try-it`, setup's Try it (#391). */
+  by?: 'try-it';
 }
 
 let plays: PlayRecord[] = load();
@@ -63,10 +65,11 @@ function save(): void {
   }
 }
 
-function record(p: PlayRecord): void {
+function record(p: PlayRecord): PlayRecord {
   plays.push(p);
   if (plays.length > MAX_KEPT) plays = plays.slice(-MAX_KEPT);
   save();
+  return p;
 }
 
 // What the step lines tell: when each title's list was asked for (by Stremio id) and each Source's failure.
@@ -100,11 +103,16 @@ export interface PressInfo {
   releases: string[];
   /** The press's first request: no redirect count and no list position. */
   fresh: boolean;
+  /** When the showing began, if before this request (Try it's: when it began its search, #391). */
+  startedAt?: number;
+  /** Whose showing it is when not a Player's (PlayRecord.by). */
+  by?: 'try-it';
 }
 
+/** A press's end, recorded once: each returns the record it wrote, or undefined when the press had already ended. */
 export interface Press {
-  played(release: string, indexer?: string): void;
-  didNotPlay(): void;
+  played(release: string, indexer?: string): PlayRecord | undefined;
+  didNotPlay(): PlayRecord | undefined;
 }
 
 interface Open {
@@ -122,7 +130,7 @@ export function pressOf(info: PressInfo): Press {
   let o = open.get(info.key);
   const continues = o && (!info.fresh || (o.ended === 'played' && now - o.lastSeen < SAME_PLAY_MS) || (!o.ended && now - o.lastSeen < 60_000));
   if (!o || !continues) {
-    o = { info, startedAt: now, lastSeen: now };
+    o = { info, startedAt: info.startedAt ?? now, lastSeen: now };
     open.set(info.key, o);
     if (open.size > 200) open.delete(open.keys().next().value!);
   } else {
@@ -134,26 +142,28 @@ export function pressOf(info: PressInfo): Press {
   const failedOf = () => failures.filter((f) => f.at >= press.startedAt - LIST_COUNTS_MS && press.info.releases.includes(f.title));
   return {
     played(release, indexer) {
-      if (press.ended) return;
+      if (press.ended) return undefined;
       press.ended = 'played';
       const at = Date.now();
       const id = press.info.sessionKey ? stremioIdOf(press.info.sessionKey) : undefined;
       const list = id ? lists.get(id) : undefined;
       const listMs = list && list.startedAt <= press.startedAt && press.startedAt - list.startedAt < LIST_COUNTS_MS ? list.ms : 0;
       const failed = failures.filter((f) => f.at >= press.startedAt && press.info.releases.includes(f.title));
-      record({
+      return record({
         at: new Date(press.startedAt).toISOString(), title: press.info.title, result: 'played',
         seconds: Math.round((listMs + at - press.startedAt) / 100) / 10, release, indexer, failedSources: failed.length,
+        ...(press.info.by ? { by: press.info.by } : {}),
       });
     },
     didNotPlay() {
-      if (press.ended) return;
+      if (press.ended) return undefined;
       press.ended = 'failed';
       const failed = failedOf();
       const newest = failed.at(-1);
-      record({
+      return record({
         at: new Date(press.startedAt).toISOString(), title: press.info.title, result: 'failed', failedSources: failed.length,
         reason: newest?.reason || 'No Source in the list could play',
+        ...(press.info.by ? { by: press.info.by } : {}),
       });
     },
   };

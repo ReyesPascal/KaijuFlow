@@ -52,7 +52,7 @@ import { createTitleLookupRoutes } from './routes/titleLookups.js';
 import { testTmdbKey, testTvdbKey } from './lookups/keyTests.js';
 import { clearTvdbToken } from './idResolver.js';
 import { getSetupState, markSetupStarted, markSetupFinished } from './setup/setupState.js';
-import { runTryIt } from './setup/tryIt.js';
+import { tryIt } from './setup/tryIt.js';
 import { createInstallRoutes } from './routes/install.js';
 import { testUsenetLogin } from './health/usenetLoginTest.js';
 
@@ -169,7 +169,7 @@ app.use('/api/usenet', createUsenetProviderRoutes({
 
 app.use('/api/setup', createSetupRoutes({
   getSetupState: () => getSetupState(hasAnyUsers()),
-  tryIt: runTryIt,
+  tryIt,
   finish: markSetupFinished,
 }));
 
