@@ -210,13 +210,22 @@ async function withEnv(vars, fn) {
   try { return await fn(); } finally { set(saved); }
 }
 
-/** Run fn with these play settings on top of the suite's (the owner's tuning through its env), then put
- *  the suite's back. */
+/** Run fn with these tuning numbers set through their env and the dev switch on, as a test copy has it (they work only
+ *  with it on, #556), then put the suite's back. */
+async function withTuning(w, vars, fn) {
+  if (Object.keys(vars).length === 0) return fn();
+  const savedDev = w.configData.devDiagnostics;
+  w.configData.devDiagnostics = true;
+  try { return await withEnv(vars, fn); } finally { w.configData.devDiagnostics = savedDev; }
+}
+
+/** Run fn with these play settings on top of the suite's (the owner's tuning through its env, with the dev switch on),
+ *  then put the suite's back. */
 async function withSettings(w, patch, fn) {
   const env = {}, saved = w.configData.play, rest = {};
   for (const [k, v] of Object.entries(patch)) { if (TUNING_ENV[k]) env[TUNING_ENV[k]] = v; else rest[k] = v; }
   w.configData.play = { ...saved, ...rest };
-  try { return await withEnv(env, fn); } finally { w.configData.play = saved; }
+  try { return await withTuning(w, env, fn); } finally { w.configData.play = saved; }
 }
 
 /** Per Source tag, when the fake news server was first asked for one of its articles and when it last answered. */
@@ -2525,7 +2534,7 @@ export const scrambledSetScenarios = [
       const saved = w.configData.healthChecks;
       w.configData.healthChecks = { ...saved, maxTotalConnections: 3 };
       try {
-        const { result: r, lines } = await withEnv({ PLAY_CANDIDATE_COUNT: 5 }, () => withLogs(async lines => {
+        const { result: r, lines } = await withTuning(w, { PLAY_CANDIDATE_COUNT: 5 }, () => withLogs(async lines => {
           const played = await play((await w.list('movie', top.id))[0].url);
           w.news.slow('pans-slot-below', 0);
           await playEntryDone(lines, top.id);
@@ -2777,9 +2786,10 @@ function assertWithinExoPlayerBudget(r) {
   assert.ok(r.at >= 7000 && r.at < 10500, `it answered after ${r.at} ms, within the 8 s ExoPlayer budget`);
 }
 
-/** Run fn with AltMount's prepare timeout (seconds) set through its env (env only since #332), then put the suite's back. */
+/** Run fn with AltMount's prepare timeout (seconds) set through its env (a tuning number, #332, #556), then put the
+ *  suite's back. */
 async function withPrepareTimeout(w, sec, fn) {
-  return withEnv({ ALTMOUNT_PREPARE_TIMEOUT: sec }, fn);
+  return withTuning(w, { ALTMOUNT_PREPARE_TIMEOUT: sec }, fn);
 }
 
 /** One request of a play, its redirect not followed: { status, location, at } (at: ms it took). */
