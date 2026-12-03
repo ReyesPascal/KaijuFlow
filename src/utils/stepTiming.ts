@@ -33,8 +33,12 @@ export interface StepFields {
 }
 
 const refStore = new AsyncLocalStorage<string>();
-/** Whose work the lines inside are, when not a Player's: `try-it`, setup's Try it (#391). */
-const byStore = new AsyncLocalStorage<'try-it'>();
+/** Whose showing it is when not a Player's (#391): `try-it`, setup's Try it. Its step lines and its Status page entry
+ *  are marked so (`by`). */
+export type ShowingBy = 'try-it';
+
+/** Whose work the lines inside are, when not a Player's (ShowingBy). */
+const byStore = new AsyncLocalStorage<ShowingBy>();
 
 let devSwitch: () => boolean = () => false;
 
@@ -55,7 +59,7 @@ export function withStepRef<T>(ref: string, fn: () => T): T {
 
 /** Run `fn` with every step line inside it marked as `by`'s (`by: "try-it"`): setup's Try it, a showing with no Player
  *  (#391), so a tool tells its lines from a Player's. */
-export function withStepMark<T>(by: 'try-it', fn: () => T): T {
+export function withStepMark<T>(by: ShowingBy, fn: () => T): T {
   return byStore.run(by, fn);
 }
 

@@ -237,9 +237,10 @@ const scenarios = [
       const [maybe] = offerMario(w, [{ kind: 'healthy', maybe: true }]);
       const lines = [];
       (await w.load('utils/stepTiming')).onStepLine(rec => lines.push(rec));
+      const dev = w.configData.devDiagnostics;
       w.configData.devDiagnostics = true; // the dev switch: a played line names the Source's flow and its video (#280)
       let r;
-      try { r = await w.tryIt(); } finally { w.configData.devDiagnostics = false; }
+      try { r = await w.tryIt(); } finally { w.configData.devDiagnostics = dev; }
       assert.equal(r.json.played?.title, maybe.title, JSON.stringify(r.json));
       const played = lines.filter(l => l.step === 'played' && l.title === maybe.title);
       assert.equal(played.length, 1, JSON.stringify(played));

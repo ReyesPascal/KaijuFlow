@@ -76,15 +76,15 @@ try {
   });
   const { base, backend, news } = world;
   // Releases with NZBs: on top one whose articles the fake news server is missing (taken down: its check fails), then
-  // a healthy one. The healthy one is named `top` below: from the second check on, the top one is dead to the list.
+  // `healthy`, the one Try it plays (from the second check on, the one above it is dead to the list).
   backend.useNews(news);
   const gone = { title: 'The.Super.Mario.Bros.Movie.2023.2160p.UHD.BluRay.REMUX.x265-KFGONE', size: 60 * GB };
   gone.link = backend.addMovie('kfgone', gone.title, Buffer.from('synthetic try-it bytes kfgone'), { dead: true });
-  const top = { title: 'The.Super.Mario.Bros.Movie.2023.2160p.UHD.BluRay.x265-KFTOP', size: 20 * GB };
-  top.link = backend.addMovie('kftop', top.title, Buffer.from('synthetic try-it bytes kftop'));
+  const healthy = { title: 'The.Super.Mario.Bros.Movie.2023.2160p.UHD.BluRay.x265-KFTOP', size: 20 * GB };
+  healthy.link = backend.addMovie('kftop', healthy.title, Buffer.from('synthetic try-it bytes kftop'));
   const second = { title: 'The.Super.Mario.Bros.Movie.2023.1080p.BluRay.x264-KFTWO', size: 8 * GB };
   second.link = backend.addMovie('kftwo', second.title, Buffer.from('synthetic try-it bytes kftwo'));
-  indexer.offer([gone, top]);
+  indexer.offer([gone, healthy]);
 
   const user = await world.setupUser();
   const { token, manifestKey } = user;
@@ -140,7 +140,7 @@ try {
     const tryIt = page.getByRole('region', { name: 'Try it' });
     await tryIt.getByText('The Super Mario Bros. Movie (2023)').first().waitFor();
     await tryIt.getByRole('status').getByText(/^KaijuFlow played The Super Mario Bros\. Movie \(2023\): video in \d+ s, from the 2nd Source; 1 was skipped\.$/).waitFor({ timeout: 30_000 });
-    await tryIt.getByText(top.title).waitFor();
+    await tryIt.getByText(healthy.title).waitFor();
     await tryIt.getByText('2 Sources', { exact: true }).waitFor();
     assert.equal(await page.getByRole('region', { name: 'Locked' }).count(), 0);
     // KaijuFlow searched the title by itself, checked both Sources' articles on the news server, and handed the
@@ -156,13 +156,13 @@ try {
   await check('AltMount refuses the first healthy Source and the next plays: Try it says played', async () => {
     const refused = { title: 'The.Super.Mario.Bros.Movie.2023.2160p.UHD.BluRay.x265-KFREFUSED', size: 30 * GB };
     refused.link = backend.addRejected('kfrefused', refused.title);
-    indexer.offer([refused, top]);
+    indexer.offer([refused, healthy]);
     try {
       await page.getByRole('region', { name: 'Try it' }).getByRole('button', { name: 'Try again' }).click();
       await page.getByRole('region', { name: 'Try it' }).getByRole('status')
         .getByText(/^KaijuFlow played The Super Mario Bros\. Movie \(2023\): video in \d+ s, from the 2nd Source; 1 was skipped\.$/).waitFor({ timeout: 30_000 });
       assert.ok(backend.submitsFor('kfrefused') >= 1, 'the first healthy Source was handed to AltMount, which refused it');
-    } finally { indexer.offer([gone, top]); }
+    } finally { indexer.offer([gone, healthy]); }
   });
 
   // That the words are Pulse Hunt's, the reason a Player's press records for the same list, is try-it.mjs's check: here
@@ -182,15 +182,15 @@ try {
       assert.equal(showing.result, 'failed', JSON.stringify(showing));
       assert.equal(showing.by, 'try-it', JSON.stringify(showing));
       assert.equal(await said.textContent(), `Found 2 Sources, but KaijuFlow could not play The Super Mario Bros. Movie (2023): ${sentence(showing.reason)}`);
-    } finally { indexer.offer([gone, top]); }
+    } finally { indexer.offer([gone, healthy]); }
   });
 
   await check('Try it skips a Source KaijuFlow knows is dead, as the list does (#449)', async () => {
     // A third Release the list would rank first, whose NZB KaijuFlow remembers dead: a mark it saved, read again at its
     // restart. Its articles are all there, so only the dead mark keeps it out.
-    const dead = { title: 'The.Matrix.1999.2160p.UHD.BluRay.REMUX.x265-KFDEAD', size: 60 * GB };
+    const dead = { title: 'The.Super.Mario.Bros.Movie.2023.2160p.UHD.BluRay.REMUX.x265-KFDEAD', size: 70 * GB };
     dead.link = backend.addMovie('kfdead', dead.title, Buffer.from('synthetic try-it bytes kfdead'));
-    indexer.offer([dead, gone, top, second]);
+    indexer.offer([dead, gone, healthy, second]);
     const marks = root + '/config/dead-nzbs.json';
     const saved = fs.existsSync(marks) ? JSON.parse(fs.readFileSync(marks, 'utf8')) : {};
     saved[dead.link] = { title: dead.title, indexerName: 'Release indexer', createdAt: Date.now(), expiresAt: 0,
@@ -205,7 +205,7 @@ try {
     // Neither dead Source is counted: the one remembered dead, nor the one whose check failed in Try it's first
     // showing (Try it's dead marks are any showing's, #391).
     assert.equal(r.json.found, 2, 'the dead Sources are not counted: ' + JSON.stringify(r.json));
-    assert.equal(r.json.played?.title, top.title, 'the top Source the list keeps plays, not the dead one: ' + JSON.stringify(r.json));
+    assert.equal(r.json.played?.title, healthy.title, 'the Source the list keeps on top plays, not the dead one: ' + JSON.stringify(r.json));
     assert.equal(r.json.played?.place, 1, JSON.stringify(r.json));
     const asked = [...news.state.reads, ...news.state.stats].slice(readsBefore);
     assert.ok(!asked.some((id) => id.startsWith('kfdead')), 'the dead Source is never checked: ' + JSON.stringify(asked));
@@ -214,12 +214,12 @@ try {
   await check('Try it asks the backup indexer when the others\' sure Sources are all dead or hidden, as the list does (#449, #448)', async () => {
     // The release indexer offers two sure Sources the list keeps neither of: the one KaijuFlow remembers dead (the
     // check before this one) and one in a resolution the viewer hides. The backup indexer offers a live sure Source.
-    const hidden = { title: 'The.Matrix.1999.720p.BluRay.x264-KFHID', size: 4 * GB };
+    const hidden = { title: 'The.Super.Mario.Bros.Movie.2023.720p.BluRay.x264-KFHID', size: 4 * GB };
     hidden.link = backend.addMovie('kfhid', hidden.title, Buffer.from('synthetic try-it bytes kfhid'));
     const dead = indexer.offered.find((i) => i.title.endsWith('-KFDEAD'));
     indexer.offer([dead, hidden]);
     const backupIndexer = await createReleaseIndexer(listen);
-    backupIndexer.offer([top]);
+    backupIndexer.offer([healthy]);
     const added = await post('/api/indexers/add', { name: 'Backup indexer', url: backupIndexer.url, apiKey: 'synthetic-backup-key' });
     assert.equal(added.status, 200, JSON.stringify(added.json));
     assert.equal((await post('/api/indexers/Backup%20indexer/backup', { on: true })).status, 200);
@@ -232,11 +232,11 @@ try {
       assert.equal(r.status, 200, JSON.stringify(r.json));
       assert.ok(backupIndexer.searches.length > asked, 'the backup indexer was asked');
       assert.equal(r.json.found, 1, 'only the backup\'s Source is kept: ' + JSON.stringify(r.json));
-      assert.equal(r.json.played?.title, top.title, 'the backup\'s sure Source plays: ' + JSON.stringify(r.json));
+      assert.equal(r.json.played?.title, healthy.title, 'the backup\'s sure Source plays: ' + JSON.stringify(r.json));
     } finally {
       await api('/api/settings', { method: 'PUT', body: JSON.stringify({ filters }) });
       await post('/api/indexers/Backup%20indexer/remove', {});
-      indexer.offer([dead, gone, top, second]);
+      indexer.offer([dead, gone, healthy, second]);
     }
   });
 
@@ -273,7 +273,7 @@ try {
     const row = recent.getByRole('listitem').filter({ hasText: 'The Super Mario Bros. Movie (2023)' }).filter({ hasText: 'Played in' }).first();
     await row.waitFor({ timeout: 30_000 });
     await row.getByText('· Try it').waitFor();
-    await row.getByText(`${top.title} from `, { exact: false }).waitFor(); // the newest: the backup indexer's
+    await row.getByText(`${healthy.title} from `, { exact: false }).waitFor(); // the newest: the backup indexer's
     const { plays } = (await api('/api/status')).json;
     assert.ok(plays.every((p) => p.by === 'try-it'), 'every showing so far is Try it\'s: ' + JSON.stringify(plays));
   });

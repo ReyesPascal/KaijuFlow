@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { onStepLine } from '../utils/stepTiming.js';
+import { onStepLine, type ShowingBy } from '../utils/stepTiming.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLAYS_FILE = path.join(__dirname, '..', '..', 'config', 'plays.json');
@@ -45,7 +45,7 @@ export interface PlayRecord {
   /** Why it did not play, in KaijuFlow's words. */
   reason?: string;
   /** Whose showing it was when not a Player's: `try-it`, setup's Try it (#391). */
-  by?: 'try-it';
+  by?: ShowingBy;
 }
 
 let plays: PlayRecord[] = load();
@@ -110,7 +110,7 @@ export interface PressInfo {
    *  from it alone, never a list's asked before. */
   startedAt?: number;
   /** Whose showing it is when not a Player's (PlayRecord.by). */
-  by?: 'try-it';
+  by?: ShowingBy;
 }
 
 /** A press's end, recorded once: each returns the record it wrote, or undefined when the press had already ended. */

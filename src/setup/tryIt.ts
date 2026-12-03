@@ -18,13 +18,16 @@ import { claimSession, getSessionHunt, getSessionPromise, playEntryFromCandidate
 import type { StreamData } from '../play/types.js';
 import { pressOf } from '../status/plays.js';
 import { showingPlayed } from '../play/streamHandler.js';
-import { withStepMark } from '../utils/stepTiming.js';
+import { withStepMark, type ShowingBy } from '../utils/stepTiming.js';
 
 /** The title Try it shows (#391 answer 24): a family film with long lists on every general indexer. */
 export const TRY_TITLE = { type: 'movie' as const, imdbId: 'tt6718170', name: 'The Super Mario Bros. Movie', year: '2023' };
+/** The title as Try it says it before the search names it: "The Super Mario Bros. Movie (2023)". */
+const TRY_TITLE_SHOWN = `${TRY_TITLE.name} (${TRY_TITLE.year})`;
 
-/** Whose list Try it's showing is, in its session key: Try it's own, never a Player's manifest. */
-const TRY_MANIFEST = 'try-it';
+/** Try it's mark (ShowingBy): on its step lines and its Status page entry, and whose list its showing is in its session
+ *  key, Try it's own, never a Player's manifest. */
+const TRY_IT: ShowingBy = 'try-it';
 
 /** The Slow showing's 60 s (GLOSSARY Slow showing; tools/brain/docs/rules.md "What is reported but is not a fail"): a
  *  showing whose video comes later is slow, not failed. Past it the page says Try it is still waiting. */
@@ -55,7 +58,7 @@ export interface TryResult {
 
 /** Try it's answer past the Slow showing's 60 s, while it still waits for the video (#391 answer 22). */
 export function stillWaiting(): TryResult {
-  const title = `${TRY_TITLE.name} (${TRY_TITLE.year})`;
+  const title = TRY_TITLE_SHOWN;
   return {
     title, ok: false, waiting: true,
     message: `Still waiting for the video of ${title} after ${SLOW_SHOWING_MS / 1000} s. If it arrives, Try it passes, as a slow showing.`,
@@ -68,19 +71,18 @@ const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
 /** Try it, as setup's route runs it. */
 export function tryIt(): Promise<TryResult> {
-  return withStepMark('try-it', showing);
+  return withStepMark(TRY_IT, showing);
 }
 
 async function showing(): Promise<TryResult> {
   const startedAt = Date.now();
-  const fallbackTitle = `${TRY_TITLE.name} (${TRY_TITLE.year})`;
   let found: Awaited<ReturnType<typeof findSources>>;
   try {
-    found = await findSources(TRY_TITLE.type, TRY_TITLE.imdbId, TRY_MANIFEST);
+    found = await findSources(TRY_TITLE.type, TRY_TITLE.imdbId, TRY_IT);
   } catch (e) {
-    return { title: fallbackTitle, found: 0, ok: false, message: `The search failed: ${(e as Error).message}. Check your indexer, then try again.` };
+    return { title: TRY_TITLE_SHOWN, found: 0, ok: false, message: `The search failed: ${(e as Error).message}. Check your indexer, then try again.` };
   }
-  const title = found.title ? `${found.title}${found.year ? ` (${found.year})` : ''}` : fallbackTitle;
+  const title = found.title ? `${found.title}${found.year ? ` (${found.year})` : ''}` : TRY_TITLE_SHOWN;
   const n = found.sources.length;
   if (n === 0) {
     return { title, found: 0, ok: false, message: `Your indexers found no Sources of ${title}. Check your indexer on Connect, then try again.` };
@@ -90,7 +92,7 @@ async function showing(): Promise<TryResult> {
   // list request stops it before its video arrives. The Status page's showing began with Try it's search; each Try it
   // is a showing of its own, never a seek of the one before (its key is the run's).
   const { play, sources: list } = found;
-  const press = pressOf({ key: `${play.sessionKey}@${startedAt}`, sessionKey: play.sessionKey, title, releases: list.map(c => c.title), fresh: true, startedAt, by: 'try-it' });
+  const press = pressOf({ key: `${play.sessionKey}@${startedAt}`, sessionKey: play.sessionKey, title, releases: list.map(c => c.title), fresh: true, startedAt, by: TRY_IT });
   playEntryFromCandidates(play, list, config.play!).catch(err => console.error('❌ Try it\'s hunt:', err));
   claimSession(play.sessionKey);
   const hunting = getSessionPromise(play.sessionKey);
