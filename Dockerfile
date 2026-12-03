@@ -6,8 +6,8 @@
 # Without one the image says the package's number (src/version.ts).
 ARG VERSION=
 
-# Stage 1: Build the settings app (React 19, Vite 8, Tailwind 4: Node 22)
-FROM node:22-alpine AS ui-builder
+# Stage 1: Build the settings app (React 19, Vite 8, Tailwind 4). Every stage is on Node 24 LTS, as CI's check (#557)
+FROM node:24-alpine AS ui-builder
 WORKDIR /app/ui
 COPY ui/package.json ui/package-lock.json* ./
 RUN npm ci
@@ -15,7 +15,7 @@ COPY ui/ .
 RUN npm run build
 
 # Stage 2: Build the backend TypeScript
-FROM node:20-alpine AS backend-builder
+FROM node:24-alpine AS backend-builder
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci
@@ -24,7 +24,7 @@ COPY src/ ./src/
 RUN npm run build
 
 # Stage 3: Production runtime
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 ARG VERSION=
 LABEL org.opencontainers.image.title="KaijuFlow"
 LABEL org.opencontainers.image.description="Self-hosted Usenet streaming for Stremio and other players"

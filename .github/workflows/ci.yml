@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-and-unit-test:
-    name: Build and unit tests (Node 20)
+    name: Build and unit tests (Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Install the settings app's dependencies (npm run check builds it)
