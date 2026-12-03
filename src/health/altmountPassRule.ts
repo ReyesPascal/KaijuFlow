@@ -154,20 +154,42 @@ function episodesAltMountReads(name: string): [number, number][] {
   return out;
 }
 
+/** A folder that holds extras, not episodes: `Extras/...`, `Featurettes/...` (#461). */
+const EXTRAS_FOLDER = /^(?:extras?|bonus|featurettes?|trailers?|deleted[ ._-]scenes|behind[ ._-]the[ ._-]scenes)$/i;
+/** A file named as an opening or ending without credits: `NCOP`, `NCED2`, `NC OP`, `Creditless` (#461). */
+const EXTRA_MARK = /(?:^|[^a-z0-9])(?:nc[ ._-]?(?:op|ed)\d*|creditless)(?![a-z])/i;
+
+/** True when the video file is named as an extra (#461): marked NCOP / NCED / Creditless, or in an extras folder, and
+ *  naming no episode AltMount's matcher reads. */
+function isExtra(path: string): boolean {
+  if (episodesAltMountReads(path).length > 0) return false;
+  const parts = path.split(/[\\/]/);
+  const name = parts.pop()!;
+  return EXTRA_MARK.test(name) || parts.some(folder => EXTRAS_FOLDER.test(folder));
+}
+
 /**
- * Why the asked episode is not in this pack (`names`: its video files, loose in the NZB or inside its archive), or
- * null (#346, owner's decision of 2026-11-30). Refused only on clear evidence: the files name episodes of the asked
- * season in a form AltMount reads (SxxEyy, NxNN) and none is the asked one, so AltMount would import the pack and find
- * no file for it (the 2026 Soul Mate's BLOOM pack, S01E01 to S01E08, for the 2005 telenovela's S01E71). Files with no
- * episode marker, or naming only other seasons, pass as before; a single video file is not a pack.
+ * Why the asked episode is not in this release (`names`: its video files, loose in the NZB or inside its archive), or
+ * null: AltMount would import it and its matcher find no file for the episode. Refused only on clear evidence (#346,
+ * owner's decision of 2026-11-30; tightened by #461, "Tighten both", 2026-12-02):
+ * - its files, even a single one, name episodes of the asked season in a form AltMount reads (SxxEyy, NxNN) and none
+ *   is the asked one: the 2026 Soul Mate's BLOOM pack, S01E01 to S01E08, for the 2005 telenovela's S01E71; iVy's
+ *   Star Wars Clone Wars S01, one file `S01E01-E10` (AltMount reads E01 and E10), for S01E04;
+ * - every one is an extra (`isExtra`): TrashEnthusiast's Rent-a-Girlfriend S01, only `Extras/... NCED` and `... NCOP`,
+ *   for S01E41.
+ * Files with no episode marker that are not extras (obfuscated names), or naming only other seasons, pass as before.
  */
 export function whyPackLacksEpisode(names: string[], season: number, episode: number): string | null {
-  if (names.length < 2) return null;
+  if (names.length === 0 || names.some(n => altMountReadsEpisode(n, season, episode))) return null;
+  const asked = `S${two(season)}E${two(episode)}`;
+  if (names.every(isExtra)) {
+    return `No file of the pack is ${asked}: ${names.length === 1 ? 'its one video is an extra' : `its ${names.length} videos are all extras`} (${names.join(', ')})`;
+  }
   const named = names.flatMap(episodesAltMountReads).filter(([s]) => s === season).map(([, e]) => e);
-  if (named.length === 0 || names.some(n => altMountReadsEpisode(n, season, episode))) return null;
+  if (named.length === 0) return null;
   const sorted = [...new Set(named)].sort((a, b) => a - b);
   const span = sorted.length === 1 ? `S${two(season)}E${two(sorted[0])}` : `S${two(season)}E${two(sorted[0])} to S${two(season)}E${two(sorted.at(-1)!)}`;
-  return `No file of the pack is S${two(season)}E${two(episode)}: its files name ${span}`;
+  return `No file of the pack is ${asked}: ${names.length === 1 ? 'its file names' : 'its files name'} ${span}`;
 }
 
 /** The video files inside an archive (paths as the archive lists them), for `whyPackLacksEpisode`. */
