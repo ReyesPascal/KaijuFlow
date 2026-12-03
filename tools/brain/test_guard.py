@@ -10,6 +10,7 @@ import copy
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -400,6 +401,42 @@ class PublishVersionTest(GuardCase):
         with open(os.path.join(HERE, '..', '..', '.github', 'workflows', 'publish-version.yml')) as f:
             self.assertIn(f'\nname: {guard.PUBLISHING_WORKFLOW_NAME}\n', f.read())
         self.assertIn('publish-version.yml', guard.PUBLISHING_WORKFLOW_FILES)
+
+    def test_pushing_kaijuflows_image_is_refused(self):
+        """Only the publishing workflow pushes KaijuFlow's image (spec #554, story 43; #554 review): a push from this machine
+        could replace a published number's image, so every form of it is refused, the image named in any letter case."""
+        self.assert_refused(('docker push ghcr.io/reyespascal/kaijuflow:0.1.0', 'docker push ghcr.io/reyespascal/kaijuflow',
+                             'docker push --all-tags ghcr.io/reyespascal/kaijuflow', 'docker image push ghcr.io/reyespascal/kaijuflow:latest',
+                             'docker push GHCR.IO/ReyesPascal/KaijuFlow:0.1.0', 'docker push ghcr.io/reyespascal/kaijuflow@sha256:' + 'a' * 64,
+                             'docker --context remote push ghcr.io/reyespascal/kaijuflow:0.1.0', 'sudo docker push ghcr.io/reyespascal/kaijuflow:x',
+                             'docker buildx build --push -t ghcr.io/reyespascal/kaijuflow:0.1.0 .',
+                             'docker buildx build --platform linux/amd64 --tag=ghcr.io/ReyesPascal/kaijuflow:0.1.0 --push .',
+                             'docker buildx build -tghcr.io/reyespascal/kaijuflow:0.1.0 --push .',
+                             'docker buildx build --output type=registry,name=ghcr.io/reyespascal/kaijuflow:0.1.0 .',
+                             'docker buildx build -o type=image,name=ghcr.io/reyespascal/kaijuflow:0.1.0,push=true .',
+                             'docker build --push -t ghcr.io/reyespascal/kaijuflow:0.1.0 .', 'docker buildx b --push -t ghcr.io/reyespascal/kaijuflow:1 .',
+                             'docker buildx imagetools create --prefer-index=false --tag ghcr.io/reyespascal/kaijuflow:0.1.0 '
+                             'ghcr.io/reyespascal/kaijuflow@sha256:' + 'a' * 64,
+                             'docker manifest push ghcr.io/reyespascal/kaijuflow:0.1.0',
+                             'cd x && docker push ghcr.io/reyespascal/kaijuflow:0.1.0', 'bash -c "docker push ghcr.io/reyespascal/kaijuflow:1"'))
+
+    def test_other_image_pushes_and_local_builds_pass(self):
+        """A push of another image, a build kept on this machine (`kaijuflow:test`, the test copy's) and reading the registry."""
+        self.assert_allowed(('docker build -t kaijuflow:test .', 'docker buildx build --load -t kaijuflow:test .',
+                             'docker compose build', 'docker build -t ghcr.io/reyespascal/kaijuflow:0.1.0 .',
+                             'docker buildx build --load -t ghcr.io/reyespascal/kaijuflow:0.1.0 .',
+                             'docker push ghcr.io/someone/other:1', 'docker push ghcr.io/reyespascal/kaijuflow-tools:1',
+                             'docker buildx build --push -t ghcr.io/reyespascal/other:1 .', 'docker push kaijuflow:test',
+                             'docker pull ghcr.io/reyespascal/kaijuflow:0.1.0', 'docker tag kaijuflow:test kaijuflow:b554',
+                             'docker buildx imagetools inspect ghcr.io/reyespascal/kaijuflow:0.1.0',
+                             'docker inspect ghcr.io/reyespascal/kaijuflow:0.1.0',
+                             'git commit -m "never docker push ghcr.io/reyespascal/kaijuflow:0.1.0"'))
+
+    def test_the_owners_tag_line_in_developing_md_is_refused(self):
+        """The line the owner pastes to tag a Version (DEVELOPING.md, "The owner tags it") is the owner's alone."""
+        with open(os.path.join(HERE, '..', '..', 'DEVELOPING.md')) as f:
+            line = re.search(r'\*\*The owner tags it\.\*\*.*?```sh\n(.*?)\n\s*```', f.read(), re.S).group(1).strip()
+        self.assert_refused((line,))
 
     def test_moving_a_version_tag_is_refused(self):
         """A tag moved to the fixed commit is the owner's line (spec #554, point a): an agent's is refused, forced or not."""

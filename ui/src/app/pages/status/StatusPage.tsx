@@ -194,7 +194,10 @@ function RecentPlays({ data, now }: { data: StatusData | null; now: number }) {
             <li key={p.at + p.title} className={cn(mainRow, p.result === 'failed' && 'bg-danger-soft')}>
               <span className="text-[13px] leading-5 text-text-muted tabular-nums">{when(p.at, now)}</span>
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="font-semibold [overflow-wrap:anywhere]">{p.title}</span>
+                <span className="[overflow-wrap:anywhere]">
+                  <span className="font-semibold">{p.title}</span>
+                  {p.by === 'try-it' && <span className="text-[13px] whitespace-nowrap text-text-muted"> · Try it</span>}
+                </span>
                 <span className={cn('text-[13px] [overflow-wrap:anywhere]', p.result === 'failed' ? 'text-danger' : 'text-text-muted')}>{playDetail(p)}</span>
               </span>
               <span className="sm:justify-self-end">
@@ -216,7 +219,7 @@ function Today({ data }: { data: StatusData | null }) {
   const t = data?.today;
   const items = t
     ? [
-        { k: 'Plays', note: 'Started from a player', v: String(t.plays) },
+        { k: 'Plays', note: 'Started from a player or Try it', v: String(t.plays) },
         { k: 'Did not play', note: t.failed ? 'See Recent plays for why' : 'None today', v: String(t.failed) },
         { k: 'Title to video', note: 'Median of today\'s plays', v: t.medianSeconds === null ? '–' : seconds(t.medianSeconds) },
       ]

@@ -23,7 +23,7 @@ A Version marked as a test (a GitHub pre-release), published only to prove the I
 _Avoid_: beta (that is the first real Version), preview, nightly
 
 **Dev switch**:
-The one setting that turns on what only development needs: Diagnosis's recording, extra logging and the owner's tuning numbers; off in a Version, on in the test copies (from #492 for the tuning numbers).
+The one setting that turns on what only development needs: Diagnosis's recording, extra logging and the owner's tuning numbers; off in a Version, on in the test copies.
 _Avoid_: debug mode, developer options
 
 **Installer**:
@@ -160,7 +160,7 @@ One showing's progress down a list: grabbing and checking Sources a few at a tim
 _Avoid_: walk, pool loop, fallback walk, search (search finds the list; the hunt checks it)
 
 **Try it**:
-Setup's last step before Install: KaijuFlow searches a well-known film (The Matrix, 1999) by itself, as a Player's list would, and runs the Health check on the top Source, so a stranger sees it work before installing. It says in words what it found and whether the top Source passed; nothing is shown, prepared or handed to the Backend. It is setup's only: nothing in search or showing calls it. #391 (open) will make it a showing with no Player, as a press of Pulse Hunt (The Super Mario Bros. Movie, 2023): hunting down the list, handing the first healthy Source to the Backend and waiting for its video.
+Setup's last step before Install: a showing with no Player, as a press of Pulse Hunt would be (#391). KaijuFlow searches a well-known film (The Super Mario Bros. Movie, 2023: long lists on every indexer, family-friendly) by itself, as a Player's list would (#449), hunts down that list with Pulse Hunt's own Hunt (a few Sources at a time, sure first, the same 30 grabs and refusing-indexer skip, no resolution band), hands the first healthy Source to AltMount and waits for its video's first bytes, hunting on when AltMount refuses one. It says only what it proved: the video arrived, in how many seconds of its own (press to video, no Player's list counted), from which Source (its place in the list the Player gets, or a backup indexer's) and how many the hunt skipped above it (failed, or passed by for a refusing indexer); it fails only when Pulse Hunt would, with Pulse Hunt's words (the reason a Player's press records), and a hunt that ends in an error is said as an error. Past the Slow showing's 60 s the page says it is still waiting; a video that then arrives passes, named slow. It is seen as any showing: the Status page shows it, Search memory learns from it, its dead and ready marks are kept, and its step lines are a showing's, marked as Try it's (`by: "try-it"`). It is setup's only: nothing in search or showing calls it. It searched The Matrix (1999) and checked only the top Source until #391.
 _Avoid_: test play, demo, smoke test
 
 **Escape**:

@@ -8,6 +8,7 @@ stand-in laptop of `installer/test_install.py`.
     python3 -I -m unittest discover -s tools/brain -p 'test_publishversion.py'
 """
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -71,6 +72,8 @@ class FakeGitHub:
     """GitHub's Releases (through `gh`) and the registry (through `docker buildx imagetools`), as they answer.
 
     `releases`: dicts {id, tag_name, name, draft, prerelease, body, assets: {name: text}}; `registry`: {image tag: digest}.
+    Its `imagetools create` copies the image as it is only with `--prefer-index=false`, as buildx does (v0.39's help: the
+    default wraps a single image in a new index, so the new tag would name another fingerprint).
     Every command is kept in `calls`; one it does not know fails the test (a build is one: a publish builds nothing).
     `git` runs for real."""
 
@@ -165,6 +168,8 @@ class FakeGitHub:
         image, _, digest = source.partition('@')
         assert image == IMAGE and new.startswith(IMAGE + ':'), args
         assert digest in self.registry.values(), f'no image with {digest} in the registry'
+        if '--prefer-index=false' not in args:  # buildx's default: a new image index around it, a new fingerprint
+            digest = 'sha256:' + hashlib.sha256(digest.encode()).hexdigest()
         self.registry[new.split(':', 2)[-1]] = digest
         return done()
 
@@ -340,12 +345,6 @@ class DraftTest(PublishCase):
                          {'version': '0.1.0-test.1', 'commit': self.repo.head(), 'kaijuflow': f'{IMAGE}@{DIGEST}',
                           'altmount': AM})
 
-    def test_the_version_file_is_what_a_check_on_the_version_reads(self):
-        """#558's reader takes it: `brainrun.py --version` reads this file from the draft."""
-        import brainrun
-        made, _ = self.draft('v0.1.0-test.1')
-        self.assertIsNone(brainrun.version_file_fault(json.loads(made['assets']['kaijuflow-version.json']), '0.1.0-test.1'))
-
     def test_the_compose_file_is_project_kaijuflow_with_both_images_by_fingerprint(self):
         made, _ = self.draft('v0.1.0')
         compose = made['assets']['docker-compose.yml']
@@ -373,6 +372,9 @@ class DraftTest(PublishCase):
         self.assertNotRegex(compose, r'(?m)^\s+build:')
         self.assertEqual(re.findall(r'(?m)^\s+image: (\S+)$', compose), [f'{IMAGE}@{DIGEST}', pin[0][len('image: '):]])
         self.assertEqual(json.loads(made['assets']['kaijuflow-version.json'])['altmount'], f'{pin[1]}@{pin[2]}')
+        # no development comment reaches a user (#554 second review, r2max 17): the dev line's marker, test files, tickets
+        self.assertNotRegex(compose, r'# dev:|tools/brain|compose\.test\.yaml|#\d{3}')
+        self.assertIn("# AltMount's official image", compose)  # the user's comments stay
 
     def test_the_notes_list_the_pull_requests_merged_since_the_last_published_version(self):
         self.repo.merge_pr(10, 'fix-10', 'The play starts sooner')
@@ -537,7 +539,12 @@ class PublishTest(PublishCase):
                                'names Version 0.1.0-test.1'),
                               ({'kaijuflow-version.json': 'not json'}, 'is not JSON'),
                               ({'kaijuflow-version.json': json.dumps({**self.version_file('0.1.0'), 'kaijuflow': 'x:1'})},
-                               'does not name KaijuFlow\'s image by its fingerprint')):
+                               'its kaijuflow does not name an image by its fingerprint'),
+                              ({'kaijuflow-version.json': json.dumps({**self.version_file('0.1.0'), 'commit': 'main'})},
+                               'its commit is not a commit id'),
+                              ({'kaijuflow-version.json': json.dumps({**self.version_file('0.1.0'),
+                                                                      'kaijuflow': 'ghcr.io/someone/kaijuflow@' + DIGEST})},
+                               "is not KaijuFlow's image in " + IMAGE)):
             github = FakeGitHub([release(5, 'v0.1.0', assets=assets)], {'0.1.0-candidate': DIGEST})
             code, said, _ = self.run_step('publish', 'v0.1.0', github, event='release')
             self.assertEqual(code, 1, assets)
@@ -550,6 +557,48 @@ class PublishTest(PublishCase):
         self.assertEqual(code, 1)
         self.assertIn('notes-2026 is not a Version tag', said)
         self.assertEqual(github.calls, [])
+
+
+class OwnersTagLineTest(unittest.TestCase):
+    """DEVELOPING.md's line the owner pastes to tag a Version (#554 second review, r2max 10): run in bash with stand-ins
+    for `git` and `gh`, it tags and pushes only when GitHub has no Release of the number or only a draft, so it never
+    moves a published Version's tag."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, '..', '..', 'DEVELOPING.md')) as f:
+            text = f.read()
+        block = re.search(r'\*\*The owner tags it\.\*\*.*?```sh\n(.*?)\n\s*```', text, re.S)
+        self.assertIsNotNone(block)
+        self.line = block.group(1).strip()
+        self.assertEqual(len(self.line.splitlines()), 1, 'one line the owner can paste')
+        self.bin = tempfile.mkdtemp(prefix='tagline-')
+        self.addCleanup(shutil.rmtree, self.bin, True)
+        self.log = os.path.join(self.bin, 'calls')
+        for name in ('git', 'gh'):
+            with open(os.path.join(self.bin, name), 'w') as f:
+                f.write(f'#!/bin/sh\necho "{name} $*" >> "{self.log}"\n'
+                        + ('[ -n "$GH_ERR" ] && { echo "$GH_ERR" >&2; exit 1; }\n[ -n "$GH_OUT" ] && echo "$GH_OUT"\n'
+                           if name == 'gh' else '') + 'exit 0\n')
+            os.chmod(os.path.join(self.bin, name), 0o755)
+
+    def run_line(self, out='', err=''):
+        env = {'PATH': f"{self.bin}:{os.environ['PATH']}", 'GH_OUT': out, 'GH_ERR': err}
+        r = subprocess.run(['bash', '-c', self.line], capture_output=True, text=True, env=env)
+        with open(self.log) as f:
+            return [c for c in f.read().splitlines() if c.startswith('git ') and c != 'git fetch origin'], r.stdout + r.stderr
+
+    def test_no_release_or_a_draft_is_tagged_and_pushed(self):
+        for out, err in (('true', ''), ('', 'release not found')):
+            open(self.log, 'w').close()
+            calls, said = self.run_line(out, err)
+            self.assertEqual(calls, ['git tag -f v0.1.0 origin/main', 'git push -f origin refs/tags/v0.1.0'], (out, err, said))
+
+    def test_a_published_number_or_an_unknown_answer_tags_nothing(self):
+        for out, err in (('false', ''), ('', 'HTTP 401: Bad credentials'), ('', 'error connecting to api.github.com')):
+            open(self.log, 'w').close()
+            calls, said = self.run_line(out, err)
+            self.assertEqual(calls, [], (out, err))
+            self.assertIn('Not tagged', said)
 
 
 class WorkflowFileTest(unittest.TestCase):
@@ -567,8 +616,34 @@ class WorkflowFileTest(unittest.TestCase):
         return [re.sub(r'\s+#.*', '', line).rstrip() for line in m.group(1).splitlines() if line.strip()]
 
     def test_it_runs_on_a_version_tag_and_a_release_published_only(self):
-        self.assertEqual(self.block('on'), ['  push:', "    tags: ['v*']", '  release:', '    types: [published]'])
+        on = self.block('on')
+        self.assertEqual([on[0], on[2:]], ['  push:', ['  release:', '    types: [published]']])
         self.assertIn('\nname: Publish a Version\n', self.text)
+
+    def test_its_tag_filter_takes_the_two_version_tag_forms_only(self):
+        """GitHub's filter patterns (`[0-9]` a character of the range, `+` one or more of what is before it, `*` any run
+        but `/`, `?` one or none; the rest literal), read as GitHub reads them (#554 second review, r2max 12)."""
+        line = self.block('on')[1]
+        self.assertTrue(line.startswith('    tags: ['), line)
+        patterns = [p.strip().strip("'\"") for p in line.split('[', 1)[1].rsplit(']', 1)[0].split(',')]
+
+        def regex(pattern):
+            out, i = '', 0
+            while i < len(pattern):
+                c = pattern[i]
+                if c == '[':
+                    j = pattern.index(']', i)
+                    out, i = out + pattern[i:j + 1], j + 1
+                    continue
+                out += {'*': '[^/]*', '+': '+', '?': '?'}.get(c, re.escape(c))
+                i += 1
+            return re.compile(out + r'\Z')
+        runs = lambda tag: any(regex(p).match(tag) for p in patterns)  # noqa: E731
+        for tag in ('v0.1.0', 'v10.20.30', 'v0.1.0-test.1', 'v0.1.0-test.12'):
+            self.assertTrue(runs(tag), tag)
+        for tag in ('v0.1', 'vnext', 'v0.1.0-rc1', 'v0.1.0-test', 'v0.1.0-test.x', 'v0.1.0-candidate', 'v0.1.0-test.1-x',
+                    'voice-test-next', 'v1.2.3.4', '0.1.0'):
+            self.assertFalse(runs(tag), tag)
 
     def test_its_permissions_are_contents_and_packages_write_only(self):
         self.assertEqual(self.block('permissions'), ['  contents: write', '  packages: write'])

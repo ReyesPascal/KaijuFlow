@@ -345,7 +345,7 @@ Only the owner sets or changes the current Milestone, and only when they say so 
 Only the owner publishes a Version, against the bar the owner sets for that Version alone in their own words on its ticket, and with no bar there is no Version: no session, agent or tool sets a bar, reuses an earlier Version's bar or publishes.
 
 - **Why:** "For each version, I decide what the bar is independently of any other version, and I'm the only person who ever publishes." and, to one ticket per Version with the owner's bar on it and no bar meaning no Version: "Yes." (owner, 2026-12-03, the grilling of #492; ADR 0018).
-- **Enforced by:** `guard.py` refuses pushing or moving a Version tag, publishing a GitHub release and starting the publishing workflow, "Publish a Version" (`.github/workflows/publish-version.yml`) (`test_guard.py`, `PublishVersionTest`); the workflow runs only for the repo's owner (`publishversion.py`, `test_publishversion.py`); setting or reusing a bar, and the guard's known limits, by hand.
+- **Enforced by:** `guard.py` refuses pushing or moving a Version tag, publishing a GitHub release, starting the publishing workflow, "Publish a Version" (`.github/workflows/publish-version.yml`), and pushing KaijuFlow's image from this machine, which only that workflow does (`test_guard.py`, `PublishVersionTest`); the workflow runs only for the repo's owner (`publishversion.py`, `test_publishversion.py`); setting or reusing a bar, and the guard's known limits, by hand.
 
 ## Secrets and the guard
 
