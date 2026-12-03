@@ -334,9 +334,8 @@ def _join(log, case_dir, folder, ev, failure, rules, library=None, diagnosed=Non
     line = f'occurrence {n} added ({how})'
     if log['conclusions']:
         c, why = _cause_of(log, case_dir, n, library)
-        if c is None:  # the new occurrence says no concluded cause was it: the case is open again
-            line += f'; the recipe says no on it ({why}): open again' if len(log['conclusions']) == 1 else \
-                f"; no cause's recipe passes on it ({why}): open again"
+        if c is None:  # no concluded cause is it, or the recipes cannot tell which: the case is open again
+            line += f'; {why}: open again'
         else:
             c['occurrences'].append(n)
             c['passed_on'] = _recipe_passes(log, case_dir, c['recipe'], library, c['occurrences'])[0]
@@ -347,22 +346,30 @@ def _join(log, case_dir, folder, ev, failure, rules, library=None, diagnosed=Non
 
 
 def _cause_of(log, case_dir, n, library=None):
-    """The concluded cause a new occurrence is under: the first whose recipe passes on it, else the only one when its
+    """The concluded cause a new occurrence is under: the one whose recipe passes on it, else the only one when its
     recipe could not tell and it covers every other occurrence (as before #471, one cause). (cause, None), or (None,
-    why: what the recipes said)."""
-    cant_tell, why = [], []
+    why it is under none: what the recipes said). When more than one recipe passes it is under none: the recipes no
+    longer tell the causes apart."""
+    passing, cant_tell, why = [], [], []
     for c in log['conclusions']:
         passed, against = _recipe_passes(log, case_dir, c['recipe'], library, [n])
         if passed:
-            return c, None
-        if against:
+            passing.append(c)
+        elif against:
             why.append(against[0][1])
         else:
             cant_tell.append(c)
             why.append(f"cause {c['n']}'s recipe could not tell")
-    if len(cant_tell) == 1 and len(log['conclusions']) == 1 and _left(log) == [n]:
-        return cant_tell[0], None
-    return None, '; '.join(why)
+    if len(passing) == 1:
+        return passing[0], None
+    if passing:
+        return None, (f"the recipes of causes {_and([str(c['n']) for c in passing])} "
+                      f"{'both' if len(passing) == 2 else 'all'} pass on it")
+    if len(log['conclusions']) == 1:
+        if cant_tell and _left(log) == [n]:
+            return cant_tell[0], None
+        return None, f'the recipe says no on it ({why[0]})' if not cant_tell else 'the recipe could not tell on it'
+    return None, f"no cause's recipe passes on it ({'; '.join(why)})"
 
 
 def _occurrence_of(log, case_dir, folder, release=None, any_release=True):
@@ -663,6 +670,11 @@ def _result(log, passed):
     probable otherwise (spec #279, story 45)."""
     how = {o['n']: o['how'] for o in log['occurrences']}
     return 'proved' if any(how[n] == 'repeat' for n in passed) and any(how[n] == 'check' for n in passed) else 'probable'
+
+
+def _and(items):
+    """`1`, `1 and 2`, `1, 2 and 3`."""
+    return ' and '.join(filter(None, [', '.join(items[:-1]), items[-1]]))
 
 
 def _words(ns):

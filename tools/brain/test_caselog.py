@@ -825,6 +825,37 @@ class ThreeCausesTest(CausesUnderOneFingerprint):
         self.assertIn('Under no cause yet: occurrences 1, 2, 3, 5.', caselog.show(self.cases, self.id))
 
 
+class TwoRecipesPassTest(CausesUnderOneFingerprint):
+    """Three causes told apart on Soul Mate, I Play Rocky and Ah! My Goddess; Rock Lee then comes in, on which the
+    backup cause's recipe and the RAR4 cause's both pass."""
+    def test_a_new_occurrence_two_causes_recipes_pass_on_is_under_neither_and_opens_the_log_again(self):
+        for name, run in STAND_INS.items():
+            clues.CLUES[name] = clues.Clue(name, name, run)
+            self.addCleanup(clues.CLUES.pop, name)
+        self.cases = os.path.join(tempdir(self), 'cases')
+        self.check('2026-12-01T045653Z-drill-down', (SOUL_MATE_71,))
+        self.check('2026-12-02T135955Z-full-check', (ROCKY,))
+        self.check('2026-12-03T061151Z-full-check', (GODDESS,))
+        [self.id] = logs(self.cases)
+        backup = self.held('the backup indexer was never asked',
+                           {'occurrence': 3, 'file': 'steps.jsonl', 'text': '"backup": "not needed"'})
+        rar4 = self.held('the pass rule blocks a stored RAR4 set AltMount streams',
+                         {'occurrence': 2, 'file': KF_LOG, 'text': 'Blocked: RAR4 archive'})
+        nothing = self.held('nothing of the episode exists',
+                            {'occurrence': 1, 'file': KF_LOG, 'text': 'Blocked: No file of the pack is S01E71'})
+        self.assertEqual(self.conclude(backup, [{'clue': 'backup-not-asked', 'answer': 'yes'}], [3], step='search')[0], 0)
+        self.assertEqual(self.conclude(rar4, [{'clue': 'pass-rule-blocked-rar4', 'answer': 'yes'}], [2])[0], 0)
+        self.assertEqual(self.conclude(nothing, [{'clue': 'every-block-names-other-episodes', 'answer': 'yes'}], [1],
+                                       whose='indexer', step='search')[0], 0)
+        self.assertEqual(self.log()['status'], 'probable')
+
+        rock_lee = repeated(self, ROCK_LEE, '2026-12-04T060000Z-drill-down')
+        self.assertEqual(case_cmd(self.cases, 'repeat', self.id, rock_lee),
+                         (0, f"{self.id}: occurrence 4 added (repeat); the recipes of causes 1 and 2 both pass on it: "
+                             'open again\n'))
+        log = self.log()
+        self.assertEqual(([c['occurrences'] for c in log['conclusions']], log['status']), ([[3], [2], [1]], 'open'))
+
 
 class EntrySignsTest(unittest.TestCase):
     def test_a_sign_quoted_from_another_checks_folder_names_that_check_not_the_occurrences(self):
