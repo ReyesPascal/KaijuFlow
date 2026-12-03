@@ -213,11 +213,15 @@ const scenarios = [
       offerMario(w, [{ kind: 'healthy' }]);
       const saved = w.configData.play;
       w.configData.play = { ...saved, whenToResolve: 'on-tile-selection' }; // the Player only asks the list
+      const { clearSearchCache } = await w.load('addon/index');
+      clearSearchCache(); // the Player's list searches: an earlier scenario's is cached
       w.indexer.slow(4_000);
+      const asked = Date.now();
       try {
         await w.list('movie', MARIO.imdbId); // the Player's list: 4 s, its indexer slow
       } finally { w.indexer.slow(0); w.configData.play = saved; }
-      (await w.load('addon/index')).clearSearchCache();
+      assert.ok(Date.now() - asked >= 3_500, `the Player's list took its 4 s, not ${Date.now() - asked} ms`);
+      clearSearchCache();
       const r = await w.tryIt();
       assert.equal(r.json.ok, true, JSON.stringify(r.json));
       assert.ok(r.json.seconds < 2, 'Try it\'s own time: ' + JSON.stringify(r.json));
