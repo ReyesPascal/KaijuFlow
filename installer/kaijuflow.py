@@ -4,7 +4,9 @@ each Version's Release and run by the Release page's line with sudo.
     sudo python3 kaijuflow.py install v0.1.0
 
 Commands: install (#566); remove, the Release page's second line (#570); run, the helper's loop, as its system service
-starts it (#567, #569). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
+starts it (#567, #569). Laptop holds what the tests replace with stand-ins: who runs it, the programs it runs, the
+downloads, the ports and network cards, the clocks, the sleep lock, the laptop's own places and the change of owner.
+Files are written directly, in the user's folders never through a link (folder_fd, swap_in).
 """
 import errno
 import fcntl
@@ -54,7 +56,7 @@ class Unreachable(Exception):
 
 
 class Laptop:
-    """Everything the program asks of the laptop it runs on."""
+    """What the program asks of the laptop it runs on, which the tests answer by hand (files are written directly)."""
 
     proc = '/proc'
     root = '/'  # where the laptop's own folders (/usr, /etc) are
