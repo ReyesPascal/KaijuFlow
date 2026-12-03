@@ -1,4 +1,5 @@
-"""Tests for KaijuFlow's image (#557): what its build gets to see, and the Node it is built and checked on.
+"""Tests for KaijuFlow's image (#557): what its build gets to see, the Node it is built and checked on, and the compose files
+that run it beside AltMount.
 
 The build context is the repository's tracked files (`git archive HEAD`, as brainrun.build_image and a checkout build it) plus
 the leftovers a local build would also see, filtered by `.dockerignore` the way Docker filters it (moby's patternmatcher).
@@ -117,6 +118,40 @@ class NodeTest(unittest.TestCase):
             ci = f.read()
         self.assertIn('run: npm run check', ci)
         self.assertEqual(re.findall(r'node-version:\s*[\'"]?([^\'"\s]+)', ci), [NODE])
+
+
+DEV_COMPOSE = os.path.join(brainrun.REPO, 'docker-compose.yml')
+TEST_COMPOSE = os.path.join(brainrun.REPO, 'tools', 'brain', 'compose.test.yaml')
+# AltMount named by tag and fingerprint: a Version's compose file copies an exact AltMount (spec #554, ADR 0017).
+PINNED_ALTMOUNT = re.compile(r'^ghcr\.io/kipsilabs/altmount:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$')
+
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def top(text, key):
+    return re.findall(rf'^{key}:\s*(\S+)\s*$', text, re.M)
+
+
+def images(text):
+    return re.findall(r'^\s+image:\s*(\S+)\s*$', text, re.M)
+
+
+class ComposeTest(unittest.TestCase):
+    def test_the_development_copy_is_never_taken_for_the_everyday_kaijuflow(self):
+        dev = read(DEV_COMPOSE)
+        self.assertEqual(top(dev, 'name'), ['kaijuflow-dev'])  # the everyday KaijuFlow is project kaijuflow (ADR 0016)
+        self.assertIn('kaijuflow:dev', images(dev))
+        self.assertEqual(top(read(TEST_COMPOSE), 'name'), ['kaijuflow-test'])
+
+    def test_both_compose_files_run_the_same_altmount_by_tag_and_fingerprint(self):
+        dev = [i for i in images(read(DEV_COMPOSE)) if 'altmount' in i]
+        test = [i for i in images(read(TEST_COMPOSE)) if 'altmount' in i]
+        self.assertEqual(len(dev), 1, dev)
+        self.assertRegex(dev[0], PINNED_ALTMOUNT)
+        self.assertEqual(test, dev)
 
 
 if __name__ == '__main__':
