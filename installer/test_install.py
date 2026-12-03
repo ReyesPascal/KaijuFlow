@@ -432,5 +432,17 @@ class ChecksThatChangeNothing(Install):
         self.assertFalse(os.path.exists(os.path.join(self.home, 'kaijuflow', 'config', 'helper.json')))
 
 
+class TheEnd(Install):
+    def test_the_closing_words_name_the_address_on_this_laptop_the_port_and_the_removal_line(self):
+        self.laptop.listening = {1337}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        end = out[out.index('KaijuFlow is running.'):]
+        self.assertIn('On this laptop: http://localhost:1338', end)
+        self.assertIn('Port: 1338', end)
+        self.assertIn(f"Settings: {os.path.join(self.home, 'kaijuflow')}", end)
+        self.assertIn('To remove KaijuFlow, copy the second line on its Release page', end)
+
+
 if __name__ == '__main__':
     unittest.main()

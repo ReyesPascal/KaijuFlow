@@ -109,7 +109,11 @@ def install(laptop, tag):
     start(laptop, folder, port)
     add_icon(laptop, owner, port)
     notes = [docker_at_boot(laptop), desktop_sleep(laptop, owner, folder)]
-    print('\nKaijuFlow is running.')
+    print(f'\nKaijuFlow is running.\n'
+          f'  On this laptop: http://localhost:{port} (or the KaijuFlow icon among your apps), where first-time setup starts\n'
+          f'  Port: {port}\n'
+          f'  Settings: {folder}\n'
+          'To remove KaijuFlow, copy the second line on its Release page: it keeps this folder and your settings.')
     for note in filter(None, notes):
         print(f'\n{note}')
 
@@ -311,6 +315,7 @@ def main(argv=None, laptop=None):
     try:
         install(laptop, argv[1])
     except Stop as stop:
+        sys.stdout.flush()
         print(f'\n{stop}', file=sys.stderr)
         return 1
     return 0
