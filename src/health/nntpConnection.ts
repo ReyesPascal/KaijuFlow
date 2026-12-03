@@ -229,6 +229,14 @@ export function noLoginAnswer(line: string): 'reads' | 'needs-login' | 'refused'
  */
 export async function connectToUsenet(provider: NntpProvider, stop?: AbortSignal, { proveRead = false } = {}): Promise<NntpSocket> {
   const release = await limiter.acquire(stop);
+  return openInSlot(provider, release, stop, proveRead);
+}
+
+/** Each open connection's slot under the cap: its release, and the 'close' listener that calls it. */
+const slots = new WeakMap<NntpSocket, { release: () => void; onClose: () => void }>();
+
+/** Open a connection in a slot already held: the slot is freed when it closes, or now when it can't be opened. */
+async function openInSlot(provider: NntpProvider, release: () => void, stop: AbortSignal | undefined, proveRead: boolean): Promise<NntpSocket> {
   let socket: NntpSocket;
   try {
     socket = await openAuthenticatedSocket(provider, stop, proveRead);
@@ -236,9 +244,31 @@ export async function connectToUsenet(provider: NntpProvider, stop?: AbortSignal
     release();
     throw err;
   }
-  if (socket.destroyed) release();
-  else socket.once('close', release);
+  if (socket.destroyed) {
+    release();
+    return socket;
+  }
+  const onClose = () => { slots.delete(socket); release(); };
+  slots.set(socket, { release, onClose });
+  socket.once('close', onClose);
   return socket;
+}
+
+/**
+ * Close `socket` and open a new connection to `provider` in its slot (#463): the slot is never given up, so no one
+ * waiting for one takes it, and the caller never waits for a slot. A socket that already closed has no slot left: the
+ * new connection then waits for one, as connectToUsenet's does.
+ */
+export async function reconnectToUsenet(provider: NntpProvider, socket: NntpSocket, stop?: AbortSignal): Promise<NntpSocket> {
+  const slot = slots.get(socket);
+  if (slot) {
+    slots.delete(socket);
+    socket.removeListener('close', slot.onClose);
+  }
+  socket.destroy();
+  if (!slot) return connectToUsenet(provider, stop);
+  if (stop?.aborted) { slot.release(); throw new Error('Connection stopped'); }
+  return openInSlot(provider, slot.release, stop, false);
 }
 
 /**
@@ -421,6 +451,18 @@ export class NntpConnectionPool {
     // Stopped while connecting: nobody is waiting for this one.
     if (this.stopped) { socket.destroy(); throw new Error('Connection pool stopped'); }
     return this.handOut(socket);
+  }
+
+  /**
+   * Close `socket`, one this pool handed out, and hand out a new connection to `provider` in its slot under the cap
+   * (reconnectToUsenet, #463): its caller asks again on another connection without waiting behind anyone for a slot.
+   */
+  async replace(provider: NntpProvider, socket: NntpSocket): Promise<NntpSocket> {
+    this.inUse.delete(socket);
+    if (this.stopped) { socket.destroy(); throw new Error('Connection pool stopped'); }
+    const fresh = await reconnectToUsenet(provider, socket, this.stopController.signal);
+    if (this.stopped) { fresh.destroy(); throw new Error('Connection pool stopped'); }
+    return this.handOut(fresh);
   }
 
   /** A socket its caller destroys without giving it back stays listed until the pool ends: destroying it twice is harmless. */
