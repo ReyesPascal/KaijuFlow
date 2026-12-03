@@ -1,0 +1,105 @@
+"""Tests for KaijuFlow's image (#557): what its build gets to see, and the Node it is built and checked on.
+
+The build context is the repository's tracked files (`git archive HEAD`, as brainrun.build_image and a checkout build it) plus
+the leftovers a local build would also see, filtered by `.dockerignore` the way Docker filters it (moby's patternmatcher).
+    python3 -I -m unittest discover -s tools/brain -p 'test_image.py'
+"""
+import os
+import re
+import subprocess
+import unittest
+
+import brainrun
+
+# The allow-list (spec #554, "The image"): the source, the settings app, the package files, the start-up script. These are the
+# build inputs the Dockerfile copies (test_preflight.py holds BUILD_INPUTS in line with the Dockerfile's COPY lines).
+ALLOW_LIST = tuple(i for i in brainrun.BUILD_INPUTS if i not in ('Dockerfile', '.dockerignore', '.gitattributes'))
+# Made-up leftovers of a local build or a local copy, never tracked, that a `docker build .` would also see.
+LEFTOVERS = ('node_modules/express/index.js', 'ui/node_modules/react/index.js', 'dist/server.js', 'ui/dist/index.html',
+             '.env', 'config/config.json', 'src/server.log', 'notes.md')
+
+
+def _pattern_regex(pattern):
+    """One .dockerignore pattern as Docker reads it: `**` any number of folders, `*` and `?` within one name."""
+    out, i = '^', 0
+    while i < len(pattern):
+        c = pattern[i]
+        if pattern.startswith('**/', i):
+            out, i = out + '(.*/)?', i + 3
+        elif pattern.startswith('**', i):
+            out, i = out + '.*', i + 2
+        elif c == '*':
+            out, i = out + '[^/]*', i + 1
+        elif c == '?':
+            out, i = out + '[^/]', i + 1
+        else:
+            out, i = out + re.escape(c), i + 1
+    return re.compile(out + '$')
+
+
+def read_dockerignore(text):
+    """[(exclusion, regex)] in the file's order, cleaned as Docker cleans them (a leading `/` and a trailing `/` dropped)."""
+    patterns = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        exclusion = line.startswith('!')
+        line = os.path.normpath(line.lstrip('!').strip()).lstrip('/')
+        patterns.append((exclusion, _pattern_regex(line)))
+    return patterns
+
+
+def let_in(path, patterns):
+    """Whether Docker sends `path` to the build: the last pattern matching it, or one of its folders, decides."""
+    ignored = False
+    folders = path.split('/')[:-1]
+    for exclusion, regex in patterns:
+        if exclusion != ignored:  # moby: an exclusion only matters once ignored, a pattern only while not
+            continue
+        if regex.match(path) or any(regex.match('/'.join(folders[:n])) for n in range(1, len(folders) + 1)):
+            ignored = not exclusion
+    return not ignored
+
+
+def tracked_files():
+    out = subprocess.run(['git', '-C', brainrun.REPO, 'ls-files', '-z'], capture_output=True, text=True, check=True).stdout
+    return [p for p in out.split('\0') if p]
+
+
+def in_allow_list(path):
+    return any(path == a or path.startswith(a + '/') for a in ALLOW_LIST)
+
+
+class BuildContextTest(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(brainrun.REPO, '.dockerignore')) as f:
+            self.patterns = read_dockerignore(f.read())
+
+    def test_the_build_sees_only_the_allow_list(self):
+        files = tracked_files()
+        self.assertIn('README.md', files)  # the repository was read
+        sent = [p for p in files + list(LEFTOVERS) if let_in(p, self.patterns)]
+        outside = sorted(p for p in sent if not in_allow_list(p))
+        self.assertEqual(outside, [], 'the image ignore list lets these in, but they are not on the allow-list')
+
+    def test_a_local_builds_leftovers_inside_the_allowed_folders_stay_out(self):
+        for path in ('ui/node_modules/react/index.js', 'ui/dist/index.html', 'src/server.log'):
+            self.assertFalse(let_in(path, self.patterns), path)
+
+    def test_everything_on_the_allow_list_reaches_the_build(self):
+        files = tracked_files()
+        for allowed in ALLOW_LIST:
+            mine = [p for p in files if p == allowed or p.startswith(allowed + '/')]
+            self.assertTrue(mine, allowed)
+            self.assertEqual([p for p in mine if not let_in(p, self.patterns)], [], allowed)
+
+    def test_the_ignore_list_is_read_as_docker_reads_it(self):
+        patterns = read_dockerignore('*\n!src/\nsrc/**/*.log\n**/node_modules\n!/scripts/run.sh\n')
+        cases = {'README.md': False, 'docs/a.md': False, 'src/a.ts': True, 'src/deep/b.ts': True, 'src/x.log': False,
+                 'src/deep/x.log': False, 'src/node_modules/m.js': False, 'scripts/run.sh': True, 'scripts/other.sh': False}
+        self.assertEqual({p: let_in(p, patterns) for p in cases}, cases)
+
+
+if __name__ == '__main__':
+    unittest.main()
