@@ -31,10 +31,10 @@ services:
     networks: [net]
     logging: *logging
 
-  # KaijuFlow's own AltMount (8087)
+  # KaijuFlow's own AltMount (8087), by tag and fingerprint: the same AltMount as docker-compose.yml (#557)
   altmount-kf:
     <<: *host
-    image: ghcr.io/kipsilabs/altmount:v0.4.0
+    image: ghcr.io/kipsilabs/altmount:v0.4.0@sha256:2cf1660dcd19a453608a5111edb9dcbe3f7071c4f2d8b018bc3c685f9e89bcf3
     container_name: altmount-kf-test
     environment:
       PUID: "1000"

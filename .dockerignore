@@ -1,23 +1,17 @@
-node_modules/
-ui/node_modules/
-dist/
-ui/dist/
-.git/
-.claude/
-.vscode/
-.idea/
-.env
-.env.local
-*.log
-npm-debug.log*
-.DS_Store
-Thumbs.db
-copilot_handoff.md
-health_check_bugs.md
-scripts/docker-build.sh
-scripts/docker-clean.sh
-release.sh
-Documents/
-config/
-stats.json
-version-cache.json
+# An allow-list (#557): the image is built from the source, the settings app, the package files and the start-up script,
+# and nothing else. A new file stays out of the image until it is named here (and in the Dockerfile's COPY lines).
+# tools/brain/test_image.py holds this list in line with brainrun.BUILD_INPUTS.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!ui/
+!scripts/docker-entrypoint.sh
+
+# A local build's leftovers inside the allowed folders
+**/node_modules
+**/dist
+**/*.log
+**/.env
+**/.env.*
