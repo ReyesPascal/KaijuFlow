@@ -38,7 +38,7 @@ import { readRar5VolumeNumber } from './rar5Parser.js';
 export type UnscrambleReason =
   | 'not-scrambled'     // no Scrambled RAR set in the NZB, from names alone (no reads made; a 7z set too, #193)
   | 'no-provider'       // no enabled health-check provider
-  | 'missing-article'   // a part's first article is on no provider: each answered 430 or sent no data, asked twice (#403)
+  | 'missing-article'   // a part's first article is on no provider: each answered 430 or sent no data, asked twice, then once more after a pause on another connection (#403, #463)
   | 'read-error'        // a first article couldn't be read (a connection error, or an answer other than 430)
   | 'not-rar5'          // a part isn't RAR5 (RAR4, a 7z set under a hash name, encrypted headers)
   | 'duplicate-volume'  // two parts claim the same volume number
@@ -97,6 +97,14 @@ interface ScrambledSet<P extends NamedFirst = Part> {
 
 /** Most time one Unscramble may read, from the start of its turn (#119); the prepare budget still caps it. */
 export const UNSCRAMBLE_TIME_LIMIT_MS = 15000;
+
+/**
+ * How long Unscramble waits, after a provider answered a first article 430 (or no data) twice, before it asks once more
+ * on another connection (#463). A news server's 430 can last a moment (An Officer and a Spy: 430 twice back to back,
+ * then every read intact 45 minutes later). The new connection is opened during the pause, so a really missing article
+ * costs the pause, or the connection's opening when that takes longer, and one more ask.
+ */
+export const MISSING_ASK_AGAIN_PAUSE_MS = 1000;
 
 type ReadFailure = 'missing-article' | 'read-error' | 'not-rar5';
 
@@ -326,14 +334,14 @@ function applyRenames(nzb: string, renames: Map<Part, string>): string {
 }
 
 /**
- * BODY of one article on `socket`, asked again once when the server says it is missing (430) or sends it with no data
- * (AltMount's "First segment has no data": no volume header to read): a news server's backends can disagree for a
- * moment (#403; AltMount asks a 430 twice too). Its bytes, or why it is missing. Any other failure throws (an
- * ArticleAnswerError when the server answered).
+ * BODY of one article on `socket`, asked up to `times` times while the server says it is missing (430) or sends it with
+ * no data (AltMount's "First segment has no data": no volume header to read): a news server's backends can disagree for
+ * a moment (#403; AltMount asks a 430 twice too). Its bytes, or why it is missing (the last answer). Any other failure
+ * throws (an ArticleAnswerError when the server answered).
  */
-async function askTwice(socket: net.Socket | tls.TLSSocket, messageId: string): Promise<{ data: Buffer } | { missing: string }> {
+async function ask(socket: net.Socket | tls.TLSSocket, messageId: string, times: number): Promise<{ data: Buffer } | { missing: string }> {
   let why = '';
-  for (let ask = 0; ask < 2; ask++) {
+  for (let asked = 0; asked < times; asked++) {
     try {
       const data = await downloadSegment(socket, messageId);
       if (data.length > 0) return { data };
@@ -378,6 +386,8 @@ interface Held {
 class FirstArticleReader {
   private pool = new NntpConnectionPool();
   private inFlight = new Set<net.Socket | tls.TLSSocket>();
+  /** Ends of the pauses under way (#463), cut short by `stop()`. */
+  private pauses = new Set<() => void>();
   private stopped = false;
 
   constructor(private providers: UsenetProvider[], private connections: number) {}
@@ -421,9 +431,10 @@ class FirstArticleReader {
 
   /**
    * One first article's RAR5 volume number (a volume read in the last 10 minutes is not read again), each provider
-   * asked in turn. Missing only when every provider said so, a 430 or no data, asked twice (#403). A provider whose
-   * read failed (a connection error, or an answer other than 430) makes it a read-error, since that provider may still
-   * hold it. Read on the reader's `held` connection to each provider.
+   * asked in turn. Missing only when every provider said so, a 430 or no data, asked twice back to back (#403) and then
+   * once more after a pause on another connection (#463: a 430 can last a moment). A provider whose read failed (a
+   * connection error, or an answer other than 430) makes it a read-error, since that provider may still hold it. Read
+   * on the reader's `held` connection to each provider.
    */
   private async readVolume(messageId: string, held: Held): Promise<number | ReadFailed> {
     const known = recallVolume(messageId);
@@ -437,8 +448,15 @@ class FirstArticleReader {
         socket = await this.connectionTo(provider, held);
         if (this.stopped) { this.giveBack(held); return { failure: 'read-error', why: 'stopped' }; }
         this.inFlight.add(socket);
-        const got = await askTwice(socket, messageId);
+        let got = await ask(socket, messageId, 2);
         this.inFlight.delete(socket);
+        if ('missing' in got) {
+          socket = await this.anotherConnection(provider, held);
+          if (this.stopped) { this.giveBack(held); return { failure: 'read-error', why: 'stopped' }; }
+          this.inFlight.add(socket);
+          got = await ask(socket, messageId, 1);
+          this.inFlight.delete(socket);
+        }
         if ('missing' in got) { missing = `${provider.name}: ${got.missing}`; continue; }
         const volume = readRar5VolumeNumber(got.data);
         if (volume === null) return { failure: 'not-rar5', why: 'not a RAR5 volume' };
@@ -472,6 +490,28 @@ class FirstArticleReader {
     return fresh;
   }
 
+  /**
+   * A connection to `provider` other than the held one, after the pause (#463): the held one is closed, so the pool
+   * cannot hand it back, and the next one (another of the pool's, or a new one) is taken during the pause. The reader
+   * holds none while it waits for one.
+   */
+  private async anotherConnection(provider: UsenetProvider, held: Held): Promise<net.Socket | tls.TLSSocket> {
+    this.close(held);
+    if (this.stopped) throw new Error('stopped');
+    const [socket] = await Promise.all([this.connectionTo(provider, held), this.pause(MISSING_ASK_AGAIN_PAUSE_MS)]);
+    return socket;
+  }
+
+  /** Wait `ms`, or until the reader is stopped. */
+  private pause(ms: number): Promise<void> {
+    if (this.stopped) return Promise.resolve();
+    return new Promise(resolve => {
+      const end = () => { clearTimeout(timer); this.pauses.delete(end); resolve(); };
+      const timer = setTimeout(end, ms);
+      this.pauses.add(end);
+    });
+  }
+
   /** Give the held connection back to the pool, or close it when the reader was stopped. */
   private giveBack(held: Held): void {
     const { provider, socket } = held;
@@ -493,6 +533,7 @@ class FirstArticleReader {
     this.stopped = true;
     for (const s of this.inFlight) s.destroy();
     this.inFlight.clear();
+    for (const end of [...this.pauses]) end();
     this.pool.destroyAll();
   }
 }
