@@ -75,6 +75,17 @@ class Drawing(unittest.TestCase):
         for fetch in ('<img', '<link', '@import', 'url(http', 'src=', '<use'):
             self.assertNotIn(fetch, page)
 
+    def test_the_line_runs_icon_centre_to_icon_centre_gold_where_done(self):
+        css = ' '.join(bqp.CSS.split())
+        seat = int(re.search(r'\.seat\{[^}]*height:(\d+)px', css).group(1))
+        line = re.search(r'\.trail>li::before\{([^}]*)\}', css).group(1)
+        self.assertIn(f'top:{seat // 2}px', line)  # from this icon's centre
+        self.assertIn(f'bottom:-{seat // 2}px', line)  # to the next one's
+        self.assertIn('.trail>li:last-child::before{display:none}', css)
+        gold = re.search(r'([^{}]*)\{background:var\(--gold-mid\)\}', css.split('.trail>li::before')[1]).group(1)
+        self.assertIn('.trail>li[data-state=done]::before', gold)
+        self.assertIn('.trail>li.lifted::before', gold)
+
     def test_the_chest_is_the_milestone(self):
         self.assertIn('All paths lead to: The Lantern release', text_of(self.html))
 
