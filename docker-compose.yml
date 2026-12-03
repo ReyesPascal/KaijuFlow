@@ -43,7 +43,7 @@ services:
         JWT_SECRET="$$(cat "$$f")"; export JWT_SECRET; exec /init
     environment:
       PORT: "8080"
-      # AltMount's files belong to the folder's user: an installed folder's .env sets them (#566), 1000 without one
+      # AltMount's files belong to the folder's user: an installed folder's .env sets them, 1000 without one
       PUID: "${KAIJUFLOW_UID:-1000}"
       PGID: "${KAIJUFLOW_GID:-1000}"
       # AltMount v0.4.0 crashes on start without it (an insecure CORS setup); its value does not matter here.
