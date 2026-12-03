@@ -1,0 +1,5704 @@
+{
+ "data": {
+  "repository": {
+   "build": {
+    "number": 183,
+    "title": "Spec: KaijuFlow + AltMount, fast and lean (2026-11-20)",
+    "body": "The map from 2026-11-20 on; replaces spec #159 (closed). Decided with the owner in a grilling session on 2026-11-20; every decision below was put to the owner with a recommendation and accepted (\"yes to all\"). Tickets: this issue's sub-issues #184 to #195, in order, with native blocked-by links (`python3 -I tools/brain/frontier.py`).\n\n**Owner's words:** \"I just want altmount to be the fast backend and want KF to do the healthcheck, even if its RARS, find a way to make them work together as fast as possible forget speed testing against the rest\"; then \"i want it to be as fast and lean as possib",
+    "state": "OPEN",
+    "url": "https://github.com/ReyesPascal/KaijuFlow/issues/183",
+    "closedAt": null,
+    "labels": {
+     "nodes": [
+      {
+       "name": "spec"
+      }
+     ]
+    },
+    "assignees": {
+     "nodes": []
+    },
+    "blockedBy": {
+     "nodes": []
+    },
+    "subIssues": {
+     "nodes": [
+      {
+       "number": 184,
+       "title": "Health check: pass only what AltMount streams (ADR 0009)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/184",
+       "closedAt": "2026-11-20T18:02:25Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 185,
+       "title": "Brain tools: record and run KaijuFlow alone",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/185",
+       "closedAt": "2026-11-20T21:42:21Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 186,
+       "title": "Brain tools: judge a run against KaijuFlow's previous run",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/186",
+       "closedAt": "2026-11-20T21:42:22Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 185,
+          "title": "Brain tools: record and run KaijuFlow alone",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 187,
+       "title": "Brain tools: delete the comparison machinery",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/187",
+       "closedAt": "2026-11-20T21:42:24Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 186,
+          "title": "Brain tools: judge a run against KaijuFlow's previous run",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 188,
+       "title": "Remove the NzbDAV Backend",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/188",
+       "closedAt": "2026-11-20T21:42:25Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 184,
+          "title": "Health check: pass only what AltMount streams (ADR 0009)",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 200,
+       "title": "Rename the NzbDAV leftovers to \"play\"; delete the streaming-mode choice",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/200",
+       "closedAt": "2026-11-20T22:09:32Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 188,
+          "title": "Remove the NzbDAV Backend",
+          "state": "CLOSED"
+         },
+         {
+          "number": 187,
+          "title": "Brain tools: delete the comparison machinery",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 189,
+       "title": "Measure: the baseline of KaijuFlow with AltMount",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/189",
+       "closedAt": "2026-11-20T23:35:26Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-human"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 200,
+          "title": "Rename the NzbDAV leftovers to \"play\"; delete the streaming-mode choice",
+          "state": "CLOSED"
+         },
+         {
+          "number": 188,
+          "title": "Remove the NzbDAV Backend",
+          "state": "CLOSED"
+         },
+         {
+          "number": 187,
+          "title": "Brain tools: delete the comparison machinery",
+          "state": "CLOSED"
+         },
+         {
+          "number": 186,
+          "title": "Brain tools: judge a run against KaijuFlow's previous run",
+          "state": "CLOSED"
+         },
+         {
+          "number": 185,
+          "title": "Brain tools: record and run KaijuFlow alone",
+          "state": "CLOSED"
+         },
+         {
+          "number": 184,
+          "title": "Health check: pass only what AltMount streams (ADR 0009)",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 205,
+       "title": "Brain tools: a 5 s Browse pause between list and play; re-run the baseline with it",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/205",
+       "closedAt": "2026-11-21T00:49:50Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 217,
+       "title": "Preflight refuses a busy machine, a stale address or sinkholed DNS",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/217",
+       "closedAt": "2026-11-21T03:02:14Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 193,
+       "title": "Unscramble skips a set with no RAR names",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/193",
+       "closedAt": "2026-11-23T19:31:55Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 190,
+          "title": "Play-time check: list at once, check what is played",
+          "state": "CLOSED"
+         },
+         {
+          "number": 205,
+          "title": "Brain tools: a 5 s Browse pause between list and play; re-run the baseline with it",
+          "state": "CLOSED"
+         },
+         {
+          "number": 189,
+          "title": "Measure: the baseline of KaijuFlow with AltMount",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 190,
+       "title": "Play-time check: list at once, check what is played",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/190",
+       "closedAt": "2026-11-21T03:09:27Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 189,
+          "title": "Measure: the baseline of KaijuFlow with AltMount",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 211,
+       "title": "Health check reads segments in number order",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/211",
+       "closedAt": "2026-11-23T19:31:56Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 190,
+          "title": "Play-time check: list at once, check what is played",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 203,
+       "title": "Health check: sample the wanted episode's file in a season pack",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/203",
+       "closedAt": "2026-11-23T19:31:58Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 190,
+          "title": "Play-time check: list at once, check what is played",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 191,
+       "title": "Delete the list-time Smart and Fixed checks",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/191",
+       "closedAt": "2026-11-23T19:31:59Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 190,
+          "title": "Play-time check: list at once, check what is played",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 192,
+       "title": "Prepare only the Source being played",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/192",
+       "closedAt": "2026-11-23T19:32:01Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 190,
+          "title": "Play-time check: list at once, check what is played",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 226,
+       "title": "Delete Auto-queue (split from #206)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/226",
+       "closedAt": "2026-11-23T19:32:04Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 192,
+          "title": "Prepare only the Source being played",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 206,
+       "title": "Head start: check and prepare Best's Source when the list is asked for",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/206",
+       "closedAt": "2026-11-23T19:32:02Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 192,
+          "title": "Prepare only the Source being played",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 218,
+       "title": "Official baseline on Wi-Fi, idle machine",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/218",
+       "closedAt": "2026-11-23T19:08:29Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 217,
+          "title": "Preflight refuses a busy machine, a stale address or sinkholed DNS",
+          "state": "CLOSED"
+         },
+         {
+          "number": 190,
+          "title": "Play-time check: list at once, check what is played",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 219,
+       "title": "Grouped run: the six tuning changes against the baseline",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/219",
+       "closedAt": "2026-11-23T19:32:07Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 226,
+          "title": "Delete Auto-queue (split from #206)",
+          "state": "CLOSED"
+         },
+         {
+          "number": 206,
+          "title": "Head start: check and prepare Best's Source when the list is asked for",
+          "state": "CLOSED"
+         },
+         {
+          "number": 192,
+          "title": "Prepare only the Source being played",
+          "state": "CLOSED"
+         },
+         {
+          "number": 191,
+          "title": "Delete the list-time Smart and Fixed checks",
+          "state": "CLOSED"
+         },
+         {
+          "number": 203,
+          "title": "Health check: sample the wanted episode's file in a season pack",
+          "state": "CLOSED"
+         },
+         {
+          "number": 211,
+          "title": "Health check reads segments in number order",
+          "state": "CLOSED"
+         },
+         {
+          "number": 193,
+          "title": "Unscramble skips a set with no RAR names",
+          "state": "CLOSED"
+         },
+         {
+          "number": 218,
+          "title": "Official baseline on Wi-Fi, idle machine",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 194,
+       "title": "Tune AltMount's settings for KaijuFlow",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/194",
+       "closedAt": "2026-11-24T07:57:28Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-human"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 219,
+          "title": "Grouped run: the six tuning changes against the baseline",
+          "state": "CLOSED"
+         },
+         {
+          "number": 190,
+          "title": "Play-time check: list at once, check what is played",
+          "state": "CLOSED"
+         },
+         {
+          "number": 189,
+          "title": "Measure: the baseline of KaijuFlow with AltMount",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 195,
+       "title": "Speed Check page for KaijuFlow alone",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/195",
+       "closedAt": "2026-11-24T03:26:04Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 194,
+          "title": "Tune AltMount's settings for KaijuFlow",
+          "state": "CLOSED"
+         },
+         {
+          "number": 187,
+          "title": "Brain tools: delete the comparison machinery",
+          "state": "CLOSED"
+         },
+         {
+          "number": 189,
+          "title": "Measure: the baseline of KaijuFlow with AltMount",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 229,
+       "title": "Retro fixes from #218: preflight refuses a recording the last run missed, distinct NZB misses, guard, docs",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/229",
+       "closedAt": "2026-11-23T18:17:18Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 231,
+       "title": "prwatch.py: tell when a PR is ready to merge; guard refuses gh pr checks --json",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/231",
+       "closedAt": "2026-11-23T18:25:29Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 233,
+       "title": "Fresh session at stopping points: hand off with kf-next, no owner typing",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/233",
+       "closedAt": "2026-11-23T18:32:25Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 235,
+       "title": "check: a miss on a release that was never played doesn't make a run unusable",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/235",
+       "closedAt": "2026-11-23T19:08:25Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 255,
+       "title": "A clicked list entry's walk-on follows the Walk's rules",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/255",
+       "closedAt": "2026-11-24T05:09:52Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 250,
+          "title": "Closing grouped run: #239's changes against #219's run",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 265,
+       "title": "Grouped run with new titles: a second recording",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/265",
+       "closedAt": "2026-11-24T06:07:29Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 268,
+       "title": "Spec: real-use checks replace the replayed recording (2026-11-24)",
+       "body": "Part of the map #183. It replaces #183's **Measuring** section (user stories 30 to 34) and ADR 0007, and is recorded in [ADR 0010](docs/adr/0010-testing-plays-as-a-real-viewer-watches.md). Every decision below was decided with the owner in a grilling session on 2026-11-24 (`/mattpocock-skills:grill-with-docs`): each was put to the owner with a recommendation and accepted or changed by the owner. Terms: `GLOSSARY.md` (Real-use check, Quick check, Full check, Fail, Slow play, Check miss, Next-episode play, Nothing to play, Drill-down). Tickets: this issue's sub-issues, in order, with native bloc",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/268",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "spec"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 269,
+       "title": "Draw new titles from the catalog for every check",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/269",
+       "closedAt": "2026-11-24T07:19:05Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 270,
+       "title": "Quick check: 5 new titles, live, one cold press of Best, judged on fails",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/270",
+       "closedAt": "2026-11-24T08:47:07Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 269,
+          "title": "Draw new titles from the catalog for every check",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 279,
+       "title": "Spec: Diagnosis \u2014 find, prove and learn why plays fail, with Kaiju Search (2026-11-24)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/279",
+       "closedAt": "2026-11-24T13:41:11Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "spec"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 271,
+       "title": "Full check: 20 titles, watched with a skip, with a viewer's browsing",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/271",
+       "closedAt": "2026-12-01T00:32:55Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 272,
+          "title": "Drill-down: play one failed title again, live, and prove its cause fixed",
+          "state": "CLOSED"
+         },
+         {
+          "number": 270,
+          "title": "Quick check: 5 new titles, live, one cold press of Best, judged on fails",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 274,
+       "title": "First quick check and first full check",
+       "body": "Spec: #268 (real-use checks, ADR 0010). Stories 16, 17.\n\n## What to do\nThe first live quick check (standing go), then the first full check on the owner's go. File a ticket from the report's ticket text for each fail and each check miss, as a sub-issue of #183. Report the verdicts to the owner: totals, never title by title.\n",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/274",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-human"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 479,
+          "title": "Status board: a browser tab of diagrams that keeps itself up to date, with no AI usage",
+          "state": "OPEN"
+         },
+         {
+          "number": 297,
+          "title": "Kaiju Search: fetch each indexer's caps so it asks by every ID it supports",
+          "state": "CLOSED"
+         },
+         {
+          "number": 295,
+          "title": "Check tool: a visit waits for its press's played line before reading the log (Girlfriends S04E04 race)",
+          "state": "CLOSED"
+         },
+         {
+          "number": 273,
+          "title": "Archive the replayed recording and its process",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 295,
+       "title": "Check tool: a visit waits for its press's played line before reading the log (Girlfriends S04E04 race)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/295",
+       "closedAt": "2026-12-01T00:32:56Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 297,
+       "title": "Kaiju Search: fetch each indexer's caps so it asks by every ID it supports",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/297",
+       "closedAt": "2026-12-01T00:32:58Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 298,
+       "title": "Spec: more than one indexer (Releases, a list that doesn't wait on a slow indexer, one-command indexer setup) and the rules rewritten and audited",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/298",
+       "closedAt": "2026-11-27T20:53:19Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 315,
+       "title": "Check miss: The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/315",
+       "closedAt": "2026-12-01T02:56:39Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 316,
+       "title": "Quick check fail: Soul Mate S01E71",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/316",
+       "closedAt": "2026-12-01T08:42:11Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "bug"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 317,
+       "title": "Check miss: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/317",
+       "closedAt": "2026-12-01T08:42:16Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "bug"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 322,
+       "title": "Allowance: a request that hit an indexer's limit is not counted",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/322",
+       "closedAt": "2026-12-01T08:51:45Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 345,
+       "title": "Fix: KaijuFlow's movie search misses a film posted with no year, no IMDb id and in TV > Anime (5070) (Casebook film-posted-yearless-as-anime)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/345",
+       "closedAt": "2026-12-01T03:59:39Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 346,
+       "title": "Fix: KaijuFlow's name search keeps a yearless season pack of a same-named other show, which does not hold the episode (Casebook yearless-pack-of-another-show)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/346",
+       "closedAt": "2026-12-01T04:29:36Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 359,
+       "title": "Quick check judge: count checked Sources per Source, and accept a maybe film the yearless film rule fits",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/359",
+       "closedAt": "2026-12-01T04:54:40Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 362,
+       "title": "Drill-down marker: a fix whose acceptance counts nothing to play as a pass is marked reopened",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/362",
+       "closedAt": "2026-12-01T05:21:46Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 392,
+       "title": "prwatch.py can say GREEN for the commit before a fresh push",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/392",
+       "closedAt": "2026-12-01T10:43:38Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 404,
+       "title": "Unscramble's step line names the failed first-article read: part, provider, error",
+       "body": "Part of #183\n\n## What to record\n\nWhen Unscramble gives up on a read (`read-error`, and `missing-article`), its `unscramble` step line should say **which part's first article failed and why**: the part name, the provider, and the error. That error is the server's answer line (e.g. `430 \u2026`, `502 \u2026`) or the socket error (`Segment download timeout`, `Connection closed during segment download`, ECONNRESET, a TLS or auth failure at connect), or that the reader was stopped. Today the line gives only `\"result\":\"read-error\"` (`src/archive/unscramble.ts`, `FirstArticleReader.readVolume` drops the error)",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/404",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 409,
+       "title": "Fix: KaijuFlow's absolute-numbering name search keeps a release named only the episode tag when the name searched by has no Latin letter or digit (Casebook native-name-keeps-bare-episode)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/409",
+       "closedAt": "2026-12-02T18:34:41Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 416,
+       "title": "Check report blames the dev switch when the search had not ended at played (found-by lost)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/416",
+       "closedAt": "2026-12-02T18:35:07Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 417,
+       "title": "Search Flow and the brain's right-title check: a name inside a longer name is sure (Call Me by Your Name played for Your Name)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/417",
+       "closedAt": "2026-12-02T18:35:03Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 418,
+       "title": "Brain summary: \"Sure Sources (floor)\" is not a floor on distinct sure Sources (Your Name 196 \u2192 159 was really ~108 \u2192 168)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/418",
+       "closedAt": "2026-12-02T04:57:48Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 421,
+       "title": "Check for rule \"Research has one home\" (and move research into the notes repo)",
+       "body": "Rule: [Research has one home](tools/brain/docs/rules.md#research-has-one-home) (owner, 2026-12-01).\n\n## The move (first)\n\nResearch is in four places today:\n- the KaijuFlow repo's `docs/kaijuflow/research/` (10 files; `DIAGNOSIS_AGENTS.md`, `FAILURE_DIAGNOSIS.md` and `NNTP_HEALTH_CHECKS.md` are also in the notes repo);\n- the notes repo's `research/`, `research_notes/` (two subfolders of design research, with `sources/`) and `diagnosis/research/`.\n\nSteps:\n1. Move all of it into `~/kaijuflow-notes/research/`, keeping each note's folder, brief and `sources/`. Where the same note exists twice, keep",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/421",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 425,
+       "title": "Spec: recipes and Bake-offs: Kaiju Search asks by a trophied recipe, in pinches (2026-12-01)",
+       "body": "Grilled 2026-12-01: `~/kaijuflow-notes/grill-search-recipes.md` (39 answers; the owner's words are quoted there). Decision: ADR 0012 (PR #424). Terms: GLOSSARY **Ingredient**, **Cake**, **Recipe**, **Pinch**, **Wrong flavor**, **Hollywood**, **Trophied**, **Cookbook**, **Bake-off**, **Challenge**, **Cook**, **Showstopper**, **Money Maker** and **Soggy Bottom** (PR #424), with **Kaiju Search**, **Search Flow** and **Search memory**. Research (notes repo): `research_notes/2026-12-01-recipes-sampling.md`, `-offline.md` and `-priorart.md`. Builds on spec #369; the release half waits for #369 to me",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/425",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "spec"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 443,
+       "title": "Rename upstream's fallback to Regeneration",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/443",
+       "closedAt": "2026-12-02T06:48:34Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 444,
+       "title": "The last of upstream's names: delete the old-name readers, and the guard catches a split name",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/444",
+       "closedAt": "2026-12-02T06:16:12Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 451,
+       "title": "Auto-play is fixed: always on, first file; an old config's autoPlay is dropped",
+       "body": "KaijuFlow. Grilled 2026-12-02 in `grill-arch-c23.md` (answer 35). Owner: yes, \"the app just does it natively. There's no configuration\".\n\n## Why\n\nAuto-play (Stremio's binge group: the next episode plays the same kind of Source on its own) has had no settings page since the settings UI redo, but its config is still read: `src/config/accessors.ts:143` and `src/addon/streamBuilder.ts:90`. An old config with `autoPlay.enabled: false`, or another method, still changes every list's `bingeGroup`, and the save route still takes `autoPlay` (`src/config/settingsUpdater.ts:105`).\n\n## What to build\n\n- Aut",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/451",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 452,
+       "title": "Rename in code, tools and docs: Pulse Hunt, Hunt, Health check, Showing and the cooking words",
+       "body": "Grilled 2026-12-02 in `grill-arch-c23.md` (answers 22\u201346). The glossary already holds the new words (branch `grill-arch-c23`); this ticket brings the code, the brain tools, the docs and the button in line.\n\n## The words\n\n| Old | New |\n|---|---|\n| Play entry, \"KaijuFlow \u25b6 Play\" | **Pulse Hunt**: the entry's name \"Pulse Hunt\", its description \"KaijuFlow plays the first Source with a pulse\" |\n| Walk (`walk.ts`) | **Hunt** |\n| Play-time check (`playTimeCheck.ts`) | **Health check** |\n| Play (the noun only; the verb \"plays\" stays) | **Showing** |\n| Play context (`playContext.ts`) | **Showing contex",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/452",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         },
+         {
+          "number": 369,
+          "title": "Spec: title lookup asks every source at once; better anime and foreign search; Search memory (2026-12-01)",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 457,
+       "title": "Health record: measure which signals predict a Source that passes its Health check",
+       "body": "Brain tools. Grilled 2026-12-02 in `grill-arch-c23.md`, \"Grilling Q39\" (answers Q39.14\u2013Q39.18, Q39.21, Q39.22). Facts: `~/kaijuflow-notes/research/q39-health-signals.md`.\n\n## Why\n\nThe goal (owner): the Sources Pulse Hunt health-checks first are \"the most likely to be playable and also quick\". The check folders cannot yet say which signals predict that: 1,102 Health-check verdicts over 59 titles, about 40 % fail, 400 of 441 fails are archives KaijuFlow cannot play (header unreadable, encrypted, no video, RAR4), and age, the one promising signal, rests on 20 titles, two of them over half. So mea",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/457",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         },
+         {
+          "number": 426,
+          "title": "Checks keep every search answer and log every request (spec #425)",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 458,
+       "title": "A failed click plays Pulse Hunt's ready Source in its band; the Head start stops when a clicked video arrives",
+       "body": "KaijuFlow. Grilled 2026-12-02 in `grill-arch-c23.md`, \"Grilling Q39\" (answers Q39.10\u2013Q39.13, Q39.19). Buildable without data.\n\n## Today (from the code)\n\n- A click on a list entry does not stop the Head start: only another title's list request does (`playEntry.ts` `listAsked`). Its hunt ends at its first healthy, prepared Source, when the list runs out, after 30 grabs, or on another title's list.\n- A clicked entry that fails hunts on down the list from it in list order (#255), ignoring a Source Pulse Hunt already has ready; when that runs out, the Player shows the failure video.\n\n## What to bui",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/458",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         },
+         {
+          "number": 369,
+          "title": "Spec: title lookup asks every source at once; better anime and foreign search; Search memory (2026-12-01)",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 467,
+       "title": "Evidence keeps the wrong NZB when two Sources share a release name, so live Clues ask about the Source that played",
+       "body": "Part of #183\n\n## The fact a Clue needs\n\nWhen two Sources of one play share a release name, the evidence folder keeps the NZB of the failed one, or both, each tied to its own step lines. Today `evidence._source_nzb` takes the first kept NZB whose search title equals the release name. `Saved.nzb(release)` then hands that NZB to every Clue.\n\n## Seen\n\nCase log `check-miss-first-byte-1ee1e2ab`, check `2026-12-02T135955Z-full-check`, An Officer and a Spy:\n- Two NZBs named `An.Officer.and.a.Spy.2019.2160p.WEB-DL.x265-ROCCaT`. 46aed1c5\u2026 is a Scrambled set of 168 parts, and Unscramble gave up on it wit",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/467",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 468,
+       "title": "Keep AltMount's pool reads with their times in a play's evidence, not only the peak",
+       "body": "Part of #183\n\n## The fact a Clue needs\n\nAltMount's pool use over time during a play: each 1 s read of `/api/system/pool/metrics` (`used_connections` per provider, summed) with the time it was taken. Keep them in the play's evidence folder, for example as `pool.jsonl` beside `steps.jsonl`. `peaks.Poller` reads this every second already, but keeps only the largest value (`peak`), not when it happened.\n\n## Seen\n\nCase log `regeneration-first-byte-b1ab7eb0`, check `2026-12-02T135955Z-full-check`, The Closer S04E04:\n- AltMount took 17.3 s to import a 55-file NTb RAR set. The 15 s budget ran out, and",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/468",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 461,
+       "title": "Health check passes a release with no file for the episode: a single file AltMount reads as other episodes, or only extras",
+       "body": "Full check `2026-12-02T135955Z-full-check` (commit 0f07716, 2026-12-02T13:59:55.862Z): the health check passed **Star Wars Clone Wars (2003) S01 1080p WEBRip 10bit EAC3 2 0 x265-iVy** for Star Wars: Clone Wars S01E04 (`tt0361243:1:4`), and AltMount then refused it: AltMount returned no ready file for this Source. The play still came, after a Regeneration.\n\nA check miss counts even when a Regeneration saved the play (tools/brain/docs/rules.md, \"What is reported but is not a fail\"). The fix is proven by a drill-down on this title.\n\nFrom #369's full check on 0f07716; folder `~/kaijuflow-notes/bra",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/461",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "bug"
+         },
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 463,
+       "title": "Unscramble drops a good Source on a brief 430: its second ask is back to back on the same connection (An Officer and a Spy)",
+       "body": "Full check `2026-12-02T135955Z-full-check` (commit 0f07716, 2026-12-02T13:59:55.862Z): the health check passed **An.Officer.and.a.Spy.2019.2160p.WEB-DL.x265-ROCCaT** for An Officer and a Spy (`tt2398149`), and AltMount then refused it: Unscramble found a part's first article missing (missing-article): not uploaded. The play still came, after a Regeneration.\n\nA check miss counts even when a Regeneration saved the play (tools/brain/docs/rules.md, \"What is reported but is not a fail\"). The fix is proven by a drill-down on this title.\n\nFrom #369's full check on 0f07716; folder `~/kaijuflow-notes/b",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/463",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "bug"
+         },
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 462,
+       "title": "Check miss: The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/462",
+       "closedAt": "2026-12-02T16:32:52Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "bug"
+         },
+         {
+          "name": "wontfix"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 469,
+       "title": "Drill-down marker: an empty list (no Source listed) marks a fix reopened",
+       "body": "Part of #183. Follows #362, which left this case out (\"Not covered: a Drill-down whose search listed no Source\").\n\n## What is wrong\nA Drill-down whose list held no Source (every search found nothing, or the filters kept none: nothing to play with no Source checked) counts as a new failure, so `drill.py` `mark` writes **reopened** on the suspected entry, even when that empty list is exactly what its fix is meant to bring. #362's `accepts: nothing to play` covers only \"every Source failed its check\".\n\nSeen: Drill-down `brain-runs/2026-12-02T135445Z-drill-down` (Weekly Idol S01E118, after #409/#4",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/469",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "bug"
+         },
+         {
+          "name": "needs-triage"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 475,
+       "title": "Search Flow: a first season's fansub number is proof, as the judge already says (story 9 of #369)",
+       "body": "From review 3 of PR #394 (`~/kaijuflow-notes/build-369/review3/review-spec.md`, c1), filed on the owner's pick (2026-12-02: \"Ticket, merge now\").\n\nSpec #369's story 9: \"As a viewer, I want a release whose number fits the absolute episode treated as sure, so that a fansub release is not left as a maybe.\"\n\n## What is wrong\n\nFor a first season with no TVDB absolute number (no TVDB key, TVDB late, or TVDB numbering by cour as for Rent-a-Girlfriend), `absoluteOf` gives the episode itself marked `counted` (`src/anime/animeNumbering.ts:39-40`), and Search Flow's number proof drops counted numbers (`p",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/475",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 476,
+       "title": "Kaiju Search waits up to 5 s per ID lookup (TMDB, TVDB, TVmaze) before asking indexers; story 12's 2 s",
+       "body": "From review 4 of PR #394 (`~/kaijuflow-notes/build-369/review4/review-spec.md`, a2), filed on the owner's pick (2026-12-02: \"Ticket, merge now\").\n\nSpec #369's story 12: \"As a viewer, I want a place that is slow or down (Cinemeta, TMDB, TVDB, AniList) to cost at most its 2 s, so that one outage never stalls Play.\"\n\n## What is wrong\n\nAfter the title lookup, Kaiju Search waits for each ID an indexer's caps list before it asks any indexer (`src/addon/searchOrchestrator.ts` near `resolveExternalId`; `src/idResolver.ts`: TMDB, TVDB, TVmaze, `timeout: 5000` each, no shared limit). A TVDB that already",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/476",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 493,
+          "title": "Which open work the Beta needs, and in what order",
+          "state": "OPEN"
+         }
+        ]
+       }
+      },
+      {
+       "number": 477,
+       "title": "Casebook entry and Clue: a title posted under its native name files a ticket (Latin-only, #369)",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/477",
+       "closedAt": "2026-12-02T18:35:14Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 479,
+       "title": "Status board: a browser tab of diagrams that keeps itself up to date, with no AI usage",
+       "body": "Part of #183. From the retro of #394, item 3 (`~/kaijuflow-notes/build-369/retro-394-picks.md`).\n\n## Why\n\nOwner, 2026-12-02, as given: \"I ask what's going on a lot because I've got, 63 issues now, and have no idea what's going on or what's getting pushed or what order needs to go in. I get lost in the weeds in it\" and \"It should be in a browser tab with a flowchart, and not just one flowchart, but different diagrams, that explain everything that I need to know in very cool ways. Like when I did the architect spec review, code review or whatever, it gave me a lot of diagrams and flowcharts and ",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/479",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "enhancement"
+         },
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 480,
+       "title": "Check for rule \"Grillings live in the notes repo\"",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/480",
+       "closedAt": "2026-12-02T22:18:56Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "ready-for-agent"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 484,
+       "title": "Map: the Road to the Beta (Wayfinder)",
+       "body": "## Destination\n\n**The Road to the Beta is clear:** every piece of work between today's KaijuFlow and the Beta is decided and written into specs in build order; everything else is marked \"after the Beta\" or closed. `/mattpocock-skills:to-spec` then turns the Road into specs to build. This map plans; it does not build.\n\n**The Beta:** the first Version the owner installs from GitHub with the Installer, on Linux, and uses every day, on the laptop itself and on the TV over home Wi-Fi, with KaijuFlow starting by itself when the laptop starts. It is the Beta when:\n1. a full check on the exact commit ",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/484",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "spec"
+         },
+         {
+          "name": "wayfinder:map"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      }
+     ]
+    }
+   },
+   "road": {
+    "number": 484,
+    "title": "Map: the Road to the Beta (Wayfinder)",
+    "body": "## Destination\n\n**The Road to the Beta is clear:** every piece of work between today's KaijuFlow and the Beta is decided and written into specs in build order; everything else is marked \"after the Beta\" or closed. `/mattpocock-skills:to-spec` then turns the Road into specs to build. This map plans; it does not build.\n\n**The Beta:** the first Version the owner installs from GitHub with the Installer, on Linux, and uses every day, on the laptop itself and on the TV over home Wi-Fi, with KaijuFlow starting by itself when the laptop starts. It is the Beta when:\n1. a full check on the exact commit ",
+    "state": "OPEN",
+    "url": "https://github.com/ReyesPascal/KaijuFlow/issues/484",
+    "closedAt": null,
+    "labels": {
+     "nodes": [
+      {
+       "name": "spec"
+      },
+      {
+       "name": "wayfinder:map"
+      }
+     ]
+    },
+    "assignees": {
+     "nodes": []
+    },
+    "blockedBy": {
+     "nodes": []
+    },
+    "subIssues": {
+     "nodes": [
+      {
+       "number": 485,
+       "title": "The install pieces left from Ultimate: keep, fix or rebuild?",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/485",
+       "closedAt": "2026-12-02T23:00:39Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "wayfinder:research"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 486,
+       "title": "How self-hosted Docker apps update themselves safely",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/486",
+       "closedAt": "2026-12-02T23:00:21Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "wayfinder:research"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 487,
+       "title": "What a public app's GitHub carries, and what of ours stays on this laptop",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/487",
+       "closedAt": "2026-12-02T22:59:45Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "wayfinder:research"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 488,
+       "title": "Sort every open issue: Beta needs, after the Beta, drop, or merge",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/488",
+       "closedAt": "2026-12-02T23:01:17Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "wayfinder:task"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 489,
+       "title": "Look over closed issues: closed but not done, dropped but needed, decisions that bind",
+       "body": "",
+       "state": "CLOSED",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/489",
+       "closedAt": "2026-12-02T23:01:58Z",
+       "labels": {
+        "nodes": [
+         {
+          "name": "wayfinder:task"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": [
+         {
+          "login": "ReyesPascal"
+         }
+        ]
+       },
+       "blockedBy": {
+        "nodes": []
+       }
+      },
+      {
+       "number": 490,
+       "title": "The Installer: what you click and what it sets up",
+       "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhat is the Installer: what does the owner click on a Linux laptop, and what does it set up? Docker or not, KaijuFlow and AltMount's containers, the address the TV reaches over home Wi-Fi, KaijuFlow starting by itself when the laptop starts, where settings live, and how its \"done\" is shown: installed on the other laptop with no terminal, setup goes through, titles play on the laptop and the TV, and KaijuFlow comes back by itself after a restart.\n",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/490",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "wayfinder:grilling"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 485,
+          "title": "The install pieces left from Ultimate: keep, fix or rebuild?",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 491,
+       "title": "The Updater: how a new Version reaches you",
+       "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhat is the Updater: how does a new Version reach the owner? A notice and one click, or automatic; when it may run (never in the middle of a showing); how settings are kept and how it goes back when an update fails; how AltMount's pinned version moves with KaijuFlow's (ADR 0011: moving it is KaijuFlow's job, after a check passes on the new one); and how its \"done\" is shown: updating from one Version to the next on the other laptop, and titles still play.\n",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/491",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "wayfinder:grilling"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 490,
+          "title": "The Installer: what you click and what it sets up",
+          "state": "OPEN"
+         },
+         {
+          "number": 486,
+          "title": "How self-hosted Docker apps update themselves safely",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 492,
+       "title": "Dev and Version: your tools stay here, the public Version carries only what it should",
+       "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nHow does the owner keep every development tool on this laptop while the public Version carries only what it should? Where the line between dev and Version runs (one repo or two, a build step that leaves files out, the dev switch), and how a Version is numbered and published (`release.sh`, GitHub's image store and releases).\n",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/492",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "wayfinder:grilling"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 487,
+          "title": "What a public app's GitHub carries, and what of ours stays on this laptop",
+          "state": "CLOSED"
+         },
+         {
+          "number": 485,
+          "title": "The install pieces left from Ultimate: keep, fix or rebuild?",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      },
+      {
+       "number": 493,
+       "title": "Which open work the Beta needs, and in what order",
+       "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhich open work does the Beta need, and in what order? Decide, with the owner and group by group, the draft sort of open issues (with what the look over closed issues found) and the first full check's fails, each diagnosed, with the owner ruling whether it holds the Beta back: what is kept for the Beta, what waits until after it, what is dropped or merged, and in what order the kept work goes.\n",
+       "state": "OPEN",
+       "url": "https://github.com/ReyesPascal/KaijuFlow/issues/493",
+       "closedAt": null,
+       "labels": {
+        "nodes": [
+         {
+          "name": "wayfinder:grilling"
+         }
+        ]
+       },
+       "assignees": {
+        "nodes": []
+       },
+       "blockedBy": {
+        "nodes": [
+         {
+          "number": 274,
+          "title": "First quick check and first full check",
+          "state": "OPEN"
+         },
+         {
+          "number": 489,
+          "title": "Look over closed issues: closed but not done, dropped but needed, decisions that bind",
+          "state": "CLOSED"
+         },
+         {
+          "number": 488,
+          "title": "Sort every open issue: Beta needs, after the Beta, drop, or merge",
+          "state": "CLOSED"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "pullRequests": {
+    "nodes": [
+     {
+      "number": 495,
+      "title": "Status board: a browser tab of diagrams that keeps itself up to date (#479)",
+      "body": "Closes #479.\n\n## What this brings\n\nA local page, http://127.0.0.1:8479/, that answers \"what's going on\" without asking a session and with no AI usage. A plain script (`tools/brain/statusboard.py`) reads the facts and redraws the page; the open tab reloads itself when they change.\n\nTop to bottom:\n- **Waits on you:** blocked herdr agents, tickets that can start and need the owner (`ready-for-human`, `wayfinder:grilling`), `needs-info` issues, the handoff note's \"For the owner\" lines and its next command.\n- **Right now:** herdr agents with their task (pane title) and progress file's last line; ch",
+      "isDraft": true,
+      "headRefName": "status-board-479",
+      "baseRefName": "main",
+      "mergeable": "MERGEABLE",
+      "updatedAt": "2026-12-02T23:21:39Z",
+      "url": "https://github.com/ReyesPascal/KaijuFlow/pull/495",
+      "closingIssuesReferences": {
+       "nodes": [
+        {
+         "number": 479,
+         "title": "Status board: a browser tab of diagrams that keeps itself up to date, with no AI usage"
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "SUCCESS"
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 423,
+      "title": "Diagnosis sees a refusal after a blocked Source of the same name; Casebook: damaged-post-past-check-sample",
+      "body": "Two changes from Case log `check-miss-import-wait-ba6c483f` (Pan's Labyrinth, diagnosing agent #287).\n\n### Diagnosis: a refused Source is a failure after a blocked Source of the same name\nSeveral Sources can share one release name. `evidence.failed_sources` kept each name only once, at its first failure. In the Drill-down `2026-12-01T214456Z-drill-down`, one post of `\u2026DV.HEVC.HYBRID.REMUX-FraMeSToR` was blocked by its Play-time check first. Another post of the same name was then refused by AltMount, and that refusal was dropped. Diagnosis saw no failure for it, and `case repeat` refused the pl",
+      "isDraft": false,
+      "headRefName": "diag-same-name-refusal",
+      "baseRefName": "main",
+      "mergeable": "CONFLICTING",
+      "updatedAt": "2026-12-02T00:21:40Z",
+      "url": "https://github.com/ReyesPascal/KaijuFlow/pull/423",
+      "closingIssuesReferences": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "SUCCESS"
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "specs": {
+   "nodes": [
+    {
+     "number": 484,
+     "title": "Map: the Road to the Beta (Wayfinder)",
+     "body": "## Destination\n\n**The Road to the Beta is clear:** every piece of work between today's KaijuFlow and the Beta is decided and written into specs in build order; everything else is marked \"after the Beta\" or closed. `/mattpocock-skills:to-spec` then turns the Road into specs to build. This map plans; it does not build.\n\n**The Beta:** the first Version the owner installs from GitHub with the Installer, on Linux, and uses every day, on the laptop itself and on the TV over home Wi-Fi, with KaijuFlow starting by itself when the laptop starts. It is the Beta when:\n1. a full check on the exact commit ",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/484",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "spec"
+       },
+       {
+        "name": "wayfinder:map"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssues": {
+      "nodes": [
+       {
+        "number": 485,
+        "title": "The install pieces left from Ultimate: keep, fix or rebuild?",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/485",
+        "closedAt": "2026-12-02T23:00:39Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "wayfinder:research"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 486,
+        "title": "How self-hosted Docker apps update themselves safely",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/486",
+        "closedAt": "2026-12-02T23:00:21Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "wayfinder:research"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 487,
+        "title": "What a public app's GitHub carries, and what of ours stays on this laptop",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/487",
+        "closedAt": "2026-12-02T22:59:45Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "wayfinder:research"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 488,
+        "title": "Sort every open issue: Beta needs, after the Beta, drop, or merge",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/488",
+        "closedAt": "2026-12-02T23:01:17Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "wayfinder:task"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 489,
+        "title": "Look over closed issues: closed but not done, dropped but needed, decisions that bind",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/489",
+        "closedAt": "2026-12-02T23:01:58Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "wayfinder:task"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 490,
+        "title": "The Installer: what you click and what it sets up",
+        "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhat is the Installer: what does the owner click on a Linux laptop, and what does it set up? Docker or not, KaijuFlow and AltMount's containers, the address the TV reaches over home Wi-Fi, KaijuFlow starting by itself when the laptop starts, where settings live, and how its \"done\" is shown: installed on the other laptop with no terminal, setup goes through, titles play on the laptop and the TV, and KaijuFlow comes back by itself after a restart.\n",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/490",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "wayfinder:grilling"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 485,
+           "title": "The install pieces left from Ultimate: keep, fix or rebuild?",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 491,
+        "title": "The Updater: how a new Version reaches you",
+        "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhat is the Updater: how does a new Version reach the owner? A notice and one click, or automatic; when it may run (never in the middle of a showing); how settings are kept and how it goes back when an update fails; how AltMount's pinned version moves with KaijuFlow's (ADR 0011: moving it is KaijuFlow's job, after a check passes on the new one); and how its \"done\" is shown: updating from one Version to the next on the other laptop, and titles still play.\n",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/491",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "wayfinder:grilling"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 490,
+           "title": "The Installer: what you click and what it sets up",
+           "state": "OPEN"
+          },
+          {
+           "number": 486,
+           "title": "How self-hosted Docker apps update themselves safely",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 492,
+        "title": "Dev and Version: your tools stay here, the public Version carries only what it should",
+        "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nHow does the owner keep every development tool on this laptop while the public Version carries only what it should? Where the line between dev and Version runs (one repo or two, a build step that leaves files out, the dev switch), and how a Version is numbered and published (`release.sh`, GitHub's image store and releases).\n",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/492",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "wayfinder:grilling"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 487,
+           "title": "What a public app's GitHub carries, and what of ours stays on this laptop",
+           "state": "CLOSED"
+          },
+          {
+           "number": 485,
+           "title": "The install pieces left from Ultimate: keep, fix or rebuild?",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 493,
+        "title": "Which open work the Beta needs, and in what order",
+        "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhich open work does the Beta need, and in what order? Decide, with the owner and group by group, the draft sort of open issues (with what the look over closed issues found) and the first full check's fails, each diagnosed, with the owner ruling whether it holds the Beta back: what is kept for the Beta, what waits until after it, what is dropped or merged, and in what order the kept work goes.\n",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/493",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "wayfinder:grilling"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 274,
+           "title": "First quick check and first full check",
+           "state": "OPEN"
+          },
+          {
+           "number": 489,
+           "title": "Look over closed issues: closed but not done, dropped but needed, decisions that bind",
+           "state": "CLOSED"
+          },
+          {
+           "number": 488,
+           "title": "Sort every open issue: Beta needs, after the Beta, drop, or merge",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "number": 425,
+     "title": "Spec: recipes and Bake-offs: Kaiju Search asks by a trophied recipe, in pinches (2026-12-01)",
+     "body": "Grilled 2026-12-01: `~/kaijuflow-notes/grill-search-recipes.md` (39 answers; the owner's words are quoted there). Decision: ADR 0012 (PR #424). Terms: GLOSSARY **Ingredient**, **Cake**, **Recipe**, **Pinch**, **Wrong flavor**, **Hollywood**, **Trophied**, **Cookbook**, **Bake-off**, **Challenge**, **Cook**, **Showstopper**, **Money Maker** and **Soggy Bottom** (PR #424), with **Kaiju Search**, **Search Flow** and **Search memory**. Research (notes repo): `research_notes/2026-12-01-recipes-sampling.md`, `-offline.md` and `-priorart.md`. Builds on spec #369; the release half waits for #369 to me",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/425",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "spec"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssues": {
+      "nodes": [
+       {
+        "number": 419,
+        "title": "Brain: step lines over 16 KiB are split by docker --timestamps and dropped without a word (found-by loses the biggest searches)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/419",
+        "closedAt": "2026-12-02T02:42:22Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 420,
+        "title": "Brain report: distinct sure Sources and the queries asked, per title",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/420",
+        "closedAt": "2026-12-02T04:57:50Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 426,
+        "title": "Checks keep every search answer and log every request (spec #425)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/426",
+        "closedAt": "2026-12-02T14:56:58Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 449,
+        "title": "One rule for what the list keeps (spec #425)",
+        "body": "Part of spec #425. KaijuFlow. Grilled 2026-12-02, round 1 of `grill-arch-c23.md` (answers 1\u20137, branch `grill-arch-c23`). Built first, once spec #369 merges.\n\n## Why\n\nWhat the list keeps is one fixed order: dedup and pre-filter, Search Flow's marks, dead marks, the viewer's filters and sort, then the Hunt's candidates. Today `src/addon/index.ts` builds it in five places, which do not agree:\n- the full list (`rawOf` + `processFromRaw`);\n- the list served again from the saved search (the cache hit);\n- the early list (`listed`, handed to Kaiju Search);\n- the late Sources (`candidatesFromRaw`);\n- T",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/449",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 493,
+           "title": "Which open work the Beta needs, and in what order",
+           "state": "OPEN"
+          },
+          {
+           "number": 369,
+           "title": "Spec: title lookup asks every source at once; better anime and foreign search; Search memory (2026-12-01)",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 454,
+        "title": "The title Kaiju Search asks for is made once (spec #425)",
+        "body": "Part of spec #425. KaijuFlow. Grilled 2026-12-02 in `grill-arch-c14.md` (answers 1, 8, 9, 11, 12, 15; branch `grill-arch-c14`), from candidate 4 of the architecture review of 2026-12-02 (https://claude.ai/artifact/QAeqJroPvVKvtFHy7Tx5YD). Built after \"One rule for what the list keeps\" (#449), before \"Kaiju Search asks a list of ingredients\", once spec #369 merges.\n\n## Why\n\nOne title's facts change shape three times before any indexer is asked, and each crossing copies fields by hand:\n- the Title lookup's `ResolvedTitleInfo` (22 fields, `src/addon/titleResolver.ts`);\n- the list's `SearchContext",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/454",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 449,
+           "title": "One rule for what the list keeps (spec #425)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 455,
+        "title": "Kaiju Search asks a list of ingredients, not hand-written blocks (spec #425)",
+        "body": "Part of spec #425. KaijuFlow. Grilled 2026-12-02 in `grill-arch-c14.md` (answers 1, 2, 3, 7, 15; branch `grill-arch-c14`), from candidate 1 of the architecture review of 2026-12-02 (https://claude.ai/artifact/QAeqJroPvVKvtFHy7Tx5YD). Built after \"The title Kaiju Search asks for is made once\", before #428.\n\n## Why\n\nSpec #425 is built from ingredients: a recipe is ingredients in pinches, a Bake-off scores them, a blind bake asks every one. In the code an ingredient is not something you can list: the Newznab part of `src/addon/searchOrchestrator.ts` writes each one as a block of code. Each block ",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/455",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 454,
+           "title": "The title Kaiju Search asks for is made once (spec #425)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 428,
+        "title": "Kaiju Search asks by the cake's recipe, in pinches; the Cookbook; step lines name ingredient, pinch, cake and Release (spec #425)",
+        "body": "Part of spec #425 (\"Recipes in the release\"). KaijuFlow. Waits for spec #369 to merge (its ingredients, other names and found-by) and for \"One rule for what the list keeps\". Updated 2026-12-02 from the grilling `grill-arch-c23.md` (answers 3, 9, 11; ADR 0015) and in the new words (GLOSSARY: Ingredient, Pinch, Cake, Trophied). Updated again 2026-12-02 from `grill-arch-c14.md` (answers 3\u20136, 8\u201310, 13, 15): waits also for #454 (the title made once) and #455 (ingredients as values, today's search as data); this ticket carries every change in behaviour.\n\n## What\n\n- **The cake of every title**, decid",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/428",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 455,
+           "title": "Kaiju Search asks a list of ingredients, not hand-written blocks (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 454,
+           "title": "The title Kaiju Search asks for is made once (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 449,
+           "title": "One rule for what the list keeps (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 369,
+           "title": "Spec: title lookup asks every source at once; better anime and foreign search; Search memory (2026-12-01)",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 427,
+        "title": "Hollywood: judge recipes from stored answers, a development command in KaijuFlow (spec #425)",
+        "body": "Part of spec #425 (\"Hollywood\"). **KaijuFlow, a development command** (rewritten 2026-12-02 from the grilling `grill-arch-c23.md`, answers 12\u201320, 30, 33; ADR 0015). It was first written as a Python brain tool re-running Search Flow and the early list; that plan is dropped.\n\n## What\n\n**Hollywood is part of KaijuFlow** (answer 12): a development command in KaijuFlow's own code, never in the release, that runs KaijuFlow's real search, pinches and list rule (\"One rule for what the list keeps\") on a check's stored indexer answers, and shows per title what each recipe would have found and cost, with",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/427",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 428,
+           "title": "Kaiju Search asks by the cake's recipe, in pinches; the Cookbook; step lines name ingredient, pinch, cake and Release (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 449,
+           "title": "One rule for what the list keeps (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 426,
+           "title": "Checks keep every search answer and log every request (spec #425)",
+           "state": "CLOSED"
+          },
+          {
+           "number": 420,
+           "title": "Brain report: distinct sure Sources and the queries asked, per title",
+           "state": "CLOSED"
+          },
+          {
+           "number": 419,
+           "title": "Brain: step lines over 16 KiB are split by docker --timestamps and dropped without a word (found-by loses the biggest searches)",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 450,
+        "title": "The search record reads KaijuFlow's step lines (spec #425)",
+        "body": "Part of spec #425. Brain tools. Grilled 2026-12-02 in `grill-arch-c23.md` (answers 8, 11, 14); ADR 0015.\n\n## Why\n\nThe search record guesses from the query text what KaijuFlow did: `searchrecord.way_of` reads the ingredient, `soup_of` the cake, and the tools keep their own rule for which Sources are one Release. The guesses drift from KaijuFlow (#436: a season-pack query read as `name:main:season` while KaijuFlow logged it on the plain name line). ADR 0015: the brain tools read what KaijuFlow wrote, never a copy of its rules.\n\n## What to build\n\n- The search record reads each request's ingredien",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/450",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 428,
+           "title": "Kaiju Search asks by the cake's recipe, in pinches; the Cookbook; step lines name ingredient, pinch, cake and Release (spec #425)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 429,
+        "title": "The release keeps watching: the blind bake and lucky breaks (spec #425)",
+        "body": "Part of spec #425 (\"The release keeps watching\"). KaijuFlow. Updated 2026-12-02 from the grilling `grill-arch-c23.md` (answers 26, 27b, 30, 31, 34) and in the new words (GLOSSARY: Blind bake, Lucky break, Cake, Ingredient).\n\n## What\n\n- **The blind bake** (answers 27b, 31, 34): each cake's titles are counted in blocks of 20, and exactly one title in each block, at a random place, asks every ingredient, whatever the recipe. The chance rises from 1 in 20 to certain at the 20th if none came yet, and each block starts again at 1 in 20, so the sample cannot line up with a viewer's habits (a binge) a",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/429",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 450,
+           "title": "The search record reads KaijuFlow's step lines (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 427,
+           "title": "Hollywood: judge recipes from stored answers, a development command in KaijuFlow (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 428,
+           "title": "Kaiju Search asks by the cake's recipe, in pinches; the Cookbook; step lines name ingredient, pinch, cake and Release (spec #425)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 430,
+        "title": "Checks draw by cake and file Bake-off tickets (spec #425)",
+        "body": "Part of spec #425 (\"Checks\"). Brain tools. Updated 2026-12-02 from the grilling `grill-arch-c23.md` (answers 18, 26, 30, 33) and in the new words (GLOSSARY: Cake, Ingredient, Lucky break, Nigella).\n\n## What\n\n- **Every ingredient:** a check always asks every ingredient, overriding the Cookbook in the test copy.\n- **The draw:** titles are drawn to fill the cakes whose recipe is least settled (fewest titles in the record, or a close race in Hollywood), with a share still drawn at random. Rules \"New titles every time\" and the allowance still hold.\n- **Lucky breaks:** after a check, Hollywood count",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/430",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 450,
+           "title": "The search record reads KaijuFlow's step lines (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 428,
+           "title": "Kaiju Search asks by the cake's recipe, in pinches; the Cookbook; step lines name ingredient, pinch, cake and Release (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 427,
+           "title": "Hollywood: judge recipes from stored answers, a development command in KaijuFlow (spec #425)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 431,
+        "title": "Bake-off: six cooks, /bake-off and /sbox (spec #425)",
+        "body": "Part of spec #425 (\"Bake-off and cooks\"). Brain tools and skills.\n\n## What\n\n### `/bake-off [cake]`\n\nA skill that runs `bakeoff.py`, the steps in spec #425:\n1. Pull titles until the record holds 20 of the cake.\n2. Run up to 3 Challenges, each of 10 fresh titles, never judged before and at most 2 episodes of one show:\n   - the six cooks hand in;\n   - the titles are played asking every ingredient;\n   - Hollywood scores the recipes;\n   - the scoreboard goes to all cooks, without their recipes.\n3. End with a Showstopper, a Money Maker, or the trophied recipe staying.\n4. Put the winner in the Cookbo",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/431",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 430,
+           "title": "Checks draw by cake and file Bake-off tickets (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 427,
+           "title": "Hollywood: judge recipes from stored answers, a development command in KaijuFlow (spec #425)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 432,
+        "title": "Prune the glossary's search entries (spec #425, last)",
+        "body": "Part of spec #425. The last ticket.\n\n## What\n\nPrune `GLOSSARY.md`'s search entries once the recipes are built. Owner, 2026-12-01: \"a lot of the search things that are in there now \u2026 and things to avoid are just kind of outdated \u2026 once we have everything kind of set the ingredient we want, then go in and prune what's not right anymore.\"\n\nCovers **Kaiju Search**, **Search Flow**, **Title lookup**, **Other names**, **Search memory** and their *Avoid* lists, plus the spec's own terms. Each entry gets checked against the code as built: rewrite what is wrong, drop what nothing uses, and keep every r",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/432",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 429,
+           "title": "The release keeps watching: the blind bake and lucky breaks (spec #425)",
+           "state": "OPEN"
+          },
+          {
+           "number": 431,
+           "title": "Bake-off: six cooks, /bake-off and /sbox (spec #425)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "number": 370,
+     "title": "Spec: the Connection split between AltMount and KaijuFlow's health checks (2026-12-01)",
+     "body": "Grilled 2026-12-01: `~/kaijuflow-notes/grill-connection-split.md` (17 answers, the owner's words there). Terms: GLOSSARY **Connection split** (new, on branch `grill-connection-split`), **Backend**, **Play-time check**, **Walk**, **Source memory**, **Head start**, **Quick check**, **Full check**. Facts: `~/kaijuflow-notes/research/altmount-connection-facts.md` (AltMount v0.4.0, read from code). Folds in #368. Built only after spec #323 merges to `main`; the measuring it needs is a ticket of spec #369 (comment there), so the steps that need numbers start after #369's full check has recorded them",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/370",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "ready-for-agent"
+       },
+       {
+        "name": "spec"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssues": {
+      "nodes": [
+       {
+        "number": 371,
+        "title": "AltMount's own health check: find out, switch off if it runs",
+        "body": "## Parent\n\n#370\n\n## What to build\n\nFind out whether AltMount's own health checks (its segment checks, `max_concurrent_segment_checks`, and any import or library check) run during a KaijuFlow play, from AltMount's code at the pinned version and one play on the test copy. If they do, KaijuFlow's AltMount setup switches them off on first start and on every setup run, as it switches Stremio on today, so KaijuFlow's health check is the only one using the connections. KaijuFlow's health check system (the Play-time check, ADR 0009's pass rule, an AltMount refusal moving the Walk on and marking Source",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/371",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 389,
+           "title": "After run, the proof chooses, then the closing full check",
+           "state": "CLOSED"
+          },
+          {
+           "number": 323,
+           "title": "Spec: rebuild the settings UI and first-time setup (2026-11-30)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 372,
+        "title": "One Connection split rule, with today's numbers",
+        "body": "## Parent\n\n#370\n\n## What to build\n\nOne Connection split rule, read by the built-in AltMount setup, the health checks' limiter, Save and test and Status, replacing \"the plan less the checks' cap\" and its default of 20 for a provider that names no plan. It keeps today's numbers (checks 8, no AltMount cap) until the owner picks theirs (#370's numbers ticket). The Usenet page's field becomes \"Connections KaijuFlow may use\", hint: usually the plan's number; old configs keep their stored value.\n\n## Acceptance criteria\n\n- [ ] One rule gives AltMount's limit and the checks' cap from the field; every r",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/372",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 389,
+           "title": "After run, the proof chooses, then the closing full check",
+           "state": "CLOSED"
+          },
+          {
+           "number": 323,
+           "title": "Spec: rebuild the settings UI and first-time setup (2026-11-30)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 373,
+        "title": "Too-small plans refused, the owner's override, and a save during a play waits",
+        "body": "## Parent\n\n#370\n\n## What to build\n\nThree things a save does with the split. Save and test refuses a field value below the checks' share plus one play's minimum, in words that name the numbers (\"KaijuFlow needs at least N connections: X for checks and Y to stream\"), and saves nothing. The owner's override, AltMount's share, read from config or env with the dev switch (never in the release UI), gives the checks the rest, and is refused in words at startup and on save when it leaves the checks less than their share. A provider save while a play runs is kept, and AltMount's limit changes only once",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/373",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 372,
+           "title": "One Connection split rule, with today's numbers",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 374,
+        "title": "Time AltMount at 25, 50 and 92 on the 100 plan",
+        "body": "## Parent\n\n#370\n\n## What to build\n\nThe data the owner picks the split's numbers from. Three quick checks on the test copy's 100-connection plan with AltMount's share set by the owner override at 25, 50 and 92 (the owner allowed this one timed comparison on 2026-12-01; \"no timed runs\" stays for everything else), laid beside the checks' and AltMount's peak connections recorded by spec #369's ticket \"record connection peaks during checks\" during its full check. Picks no numbers.\n\nAlso waits for spec #369's measuring ticket and the full check it brings (not ticketed yet; add the native blocked-by ",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/374",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 389,
+           "title": "After run, the proof chooses, then the closing full check",
+           "state": "CLOSED"
+          },
+          {
+           "number": 379,
+           "title": "Record connection peaks during checks",
+           "state": "CLOSED"
+          },
+          {
+           "number": 373,
+           "title": "Too-small plans refused, the owner's override, and a save during a play waits",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 375,
+        "title": "The owner picks the Connection split's numbers",
+        "body": "## Parent\n\n#370\n\n## What to build\n\nThe owner picks the split's numbers from the timing report: the checks' margin over their measured peak, AltMount's cap (where more connections stop making plays faster), and one play's minimum, which sets the smallest plan KaijuFlow accepts. Then `/srule` changes rules.md \"Connection caps\" so the test copies' preflight checks the same sum.\n\n## Acceptance criteria\n\n- [ ] The owner's three numbers are recorded as a comment on #370\n- [ ] rules.md \"Connection caps\" is changed with `/srule` to match\n",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/375",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-human"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 374,
+           "title": "Time AltMount at 25, 50 and 92 on the 100 plan",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 376,
+        "title": "Set the owner's numbers, sized for two plays",
+        "body": "## Parent\n\n#370\n\n## What to build\n\nThe owner's numbers in the Connection split rule: the checks' share is their peak plus the margin, AltMount gets the rest up to its cap, sized for two plays at once when the plan allows and one otherwise, and anything above the cap stays free for other apps on the account. The too-small refusal uses the new minimum; the brain tools' preflight checks the new sum.\n\n## Acceptance criteria\n\n- [ ] The rule uses the owner's numbers (fixed values, not settings)\n- [ ] Play-time world: at several field values, AltMount's limit fits two plays when the plan allows and o",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/376",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 373,
+           "title": "Too-small plans refused, the owner's override, and a save during a play waits",
+           "state": "OPEN"
+          },
+          {
+           "number": 375,
+           "title": "The owner picks the Connection split's numbers",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 377,
+        "title": "Confirm the Connection split at 100, 30 and 15",
+        "body": "## Parent\n\n#370\n\n## What to build\n\nThe rule confirmed live: quick checks on the test copy with the field at 100, 30 and 15. The provider only refuses above the real plan, so these prove a small split still plays; the over-limit proof is the integration test.\n\n## Acceptance criteria\n\n- [ ] Three quick checks at 100, 30 and 15 pass: no fails, no slow plays beyond today's 100 setup\n- [ ] #368 is closed, pointing at the result\n",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/377",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 376,
+           "title": "Set the owner's numbers, sized for two plays",
+           "state": "OPEN"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "number": 363,
+     "title": "Spec: install docs, compose file and auto-installers for KaijuFlow with built-in AltMount (later)",
+     "body": "## Problem\n\nThe install docs (INSTALLATION, SETUP), the compose file and the auto-installers still set up NzbDAV, which KaijuFlow removed. They don't describe KaijuFlow with built-in AltMount (ADR 0011) or the new three-step first-time setup from #323. A stranger who follows them today doesn't reach a KaijuFlow that plays.\n\nMoved out of #323 by the owner on 2026-12-01 (\"move 342 out into a seperate spec for later\"). It is not part of #323's build, and it waits for the owner's go.\n\n## User story\n\nAs a stranger, I want INSTALLATION, SETUP, the compose file and the auto-installers written for Kai",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/363",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "spec"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssues": {
+      "nodes": [
+       {
+        "number": 342,
+        "title": "Install docs, compose file and auto-installers for KaijuFlow with built-in AltMount",
+        "body": "## Parent\n\n#363 (Spec: install docs, compose file and auto-installers; moved out of #323 on 2026-12-01, for later)\n\n## What to build\n\nRewrite INSTALLATION, SETUP, the compose file and the auto-installers for KaijuFlow plus built-in AltMount and the new first-time setup. The NzbDAV setup goes. A stranger follows the docs from nothing to the Install page.\n\n## Acceptance criteria\n\n- [ ] No NzbDAV in the install path\n- [ ] A fresh run of an auto-installer on a clean machine (or a throwaway VM/container) reaches the setup's first screen\n- [ ] SETUP walks the three setup steps with the same words as",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/342",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "needs-triage"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 493,
+           "title": "Which open work the Beta needs, and in what order",
+           "state": "OPEN"
+          },
+          {
+           "number": 341,
+           "title": "Retire the old UI",
+           "state": "CLOSED"
+          },
+          {
+           "number": 328,
+           "title": "Setup: Try it and install, and the Install page",
+           "state": "CLOSED"
+          },
+          {
+           "number": 325,
+           "title": "AltMount built in: the compose file runs it and KaijuFlow sets it up on first start",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "number": 323,
+     "title": "Spec: rebuild the settings UI and first-time setup (2026-11-30)",
+     "body": "Spec from the settings UI grilling of 2026-11-30 and two prototype rounds (owner confirmed both). Every answer, round by round: `~/kaijuflow-notes/grill-settings-ui.md`. Research: `~/kaijuflow-notes/reports/KF UI design.md`, `~/kaijuflow-notes/reports/KF UI build tools.md`, `~/kaijuflow-notes/research/altmount-first-run-facts.md`, `~/kaijuflow-notes/research/apikey-facts.md`. Chosen design: variant **K** on branch `prototype-settings-ui` (`prototypes/settings-ui/src/directions/K/`, with its REPORT.md). Words, rule and ADR written in the grilling: branch `grill-settings-ui` (GLOSSARY: **Play en",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/323",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "ready-for-agent"
+       },
+       {
+        "name": "spec"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssues": {
+      "nodes": [
+       {
+        "number": 324,
+        "title": "Settings UI: new foundation, page addresses and the browser test seam",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/324",
+        "closedAt": "2026-12-01T10:40:09Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 325,
+        "title": "AltMount built in: the compose file runs it and KaijuFlow sets it up on first start",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/325",
+        "closedAt": "2026-12-01T10:40:05Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 326,
+        "title": "Setup: the three steps, and the Usenet provider entered once",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/326",
+        "closedAt": "2026-12-01T10:40:10Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 325,
+           "title": "AltMount built in: the compose file runs it and KaijuFlow sets it up on first start",
+           "state": "CLOSED"
+          },
+          {
+           "number": 324,
+           "title": "Settings UI: new foundation, page addresses and the browser test seam",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 327,
+        "title": "Setup: Connect the TMDB and TVDB keys and the first indexer",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/327",
+        "closedAt": "2026-12-01T10:40:12Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 326,
+           "title": "Setup: the three steps, and the Usenet provider entered once",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 328,
+        "title": "Setup: Try it and install, and the Install page",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/328",
+        "closedAt": "2026-12-01T10:40:13Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 327,
+           "title": "Setup: Connect the TMDB and TVDB keys and the first indexer",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 329,
+        "title": "Status page",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/329",
+        "closedAt": "2026-12-01T10:40:15Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 324,
+           "title": "Settings UI: new foundation, page addresses and the browser test seam",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 330,
+        "title": "Indexers page",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/330",
+        "closedAt": "2026-12-01T10:40:17Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 327,
+           "title": "Setup: Connect the TMDB and TVDB keys and the first indexer",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 331,
+        "title": "Usenet page",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/331",
+        "closedAt": "2026-12-01T10:40:18Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 326,
+           "title": "Setup: the three steps, and the Usenet provider entered once",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 332,
+        "title": "Delete the old [upstream name] settings: the Play entry is just how KaijuFlow plays",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/332",
+        "closedAt": "2026-12-01T10:40:20Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 333,
+        "title": "Playback page: the Head start switch and \"KaijuFlow \u25b6 Play\"",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/333",
+        "closedAt": "2026-12-01T10:40:02Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 332,
+           "title": "Delete the old [upstream name] settings: the Play entry is just how KaijuFlow plays",
+           "state": "CLOSED"
+          },
+          {
+           "number": 324,
+           "title": "Settings UI: new foundation, page addresses and the browser test seam",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 334,
+        "title": "Fixed values: one delivery, a fixed User-Agent, fixed cache and Source memory limits",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/334",
+        "closedAt": "2026-12-01T10:40:22Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 335,
+        "title": "Search with nothing to set: search switches fixed, Zyclops deleted",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/335",
+        "closedAt": "2026-12-01T10:40:24Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 297,
+           "title": "Kaiju Search: fetch each indexer's caps so it asks by every ID it supports",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 336,
+        "title": "Results page",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/336",
+        "closedAt": "2026-12-01T10:40:07Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 324,
+           "title": "Settings UI: new foundation, page addresses and the browser test seam",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 337,
+        "title": "Results: ready-made entry styles with a preview",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/337",
+        "closedAt": "2026-12-01T10:40:25Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 336,
+           "title": "Results page",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 338,
+        "title": "Account page with the credits TMDB and TVDB require",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/338",
+        "closedAt": "2026-12-01T10:40:04Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 324,
+           "title": "Settings UI: new foundation, page addresses and the browser test seam",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 339,
+        "title": "The search box: pages, indexers, settings and actions",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/339",
+        "closedAt": "2026-12-01T10:40:27Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 324,
+           "title": "Settings UI: new foundation, page addresses and the browser test seam",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 340,
+        "title": "Remove the upstream names: Best and [upstream name] in code, and the [upstream name] branding",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/340",
+        "closedAt": "2026-12-01T10:40:00Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 297,
+           "title": "Kaiju Search: fetch each indexer's caps so it asks by every ID it supports",
+           "state": "CLOSED"
+          },
+          {
+           "number": 332,
+           "title": "Delete the old [upstream name] settings: the Play entry is just how KaijuFlow plays",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 341,
+        "title": "Retire the old UI",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/341",
+        "closedAt": "2026-12-01T10:40:29Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 339,
+           "title": "The search box: pages, indexers, settings and actions",
+           "state": "CLOSED"
+          },
+          {
+           "number": 338,
+           "title": "Account page with the credits TMDB and TVDB require",
+           "state": "CLOSED"
+          },
+          {
+           "number": 337,
+           "title": "Results: ready-made entry styles with a preview",
+           "state": "CLOSED"
+          },
+          {
+           "number": 336,
+           "title": "Results page",
+           "state": "CLOSED"
+          },
+          {
+           "number": 333,
+           "title": "Playback page: the Head start switch and \"KaijuFlow \u25b6 Play\"",
+           "state": "CLOSED"
+          },
+          {
+           "number": 331,
+           "title": "Usenet page",
+           "state": "CLOSED"
+          },
+          {
+           "number": 330,
+           "title": "Indexers page",
+           "state": "CLOSED"
+          },
+          {
+           "number": 329,
+           "title": "Status page",
+           "state": "CLOSED"
+          },
+          {
+           "number": 328,
+           "title": "Setup: Try it and install, and the Install page",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 391,
+        "title": "Try it is a showing with no Player: Pulse Hunt's hunt, a real video from AltMount",
+        "body": "Rewritten 2026-12-02 from the grilling `grill-arch-c5.md` (branch `grill-arch-c5`, answers 13, 16, 21\u201324; the owner: \"Try it to fail when they have everything set up correctly. That would be really, really bad\"). Blocked by #449 (one rule for what the list keeps). Before #459 (a failed click and Pulse Hunt's fall-through hunt with the Hunt): Try it is the Hunt's first new caller. GLOSSARY **Try it** (branch `grill-arch-c5`) says what it is.\n\n## What happens\n\nSetup's Try it (#328, `src/setup/tryIt.ts`) runs the Health check on the **top Source only**, and reports \"not passed\" when that one Sour",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/391",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 449,
+           "title": "One rule for what the list keeps (spec #425)",
+           "state": "OPEN"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "number": 268,
+     "title": "Spec: real-use checks replace the replayed recording (2026-11-24)",
+     "body": "Part of the map #183. It replaces #183's **Measuring** section (user stories 30 to 34) and ADR 0007, and is recorded in [ADR 0010](docs/adr/0010-testing-plays-as-a-real-viewer-watches.md). Every decision below was decided with the owner in a grilling session on 2026-11-24 (`/mattpocock-skills:grill-with-docs`): each was put to the owner with a recommendation and accepted or changed by the owner. Terms: `GLOSSARY.md` (Real-use check, Quick check, Full check, Fail, Slow play, Check miss, Next-episode play, Nothing to play, Drill-down). Tickets: this issue's sub-issues, in order, with native bloc",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/268",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "spec"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssues": {
+      "nodes": []
+     }
+    },
+    {
+     "number": 183,
+     "title": "Spec: KaijuFlow + AltMount, fast and lean (2026-11-20)",
+     "body": "The map from 2026-11-20 on; replaces spec #159 (closed). Decided with the owner in a grilling session on 2026-11-20; every decision below was put to the owner with a recommendation and accepted (\"yes to all\"). Tickets: this issue's sub-issues #184 to #195, in order, with native blocked-by links (`python3 -I tools/brain/frontier.py`).\n\n**Owner's words:** \"I just want altmount to be the fast backend and want KF to do the healthcheck, even if its RARS, find a way to make them work together as fast as possible forget speed testing against the rest\"; then \"i want it to be as fast and lean as possib",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/183",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "spec"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssues": {
+      "nodes": [
+       {
+        "number": 184,
+        "title": "Health check: pass only what AltMount streams (ADR 0009)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/184",
+        "closedAt": "2026-11-20T18:02:25Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 185,
+        "title": "Brain tools: record and run KaijuFlow alone",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/185",
+        "closedAt": "2026-11-20T21:42:21Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 186,
+        "title": "Brain tools: judge a run against KaijuFlow's previous run",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/186",
+        "closedAt": "2026-11-20T21:42:22Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 185,
+           "title": "Brain tools: record and run KaijuFlow alone",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 187,
+        "title": "Brain tools: delete the comparison machinery",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/187",
+        "closedAt": "2026-11-20T21:42:24Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 186,
+           "title": "Brain tools: judge a run against KaijuFlow's previous run",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 188,
+        "title": "Remove the NzbDAV Backend",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/188",
+        "closedAt": "2026-11-20T21:42:25Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 184,
+           "title": "Health check: pass only what AltMount streams (ADR 0009)",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 200,
+        "title": "Rename the NzbDAV leftovers to \"play\"; delete the streaming-mode choice",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/200",
+        "closedAt": "2026-11-20T22:09:32Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 188,
+           "title": "Remove the NzbDAV Backend",
+           "state": "CLOSED"
+          },
+          {
+           "number": 187,
+           "title": "Brain tools: delete the comparison machinery",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 189,
+        "title": "Measure: the baseline of KaijuFlow with AltMount",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/189",
+        "closedAt": "2026-11-20T23:35:26Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-human"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 200,
+           "title": "Rename the NzbDAV leftovers to \"play\"; delete the streaming-mode choice",
+           "state": "CLOSED"
+          },
+          {
+           "number": 188,
+           "title": "Remove the NzbDAV Backend",
+           "state": "CLOSED"
+          },
+          {
+           "number": 187,
+           "title": "Brain tools: delete the comparison machinery",
+           "state": "CLOSED"
+          },
+          {
+           "number": 186,
+           "title": "Brain tools: judge a run against KaijuFlow's previous run",
+           "state": "CLOSED"
+          },
+          {
+           "number": 185,
+           "title": "Brain tools: record and run KaijuFlow alone",
+           "state": "CLOSED"
+          },
+          {
+           "number": 184,
+           "title": "Health check: pass only what AltMount streams (ADR 0009)",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 205,
+        "title": "Brain tools: a 5 s Browse pause between list and play; re-run the baseline with it",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/205",
+        "closedAt": "2026-11-21T00:49:50Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 217,
+        "title": "Preflight refuses a busy machine, a stale address or sinkholed DNS",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/217",
+        "closedAt": "2026-11-21T03:02:14Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 193,
+        "title": "Unscramble skips a set with no RAR names",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/193",
+        "closedAt": "2026-11-23T19:31:55Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 190,
+           "title": "Play-time check: list at once, check what is played",
+           "state": "CLOSED"
+          },
+          {
+           "number": 205,
+           "title": "Brain tools: a 5 s Browse pause between list and play; re-run the baseline with it",
+           "state": "CLOSED"
+          },
+          {
+           "number": 189,
+           "title": "Measure: the baseline of KaijuFlow with AltMount",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 190,
+        "title": "Play-time check: list at once, check what is played",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/190",
+        "closedAt": "2026-11-21T03:09:27Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 189,
+           "title": "Measure: the baseline of KaijuFlow with AltMount",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 211,
+        "title": "Health check reads segments in number order",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/211",
+        "closedAt": "2026-11-23T19:31:56Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 190,
+           "title": "Play-time check: list at once, check what is played",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 203,
+        "title": "Health check: sample the wanted episode's file in a season pack",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/203",
+        "closedAt": "2026-11-23T19:31:58Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 190,
+           "title": "Play-time check: list at once, check what is played",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 191,
+        "title": "Delete the list-time Smart and Fixed checks",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/191",
+        "closedAt": "2026-11-23T19:31:59Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 190,
+           "title": "Play-time check: list at once, check what is played",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 192,
+        "title": "Prepare only the Source being played",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/192",
+        "closedAt": "2026-11-23T19:32:01Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 190,
+           "title": "Play-time check: list at once, check what is played",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 226,
+        "title": "Delete Auto-queue (split from #206)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/226",
+        "closedAt": "2026-11-23T19:32:04Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 192,
+           "title": "Prepare only the Source being played",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 206,
+        "title": "Head start: check and prepare Best's Source when the list is asked for",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/206",
+        "closedAt": "2026-11-23T19:32:02Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 192,
+           "title": "Prepare only the Source being played",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 218,
+        "title": "Official baseline on Wi-Fi, idle machine",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/218",
+        "closedAt": "2026-11-23T19:08:29Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 217,
+           "title": "Preflight refuses a busy machine, a stale address or sinkholed DNS",
+           "state": "CLOSED"
+          },
+          {
+           "number": 190,
+           "title": "Play-time check: list at once, check what is played",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 219,
+        "title": "Grouped run: the six tuning changes against the baseline",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/219",
+        "closedAt": "2026-11-23T19:32:07Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 226,
+           "title": "Delete Auto-queue (split from #206)",
+           "state": "CLOSED"
+          },
+          {
+           "number": 206,
+           "title": "Head start: check and prepare Best's Source when the list is asked for",
+           "state": "CLOSED"
+          },
+          {
+           "number": 192,
+           "title": "Prepare only the Source being played",
+           "state": "CLOSED"
+          },
+          {
+           "number": 191,
+           "title": "Delete the list-time Smart and Fixed checks",
+           "state": "CLOSED"
+          },
+          {
+           "number": 203,
+           "title": "Health check: sample the wanted episode's file in a season pack",
+           "state": "CLOSED"
+          },
+          {
+           "number": 211,
+           "title": "Health check reads segments in number order",
+           "state": "CLOSED"
+          },
+          {
+           "number": 193,
+           "title": "Unscramble skips a set with no RAR names",
+           "state": "CLOSED"
+          },
+          {
+           "number": 218,
+           "title": "Official baseline on Wi-Fi, idle machine",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 194,
+        "title": "Tune AltMount's settings for KaijuFlow",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/194",
+        "closedAt": "2026-11-24T07:57:28Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-human"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 219,
+           "title": "Grouped run: the six tuning changes against the baseline",
+           "state": "CLOSED"
+          },
+          {
+           "number": 190,
+           "title": "Play-time check: list at once, check what is played",
+           "state": "CLOSED"
+          },
+          {
+           "number": 189,
+           "title": "Measure: the baseline of KaijuFlow with AltMount",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 195,
+        "title": "Speed Check page for KaijuFlow alone",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/195",
+        "closedAt": "2026-11-24T03:26:04Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 194,
+           "title": "Tune AltMount's settings for KaijuFlow",
+           "state": "CLOSED"
+          },
+          {
+           "number": 187,
+           "title": "Brain tools: delete the comparison machinery",
+           "state": "CLOSED"
+          },
+          {
+           "number": 189,
+           "title": "Measure: the baseline of KaijuFlow with AltMount",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 229,
+        "title": "Retro fixes from #218: preflight refuses a recording the last run missed, distinct NZB misses, guard, docs",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/229",
+        "closedAt": "2026-11-23T18:17:18Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 231,
+        "title": "prwatch.py: tell when a PR is ready to merge; guard refuses gh pr checks --json",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/231",
+        "closedAt": "2026-11-23T18:25:29Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 233,
+        "title": "Fresh session at stopping points: hand off with kf-next, no owner typing",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/233",
+        "closedAt": "2026-11-23T18:32:25Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 235,
+        "title": "check: a miss on a release that was never played doesn't make a run unusable",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/235",
+        "closedAt": "2026-11-23T19:08:25Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 255,
+        "title": "A clicked list entry's walk-on follows the Walk's rules",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/255",
+        "closedAt": "2026-11-24T05:09:52Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 250,
+           "title": "Closing grouped run: #239's changes against #219's run",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 265,
+        "title": "Grouped run with new titles: a second recording",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/265",
+        "closedAt": "2026-11-24T06:07:29Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 268,
+        "title": "Spec: real-use checks replace the replayed recording (2026-11-24)",
+        "body": "Part of the map #183. It replaces #183's **Measuring** section (user stories 30 to 34) and ADR 0007, and is recorded in [ADR 0010](docs/adr/0010-testing-plays-as-a-real-viewer-watches.md). Every decision below was decided with the owner in a grilling session on 2026-11-24 (`/mattpocock-skills:grill-with-docs`): each was put to the owner with a recommendation and accepted or changed by the owner. Terms: `GLOSSARY.md` (Real-use check, Quick check, Full check, Fail, Slow play, Check miss, Next-episode play, Nothing to play, Drill-down). Tickets: this issue's sub-issues, in order, with native bloc",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/268",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "spec"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 269,
+        "title": "Draw new titles from the catalog for every check",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/269",
+        "closedAt": "2026-11-24T07:19:05Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 270,
+        "title": "Quick check: 5 new titles, live, one cold press of Best, judged on fails",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/270",
+        "closedAt": "2026-11-24T08:47:07Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 269,
+           "title": "Draw new titles from the catalog for every check",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 279,
+        "title": "Spec: Diagnosis \u2014 find, prove and learn why plays fail, with Kaiju Search (2026-11-24)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/279",
+        "closedAt": "2026-11-24T13:41:11Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "spec"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 271,
+        "title": "Full check: 20 titles, watched with a skip, with a viewer's browsing",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/271",
+        "closedAt": "2026-12-01T00:32:55Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 272,
+           "title": "Drill-down: play one failed title again, live, and prove its cause fixed",
+           "state": "CLOSED"
+          },
+          {
+           "number": 270,
+           "title": "Quick check: 5 new titles, live, one cold press of Best, judged on fails",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 274,
+        "title": "First quick check and first full check",
+        "body": "Spec: #268 (real-use checks, ADR 0010). Stories 16, 17.\n\n## What to do\nThe first live quick check (standing go), then the first full check on the owner's go. File a ticket from the report's ticket text for each fail and each check miss, as a sub-issue of #183. Report the verdicts to the owner: totals, never title by title.\n",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/274",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-human"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 479,
+           "title": "Status board: a browser tab of diagrams that keeps itself up to date, with no AI usage",
+           "state": "OPEN"
+          },
+          {
+           "number": 297,
+           "title": "Kaiju Search: fetch each indexer's caps so it asks by every ID it supports",
+           "state": "CLOSED"
+          },
+          {
+           "number": 295,
+           "title": "Check tool: a visit waits for its press's played line before reading the log (Girlfriends S04E04 race)",
+           "state": "CLOSED"
+          },
+          {
+           "number": 273,
+           "title": "Archive the replayed recording and its process",
+           "state": "CLOSED"
+          }
+         ]
+        }
+       },
+       {
+        "number": 295,
+        "title": "Check tool: a visit waits for its press's played line before reading the log (Girlfriends S04E04 race)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/295",
+        "closedAt": "2026-12-01T00:32:56Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 297,
+        "title": "Kaiju Search: fetch each indexer's caps so it asks by every ID it supports",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/297",
+        "closedAt": "2026-12-01T00:32:58Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 298,
+        "title": "Spec: more than one indexer (Releases, a list that doesn't wait on a slow indexer, one-command indexer setup) and the rules rewritten and audited",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/298",
+        "closedAt": "2026-11-27T20:53:19Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 315,
+        "title": "Check miss: The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/315",
+        "closedAt": "2026-12-01T02:56:39Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 316,
+        "title": "Quick check fail: Soul Mate S01E71",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/316",
+        "closedAt": "2026-12-01T08:42:11Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "bug"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 317,
+        "title": "Check miss: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/317",
+        "closedAt": "2026-12-01T08:42:16Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "bug"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 322,
+        "title": "Allowance: a request that hit an indexer's limit is not counted",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/322",
+        "closedAt": "2026-12-01T08:51:45Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 345,
+        "title": "Fix: KaijuFlow's movie search misses a film posted with no year, no IMDb id and in TV > Anime (5070) (Casebook film-posted-yearless-as-anime)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/345",
+        "closedAt": "2026-12-01T03:59:39Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 346,
+        "title": "Fix: KaijuFlow's name search keeps a yearless season pack of a same-named other show, which does not hold the episode (Casebook yearless-pack-of-another-show)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/346",
+        "closedAt": "2026-12-01T04:29:36Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 359,
+        "title": "Quick check judge: count checked Sources per Source, and accept a maybe film the yearless film rule fits",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/359",
+        "closedAt": "2026-12-01T04:54:40Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 362,
+        "title": "Drill-down marker: a fix whose acceptance counts nothing to play as a pass is marked reopened",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/362",
+        "closedAt": "2026-12-01T05:21:46Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 392,
+        "title": "prwatch.py can say GREEN for the commit before a fresh push",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/392",
+        "closedAt": "2026-12-01T10:43:38Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 404,
+        "title": "Unscramble's step line names the failed first-article read: part, provider, error",
+        "body": "Part of #183\n\n## What to record\n\nWhen Unscramble gives up on a read (`read-error`, and `missing-article`), its `unscramble` step line should say **which part's first article failed and why**: the part name, the provider, and the error. That error is the server's answer line (e.g. `430 \u2026`, `502 \u2026`) or the socket error (`Segment download timeout`, `Connection closed during segment download`, ECONNRESET, a TLS or auth failure at connect), or that the reader was stopped. Today the line gives only `\"result\":\"read-error\"` (`src/archive/unscramble.ts`, `FirstArticleReader.readVolume` drops the error)",
+        "state": "OPEN",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/404",
+        "closedAt": null,
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": [
+          {
+           "number": 493,
+           "title": "Which open work the Beta needs, and in what order",
+           "state": "OPEN"
+          }
+         ]
+        }
+       },
+       {
+        "number": 409,
+        "title": "Fix: KaijuFlow's absolute-numbering name search keeps a release named only the episode tag when the name searched by has no Latin letter or digit (Casebook native-name-keeps-bare-episode)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/409",
+        "closedAt": "2026-12-02T18:34:41Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": [
+          {
+           "login": "ReyesPascal"
+          }
+         ]
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 416,
+        "title": "Check report blames the dev switch when the search had not ended at played (found-by lost)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/416",
+        "closedAt": "2026-12-02T18:35:07Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 417,
+        "title": "Search Flow and the brain's right-title check: a name inside a longer name is sure (Call Me by Your Name played for Your Name)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/417",
+        "closedAt": "2026-12-02T18:35:03Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       },
+       {
+        "number": 418,
+        "title": "Brain summary: \"Sure Sources (floor)\" is not a floor on distinct sure Sources (Your Name 196 \u2192 159 was really ~108 \u2192 168)",
+        "body": "",
+        "state": "CLOSED",
+        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/418",
+        "closedAt": "2026-12-02T04:57:48Z",
+        "labels": {
+         "nodes": [
+          {
+           "name": "ready-for-agent"
+          }
+         ]
+        },
+        "assignees": {
+         "nodes": []
+        },
+        "blockedBy": {
+         "nodes": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "info": {
+   "nodes": []
+  },
+  "loose": {
+   "nodes": [
+    {
+     "number": 471,
+     "title": "Case log: conclude a second cause under one fingerprint (two causes of 'AltMount returned no ready file')",
+     "body": "Part of #183 (Diagnosis, #287).\n\n## What is missing\n\nA Case log is one fingerprint with one conclusion. `caselog.conclude` refuses a recipe that answers no on any of the log's occurrences, and `_join` reopens a concluded log when a new occurrence's recipe says no. So a fingerprint that two causes share can never be concluded for the second one.\n\n## Where it bit\n\nCase log `check-miss-import-wait-f98e6990`, fingerprint `check miss | import_wait not ok | AltMount returned no ready file for this Source`:\n\n- Occurrences 1\u20132 (The Wire S04E07, CtrlHD pack): concluded and proved as `altmount-ssee-epis",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/471",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "ready-for-agent"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": [
+       {
+        "number": 493,
+        "title": "Which open work the Beta needs, and in what order",
+        "state": "OPEN"
+       }
+      ]
+     }
+    },
+    {
+     "number": 459,
+     "title": "A failed click and Pulse Hunt's fall-through hunt with the Hunt",
+     "body": "KaijuFlow. The architecture review of 2026-12-02, candidate 5. Grilled 2026-12-02 in `grill-arch-c5.md` (branch `grill-arch-c5`, answers 1\u20136, 14, 15, 18, 20). Built after #449, #391 and #452 (the rename, so the code this moves is renamed once). No spec, no ADR: GLOSSARY Hunt already says a clicked entry \"hunts on too\".\n\n## Why\n\nGLOSSARY Hunt says a clicked list entry that fails hunts on down the list \"with the same grabs, the same skip of a refusing indexer and its own 30 grabs\". In the code only Pulse Hunt's Hunt is the Hunt (`src/play/walk.ts`, pure: events in, decisions out, every rule in i",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/459",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "ready-for-agent"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": [
+       {
+        "number": 452,
+        "title": "Rename in code, tools and docs: Pulse Hunt, Hunt, Health check, Showing and the cooking words",
+        "state": "OPEN"
+       },
+       {
+        "number": 391,
+        "title": "Try it is a showing with no Player: Pulse Hunt's hunt, a real video from AltMount",
+        "state": "OPEN"
+       }
+      ]
+     }
+    },
+    {
+     "number": 396,
+     "title": "Colours: cyan replaces orange, status colours rebuilt to match",
+     "body": "## What\n\nThe owner doesn't like the orange. KaijuFlow's colours move to **cyan on blue-grey**, taken from three kaiju reference images (glowing cyan atomic breath against near-black). The status colours (working / warning / failing) are rebuilt to match the cyan. Light and dark both stay and keep following the system (spec #323, story 49). No glow, no gradients, no second accent colour: the design check's \"AI tells\" line stands.\n\nThe owner approved the third column of a before/after built from the real app at `main` (`npm run ui:shots` with only `tokens.css` swapped): https://claude.ai/artifac",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/396",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "enhancement"
+       },
+       {
+        "name": "ready-for-agent"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": [
+       {
+        "number": 493,
+        "title": "Which open work the Beta needs, and in what order",
+        "state": "OPEN"
+       }
+      ]
+     }
+    },
+    {
+     "number": 368,
+     "title": "Small Usenet plans: how to split connections between AltMount and KaijuFlow's checks",
+     "body": "From #323's review round (fix323-core, `~/kaijuflow-notes/build-323/report-fixcore.md`, 'For the owner'). The built-in AltMount now gets the plan's connections less KaijuFlow's check cap (8 unless `healthChecks.maxTotalConnections` is set), never under 1 (`src/backends/altmountSetup.ts` `altmountConnections`). On a plan of 8 connections or fewer the sum is still over the plan (AltMount 1 + checks 8).\n\nOwner (2026-12-01): doesn't know yet; their own plan has 100 connections (AltMount gets 92), so it doesn't bite now. Decide later how small plans should split (owner's numbers, rules.md).",
+     "state": "OPEN",
+     "url": "https://github.com/ReyesPascal/KaijuFlow/issues/368",
+     "closedAt": null,
+     "labels": {
+      "nodes": [
+       {
+        "name": "needs-triage"
+       }
+      ]
+     },
+     "assignees": {
+      "nodes": []
+     },
+     "blockedBy": {
+      "nodes": [
+       {
+        "number": 493,
+        "title": "Which open work the Beta needs, and in what order",
+        "state": "OPEN"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "merged": {
+   "nodes": [
+    {
+     "number": 494,
+     "title": "GLOSSARY: Version, Installer, Updater, Beta and Road (map #484)",
+     "mergedAt": "2026-12-02T23:03:47Z"
+    },
+    {
+     "number": 483,
+     "title": "srule: no voice alert while the owner is here; a grilling asks in chat",
+     "mergedAt": "2026-12-02T22:56:52Z"
+    },
+    {
+     "number": 482,
+     "title": "srule: The Wayfinder runs on Opus high",
+     "mergedAt": "2026-12-02T22:25:21Z"
+    },
+    {
+     "number": 481,
+     "title": "Retro of #394: grilling-files check (#480), gh 2.106.0 guard clean-up, heredoc bodies, CI through prwatch, revcheck",
+     "mergedAt": "2026-12-02T22:18:54Z"
+    },
+    {
+     "number": 478,
+     "title": "srule: five rules from the retro of #394 (code review, flaky-test fixes, GLOSSARY tickets, grillings, finished agents' panes)",
+     "mergedAt": "2026-12-02T22:04:41Z"
+    },
+    {
+     "number": 474,
+     "title": "Clue altmount-import-stalled-on-stats (#287, Case log regeneration-first-byte-b1ab7eb0)",
+     "mergedAt": "2026-12-02T16:30:20Z"
+    },
+    {
+     "number": 473,
+     "title": "srule: diagnosing agents' Stand-in replays have a standing go",
+     "mergedAt": "2026-12-02T18:46:55Z"
+    },
+    {
+     "number": 472,
+     "title": "Clue check-passed-episode-not-in-pack: the Play-time check passed a Source with no file AltMount reads as the episode (#287)",
+     "mergedAt": "2026-12-02T16:27:23Z"
+    },
+    {
+     "number": 470,
+     "title": "Casebook: #464's drill-down",
+     "mergedAt": "2026-12-02T16:27:23Z"
+    },
+    {
+     "number": 466,
+     "title": "Casebook: #369's full check on 0f07716 and the Weekly Idol drill-down",
+     "mergedAt": "2026-12-02T15:21:33Z"
+    },
+    {
+     "number": 460,
+     "title": "Grilling grill-arch-c5: every showing hunts with the Hunt; Try it a showing with no Player",
+     "mergedAt": "2026-12-02T16:27:23Z"
+    },
+    {
+     "number": 456,
+     "title": "Grilling grill-arch-c14: ingredients as values, the title made once; backups after the whole recipe",
+     "mergedAt": "2026-12-02T13:41:00Z"
+    },
+    {
+     "number": 453,
+     "title": "Grilling grill-arch-c23: GLOSSARY in the new words, ADR 0015, ADR 0012's rename note",
+     "mergedAt": "2026-12-02T13:37:48Z"
+    },
+    {
+     "number": 447,
+     "title": "Rename upstream's fallback to Regeneration (#443)",
+     "mergedAt": "2026-12-02T06:48:33Z"
+    },
+    {
+     "number": 446,
+     "title": "The last of upstream's names: old-name readers deleted, the guard catches a split name (#444)",
+     "mergedAt": "2026-12-02T06:16:11Z"
+    },
+    {
+     "number": 445,
+     "title": "Timing-dependent tests assert an order, not a time: the rest of #354's table",
+     "mergedAt": "2026-12-02T06:08:56Z"
+    },
+    {
+     "number": 442,
+     "title": "GLOSSARY: Regeneration (upstream's fallback, renamed) and Play",
+     "mergedAt": "2026-12-02T06:05:57Z"
+    },
+    {
+     "number": 394,
+     "title": "Spec #369: title lookup asks every source at once; anime and foreign search; Search memory",
+     "mergedAt": "2026-12-02T18:34:37Z"
+    }
+   ]
+  },
+  "closed": {
+   "nodes": [
+    {
+     "number": 489,
+     "title": "Look over closed issues: closed but not done, dropped but needed, decisions that bind",
+     "closedAt": "2026-12-02T23:01:58Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 488,
+     "title": "Sort every open issue: Beta needs, after the Beta, drop, or merge",
+     "closedAt": "2026-12-02T23:01:17Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 487,
+     "title": "What a public app's GitHub carries, and what of ours stays on this laptop",
+     "closedAt": "2026-12-02T22:59:45Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 486,
+     "title": "How self-hosted Docker apps update themselves safely",
+     "closedAt": "2026-12-02T23:00:21Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 485,
+     "title": "The install pieces left from Ultimate: keep, fix or rebuild?",
+     "closedAt": "2026-12-02T23:00:39Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 480,
+     "title": "Check for rule \"Grillings live in the notes repo\"",
+     "closedAt": "2026-12-02T22:18:56Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 477,
+     "title": "Casebook entry and Clue: a title posted under its native name files a ticket (Latin-only, #369)",
+     "closedAt": "2026-12-02T18:35:14Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 465,
+     "title": "Check miss: [TrashEnthusiast] Rent-a-Girlfriend S01 (BD 1080p HEVC Opus) [Dual-Audio]",
+     "closedAt": "2026-12-02T16:21:22Z",
+     "stateReason": "NOT_PLANNED"
+    },
+    {
+     "number": 464,
+     "title": "Full check fail: Rent-a-Girlfriend S01E41",
+     "closedAt": "2026-12-02T18:34:57Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 462,
+     "title": "Check miss: The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb",
+     "closedAt": "2026-12-02T16:32:52Z",
+     "stateReason": "NOT_PLANNED"
+    },
+    {
+     "number": 448,
+     "title": "Backup indexers: asked only when the others found no sure Source (spec #437)",
+     "closedAt": "2026-12-02T18:35:01Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 444,
+     "title": "The last of upstream's names: delete the old-name readers, and the guard catches a split name",
+     "closedAt": "2026-12-02T06:16:12Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 443,
+     "title": "Rename upstream's fallback to Regeneration",
+     "closedAt": "2026-12-02T06:48:34Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 439,
+     "title": "Prowlarr, NZBHydra, the index manager and synced indexers removed everywhere (spec #437)",
+     "closedAt": "2026-12-02T18:35:10Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 438,
+     "title": "EasyNews removed everywhere; the check tools still read the search log line (spec #437)",
+     "closedAt": "2026-12-02T18:35:08Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 437,
+     "title": "Spec: KaijuFlow searches only its own indexers: Prowlarr, NZBHydra and EasyNews removed (2026-12-02)",
+     "closedAt": "2026-12-02T18:35:12Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 436,
+     "title": "Search record: a season-pack query is read as way name:main:season, but KaijuFlow logged its results on the plain name line",
+     "closedAt": "2026-12-02T12:56:33Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 426,
+     "title": "Checks keep every search answer and log every request (spec #425)",
+     "closedAt": "2026-12-02T14:56:58Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 417,
+     "title": "Search Flow and the brain's right-title check: a name inside a longer name is sure (Call Me by Your Name played for Your Name)",
+     "closedAt": "2026-12-02T18:35:03Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 416,
+     "title": "Check report blames the dev switch when the search had not ended at played (found-by lost)",
+     "closedAt": "2026-12-02T18:35:07Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 413,
+     "title": "A short Latin name (3 or fewer letters) keeps a release named only the episode tag, as #409 did for a native name",
+     "closedAt": "2026-12-02T18:34:42Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 412,
+     "title": "Name searches go out with Hangul (and kana voicing) decomposed: stripDiacritics (NFD) splits syllables into jamo",
+     "closedAt": "2026-12-02T18:35:05Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 409,
+     "title": "Fix: KaijuFlow's absolute-numbering name search keeps a release named only the episode tag when the name searched by has no Latin letter or digit (Casebook native-name-keeps-bare-episode)",
+     "closedAt": "2026-12-02T18:34:41Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 398,
+     "title": "Fribb's anime list changed layout: the IMDb and TVDB index never matches, kitsu: streams crash",
+     "closedAt": "2026-12-02T18:34:59Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 389,
+     "title": "After run, the proof chooses, then the closing full check",
+     "closedAt": "2026-12-02T15:53:31Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 388,
+     "title": "The allowance counts the extra searches",
+     "closedAt": "2026-12-02T18:34:55Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 387,
+     "title": "Search memory",
+     "closedAt": "2026-12-02T18:34:53Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 386,
+     "title": "Foreign titles by their original and alternative names",
+     "closedAt": "2026-12-02T18:34:51Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 385,
+     "title": "AniList for every anime title, matched per season",
+     "closedAt": "2026-12-02T18:34:49Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 384,
+     "title": "Absolute episode number from the start for anime, and season mapping",
+     "closedAt": "2026-12-02T18:34:47Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 383,
+     "title": "Other names for anime, and Search Flow proof by an other name",
+     "closedAt": "2026-12-02T18:34:46Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 382,
+     "title": "Title lookup asks every source at once",
+     "closedAt": "2026-12-02T18:34:44Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 381,
+     "title": "Before run: the 15 proof titles played live on main",
+     "closedAt": "2026-12-02T15:53:28Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 378,
+     "title": "Title lookup fakes from captured replies: TMDB, AniList and the anime lists in the integration world",
+     "closedAt": "2026-12-02T18:34:42Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 369,
+     "title": "Spec: title lookup asks every source at once; better anime and foreign search; Search memory (2026-12-01)",
+     "closedAt": "2026-12-02T18:34:39Z",
+     "stateReason": "COMPLETED"
+    },
+    {
+     "number": 354,
+     "title": "Tests that time the wall clock fail under load: assert order of events instead",
+     "closedAt": "2026-12-02T06:08:58Z",
+     "stateReason": "COMPLETED"
+    }
+   ]
+  },
+  "rateLimit": {
+   "cost": 24,
+   "remaining": 4810
+  }
+ }
+}

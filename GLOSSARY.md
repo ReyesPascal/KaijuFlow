@@ -31,7 +31,7 @@ The first Version the owner installs from GitHub with the Installer and uses eve
 _Avoid_: release candidate, v1, "beta" for a test image
 
 **Road**:
-The specs, in build order, that take KaijuFlow from today to the Beta: drawn by the Wayfinder map, shown on the status board (from #484, #479).
+The specs, in build order, that take KaijuFlow from today to the Beta: drawn by the Wayfinder map, shown on the status board (from #484).
 _Avoid_: roadmap, plan, backlog
 
 ### Finding and playing
