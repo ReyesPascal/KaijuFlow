@@ -201,8 +201,34 @@ def step_draft(env, root, command):
     print(f'Version {number}: draft Release made ({kaijuflow}); the lead rewrites its notes, the owner publishes it.')
 
 
+def published_image(number, env, command):
+    """KaijuFlow's image named by the published Release's Version file: `ghcr.io/reyespascal/kaijuflow@sha256:...`."""
+    tag = 'v' + number
+    r = command(['gh', 'release', 'download', tag, '--repo', env['GITHUB_REPOSITORY'], '--pattern', VERSION_FILE,
+                 '--output', '-'])
+    if r.returncode != 0:
+        raise Failed(f'the Release of {tag} holds no {VERSION_FILE} gh can download: {r.stderr.strip()}')
+    try:
+        v = json.loads(r.stdout)
+    except ValueError:
+        raise Failed(f'the Release of {tag} holds a {VERSION_FILE} that is not JSON') from None
+    if not isinstance(v, dict) or v.get('version') != number:
+        raise Failed(f"the Release of {tag} holds a {VERSION_FILE} that names Version "
+                     f"{v.get('version') if isinstance(v, dict) else None}")
+    image = v.get('kaijuflow')
+    if not isinstance(image, str) or not re.fullmatch(re.escape(IMAGE) + '@' + DIGEST.pattern, image):
+        raise Failed(f"the Release of {tag} holds a {VERSION_FILE} that does not name KaijuFlow's image by its "
+                     f'fingerprint in {IMAGE}')
+    return image
+
+
 def step_publish(env, root, command):
-    raise NotImplementedError
+    number, _ = version_of_tag(env['GITHUB_REF_NAME'], root)
+    image = published_image(number, env, command)
+    r = command(['docker', 'buildx', 'imagetools', 'create', '--tag', f'{IMAGE}:{number}', image])
+    if r.returncode != 0:
+        raise Failed(f'the registry could not tag {image} as {IMAGE}:{number}: {r.stderr.strip()}')
+    print(f'Version {number} published: {IMAGE}:{number} is {image}, the image its draft named; nothing was built.')
 
 
 STEPS = {'tag': step_tag, 'draft': step_draft, 'publish': step_publish}

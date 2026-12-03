@@ -402,5 +402,62 @@ class DraftTest(PublishCase):
         self.assertEqual([r['id'] for r in github.releases], [7])  # the old draft stays
 
 
+class PublishTest(PublishCase):
+    """`publish`, on the owner's publish of a draft: the Version's own number as a tag on the same image, nothing built."""
+
+    def published(self, tag, version_file, registry):
+        assets = {'kaijuflow-version.json': json.dumps(version_file), 'docker-compose.yml': 'name: kaijuflow\n'}
+        return FakeGitHub([release(5, tag, prerelease='-test.' in tag, assets=assets)], registry)
+
+    def version_file(self, number, digest=DIGEST):
+        return {'version': number, 'commit': self.repo.head(), 'kaijuflow': f'{IMAGE}@{digest}', 'altmount': AM}
+
+    def test_a_publish_tags_the_same_fingerprint_with_the_number_and_builds_nothing(self):
+        github = self.published('v0.1.0', self.version_file('0.1.0'),
+                                {'0.1.0-candidate': DIGEST, '0.1.0-test.1-candidate': OTHER_DIGEST})
+        code, said, _ = self.run_step('publish', 'v0.1.0', github, event='release')
+        self.assertEqual(code, 0, said)
+        self.assertEqual(github.registry, {'0.1.0-candidate': DIGEST, '0.1.0-test.1-candidate': OTHER_DIGEST,
+                                           '0.1.0': DIGEST})
+        self.assertEqual([c[:4] for c in github.calls], [['gh', 'release', 'download', 'v0.1.0'],
+                                                         ['docker', 'buildx', 'imagetools', 'create']])
+        self.assertNotIn('latest', json.dumps(github.calls))
+
+    def test_a_test_version_is_tagged_with_its_own_number(self):
+        github = self.published('v0.1.0-test.1', self.version_file('0.1.0-test.1', OTHER_DIGEST),
+                                {'0.1.0-test.1-candidate': OTHER_DIGEST})
+        code, said, _ = self.run_step('publish', 'v0.1.0-test.1', github, event='release')
+        self.assertEqual(code, 0, said)
+        self.assertEqual(github.registry['0.1.0-test.1'], OTHER_DIGEST)
+
+    def test_the_fingerprint_is_the_version_files_not_the_candidate_tags(self):
+        """The candidate tag may have moved since (a later tag of the number): the published Release names the image."""
+        github = self.published('v0.1.0', self.version_file('0.1.0', DIGEST),
+                                {'0.1.0-candidate': OTHER_DIGEST, 'older': DIGEST})
+        code, said, _ = self.run_step('publish', 'v0.1.0', github, event='release')
+        self.assertEqual(code, 0, said)
+        self.assertEqual(github.registry['0.1.0'], DIGEST)
+
+    def test_a_release_without_a_usable_version_file_tags_nothing(self):
+        for assets, words in (({}, 'holds no kaijuflow-version.json'),
+                              ({'kaijuflow-version.json': json.dumps(self.version_file('0.1.0-test.1'))},
+                               'names Version 0.1.0-test.1'),
+                              ({'kaijuflow-version.json': 'not json'}, 'is not JSON'),
+                              ({'kaijuflow-version.json': json.dumps({**self.version_file('0.1.0'), 'kaijuflow': 'x:1'})},
+                               'does not name KaijuFlow\'s image by its fingerprint')):
+            github = FakeGitHub([release(5, 'v0.1.0', assets=assets)], {'0.1.0-candidate': DIGEST})
+            code, said, _ = self.run_step('publish', 'v0.1.0', github, event='release')
+            self.assertEqual(code, 1, assets)
+            self.assertIn(words, said)
+            self.assertEqual(github.registry, {'0.1.0-candidate': DIGEST})
+
+    def test_a_release_of_no_version_tag_tags_nothing(self):
+        github = FakeGitHub([release(5, 'notes-2026', assets={})], {})
+        code, said, _ = self.run_step('publish', 'notes-2026', github, event='release')
+        self.assertEqual(code, 1)
+        self.assertIn('notes-2026 is not a Version tag', said)
+        self.assertEqual(github.calls, [])
+
+
 if __name__ == '__main__':
     unittest.main()
