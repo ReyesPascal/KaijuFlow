@@ -34,6 +34,15 @@ Not seen yet. The confirming test is the live search Clue `posted-under-native-n
 ## Ruled out
 
 - 2026-12-03, 2026-12-03T004318Z-quick-check, GG Bond S10E02 (evidence/04-gg-bond-s10e02): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-03, 2026-12-03T061151Z-full-check, Amazing Saturday S01E195 (evidence/08-amazing-saturday-s01e195): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-03, 2026-12-03T061151Z-full-check, The Manager S01E50 (evidence/11-the-manager-s01e50): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-03, 2026-12-03T061151Z-full-check, 60 Minutes S30E01 (evidence/14-60-minutes-s30e01): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-03, 2026-12-03T061151Z-full-check, Kiteretsu Daihyakka S01E116 (evidence/17-kiteretsu-daihyakka-s01e116): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-03, 2026-12-03T061151Z-full-check, Ah! My Goddess S01E18 (evidence/18-ah-my-goddess-s01e18): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-03, 2026-12-03T061151Z-full-check, C.I.D. S01E707 (evidence/20-c-i-d-s01e707): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-03, 2026-12-03T061151Z-full-check, The Jeremy Kyle Show S04E201 (evidence/22-the-jeremy-kyle-show-s04e201): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-03, 2026-12-03T061151Z-full-check, The Dr. Oz Show S05E32 (evidence/23-the-dr-oz-show-s05e32): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
+- 2026-12-03, 2026-12-03T061151Z-full-check, Good Morning America S51E21 (evidence/24-good-morning-america-s51e21): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
 
 ## Fix
 
