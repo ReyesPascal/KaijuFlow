@@ -1880,7 +1880,8 @@ def play_check(cfg, io, kind, steps):
              'folder': os.path.basename(run_dir), 'titles': [], 'visits': [], 'null': None, 'stopped': None, 'error': None,
              'indexers': list(cfg['indexers']), 'browse_pause_s': cfg['browse_pause'], 'settings': {}, 'commit': None,
              'head': None, 'dirty': None, 'altmount': None, 'start_load': round(seen['load'], 2) if 'load' in seen else None,
-             'machine': seen.get('machine'), 'tvdb': seen.get('tvdb'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
+             'machine': seen.get('machine'), 'tvdb': seen.get('tvdb'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': [],
+             'version': seen.get('version')}  # the Version the preflight judged the test image by (#558)
     logbuf, handle, failure, restore_signals = {}, None, None, lambda: None
     check['plays'] = []  # both containers' lines per visit, for the evidence folders (never in raw.json)
     say = check_say(io, check)
@@ -1890,7 +1891,6 @@ def play_check(cfg, io, kind, steps):
             secrets = io.secret_values()
             check['settings'] = io.snapshot()
             check['head'], check['dirty'] = io.git_info()
-            check['version'] = seen.get('version')  # the Version the preflight judged the test image by (#558)
             check['commit'] = check['version']['commit'] if check['version'] else io.image_label()
             _write(os.path.join(run_dir, 'settings.json'), json.dumps(check['settings'], indent=1, sort_keys=True))
             say(f'{STEP}{DRAW}')

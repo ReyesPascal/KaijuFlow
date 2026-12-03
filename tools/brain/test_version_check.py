@@ -297,6 +297,15 @@ class VersionCheckTest(unittest.TestCase):
         self.assertEqual((meta['status'], meta['verdict']), ('failed', None))
         self.assertIn(f"has the fingerprint {OTHER_AM}, not Version {NUMBER}'s {AM}", meta['error'])
 
+    def test_a_check_that_breaks_before_its_draw_still_names_the_version_it_ran_on(self):
+        class Broken(VersionCheckWorld):
+            def secret_values(self):
+                raise OSError('the test folder cannot be read')
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(OSError):
+            run_check(self.cfg, Broken(self.cfg))
+        meta = json.loads(read(os.path.join(self.folder, 'meta.json')))
+        self.assertEqual((meta['status'], meta['version']['version']), ('failed', NUMBER))
+
 
 class VersionCommandTest(unittest.TestCase):
     """`--version <number>` on every check command and the preflight."""
