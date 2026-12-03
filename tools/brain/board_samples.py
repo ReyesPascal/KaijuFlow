@@ -72,6 +72,33 @@ FOUR_PATHS = dict(QUEST, paths=[PATH_1, PATH_2,
 NO_MILESTONE = {'milestone': None, 'paths': [], 'objective': None}
 
 
+def issue_node(number, title, state='OPEN', labels=(), body='', closed_at=None, blocked_by=()):
+    """An issue as the tracker's GraphQL answer gives it (board_quest.read_quest reads it back)."""
+    return {'number': number, 'title': title, 'url': url(number), 'state': state, 'closedAt': closed_at, 'body': body,
+            'labels': {'nodes': [{'name': n} for n in labels]}, 'blockedBy': {'nodes': list(blocked_by)}}
+
+
+# the map labelled `milestone:current` as the tracker gives it: a done step and two held behind it; a grilling with a
+# piece waiting on it; a free step with its own "What to do"; #870, off the map, blocks #821; a piece waits on #880,
+# a ticket on no path (fetched apart, MAP_EXTRA)
+MAP_NODE = issue_node(800, 'Map: The Lantern release (map #800)', labels=['wayfinder:map', 'milestone:current'], body=(
+    '## Destination\n\nThe lamps are lit.\n\n## Not yet specified\n\n'
+    '- **The lamp fixes the release needs:** they hang on what the grilling finds.\n  (waits on #820)\n'
+    '- **The release notes:** written last. (waits on #880)\n\n## Out of scope\n\n- Candles.\n'))
+MAP_NODE['subIssues'] = {'nodes': [
+    issue_node(801, 'A cache for the lookups (spec #800)', 'CLOSED', closed_at='2026-12-01T15:00:00Z',
+               body='## What to build\n\nLookups are kept for a day.'),
+    issue_node(812, 'The token bucket', labels=['ready-for-agent'], body='Requests wait their turn.',
+               blocked_by=[issue_node(801, 'A cache for the lookups (spec #800)', 'CLOSED', closed_at='2026-12-01T15:00:00Z')]),
+    issue_node(813, 'Retry on a busy answer', labels=['ready-for-agent'], body='A busy answer is asked again later.',
+               blocked_by=[issue_node(812, 'The token bucket', labels=['ready-for-agent'])]),
+    issue_node(820, 'Which lamps the release needs', labels=['wayfinder:grilling'], body='The lamps are sorted into must and later.'),
+    issue_node(821, 'Lamp colours read from the file', body='Each lamp keeps its colour.\n\n## What to do\n\n'
+               'Say `go` in the lamp session once the file is in.\n', blocked_by=[issue_node(870, 'The lamp file')]),
+]}
+MAP_EXTRA = {880: issue_node(880, 'The release date', labels=['ready-for-human'], body='The release has a date.')}
+
+
 # ------------------------------------------------------------------ #509: agent activity
 
 AGENTS = [

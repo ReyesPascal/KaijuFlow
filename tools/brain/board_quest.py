@@ -6,6 +6,13 @@ Snapshot fact: `quest`, a Quest or None (board_snapshot.py; samples board_sample
 Its part of the tracker's one GraphQL call goes in graphql() (statusboard.tracker_query), read back from the answer
 in gather (ctx.tracker).
 """
+import re
+
+import board_snapshot as bs
+from board_words import purpose, section_of
+
+OWNER_LABELS = {'wayfinder:grilling', 'ready-for-human', 'needs-info'}  # a step the owner starts in a session
+AGENT_LABELS = {'ready-for-agent'}  # a step an agent does
 
 
 def _order(key):
@@ -82,6 +89,161 @@ def paths(steps, links, done=(), first=None):
         sets.setdefault(root(k), set()).add(k)
     ordered = sorted(sets.values(), key=lambda ks: (first not in ks, min(_order(k) for k in ks)))
     return [container([k for k in ks if k not in parent]) for ks in ordered]
+
+
+def clean(title):
+    """A title without its "(spec #n)" or "(map #n)" part (a step never seems held back by itself)."""
+    return ' '.join(re.sub(r'\s*\((?:spec|map) #\d+\)', '', title or '', flags=re.I).split())
+
+
+def milestone_name(title):
+    """The milestone's name only: the map's title less "Map:" and any part in brackets at its end."""
+    return re.sub(r'\s*\([^()]*\)\s*$', '', re.sub(r'^\s*map:\s*', '', clean(title), flags=re.I)).strip()
+
+
+def pieces(body):
+    """The map body's "Not yet specified" pieces: [{'title', 'waits': [n]}], each waiting on the tickets its
+    "(waits on #n)" names."""
+    out = []
+    for item in re.split(r'^[-*]\s+', section_of(body, 'Not yet specified'), flags=re.M)[1:]:
+        text = ' '.join(item.split())
+        bold = re.match(r'\*\*(.+?)\*\*', text)
+        title = (bold.group(1) if bold else re.split(r'(?<=[.:])\s', text)[0]).strip().rstrip(':.').strip()
+        waits = [int(n) for w in re.findall(r'\(waits on ([^)]*)\)', text, re.I) for n in re.findall(r'#(\d+)', w)]
+        if title:
+            out.append({'title': title, 'waits': waits})
+    return out
+
+
+def piece_numbers(maps):
+    """The tickets the current map's pieces wait on (some may be on no path: fetched apart, gather)."""
+    return sorted({n for m in maps[:1] for p in pieces(m.get('body')) for n in p['waits']})
+
+
+def _what_to_do(node):
+    """A step's own "What to do": its body's `## What to do`, else from its labels."""
+    own = ' '.join(re.sub(r'^\s*([-*]|\d+\.)\s+', '', ln) for ln in section_of(node.get('body'), 'What to do').splitlines()
+                   if ln.strip())
+    if own:
+        return ' '.join(own.split())
+    labels = {x['name'] for x in (node.get('labels') or {}).get('nodes', [])}
+    if labels & AGENT_LABELS:
+        return 'An agent does it.'
+    return f"Type in a new session: `/kf #{node['number']}`" + (' (a grilling)' if 'wayfinder:grilling' in labels else '')
+
+
+def _then(words):
+    return 'Then: ' + (words[:1].lower() + words[1:] if words[:1].isupper() else words)
+
+
+def read_quest(maps, extra=None, now=None, agents=()):
+    """The Quest from the tracker's answer: `maps` the open issues labelled `milestone:current` (the lowest number is
+    the milestone), `extra` {n: issue} the tickets its pieces wait on that are on no path, `now` the lead's now-file,
+    `agents` the agents (a live one names the ticket it works on)."""
+    if not maps:
+        return {'milestone': None, 'paths': [], 'objective': None}
+    m = sorted(maps, key=lambda x: x['number'])[0]
+    name = milestone_name(m['title'])
+    nodes, links = {}, set()
+    for sub in m['subIssues']['nodes']:
+        nodes[sub['number']] = sub
+    for sub in m['subIssues']['nodes']:
+        for b in sub['blockedBy']['nodes']:
+            nodes.setdefault(b['number'], b)
+            links.add((b['number'], sub['number']))
+    parts = pieces(m.get('body'))
+    for p in parts:
+        for n in p['waits']:
+            if n not in nodes and n in (extra or {}):
+                nodes[n] = extra[n]
+            links.add((n, p['title']))
+    for n, node in nodes.items():  # links between steps through a blocker's own blockers
+        for b in (node.get('blockedBy') or {}).get('nodes', []):
+            if b['number'] in nodes:
+                links.add((b['number'], n))
+    links = {(h, held) for h, held in links if h in nodes}
+    done = {n for n, node in nodes.items() if node['state'] == 'CLOSED'}
+
+    def title(n):
+        return clean(nodes[n]['title'])
+
+    def blockers(key):
+        """Every blocker of a step, as {'number', 'title', 'open'}."""
+        if isinstance(key, str):
+            p = next(p for p in parts if p['title'] == key)
+            return [{'number': n, 'title': title(n) if n in nodes else '', 'open': n not in done} for n in p['waits']]
+        return [{'number': b['number'], 'title': clean(b['title']), 'open': b['state'] != 'CLOSED'}
+                for b in (nodes[key].get('blockedBy') or {}).get('nodes', [])]
+
+    lead = now.get('ticket') if now else None
+    on_it = {a['ticket']: a['name'] for a in agents or () if a.get('ticket') and a.get('status') != 'finished'}
+
+    def state(key):
+        if isinstance(key, str):
+            return bs.NOT_A_TICKET
+        if key in done:
+            return bs.DONE
+        if key == lead or key in on_it:
+            return bs.WORKING
+        return bs.HELD if any(b['open'] for b in blockers(key)) else bs.FREE
+
+    def make(key):
+        st = state(key)
+        bl = blockers(key)
+        waits = [{'number': b['number'], 'title': b['title']} for b in ([b for b in bl if b['open']] or bl)]
+        if isinstance(key, str):
+            own = f"Type in a new session: `/kf #{m['number']}` to make it a ticket."
+            return {'kind': 'step', 'number': None, 'title': key, 'purpose': '', 'url': '', 'state': st,
+                    'what_to_do': _then(own) if any(b['open'] for b in bl) else own,
+                    'story': f'A piece of the map {name}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
+        node = nodes[key]
+        own = _what_to_do(node)
+        if st == bs.WORKING:
+            todo = (now.get('how') or own) if key == lead else f'An agent ({on_it[key]}) is on it.'
+        elif st == bs.HELD:
+            todo = _then(own)
+        else:
+            todo = '' if st == bs.DONE else own
+        done_bl = [f"#{b['number']} {b['title']} is done" for b in bl if not b['open']]
+        if any(sub['number'] == key for sub in m['subIssues']['nodes']):
+            story = f'On the map {name}' + ('; ' + ', '.join(done_bl) if done_bl else '') + '.'
+        else:
+            holds = ', '.join(f'#{h} {title(h)}' if isinstance(h, int) else h for b, h in sorted(links, key=str) if b == key)
+            story = f'It holds {holds} on the map {name}.'
+        return {'kind': 'step', 'number': key, 'title': title(key), 'purpose': purpose(node.get('body')),
+                'url': node.get('url') or '', 'state': st, 'what_to_do': todo, 'story': story, 'waits_on': waits,
+                'closed_at': node.get('closedAt')}
+
+    keys = list(nodes) + [p['title'] for p in parts]
+    steps = {k: make(k) for k in keys}
+
+    def walk(items):
+        for it in items:
+            if it['kind'] == 'barrier':
+                yield from walk(it['items'])
+            else:
+                yield it['key']
+    order = [k for path in paths(keys, links, done) for k in walk(path)]
+    free = [k for k in order if steps[k]['state'] == bs.FREE]
+    owner = [k for k in free if not {x['name'] for x in nodes[k]['labels']['nodes']} & AGENT_LABELS]
+    pick = (owner or free or [None])[0]
+    if pick is not None and now is None and pick in owner:
+        steps[pick]['state'] = bs.NEEDS_YOU
+
+    def build(items):
+        out = []
+        for it in items:
+            if it['kind'] == 'barrier':
+                h = it['holder']
+                out.append({'kind': 'barrier', 'holder': {'number': h, 'title': title(h)}, 'lifted': it['lifted'],
+                            'closed_at': nodes[h].get('closedAt') if it['lifted'] else None, 'items': build(it['items'])})
+            else:
+                out.append(steps[it['key']])
+        return out
+    first = lead if lead in nodes else pick
+    return {'milestone': {'number': m['number'], 'title': name, 'url': m['url']},
+            'paths': [{'n': i, 'items': build(p)} for i, p in enumerate(paths(keys, links, done, first), 1)],
+            'objective': steps[pick] if pick is not None else None}
 
 
 def graphql(repo):
