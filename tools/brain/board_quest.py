@@ -323,14 +323,14 @@ def read_quest(maps, extra=None, now=None, agents=()):
             else:
                 yield it['key']
     order = [k for path in paths(keys, links, done) for k in walk(path)]
-    def owners(ks):
-        return [k for k in ks if not {x['name'] for x in nodes[k]['labels']['nodes']} & AGENT_LABELS]
+    def labelled(ks, labels):
+        return [k for k in ks if {x['name'] for x in nodes[k]['labels']['nodes']} & labels]
     free = [k for k in order if steps[k]['state'] == bs.FREE]
     working = [k for k in order if steps[k]['state'] == bs.WORKING]
-    owner = owners(free)
-    # the first free step that needs the owner, else the first an agent can do, else the first being worked on (the
-    # box is never empty while work exists, #501 story 7)
-    pick = (owner or free or owners(working) or working or [None])[0]
+    owner = labelled(free, OWNER_LABELS)
+    # the first free step labelled for the owner, else the first an agent can do, else the first free one, else the
+    # first being worked on, the owner's first (the box is never empty while work exists, #501 story 7)
+    pick = (owner or labelled(free, AGENT_LABELS) or free or labelled(working, OWNER_LABELS) or working or [None])[0]
     if pick is not None and not (now and now.get('ticket')) and pick in owner:
         steps[pick]['state'] = bs.NEEDS_YOU
 

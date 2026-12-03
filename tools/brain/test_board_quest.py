@@ -158,6 +158,18 @@ class ReadTheMap(unittest.TestCase):
         self.assertEqual((quest['objective']['number'], quest['objective']['state']), (812, bs.FREE))
         self.assertEqual(quest['paths'][0]['items'][0]['number'], 801)
 
+    def test_a_step_not_labelled_for_the_owner_never_needs_the_owner(self):
+        # #512 review, Spec 10 (#501 story 7, "a step labelled for the owner"): an untriaged step and an unlabelled
+        # one are not the owner's; the first an agent can do is the objective, and nothing says needs you
+        steps = [s.issue_node(901, 'Untriaged', labels=['needs-triage']), s.issue_node(902, 'Unlabelled'),
+                 s.issue_node(903, 'For an agent', labels=['ready-for-agent'])]
+        node = dict(s.MAP_NODE, body='', subIssues={'nodes': steps})
+        quest = bq.read_quest([node], {})
+        self.assertEqual((quest['objective']['number'], quest['objective']['state']), (903, bs.FREE))
+        self.assertEqual({st for p in flat(quest) for _, st in p}, {bs.FREE})
+        quest = bq.read_quest([dict(node, subIssues={'nodes': steps[:2]})], {})  # nor an agent's: the first free one
+        self.assertEqual((quest['objective']['number'], quest['objective']['state']), (901, bs.FREE))
+
     def test_with_nothing_free_the_objective_is_the_step_being_worked_on(self):
         # #812 has an agent on it and #813 waits on it: the box is never empty while work exists (#501, story 7)
         node = dict(s.MAP_NODE, body='', subIssues={'nodes': s.MAP_NODE['subIssues']['nodes'][:3]})
