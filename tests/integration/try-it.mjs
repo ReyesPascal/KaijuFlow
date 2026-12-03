@@ -189,6 +189,24 @@ const scenarios = [
       } finally { delete process.env.PLAY_CANDIDATE_COUNT; }
     },
   },
+  {
+    id: 'a hunt that ends in an error, not with nothing to play (stopped under way): Try it says the error, not Pulse Hunt\'s words',
+    async run(w) {
+      const [slow] = offerMario(w, [{ kind: 'healthy' }]);
+      w.backend.slowImports(slow.tag, 10_000);
+      try {
+        const answer = w.tryIt();
+        for (const until = Date.now() + 10_000; w.backend.submitsFor(slow.tag) === 0 && Date.now() < until;) await new Promise(r => setTimeout(r, 50));
+        assert.ok(w.backend.submitsFor(slow.tag) >= 1, 'the Source was handed to AltMount');
+        // A proxy change stops every hunt under way (settingsUpdater): the hunt ends in "Play entry stopped".
+        (await w.load('play/playEntry')).cancelAllPlayEntryWalks();
+        const r = await answer;
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+        assert.equal(r.json.ok, false, JSON.stringify(r.json));
+        assert.equal(r.json.message, 'Try it ended with an error: Play entry stopped. Try again.');
+      } finally { w.backend.slowImports(slow.tag, 0); }
+    },
+  },
 ];
 
 /** The release name a list entry plays (from its tile envelope); none for Pulse Hunt's entry. */
