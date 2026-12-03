@@ -120,14 +120,17 @@ def standin_requests(runs_root):
 
 
 def usage(limits, standin, now):
-    """{normalized name: {'since', 'standin': {kind: n}}} for every indexer in the limits file."""
+    """{normalized name: {'since', 'standin': {kind: n}, 'oldest': {kind: the oldest request counted, or None}}} for every
+    indexer in the limits file. A rolling allowance frees up one request as its oldest counted one turns 24 hours old."""
     out = {}
     for slug, lim in limits.items():
         since = last_reset(lim, now)
-        row = {'since': since, 'standin': dict.fromkeys(KINDS, 0)}
+        row = {'since': since, 'standin': dict.fromkeys(KINDS, 0), 'oldest': dict.fromkeys(KINDS)}
         for s, kind, when in standin:
             if s == slug and since <= when <= now:
                 row['standin'][kind] += 1
+                if row['oldest'][kind] is None or when < row['oldest'][kind]:
+                    row['oldest'][kind] = when
         out[slug] = row
     return out
 
@@ -154,13 +157,14 @@ def _compute(cfg, now):
 
 
 def rows(cfg, now=None):
-    """([{'slug', 'name', 'search': {'used', 'limit', 'left'}, 'download': {...}, 'reset', 'timezone', 'since'}], None) for
-    every indexer of the key file with limits, as the `usage` command counts them, or (None, the problem sentence). The
-    status board's allowance section (#496)."""
+    """([{'slug', 'name', 'search': {'used', 'limit', 'left'}, 'download': {...}, 'reset', 'timezone', 'since', 'oldest'}],
+    None) for every indexer of the key file with limits, as the `usage` command counts them (`oldest`: usage's), or (None,
+    the problem sentence). The status board's allowance section (#496)."""
     limits, used, problem = _compute(cfg, now or datetime.datetime.now(datetime.timezone.utc))
     if problem:
         return None, problem
     return [{'slug': slug, 'name': lim['name'], 'reset': lim['reset'], 'timezone': lim['timezone'], 'since': used[slug]['since'],
+             'oldest': used[slug]['oldest'],
              **{kind: {'used': used[slug]['standin'][kind], 'limit': lim[kind], 'left': lim[kind] - used[slug]['standin'][kind]}
                 for kind in KINDS}} for slug, lim in limits.items()], None
 

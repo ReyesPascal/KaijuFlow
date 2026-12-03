@@ -460,6 +460,10 @@ class Allowance(unittest.TestCase):
                                                              'althub': (500, 50)})
         self.runs = os.path.join(os.path.dirname(self.td), 'runs')
         t = int(epoch('2026-12-02T20:00:00Z') * 1000)
+        early = int(epoch('2026-12-02T01:30:00Z') * 1000)  # the oldest search still in the last 24 hours at 23:50
+        standin_log(self.runs, '2026-12-02T013000Z-quick-check',
+                    [f'RECORD ninjacentral api t=movie&imdbid=1 -> 200 10 bytes from=1.2.3.4 t={early}',
+                     f'RECORD ninjacentral api t=movie&imdbid=1 -> 200 10 bytes from=1.2.3.4 t={early - 2 * 3600 * 1000}'])
         standin_log(self.runs, '2026-12-02T200000Z-quick-check',
                     [f'RECORD drunkenslug api t=search&q=x -> 200 10 bytes from=1.2.3.4 t={t}'] * 200
                     + [f'RECORD ninjacentral api t=movie&imdbid=1 -> 200 10 bytes from=1.2.3.4 t={t}'] * 3
@@ -476,11 +480,13 @@ class Allowance(unittest.TestCase):
     def test_each_switched_on_indexers_used_limit_and_left_and_what_each_check_needs(self):
         got = self.read()
         self.assertIsNone(got['problem'])
-        self.assertEqual([(r['name'], r['backup'], r['search'], r['download'], r['reset']) for r in got['rows']], [
-            ('ninjacentral', False, {'used': 3, 'limit': 2000, 'left': 1997}, {'used': 1, 'limit': 450, 'left': 449},
-             'rolling: the last 24 hours'),
+        self.assertEqual([(r['name'], r['backup'], r['search'], r['download'], r['reset'], r['frees']) for r in got['rows']], [
+            ('ninjacentral', False, {'used': 4, 'limit': 2000, 'left': 1996}, {'used': 1, 'limit': 450, 'left': 449},
+             'rolling: the last 24 hours', {'search': '2026-12-03T01:30:00Z', 'download': '2026-12-03T20:00:00Z'}),
             ('drunkenslug', False, {'used': 200, 'limit': 1000, 'left': 800}, {'used': 0, 'limit': 100, 'left': 100},
-             'rolling: the last 24 hours')])  # in the key file's order; althub is switched off: left out
+             'rolling: the last 24 hours', {'search': '2026-12-03T20:00:00Z', 'download': None})])
+        # in the key file's order; althub is switched off: left out. A rolling allowance frees up as the oldest
+        # request it counts turns 24 hours old (the one at 23:30 the day before is not counted)
         quick, full = got['needs']
         self.assertEqual((quick['kind'], quick['search'], quick['download'], quick['fits'], quick['why']),
                          ('quick check', 127, 150, True, []))
@@ -488,14 +494,19 @@ class Allowance(unittest.TestCase):
                          ('full check', 902, 180, {'search': 182, 'download': 36}, False))
         self.assertEqual(full['why'], ['drunkenslug has 800 searches left today, and the check may need 902: wait for its '
                                        'reset (brainrun.py usage shows the allowance).'])
-        page = sb.page(sb.board(dict(SNAPSHOT, allowance=got)))
+        page = sb.page(sb.board(dict(SNAPSHOT, taken='2026-12-02T23:50:00Z', allowance=got)))
         words = text_of(section(page, 'allowance'))
-        for said in ('drunkenslug rolling: the last 24 hours searches 200 1000 800 downloads 0 100 100',
-                     'ninjacentral rolling: the last 24 hours searches 3 2000 1997 downloads 1 450 449',
+        early, late = sb.hm('2026-12-03T01:30:00Z'), sb.hm('2026-12-03T20:00:00Z')
+        for said in (f'drunkenslug rolling: the last 24 hours; the oldest counted search frees up in 20 h 10 min at {late}; '
+                     'no download counted searches 200 1000 800 downloads 0 100 100',
+                     f'ninjacentral rolling: the last 24 hours; the oldest counted search frees up in 1 h 40 min at {early}, '
+                     f'the oldest counted download in 20 h 10 min at {late} searches 4 2000 1996 downloads 1 450 449',
                      'A quick check fits: it may need 127 searches of each indexer and 150 downloads between them.',
                      'A full check does not fit: drunkenslug has 800 searches left today, and the check may need 902',
                      "This counts this machine only: the stand-in's requests to the indexers."):
             self.assertIn(said, words)
+        self.assertIn('data-until="2026-12-03T01:30:00Z"', section(page, 'allowance'))  # the page counts down to it
+        self.assertEqual(sb._frees_html({'search': None, 'download': None}, '2026-12-02T23:50:00Z'), '; nothing counted in them')
         self.assertIn('href="#allowance"', page)
 
     def test_a_clock_reset_says_when_it_last_reset_and_a_backup_its_part(self):
@@ -505,7 +516,8 @@ class Allowance(unittest.TestCase):
         put_limits(os.path.join(self.td, 'indexers.json'), {'drunkenslug': (1000, 100)})
         got = self.read()
         rows = {r['name']: r for r in got['rows']}
-        self.assertEqual(rows['ninjacentral']['reset'], 'daily at 04:00 UTC, last at 2026-12-02T04:00:00Z')
+        self.assertEqual((rows['ninjacentral']['reset'], rows['ninjacentral']['frees']),
+                         ('daily at 04:00 UTC, last at 2026-12-02T04:00:00Z', None))  # it all frees up at its reset
         self.assertTrue(rows['drunkenslug']['backup'])
         words = text_of(section(sb.page(sb.board(dict(SNAPSHOT, allowance=got))), 'allowance'))
         self.assertIn('drunkenslug (a backup indexer)', words)

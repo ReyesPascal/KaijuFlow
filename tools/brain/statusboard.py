@@ -438,6 +438,14 @@ def _reset_words(row):
     return f"daily at {row['reset']} {row['timezone']}, last at {_iso(row['since'].timestamp())}"
 
 
+def _frees(row):
+    """A rolling allowance's {kind: when its oldest counted request turns 24 hours old and one frees up (an ISO time), or
+    None when none is counted}; None for one that resets at a clock time (all of it frees up then)."""
+    if row['reset'] != allowance.ROLLING:
+        return None
+    return {kind: _iso((t + datetime.timedelta(hours=24)).timestamp()) if t else None for kind, t in row['oldest'].items()}
+
+
 def read_allowance(test_dir=DEFAULT_TEST_DIR, runs=RUNS, now=None):
     """The indexer allowance as `brainrun.py usage` reads it (allowance.rows: the key file's limits and the stand-in's
     requests since each indexer's reset, from files alone: no request to any indexer), for the indexers switched on in
@@ -451,8 +459,8 @@ def read_allowance(test_dir=DEFAULT_TEST_DIR, runs=RUNS, now=None):
     rep, readable, _ = brainrun.setup_problems(cfg, io)
     on = {allowance.norm(slug) for s in readable for slug in rep['enabled'][s]} if readable else None
     backups = {allowance.norm(slug) for slug in brainrun.backup_slugs(rep, readable)}
-    shown = [dict({k: v for k, v in r.items() if k not in ('since', 'timezone')}, reset=_reset_words(r),
-                  backup=r['slug'] in backups) for r in found or [] if on is None or r['slug'] in on]
+    shown = [dict({k: v for k, v in r.items() if k not in ('since', 'timezone', 'oldest')}, reset=_reset_words(r),
+                  frees=_frees(r), backup=r['slug'] in backups) for r in found or [] if on is None or r['slug'] in on]
     left = {r['slug']: {kind: r[kind]['left'] for kind in allowance.KINDS} for r in found or []}
 
     class Left:  # the allowance just read, as the preflight asks for it
@@ -1002,6 +1010,28 @@ def _now_html(m):
                '<p class="quiet">No check, suite or CI is running.</p>') + '</div></div>' + _check_html(m) + '</section>')
 
 
+def _until(iso, taken):
+    """A time left that the page keeps counting down (data-until), worked out first from when the facts were taken."""
+    t, now = when(iso), when(taken)
+    return f'<span class="until" data-until="{_e(iso)}">{duration((t - now).total_seconds()) if t and now else ""}</span>'
+
+
+def _frees_html(frees, taken):
+    """When a rolling allowance frees up: as its oldest counted search and download turn 24 hours old (#496)."""
+    if not frees:
+        return ''
+    if not any(frees.values()):
+        return '; nothing counted in them'
+    said, none = [], []
+    for kind in allowance.KINDS:
+        if frees[kind]:
+            said.append(f'the oldest counted {kind}{" frees up" if not said else ""} in {_until(frees[kind], taken)} '
+                        f'at {_e(hm(frees[kind]))}')
+        else:
+            none.append(f'no {kind} counted')
+    return '; ' + ', '.join(said) + ''.join(f'; {n}' for n in none)
+
+
 def _allowance_html(m):
     """Each switched-on indexer's searches and downloads, and whether a quick and a full check fit (#496)."""
     a = m.get('allowance')
@@ -1016,7 +1046,8 @@ def _allowance_html(m):
         for i, kind in enumerate(allowance.KINDS):
             c = r[kind]
             low = ' data-low' if c['limit'] and c['left'] < c['limit'] / 10 else ''
-            rows.append(f'<tr{low}>' + (f'<th rowspan="2">{name}<span class="hint">{_e(r["reset"])}</span></th>' if i == 0 else '')
+            reset = _e(r['reset']) + _frees_html(r.get('frees'), m.get('taken'))
+            rows.append(f'<tr{low}>' + (f'<th rowspan="2">{name}<span class="hint">{reset}</span></th>' if i == 0 else '')
                         + f'<td>{allowance.KIND_NAMES[kind]}</td><td class="n">{c["used"]}</td><td class="n">{c["limit"]}</td><td class="n">{c["left"]}</td>'
                         + f'<td><div class="meter" aria-hidden="true"><i style="width:{min(100, round(100 * c["used"] / c["limit"])) if c["limit"] else 100}%">'
                         '</i></div></td></tr>')
@@ -1252,7 +1283,9 @@ if(s.stamp!==stamp){sessionStorage.setItem('kf-y',scrollY);location.reload()}}ca
 function dur(s){const p=n=>String(n).padStart(2,'0');return s<60?s+' s':s<3600?Math.floor(s/60)+' min '+p(s%%60)+' s':
 Math.floor(s/3600)+' h '+p(Math.floor(s%%3600/60))+' min'}
 function tick(){document.querySelectorAll('[data-since]').forEach(e=>{const t=Date.parse(e.dataset.since);
-if(!isNaN(t))e.textContent=dur(Math.max(0,Math.floor((Date.now()-t)/1000)))})}
+if(!isNaN(t))e.textContent=dur(Math.max(0,Math.floor((Date.now()-t)/1000)))});
+document.querySelectorAll('[data-until]').forEach(e=>{const t=Date.parse(e.dataset.until);
+if(!isNaN(t))e.textContent=dur(Math.max(0,Math.floor((t-Date.now())/1000)))})}
 setInterval(tick,1000);
 </script>'''
 
