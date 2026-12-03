@@ -112,7 +112,12 @@ const scenarios = [
         assert.equal(res.status, 200);
         assertBytes(Buffer.from(await res.arrayBuffer()), healthy.media, 'the Player gets the video Try it played');
         assert.equal(w.backend.submitsFor(healthy.tag), submits, 'ready: not handed to AltMount again');
-        assert.ok(lines.some(l => l.step === 'played' && l.title === healthy.title && l.by === undefined), 'the Player\'s showing is not marked as Try it\'s');
+        const players = lines.find(l => l.step === 'played' && l.title === healthy.title && l.by === undefined);
+        assert.ok(players, 'the Player\'s showing is not marked as Try it\'s');
+        // Try it's played line is a Player's, made by the same maker: the Source's flow and proof (#369) on both.
+        const tryIts = of('played', healthy.title).find(l => l.by === 'try-it');
+        assert.ok(players.flow && players.proof, 'a Player\'s played line names the Source\'s flow and proof: ' + JSON.stringify(players));
+        assert.deepEqual({ flow: tryIts.flow, proof: tryIts.proof }, { flow: players.flow, proof: players.proof }, JSON.stringify({ tryIts, players }));
       } finally { w.configData.play = saved; }
     },
   },
