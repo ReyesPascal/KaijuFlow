@@ -53,6 +53,33 @@ class Paths(unittest.TestCase):
         self.assertEqual([shape(p) for p in got], [[11, ('barrier', 11, True, [12])], [20],
                                                    [30, ('barrier', 30, False, [31])], [40]])
 
+    def test_a_step_waiting_on_two_paths_sits_on_one_and_does_not_merge_them(self):
+        # two tracks (1 holds 2; 5 holds 6) and a piece that waits on 2 and 6: the tracks stay two paths (#501, story
+        # 19: no step "where the tracks meet"); the piece sits behind the open holder's barrier, on its path alone
+        got = bq.paths([1, 2, 5, 6, 'build order'], [(1, 2), (5, 6), (2, 'build order'), (6, 'build order')],
+                       done={1, 5, 6})
+        self.assertEqual([shape(p) for p in got], [
+            [1, ('barrier', 1, True, [2, ('barrier', 2, False, ['build order'])])],
+            [5, ('barrier', 5, True, [6])]])
+
+    def test_a_step_waiting_on_one_track_and_lone_steps_joins_them(self):
+        # 3 waits on the track 1-2 and on 7 and 8, which hold nothing else: one path, as a grilling waits on
+        # several look-overs
+        got = bq.paths([1, 2, 3, 7, 8], [(1, 2), (2, 3), (7, 3), (8, 3)], done={7, 8})
+        self.assertEqual(len(got), 1)
+
+    def test_the_road_to_the_beta_is_two_paths(self):
+        # map #484's links as the tracker gives them (2026-12-03), its two pieces too: Path 1 the look-overs and
+        # the full check, Path 2 the install pieces; the build order waits on both and joins neither to the other
+        links = [(485, 490), (490, 491), (486, 491), (487, 492), (485, 492), (274, 493), (489, 493), (488, 493),
+                 (274, 'play fixes'), (491, 'build order'), (492, 'build order'), (493, 'build order')]
+        got = bq.paths([485, 486, 487, 488, 489, 490, 491, 492, 493, 'play fixes', 'build order'], links,
+                       done={485, 486, 487, 488, 489, 490, 491, 492}, first=274)
+        self.assertEqual([sorted(bs_keys(p), key=str) for p in got], [
+            [274, 488, 489, 493, 'build order', 'play fixes'], [485, 486, 487, 490, 491, 492]])
+        self.assertEqual(shape(got[0]), [488, 489, 274, ('barrier', 274, False, [
+            493, 'play fixes', ('barrier', 493, False, ['build order'])])])
+
     def test_a_piece_sorts_after_tickets_and_a_loop_does_not_hang(self):
         got = bq.paths(['piece 1', 7, 8], [(8, 7), (7, 8)], done=())
         self.assertEqual(len(got), 2)

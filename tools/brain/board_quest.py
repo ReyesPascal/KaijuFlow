@@ -52,9 +52,10 @@ def _acyclic(links):
 
 def paths(steps, links, done=(), first=None):
     """The paths from blocking links alone: `steps` the keys (ticket numbers, or a piece's name), `links` (holder,
-    held) pairs, `done` the keys that are done, `first` the objective's key (its path comes first). Each connected
-    set of steps is a path, a list of items: {'kind': 'step', 'key'} or {'kind': 'barrier', 'holder', 'lifted',
-    'items'}. Inside a path: done steps, then steps nothing in it holds, then a barrier for each step that holds
+    held) pairs, `done` the keys that are done, `first` the objective's key (its path comes first). Steps linked
+    together are a path, except that a step waiting on two or more paths of two steps or more joins none of them to
+    the others: it sits on one path, behind its barrier (below). A path is a list of items: {'kind': 'step', 'key'}
+    or {'kind': 'barrier', 'holder', 'lifted', 'items'}. Inside a path: done steps, then steps nothing in it holds, then a barrier for each step that holds
     another, with the steps behind it, nested. A step held by several sits behind an open holder's barrier (the
     deepest, then the highest), so a step never shows behind a lifted barrier while something open holds it."""
     done = set(done)
@@ -81,7 +82,9 @@ def paths(steps, links, done=(), first=None):
                 items.append({'kind': 'barrier', 'holder': k, 'lifted': k in done, 'items': container(behind)})
         return items
 
-    # connected sets, by the links either way
+    # the paths, grown holders first: a step joins its holders' paths, unless it waits on two or more paths that are
+    # tracks already (two steps or more): then it sits on its barrier's holder's path alone and merges nothing (#501,
+    # story 19: no step "where the tracks meet")
     group = {k: k for k in keys}
 
     def root(k):
@@ -89,8 +92,16 @@ def paths(steps, links, done=(), first=None):
             group[k] = group[group[k]]
             k = group[k]
         return k
-    for h, held in links:
-        group[root(h)] = root(held)
+    size = {k: 1 for k in keys}
+    for k in sorted(keys, key=lambda k: (deep(k), _order(k))):
+        roots = {root(h) for h in held_by.get(k, [])}
+        if sum(size[r] > 1 for r in roots) > 1:
+            roots = {root(parent[k])}
+        for r in roots:
+            a, b = root(k), r
+            if a != b:
+                group[a] = b
+                size[b] += size[a]
     sets = {}
     for k in keys:
         sets.setdefault(root(k), set()).add(k)
