@@ -243,6 +243,7 @@ RECIPE_CAPTURES = [
     ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
     ('native-name-keeps-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),
     ('provider-slow-fast-fail-stats', IMPORT_STALL, None, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
+    ('misnamed-rar-parts-name-order', IRON_GIANT, POF, READ_ERROR, HHWEB),
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
@@ -368,6 +369,20 @@ class EntriesFrom287Test(unittest.TestCase):
     def test_ghost_in_the_shell_with_no_step_lines_gets_the_entry_as_a_lead(self):
         [f] = diagnosis.diagnose(GHOST)['failures']
         self.assertIn('film-posted-yearless-as-anime', [t['id'] for t in f['leads']])
+
+class MisnamedRarPartsEntryTest(unittest.TestCase):
+    """misnamed-rar-parts-name-order (Case log check-miss-import-wait-b153a7c9, #287): Diagnosis finds it on The Iron
+    Giant's capture through its own sign, and the sign leaves the Witcher's refusal for missing volumes alone."""
+    def test_diagnosis_finds_the_entry_on_its_own_capture(self):
+        found = [f['says'].split(',')[0] for f in diagnosis.diagnose(IRON_GIANT)['failures']]
+        self.assertIn('found: misnamed-rar-parts-name-order', found)
+
+    def test_its_sign_does_not_fit_another_refusal(self):
+        entry = next(e for e in diagnosis.load_index() if e['id'] == 'misnamed-rar-parts-name-order')
+        for f in diagnosis.diagnose(READ_ERROR)['failures']:
+            with self.subTest(fingerprint=f['fingerprint']):
+                self.assertFalse(any(diagnosis.sign_fits(m['sign'], f['fingerprint']) for m in entry['match']))
+
 
 def stored_check(case, name='2026-11-24T070000Z-quick-check', plays=(READ_ERROR, DEAD_PACK)):
     """A runs root holding one check whose evidence/ holds copies of the captured plays, as a check stores them."""
