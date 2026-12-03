@@ -687,9 +687,36 @@ def _no_episode_said(evidence, failure):
     return {'line': line, 'want': (int(asked.group(1)), int(asked.group(2))), 'files': available_files(asked.group(3))}
 
 
-@clue('pack-lacks-episode', "Did AltMount find no file for the requested episode because none of the release's files "
-      'is that episode, in any naming?')
+PACK_BLOCKED = re.compile(r'not healthy \(No file of the pack is S\d+E\d+: ')  # health/altmountPassRule, #346
+NOT_HEALTHY = re.compile(r'❌ #\d+ not healthy \(')  # src/play/playEntry.ts, one per Source the check stopped
+
+
+def _kaijuflow_blocked(evidence):
+    """The answer from KaijuFlow's own Play-time check (#534): when it blocks a pack none of whose files is the
+    episode (`→ Blocked: No file of the pack is S01E71: its files name S01E01 to S01E08`, #346), AltMount is never
+    handed it. That line carries no play key, so the play's own line of the same block is read, `▶️ Play entry [<play
+    key>] ❌ #2 not healthy (No file of the pack is S01E71: ...) — <release>`, by its play key (own_lines). Yes when
+    every Source the check stopped for this play was blocked so."""
+    key = play_key(evidence.meta)
+    if key is None:
+        return CANT, ['the failure names no Source and the evidence names no title, so no line can be tied to this play']
+    stopped = own_lines(evidence, [line for line in evidence.kf_lines if NOT_HEALTHY.search(line)])
+    blocked = [line for line in stopped if PACK_BLOCKED.search(line)]
+    if not blocked:
+        return CANT, [f'the failure names no Source, and KaijuFlow blocked no Source of this play ({key}) as a pack '
+                      'without the episode']
+    other = [line for line in stopped if not PACK_BLOCKED.search(line)]
+    if other:
+        return CANT, [blocked[0], other[0], f'KaijuFlow blocked {len(blocked)} of the {len(stopped)} Sources it stopped '
+                                            f'for this play as a pack without the episode']
+    return YES, blocked[:3]
+
+
+@clue('pack-lacks-episode', "Did AltMount find no file for the requested episode, or KaijuFlow's Play-time check block "
+      "the pack, because none of the release's files is that episode, in any naming?")
 def pack_lacks_episode(evidence, failure):
+    if not failure.get('release'):
+        return _kaijuflow_blocked(evidence)
     said = _no_episode_said(evidence, failure)
     if not isinstance(said, dict):
         return said

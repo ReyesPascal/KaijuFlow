@@ -25,7 +25,7 @@ import nntp
 import yenc
 from test_evidence import CHECK, FailedPlayWorld
 from test_quickcheck import DRAWN, CheckWorld, check_cfg, read, run_check
-from test_diagnosis import (BLOOM, CTRLHD, GRAB_PAST, IVY, LOG_CUT, RENT_EXTRAS, STAR_WARS_ONE_FILE, TRASH, DEAD_PACK, GHOST, HEAVENS, HHWEB, IMPORT_STALL, IRON_GIANT, POF, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
+from test_diagnosis import (BLOOM, BY_NAME, CTRLHD, GRAB_PAST, IVY, LOG_CUT, RENT_EXTRAS, STAR_WARS_ONE_FILE, TRASH, DEAD_PACK, GHOST, HEAVENS, HHWEB, IMPORT_STALL, IRON_GIANT, POF, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
                             WIRE_S0407, casebook_copy)
 from test_search_ping import WRONG_KEY, captured, free_port
 from test_settings import SECRET, make_copies, put_limits, tempdir
@@ -454,6 +454,12 @@ class PackLacksEpisodeTest(unittest.TestCase):
         self.assertEqual(got['answer'], 'no', got['facts'])
         self.assertIn('says no media file matched the requested episode', got['facts'][0])
         self.assertEqual(clues.run('pack-lacks-episode', evidence.read(SOUL_MATE), {'release': None})['answer'], "can't tell")
+
+    def test_a_play_whose_only_sources_kaijuflow_blocked_as_lacking_the_episode_answers_yes(self):  # #534
+        got = clues.run('pack-lacks-episode', evidence.read(BY_NAME), {'release': None, 'kind': 'nothing to play'})
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertIn('[c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ #2 not healthy (No file of the '
+                      'pack is S01E71: its files name S01E01 to S01E08) — ' + BLOOM, got['facts'][0])
 
 
 class CheckPassedEpisodeNotInPackTest(unittest.TestCase):
