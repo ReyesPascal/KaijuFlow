@@ -2907,6 +2907,26 @@ function assertWalkStoppedAt30(w, lines, prefix, tags) {
   assert.equal(said.length, 1, `one log line says the Walk stopped (${said.length})`);
 }
 
+/**
+ * How many Sources the Play entry checks at once (#556's seam, dev-switch-tuning.mjs): a new film's list of seven dead
+ * Sources and a healthy one, each check held 150 ms, played through the Play entry. Returns the most whose checks were
+ * under way together, as the fake news server saw them.
+ */
+export async function sourcesCheckedAtOnce(w) {
+  const tags = [...Array(7).keys()].map(i => `atonce-dead-${i + 1}`).concat(['atonce-ok-8']);
+  const { id, sources } = offerMovie(w, tags.map(tag => ({ tag, kind: tag === 'atonce-ok-8' ? 'healthy' : 'dead' })));
+  w.news.slow('atonce-', 150);
+  try {
+    const streams = await w.list('movie', id);
+    const r = await play(streams[0].url);
+    assert.equal(r.status, 200, 'The Play entry plays');
+    assertBytes(r.body, sources[7].media, 'The Play entry plays the healthy Source');
+    return mostAtOnce(checkTimes(w.news, tags));
+  } finally {
+    w.news.slow('atonce-', 0);
+  }
+}
+
 /** Run these play-time scenarios (all of playTimeScenarios unless told). Returns per-scenario results. */
 export async function runPlayTimeParity(w, scenarios = playTimeScenarios) {
   const results = [];

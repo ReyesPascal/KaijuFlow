@@ -1,0 +1,16 @@
+// KaijuFlow started for dev-switch-tuning.mjs (#556) as a check starts it: its config.json written first, with the dev
+// switch (`devDiagnostics`) as DEV_SWITCH says ('on' or 'off'), the env the parent gave it set before KaijuFlow loads,
+// then a play-time world of its own in a new process. It plays the Play entry once and prints, as its last line, how many
+// Sources were checked at once: { atOnce }. KaijuFlow's startup lines are the rest of its output.
+// Env: A4_APP_ROOT, DEV_SWITCH, and any tuning number or user setting the scenario sets.
+import fs from 'node:fs';
+import http from 'node:http';
+import { createPlayTimeWorld } from './play-time-world.mjs';
+import { sourcesCheckedAtOnce } from './play-time-scenarios.mjs';
+const root = process.env.A4_APP_ROOT;
+fs.writeFileSync(`${root}/config/config.json`, JSON.stringify({ indexers: [], devDiagnostics: process.env.DEV_SWITCH === 'on' }));
+const listen = async handler => { const s = http.createServer(handler); await new Promise(r => s.listen(0, '127.0.0.1', r)); return 'http://127.0.0.1:' + s.address().port; };
+const w = await createPlayTimeWorld({ root, listen });
+const atOnce = await sourcesCheckedAtOnce(w);
+console.log('DEV SWITCH CHILD RESULT ' + JSON.stringify({ atOnce }));
+process.exit(0);
