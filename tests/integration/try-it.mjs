@@ -198,13 +198,33 @@ const scenarios = [
         const answer = w.tryIt();
         for (const until = Date.now() + 10_000; w.backend.submitsFor(slow.tag) === 0 && Date.now() < until;) await new Promise(r => setTimeout(r, 50));
         assert.ok(w.backend.submitsFor(slow.tag) >= 1, 'the Source was handed to AltMount');
-        // A proxy change stops every hunt under way (settingsUpdater): the hunt ends in "Play entry stopped".
+        // A proxy change cancels every hunt under way (settingsUpdater): the hunt ends in "Play entry cancelled".
         (await w.load('play/playEntry')).cancelAllPlayEntryWalks();
         const r = await answer;
         assert.equal(r.status, 200, JSON.stringify(r.json));
         assert.equal(r.json.ok, false, JSON.stringify(r.json));
-        assert.equal(r.json.message, 'Try it ended with an error: Play entry stopped. Try again.');
+        assert.equal(r.json.message, 'Try it ended with an error: Play entry cancelled. Try again.');
       } finally { w.backend.slowImports(slow.tag, 0); }
+    },
+  },
+  {
+    id: 'a Player asked the title\'s list just before: Try it\'s time is its own, press to video, never the Player\'s list\'s',
+    async run(w) {
+      offerMario(w, [{ kind: 'healthy' }]);
+      const saved = w.configData.play;
+      w.configData.play = { ...saved, whenToResolve: 'on-tile-selection' }; // the Player only asks the list
+      w.indexer.slow(4_000);
+      try {
+        await w.list('movie', MARIO.imdbId); // the Player's list: 4 s, its indexer slow
+      } finally { w.indexer.slow(0); w.configData.play = saved; }
+      (await w.load('addon/index')).clearSearchCache();
+      const r = await w.tryIt();
+      assert.equal(r.json.ok, true, JSON.stringify(r.json));
+      assert.ok(r.json.seconds < 2, 'Try it\'s own time: ' + JSON.stringify(r.json));
+      assert.match(r.json.message, /: video in [01] s, /, r.json.message);
+      const showing = (await w.load('status/plays')).recentPlays()[0];
+      assert.equal(showing.by, 'try-it', JSON.stringify(showing));
+      assert.equal(showing.seconds, r.json.seconds, 'the Status page gives Try it\'s showing the same time: ' + JSON.stringify(showing));
     },
   },
 ];
