@@ -7,13 +7,15 @@
  * Status page shows it and Search memory learns from it; its step lines are a showing's, marked `by: "try-it"`.
  *
  * Its words say only what it proved: the video arrived, in how many seconds, from which Source, and how many were
- * skipped. It fails only when Pulse Hunt would, with Pulse Hunt's words (the Status page's reason). Setup's only: its one
- * caller is setup's route (routes/setup.ts); nothing in search or showing calls it.
+ * skipped. It fails only when Pulse Hunt would, with Pulse Hunt's words (the reason a Player's press records); a hunt that
+ * ends in an error is said as one. Setup's only: its one caller is setup's route (routes/setup.ts); nothing in search or
+ * showing calls it.
  */
 
 import { config } from '../config/index.js';
 import { findSources } from '../addon/index.js';
-import { claimSession, getSessionHunt, getSessionPromise, playEntryFromCandidates } from '../play/playEntry.js';
+import { claimSession, getSessionHunt, getSessionPromise, playEntryFromCandidates, walkFoundNothing } from '../play/playEntry.js';
+import type { StreamData } from '../play/types.js';
 import { playedFrom } from '../play/searchMemory.js';
 import { pressOf } from '../status/plays.js';
 import { logPlayed, withStepMark } from '../utils/stepTiming.js';
@@ -91,27 +93,34 @@ async function showing(): Promise<TryResult> {
   const press = pressOf({ key: `${play.sessionKey}@${startedAt}`, sessionKey: play.sessionKey, title, releases: list.map(c => c.title), fresh: true, startedAt, by: 'try-it' });
   playEntryFromCandidates(play, list, config.play!).catch(err => console.error('❌ Try it\'s hunt:', err));
   claimSession(play.sessionKey);
+  const hunting = getSessionPromise(play.sessionKey);
+  let video: StreamData;
   try {
-    const video = await getSessionPromise(play.sessionKey)!;
-    const hunt = getSessionHunt(play.sessionKey);
-    const source = hunt?.source ?? list.find(c => c.title === video.sourceTitle) ?? { title: video.sourceTitle ?? '', indexerName: undefined };
-    const recorded = press.played(source.title, source.indexerName);
-    playedFrom(play, source);
-    logPlayed(source.title, source.indexerName, { video: video.videoPath?.split('/').pop() });
-    const at = list.findIndex(c => c.title === source.title);
-    const place = at >= 0 ? at + 1 : undefined;
-    const skipped = hunt?.skipped ?? 0;
-    const seconds = recorded?.seconds ?? Math.round((Date.now() - startedAt) / 100) / 10;
-    const slow = seconds * 1000 > SLOW_SHOWING_MS;
-    return {
-      title, found: n, ok: true, played: { title: source.title, indexer: source.indexerName, place }, skipped, seconds, slow,
-      message: `KaijuFlow played ${title}: video in ${Math.round(seconds)} s${slow ? ', a slow showing' : ''}, from ${place ? `the ${ordinal(place)} Source` : 'a backup indexer\'s Source'}`
-        + `${skipped > 0 ? `; ${skipped} ${skipped === 1 ? 'was' : 'were'} skipped` : ''}.`,
-    };
-  } catch {
-    // Pulse Hunt found nothing to play: Try it fails, with the reason the Status page gives the showing.
+    if (!hunting) throw new Error('its hunt did not start');
+    video = await hunting;
+  } catch (err) {
     const recorded = press.didNotPlay();
+    // Pulse Hunt's words only where a Player's press shows the failure video: its Walk found nothing to play
+    // (streamHandler.ts, `walkFoundNothing`). Any other end of the hunt is an error, said as one.
+    if (!walkFoundNothing(err)) {
+      return { title, found: n, ok: false, message: `Try it ended with an error: ${sentence((err as Error).message)} Try again.` };
+    }
     const reason = recorded?.reason ?? 'No Source in the list could play';
     return { title, found: n, ok: false, message: `Found ${sources(n)}, but KaijuFlow could not play ${title}: ${sentence(reason)}` };
   }
+  const hunt = getSessionHunt(play.sessionKey);
+  const source = hunt?.source ?? list.find(c => c.title === video.sourceTitle) ?? { title: video.sourceTitle ?? '', indexerName: undefined };
+  const recorded = press.played(source.title, source.indexerName);
+  playedFrom(play, source);
+  logPlayed(source.title, source.indexerName, { video: video.videoPath?.split('/').pop() });
+  const at = list.findIndex(c => c.title === source.title);
+  const place = at >= 0 ? at + 1 : undefined;
+  const skipped = hunt?.skipped ?? 0;
+  const seconds = recorded?.seconds ?? Math.round((Date.now() - startedAt) / 100) / 10;
+  const slow = seconds * 1000 > SLOW_SHOWING_MS;
+  return {
+    title, found: n, ok: true, played: { title: source.title, indexer: source.indexerName, place }, skipped, seconds, slow,
+    message: `KaijuFlow played ${title}: video in ${Math.round(seconds)} s${slow ? ', a slow showing' : ''}, from ${place ? `the ${ordinal(place)} Source` : 'a backup indexer\'s Source'}`
+      + `${skipped > 0 ? `; ${skipped} ${skipped === 1 ? 'was' : 'were'} skipped` : ''}.`,
+  };
 }
