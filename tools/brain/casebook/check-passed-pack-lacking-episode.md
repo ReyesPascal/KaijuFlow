@@ -4,14 +4,14 @@ title: KaijuFlow's Play-time check passes a pack in which AltMount's matcher fin
 kind: check miss
 step: play_check
 whose: KaijuFlow
-status: open
+status: fix in progress
 match:
   - rules: 2
     sign: check miss | import_wait not ok | AltMount returned no ready file for this Source
 confirm:
   - clue: check-passed-episode-not-in-pack
     answer: yes
-fix: none yet
+fix: "#461 (the fix ticket; #549, which `diagnosis.py fix` filed too, closed as its duplicate)"
 seen:
   - check: 2026-12-02T135955Z-full-check
     title: "Star Wars: Clone Wars S01E04"
@@ -70,3 +70,4 @@ None yet.
 ## History
 
 - 2026-12-03: written up from Case log `check-miss-import-wait-f98e6990` (proved) by the diagnosing agent (#287).
+- 2026-12-03: its fix is #461, an open ticket for the same cause (owner); #549, filed by Diagnosis the same day, closed as its duplicate.
