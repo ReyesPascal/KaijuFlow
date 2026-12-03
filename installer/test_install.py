@@ -1,0 +1,659 @@
+"""Tests for the install command of the Installer's program (spec #565, ticket #566).
+
+Each test drives `kaijuflow.main(['install', <tag>])` from outside, in a throwaway home folder, with stand-ins for the
+laptop: Docker and Compose, the service manager, the desktop's sleep setting, the ports in use and GitHub's Release
+downloads (FakeLaptop below, as tools/brain/test_preflight.py stands in for Docker). Files are written for real into the
+throwaway home; only the change of owner is recorded rather than made, since the tests do not run as root.
+    python3 -I -m unittest discover -s installer -p 'test_*.py'
+"""
+import configparser
+import contextlib
+import io
+import json
+import os
+import re
+import shutil
+import tempfile
+import unittest
+
+import kaijuflow
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TAG = 'v0.1.0'
+USER, UID, GID = 'owner', 1234, 1235  # the made-up user behind sudo
+KF_IMAGE = 'ghcr.io/reyespascal/kaijuflow@sha256:' + 'a' * 64
+RELEASE = f'https://github.com/ReyesPascal/KaijuFlow/releases/download/{TAG}/'
+PNG = b'\x89PNG\r\n\x1a\nKaijuFlow'
+
+
+def version_compose():
+    """The Version's compose file as the publishing script makes it from the development one (#559): project kaijuflow,
+    no build line, both images by fingerprint."""
+    with open(os.path.join(REPO, 'docker-compose.yml')) as f:
+        text = f.read()
+    text = re.sub(r'^name: kaijuflow-dev$', 'name: kaijuflow', text, flags=re.M)
+    text = re.sub(r'^\s+build: \.\n', '', text, flags=re.M)
+    text = text.replace('image: kaijuflow:dev', f'image: {KF_IMAGE}')
+    text = re.sub(r'altmount:v[\d.]+@', 'altmount@', text)
+    return text
+
+
+class FakeLaptop(kaijuflow.Laptop):
+    """The laptop with every outside question answered by hand. Docker's answers are the fields below; `ran` lists every
+    command in order, `owners` every path given to the user, and `at_start` the folder as it was when compose started."""
+
+    def __init__(self, home, euid=0, sudo_user=USER):
+        super().__init__()
+        self.home, self.euid_, self.sudo_user = home, euid, sudo_user
+        self.root = tempfile.mkdtemp(prefix='kf-root-')  # the laptop's own folders (/usr, /etc), made by the test
+        self.docker, self.compose, self.daemon = True, True, True
+        self.at_boot, self.sleep_type, self.sleep_timeout = 'enabled', "'nothing'", 'uint32 0'
+        self.listening, self.published = set(), []  # ports something listens on; `docker ps` Ports lines
+        self.answers_after = 3  # health asks before KaijuFlow answers; None: it never does
+        self.up_fails = None  # compose up's error, when it fails
+        self.downloads = {RELEASE + 'kaijuflow-compose.yml': version_compose().encode()}
+        self.ran, self.owners, self.asked, self.at_start, self.clock = [], {}, [], None, 0.0
+        # the network cards: name -> (a real card, its IPv4 address or None); the card the default route goes out on
+        self.cards = {'lo': (False, '127.0.0.1'), 'enp3s0': (True, '192.168.1.20'), 'docker0': (False, '172.17.0.1')}
+        self.default_route = 'enp3s0'
+        self.rounds = None  # for run: what changes between its rounds, one callable each; it stops when none are left
+
+    # --- who runs it
+    def euid(self):
+        return self.euid_
+
+    def sudo_user_name(self):
+        return self.sudo_user
+
+    def user(self, name):
+        return (UID, GID, self.home) if name == USER else None
+
+    def chown(self, path, uid, gid):
+        inside = os.path.commonpath([path, self.home]) == self.home
+        self.owners[os.path.relpath(path, self.home) if inside else '/' + os.path.relpath(path, self.root)] = (uid, gid)
+
+    # --- time
+    def now(self):
+        return self.clock
+
+    def sleep(self, seconds):
+        self.clock += seconds
+        if self.rounds is not None:
+            if not self.rounds:
+                raise Enough
+            self.rounds.pop(0)()
+
+    # --- the network
+    def listening_ports(self):
+        # the real reader, on /proc/net/tcp and tcp6 as the kernel writes them, holding the ports in `listening`
+        self.proc = tempfile.mkdtemp(prefix='kf-proc-')
+        os.makedirs(os.path.join(self.proc, 'net'))
+        head = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n'
+        with open(os.path.join(self.proc, 'net', 'tcp'), 'w') as f:
+            f.write(head + '   0: 0100007F:0035 00000000:0000 0A 00000000:00000000 00:00000000 00000000   0  0 1 1\n')
+            f.write('   1: 0100007F:0539 0100007F:9C40 01 00000000:00000000 00:00000000 00000000   0  0 2 1\n')
+            for i, port in enumerate(sorted(self.listening)):
+                f.write(f'   {i + 2}: 00000000:{port:04X} 00000000:0000 0A 00000000:00000000 00:00000000 00000000'
+                        '   0  0 3 1\n')
+        with open(os.path.join(self.proc, 'net', 'tcp6'), 'w') as f:
+            f.write(head + '   0: 00000000000000000000000001000000:0277 00000000000000000000000000000000:0000 0A '
+                    '00000000:00000000 00:00000000 00000000   0  0 4 1\n')
+        try:
+            return super().listening_ports()
+        finally:
+            shutil.rmtree(self.proc)
+
+    def network_cards(self):
+        # the real reader, on /sys/class/net and /proc/net/route as the kernel shows them, holding `cards`
+        fake = tempfile.mkdtemp(prefix='kf-sys-')
+        self.sys_net, self.proc = os.path.join(fake, 'sys/class/net'), os.path.join(fake, 'proc')
+        os.makedirs(os.path.join(self.proc, 'net'))
+        for name, (real, _) in self.cards.items():
+            os.makedirs(os.path.join(self.sys_net, name, 'device' if real else 'queues'))
+        with open(os.path.join(self.proc, 'net', 'route'), 'w') as f:
+            f.write('Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n')
+            for name in self.cards:
+                if name != 'lo':
+                    f.write(f'{name}\t0011A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n')
+            if self.default_route:
+                f.write(f'{self.default_route}\t00000000\t0111A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n')
+        try:
+            return super().network_cards()
+        finally:
+            shutil.rmtree(fake)
+
+    def card_address(self, name):
+        return self.cards[name][1]
+
+    def download(self, url, timeout):
+        self.asked.append(url)
+        if url.startswith('http://localhost:'):
+            return self.kaijuflow_answers(url)
+        if url not in self.downloads:
+            raise kaijuflow.Unreachable('HTTP Error 404: Not Found')
+        return self.downloads[url]
+
+    def kaijuflow_answers(self, url):
+        port = int(url.split(':')[2].split('/')[0])
+        if self.answers_after is None or port != self.started_port():
+            raise kaijuflow.Unreachable('Connection refused')
+        if url.endswith('/icon-512.png'):
+            return PNG
+        health = [u for u in self.asked if u.endswith('/health')]
+        if len(health) <= self.answers_after:
+            raise kaijuflow.Unreachable('Connection refused')
+        return b'{"status":"ok"}'
+
+    def started_port(self):
+        if self.at_start is None:
+            return None
+        return int(re.search(r'KAIJUFLOW_PORT=(\d+)', self.at_start['.env']).group(1))
+
+    # --- programs
+    def which(self, name):
+        return f'/usr/bin/{name}' if name != 'docker' or self.docker else None
+
+    def run(self, argv, cwd=None):
+        self.ran.append(list(argv))
+        if argv[:3] == ['docker', 'compose', 'version']:
+            return (0, 'Docker Compose version v2.40.0', '') if self.compose else (
+                1, '', "docker: unknown command: docker compose\n")
+        if argv[:2] == ['docker', 'info']:
+            return (0, 'Server Version: 28.0.0', '') if self.daemon else (
+                1, '', 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?')
+        if argv[:2] == ['docker', 'ps']:
+            return 0, '\n'.join(self.published), ''
+        if argv[:2] == ['docker', 'compose'] and 'up' in argv:
+            self.at_start = snapshot(cwd)
+            return (1, '', self.up_fails) if self.up_fails else (0, '', '')
+        if argv[:2] == ['docker', 'compose'] and 'ps' in argv:
+            return 0, ('{"Service":"altmount","State":"running","Health":"healthy"}\n'
+                       '{"Service":"kaijuflow","State":"exited","Health":""}'), ''
+        if argv[:2] == ['docker', 'compose'] and 'logs' in argv:
+            log = [f'kaijuflow-1  | log line {i}' for i in range(1, 101)]
+            tail = int(argv[argv.index('--tail') + 1]) if '--tail' in argv else len(log)
+            return 0, '\n'.join(log[-tail:]) + '\n', ''
+        if argv[0] == 'systemctl' and argv[1] in ('daemon-reload', 'enable', 'restart'):
+            return 0, '', ''
+        if argv[:2] == ['systemctl', 'is-enabled']:
+            return (0 if self.at_boot == 'enabled' else 1), self.at_boot + '\n', ''
+        if 'gsettings' in argv:
+            if self.sleep_type is None:
+                return 1, '', 'No such schema “org.gnome.settings-daemon.plugins.power”\n'
+            key = argv[-1]
+            return 0, (self.sleep_type if key.endswith('-type') else self.sleep_timeout) + '\n', ''
+        raise AssertionError(f'no stand-in for {argv}')
+
+
+class Enough(Exception):
+    """The stand-in's way to end the run command's loop after the rounds a test asked for."""
+
+
+def snapshot(folder):
+    """The folder as compose finds it: every file's text, every folder as None."""
+    found = {}
+    for root, dirs, files in os.walk(folder):
+        for d in dirs:
+            found[os.path.relpath(os.path.join(root, d), folder) + '/'] = None
+        for name in files:
+            with open(os.path.join(root, name)) as f:
+                found[os.path.relpath(os.path.join(root, name), folder)] = f.read()
+    return found
+
+
+class Install(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix='kf-install-')
+        self.addCleanup(shutil.rmtree, self.home)
+        self.laptop = FakeLaptop(self.home)
+        self.addCleanup(shutil.rmtree, self.laptop.root)
+
+    def install(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = kaijuflow.main(['install', TAG, *args], self.laptop)
+        return code, out.getvalue()
+
+    def made_nothing(self):
+        self.assertEqual(os.listdir(self.home), [])
+        self.assertEqual(os.listdir(self.laptop.root), [])
+        self.assertFalse([a for a in self.laptop.ran if 'up' in a], 'compose was started')
+        self.assertFalse([a for a in self.laptop.ran if a[0] == 'systemctl' and 'is-enabled' not in a], 'a service was set up')
+
+
+class WhoRunsIt(Install):
+    def test_without_sudo_it_stops_says_how_to_run_it_and_makes_nothing(self):
+        self.laptop.euid_ = 1000
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn('with sudo', out)
+        self.made_nothing()
+        self.assertEqual(self.laptop.ran, [])
+
+    def test_as_root_with_no_user_behind_sudo_it_stops_and_says_to_run_it_from_your_own_account(self):
+        for nobody in (None, 'root'):
+            self.laptop.sudo_user = nobody
+            code, out = self.install()
+            self.assertEqual(code, 1)
+            self.assertIn('from your own account', out)
+            self.made_nothing()
+
+
+class DockerChecks(Install):
+    """Each stops with upstream's auto-installers' words, made for Linux, and makes nothing (ADR 0016: never installs or
+    changes Docker)."""
+
+    def stops(self, words):
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn(words, out)
+        self.made_nothing()
+        self.assertFalse([u for u in self.laptop.asked if 'github.com' in u], 'it downloaded the Release')
+        return out
+
+    def test_docker_missing(self):
+        self.laptop.docker = False
+        out = self.stops('Docker is not installed.')
+        self.assertIn('https://docs.docker.com/engine/install/', out)
+
+    def test_compose_v2_missing(self):
+        self.laptop.compose = False
+        out = self.stops('Docker Compose not found.')
+        self.assertIn('https://docs.docker.com/compose/install/', out)
+
+    def test_docker_not_running(self):
+        self.laptop.daemon = False
+        out = self.stops("Can't connect to the Docker daemon.")
+        self.assertIn('sudo systemctl start docker', out)
+
+
+def values(text):
+    return dict(line.split('=', 1) for line in text.splitlines() if line and not line.startswith('#'))
+
+
+class FirstInstall(Install):
+    def test_it_makes_the_folder_with_the_versions_compose_file_its_values_and_empty_settings_folders_all_the_users(self):
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        folder = self.laptop.at_start  # ~/kaijuflow as compose found it
+        self.assertEqual([a[-2:] for a in self.laptop.ran if 'up' in a], [['up', '-d']])
+        self.assertEqual(folder['docker-compose.yml'], version_compose())  # untouched: fingerprints as downloaded
+        self.assertIn(KF_IMAGE, folder['docker-compose.yml'])
+        self.assertEqual(values(folder['.env']), {'KAIJUFLOW_PORT': '1337', 'KAIJUFLOW_UID': str(UID),
+                                                  'KAIJUFLOW_GID': str(GID)})
+        # config/helper.json: the desktop's sleep fact, written before the helper starts writing the same file (#567)
+        self.assertEqual(sorted(folder), ['.env', 'altmount/', 'config/', 'config/helper.json', 'docker-compose.yml'])
+        made = {'kaijuflow', *(os.path.join('kaijuflow', f.rstrip('/')) for f in folder)}
+        self.assertEqual({p: self.laptop.owners.get(p) for p in made}, {p: (UID, GID) for p in made})
+        self.assertIn(RELEASE + 'kaijuflow-compose.yml', self.laptop.asked)
+
+    def test_a_tag_not_of_a_versions_form_is_refused_before_anything_is_asked(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = kaijuflow.main(['install', '../v0.1.0'], self.laptop)
+        self.assertEqual(code, 2)
+        self.made_nothing()
+        self.assertEqual(self.laptop.asked, [])
+
+    def test_a_release_without_the_compose_file_stops_and_makes_nothing(self):
+        self.laptop.downloads.clear()
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn(f"Could not download KaijuFlow {TAG}'s compose file", out)
+        self.made_nothing()
+
+
+class Port(Install):
+    """1337 when nothing listens there and no container publishes it, else the next free one up; the line says which."""
+
+    def port(self):
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        return int(values(self.laptop.at_start['.env'])['KAIJUFLOW_PORT']), out
+
+    def test_1337_when_free(self):
+        port, out = self.port()
+        self.assertEqual(port, 1337)
+        self.assertIn('KaijuFlow uses port 1337.', out)
+
+    def test_something_listening_on_1337_and_1338_gives_1339_and_says_so(self):
+        self.laptop.listening = {1337, 1338}
+        port, out = self.port()
+        self.assertEqual(port, 1339)
+        self.assertIn('Port 1337 is taken, so KaijuFlow uses port 1339.', out)
+
+    def test_a_port_only_a_connection_uses_is_free(self):
+        # the fake /proc/net/tcp holds a connection (not a listener) from local port 1337
+        port, _ = self.port()
+        self.assertEqual(port, 1337)
+
+    def test_another_containers_published_port_is_taken_even_when_nothing_listens_there(self):
+        self.laptop.published = ['0.0.0.0:1337->8080/tcp, [::]:1337->8080/tcp', '', '127.0.0.1:1338-1340->9000-9002/tcp']
+        port, out = self.port()
+        self.assertEqual(port, 1341)
+        self.assertIn('Port 1337 is taken, so KaijuFlow uses port 1341.', out)
+
+
+def interpolate(text, env):
+    """Compose's interpolation of a compose file (${VAR}, ${VAR:-default}, $$), as `docker compose config` does it."""
+    def one(m):
+        if m.group(0) == '$$':
+            return '$'
+        name, default = m.group(1), m.group(3)
+        return env[name] if env.get(name) else (default if default is not None else '')
+    return re.sub(r'\$\$|\$\{(\w+)(:-([^}]*))?\}', one, text)
+
+
+def service(text, name):
+    """One service's block of a compose file."""
+    return re.search(rf'^  {name}:\n((?:    .*\n|\s*\n|  #.*\n)+)', text, re.M).group(1)
+
+
+class ComposeReadsTheFolder(Install):
+    def test_the_installed_compose_file_takes_the_port_and_the_users_numbers_from_the_folders_values(self):
+        self.laptop.listening = {1337}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        folder = self.laptop.at_start
+        text = interpolate(folder['docker-compose.yml'], values(folder['.env']))
+        self.assertIn('ports: ["1338:1337"]', service(text, 'kaijuflow'))
+        self.assertIn(f'PUID: "{UID}"', service(text, 'altmount'))
+        self.assertIn(f'PGID: "{GID}"', service(text, 'altmount'))
+
+    def test_the_development_compose_file_with_no_such_values_starts_as_before(self):
+        with open(os.path.join(REPO, 'docker-compose.yml')) as f:
+            text = interpolate(f.read(), {})
+        self.assertIn('ports: ["1337:1337"]', service(text, 'kaijuflow'))
+        self.assertIn('PUID: "1000"', service(text, 'altmount'))
+        self.assertIn('PGID: "1000"', service(text, 'altmount'))
+
+
+class Start(Install):
+    def test_it_waits_until_kaijuflow_answers_on_its_port(self):
+        self.laptop.listening = {1337}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        health = [u for u in self.laptop.asked if u.endswith('/health')]
+        self.assertEqual(health, ['http://localhost:1338/health'] * 4)  # the stand-in answers the fourth ask
+        self.assertIn('KaijuFlow is running.', out)
+
+    def assert_says_what_is_not_running(self, out):
+        self.assertIn('Not running: kaijuflow (exited).', out)
+        self.assertIn('kaijuflow-1  | log line 100', out)
+        self.assertIn('kaijuflow-1  | log line 71\n', out)
+        self.assertNotIn('kaijuflow-1  | log line 70\n', out)
+        self.assertNotIn('KaijuFlow is running.', out)
+        self.assertFalse([a for a in self.laptop.ran if 'down' in a or 'rm' in a], 'it undid the start')
+
+    def test_kaijuflow_not_answering_in_time_says_what_is_not_running_and_the_logs_last_lines(self):
+        self.laptop.answers_after = None
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn('KaijuFlow did not answer on port 1337 within 3 minutes.', out)
+        self.assert_says_what_is_not_running(out)
+        self.assertGreaterEqual(self.laptop.clock, 180)
+
+    def test_compose_failing_to_start_it_says_composes_words_and_what_is_not_running(self):
+        self.laptop.up_fails = 'dependency failed to start: container kaijuflow-altmount-1 is unhealthy'
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn('KaijuFlow did not start:\n  dependency failed to start: container kaijuflow-altmount-1 is unhealthy',
+                      out)
+        self.assert_says_what_is_not_running(out)
+
+
+class Icon(Install):
+    def test_a_desktop_entry_with_kaijuflows_own_icon_opens_kaijuflow_on_its_port_all_the_users(self):
+        self.laptop.listening = {1337}
+        os.makedirs(os.path.join(self.home, '.local'))  # already there: left as it is
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        entry = configparser.ConfigParser(interpolation=None)
+        entry.read(os.path.join(self.home, '.local/share/applications/kaijuflow.desktop'))
+        app = entry['Desktop Entry']
+        self.assertEqual((app['Type'], app['Name']), ('Application', 'KaijuFlow'))
+        self.assertEqual(app['Exec'], 'xdg-open http://localhost:1338')
+        with open(app['Icon'], 'rb') as f:
+            self.assertEqual(f.read(), PNG)  # the image's own icon, as KaijuFlow serves it
+        self.assertIn('http://localhost:1338/icon-512.png', self.laptop.asked)
+        made = ['.local/share', '.local/share/applications', '.local/share/applications/kaijuflow.desktop',
+                os.path.relpath(os.path.dirname(app['Icon']), self.home), os.path.relpath(app['Icon'], self.home)]
+        self.assertEqual({p: self.laptop.owners.get(p) for p in made}, {p: (UID, GID) for p in made})
+        self.assertNotIn('.local', self.laptop.owners)
+
+
+class ChecksThatChangeNothing(Install):
+    """Whether Docker starts with the laptop, and whether the user's desktop sleeps by itself when plugged in: each said,
+    neither changed (ADR 0016)."""
+
+    def install_ok(self):
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        changed = [a for a in self.laptop.ran if ('systemctl' in a and any(n.startswith(('docker', 'containerd')) for n in a)
+                                                  and 'is-enabled' not in a) or ('gsettings' in a and 'get' not in a)]
+        self.assertEqual(changed, [])
+        return out
+
+    def fact(self):
+        with open(os.path.join(self.home, 'kaijuflow', 'config', 'helper.json')) as f:
+            return json.load(f)
+
+    def test_docker_not_starting_at_boot_is_said_with_the_command_that_turns_it_on(self):
+        self.laptop.at_boot = 'disabled'
+        out = self.install_ok()
+        self.assertIn('Docker does not start when the laptop starts', out)
+        self.assertIn('sudo systemctl enable docker.service containerd.service', out)
+        self.assertIn(['systemctl', 'is-enabled', 'docker.service'], self.laptop.ran)
+
+    def test_docker_starting_at_boot_says_nothing_of_it(self):
+        self.assertNotIn('Docker does not start', self.install_ok())
+
+    def test_a_desktop_that_sleeps_when_plugged_in_is_said_and_the_fact_written_for_kaijuflow(self):
+        self.laptop.sleep_type, self.laptop.sleep_timeout = "'suspend'", '1200'
+        out = self.install_ok()
+        self.assertIn('This laptop goes to sleep by itself when plugged in', out)
+        self.assertIn('Settings → Power', out)
+        self.assertEqual(self.fact(), {'desktopSleepsWhenPluggedIn': True})
+        self.assertEqual(self.laptop.owners['kaijuflow/config/helper.json'], (UID, GID))
+        asked = [a for a in self.laptop.ran if 'gsettings' in a]
+        self.assertTrue(asked and all(a[:4] == ['runuser', '-u', USER, '--'] for a in asked), asked)
+
+    def test_a_desktop_that_never_sleeps_when_plugged_in_is_not_said(self):
+        for kind, timeout in (("'nothing'", '1200'), ("'suspend'", '0')):
+            with self.subTest(kind=kind, timeout=timeout):
+                self.setUp()
+                self.laptop.sleep_type, self.laptop.sleep_timeout = kind, timeout
+                out = self.install_ok()
+                self.assertNotIn('goes to sleep', out)
+                self.assertEqual(self.fact(), {'desktopSleepsWhenPluggedIn': False})
+
+    def test_a_desktop_whose_setting_cannot_be_read_is_said_and_no_fact_is_written(self):
+        self.laptop.sleep_type = None
+        out = self.install_ok()
+        self.assertIn('Could not tell whether this laptop sleeps by itself when plugged in', out)
+        self.assertFalse(os.path.exists(os.path.join(self.home, 'kaijuflow', 'config', 'helper.json')))
+
+
+class HelpersService(Install):
+    """The program copies itself where only root can change it and sets up a system service running its run command,
+    started after Docker at boot and again whenever it stops (#567, ADR 0017)."""
+
+    def unit(self):
+        unit = configparser.ConfigParser(interpolation=None)
+        unit.optionxform = str
+        unit.read(os.path.join(self.laptop.root, 'etc/systemd/system/kaijuflow-helper.service'))
+        return unit
+
+    def test_the_helpers_program_is_this_program_in_a_place_only_root_can_change(self):
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        place = os.path.join(self.laptop.root, 'usr/local/lib/kaijuflow')
+        with open(os.path.join(place, 'kaijuflow.py'), 'rb') as copy, open(kaijuflow.__file__, 'rb') as this:
+            self.assertEqual(copy.read(), this.read())
+        for path, mode in (('/usr/local/lib/kaijuflow', 0o755), ('/usr/local/lib/kaijuflow/kaijuflow.py', 0o644)):
+            self.assertEqual(self.laptop.owners.get(path), (0, 0), path)
+            self.assertEqual(os.stat(self.laptop.root + path).st_mode & 0o777, mode, path)
+
+    def test_the_service_runs_the_helper_on_the_folder_and_port_after_docker_at_boot_and_restarts_when_it_stops(self):
+        self.laptop.listening = {1337}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        unit = self.unit()
+        self.assertIn('docker.service', unit['Unit']['After'].split())
+        self.assertEqual(unit['Service']['ExecStart'], '/usr/bin/python3 -I /usr/local/lib/kaijuflow/kaijuflow.py run '
+                         f'"{os.path.join(self.home, "kaijuflow")}" 1338')
+        self.assertEqual(unit['Service']['Restart'], 'always')
+        self.assertEqual(unit['Install']['WantedBy'], 'multi-user.target')
+        self.assertEqual(self.laptop.owners.get('/etc/systemd/system/kaijuflow-helper.service'), (0, 0))
+        self.assertEqual(os.stat(os.path.join(self.laptop.root, 'etc/systemd/system/kaijuflow-helper.service')).st_mode
+                         & 0o777, 0o644)
+        service = [a for a in self.laptop.ran if a[0] == 'systemctl' and 'is-enabled' not in a]
+        self.assertEqual(service, [['systemctl', 'daemon-reload'], ['systemctl', 'enable', 'kaijuflow-helper.service'],
+                                   ['systemctl', 'restart', 'kaijuflow-helper.service']])
+        # set up before KaijuFlow starts (spec, install step 5), so its address is there when KaijuFlow first answers
+        self.assertLess(self.laptop.ran.index(service[-1]), [i for i, a in enumerate(self.laptop.ran) if 'up' in a][0])
+        self.assertIn('Set up the helper', out)
+
+    def test_a_folder_whose_path_holds_a_percent_or_quote_is_written_so_systemd_reads_it_back_whole(self):
+        self.assertEqual(kaijuflow.unit_arg('/home/a "b"/100%/$x'), '"/home/a \\"b\\"/100%%/$$x"')
+
+
+class TheEnd(Install):
+    def test_the_closing_words_name_the_address_on_this_laptop_the_port_and_the_removal_line(self):
+        self.laptop.listening = {1337}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        end = out[out.index('KaijuFlow is running.'):]
+        self.assertIn('On this laptop: http://localhost:1338', end)
+        self.assertIn('Port: 1338', end)
+        self.assertIn(f"Settings: {os.path.join(self.home, 'kaijuflow')}", end)
+        self.assertIn('To remove KaijuFlow, copy the second line on its Release page', end)
+
+
+class Run(unittest.TestCase):
+    """The helper's run command, as its service starts it: `run <folder> <port>` (#567). Its first job: the laptop's
+    address, a private IPv4 on a real network card, written with the port into KaijuFlow's settings folder."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix='kf-run-')
+        self.addCleanup(shutil.rmtree, self.home)
+        self.folder = os.path.join(self.home, 'kaijuflow')
+        self.config = os.path.join(self.folder, 'config')
+        os.makedirs(self.config)
+        self.file = os.path.join(self.config, 'helper.json')
+        self.laptop = FakeLaptop(self.home)
+        self.addCleanup(shutil.rmtree, self.laptop.root)
+
+    def run_helper(self, *between, port='1337'):
+        """Runs the command for one round, and one more after each of `between`; returns what it said."""
+        self.laptop.rounds = list(between)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), self.assertRaises(Enough):
+            kaijuflow.main(['run', self.folder, port], self.laptop)
+        return out.getvalue()
+
+    def facts(self):
+        with open(self.file) as f:
+            return json.load(f)
+
+    def test_it_writes_the_laptops_address_and_the_port_for_kaijuflow_checking_about_once_a_minute(self):
+        self.run_helper(lambda: None)
+        self.assertEqual(self.facts(), {'address': '192.168.1.20', 'port': 1337})
+        self.assertEqual(self.laptop.clock, 120)
+        self.assertEqual(os.stat(self.file).st_mode & 0o777, 0o644)
+        self.assertEqual(self.laptop.ran, [])  # it runs nothing
+
+    def test_the_file_belongs_to_the_folders_owner(self):
+        self.run_helper()
+        st, folder = os.stat(self.file), os.stat(self.config)
+        self.assertEqual((st.st_uid, st.st_gid), (folder.st_uid, folder.st_gid))
+
+    def test_it_never_writes_a_bridges_address(self):
+        self.laptop.cards = {'lo': (False, '127.0.0.1'), 'docker0': (False, '172.17.0.1'),
+                             'br-4f1c2a': (False, '172.18.0.1'), 'veth12ab': (False, None), 'virbr0': (False, '192.168.122.1'),
+                             'tailscale0': (False, '100.101.102.103'), 'wlp2s0': (True, '10.0.0.5')}
+        self.laptop.default_route = 'docker0'
+        self.run_helper()
+        self.assertEqual(self.facts(), {'address': '10.0.0.5', 'port': 1337})
+
+    def test_with_only_bridges_and_public_addresses_it_writes_nothing(self):
+        self.laptop.cards = {'lo': (False, '127.0.0.1'), 'docker0': (False, '172.17.0.1'), 'enp3s0': (True, '203.0.113.7'),
+                             'wlp2s0': (True, None)}
+        self.run_helper()
+        self.assertFalse(os.path.exists(self.file))
+
+    def test_of_two_real_cards_it_takes_the_one_the_default_route_goes_out_on(self):
+        self.laptop.cards = {'enp3s0': (True, '192.168.1.20'), 'wlp2s0': (True, '192.168.1.44')}
+        self.laptop.default_route = 'wlp2s0'
+        self.run_helper()
+        self.assertEqual(self.facts()['address'], '192.168.1.44')
+        self.laptop.default_route = None
+        self.run_helper()
+        self.assertEqual(self.facts()['address'], '192.168.1.20')  # no default route: the first card by name
+
+    def test_it_rewrites_the_file_when_the_address_changes_and_leaves_it_alone_when_it_does_not(self):
+        seen = []
+        def move():
+            self.laptop.cards['enp3s0'] = (True, '192.168.1.33')
+        def keep():
+            seen.append((os.stat(self.file).st_ino, self.facts()))
+        self.run_helper(keep, keep, move, keep, keep)
+        self.assertEqual(seen[0], seen[1])
+        self.assertEqual(seen[2][1], {'address': '192.168.1.33', 'port': 1337})
+        self.assertNotEqual(seen[1][0], seen[2][0])
+        self.assertEqual(seen[2], seen[3])
+
+    def test_a_lost_address_keeps_the_last_one_written(self):
+        def down():
+            self.laptop.cards['enp3s0'] = (True, None)
+        self.run_helper(down)
+        self.assertEqual(self.facts(), {'address': '192.168.1.20', 'port': 1337})
+
+    def test_the_installs_facts_in_the_file_are_kept(self):
+        with open(self.file, 'w') as f:
+            json.dump({'desktopSleepsWhenPluggedIn': True}, f)
+        self.run_helper()
+        self.assertEqual(self.facts(), {'desktopSleepsWhenPluggedIn': True, 'address': '192.168.1.20', 'port': 1337})
+
+    def test_a_file_that_is_not_json_or_not_a_file_is_replaced_and_what_a_link_points_at_is_never_touched(self):
+        elsewhere = os.path.join(self.home, 'elsewhere')
+        with open(elsewhere, 'w') as f:
+            f.write('kept')
+        def not_json():
+            with open(self.file, 'w') as f:
+                f.write('{not json')
+        for make in (not_json, lambda: os.symlink(elsewhere, self.file), lambda: os.mkfifo(self.file)):
+            with self.subTest(make=make):
+                if os.path.lexists(self.file):
+                    os.remove(self.file)
+                make()
+                self.run_helper()
+                self.assertFalse(os.path.islink(self.file))
+                self.assertEqual(self.facts(), {'address': '192.168.1.20', 'port': 1337})
+                with open(elsewhere) as f:
+                    self.assertEqual(f.read(), 'kept')
+
+    def test_a_settings_folder_that_is_a_link_is_never_written_through(self):
+        target = os.path.join(self.home, 'target')
+        os.makedirs(target)
+        shutil.rmtree(self.config)
+        os.symlink(target, self.config)
+        out = self.run_helper()
+        self.assertEqual(os.listdir(target), [])
+        self.assertIn("Could not write the laptop's address", out)
+
+    def test_a_missing_settings_folder_is_said_and_the_next_round_writes_once_it_is_there(self):
+        shutil.rmtree(self.config)
+        out = self.run_helper(lambda: os.makedirs(self.config))
+        self.assertIn("Could not write the laptop's address", out)
+        self.assertEqual(self.facts(), {'address': '192.168.1.20', 'port': 1337})
+
+    def test_a_port_that_is_not_a_number_is_refused(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            self.assertEqual(kaijuflow.main(['run', self.folder, '13x7'], self.laptop), 2)
+        self.assertFalse(os.path.exists(self.file))
+
+
+if __name__ == '__main__':
+    unittest.main()
