@@ -9,6 +9,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-world.mjs';
 import { assertBytes } from './parity/bytes.mjs';
+import { MARIO, offerMario, tryItIn } from './parity/try-it-title.mjs';
 
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
@@ -17,31 +18,6 @@ assert.deepEqual(Object.keys(os.networkInterfaces()), ['lo']);
 const report = { id: 'INT-TRY-IT-001', backend: 'altmount', boundaries: [...PLAY_TIME_BOUNDARIES, 'Setup\'s Try it route, mounted as server.ts mounts it'] };
 const servers = [];
 const listen = async handler => { const s = http.createServer(handler); await new Promise(r => s.listen(0, '127.0.0.1', r)); servers.push(s); return 'http://127.0.0.1:' + s.address().port; };
-
-/** Try it's title (GLOSSARY Try it, #391 answer 24). */
-const MARIO = { imdbId: 'tt6718170', name: 'The Super Mario Bros. Movie', year: '2023' };
-const GB = 1024 ** 3;
-let scenarioNo = 0;
-
-/**
- * Offer Try it's title on the fake indexer, in list order (same quality, sizes going down, so KaijuFlow's sort keeps
- * it). Each spec: { kind: 'healthy' | 'dead' (articles missing: fails its Health check) | 'rejected' (passes its check,
- * AltMount fails its import) }. Tags are the scenario's own, so no scenario meets another's dead or ready marks.
- */
-function offerMario({ backend, indexer }, specs) {
-  const n = ++scenarioNo;
-  const items = specs.map((spec, i) => {
-    const tag = `try${n}s${i + 1}`;
-    const title = `The.Super.Mario.Bros.Movie.2023.2160p.WEB-DL.H265-TRY${n}S${i + 1}`;
-    const media = Buffer.from(`KaijuFlow Try it bytes for ${tag}`);
-    const link = spec.kind === 'dead' ? backend.addMovie(tag, title, media, { dead: true })
-      : spec.kind === 'rejected' ? backend.addRejected(tag, title)
-      : backend.addMovie(tag, title, media);
-    return { tag, title, media, link, size: (40 - i) * GB };
-  });
-  indexer.offer(MARIO.imdbId, items);
-  return items;
-}
 
 const scenarios = [
   {
@@ -141,12 +117,7 @@ function entryTitleOf(s) {
 }
 
 try {
-  const w = await createPlayTimeWorld({ root, listen });
-  w.cinemeta.add(MARIO.imdbId, { name: MARIO.name, year: MARIO.year });
-  w.tryIt = async () => {
-    const res = await fetch(`${w.kaijuflow}/api/setup/try`, { method: 'POST' });
-    return { status: res.status, json: await res.json() };
-  };
+  const w = await tryItIn(await createPlayTimeWorld({ root, listen }));
   const results = [];
   for (const s of scenarios) {
     const started = Date.now();
