@@ -328,7 +328,7 @@ class ForcePushTest(GuardCase):
 
     def test_allows_plain_pushes(self):
         for cmd in ('git push', 'git push -u origin retro-323', 'git push origin HEAD:refs/heads/x', 'git commit -m "no --force here"',
-                    'git push --dry-run origin b'):
+                    'git push --dry-run origin b', 'git commit -m "x; git push --force"', "echo 'a | git push -f'"):
             self.assertIsNone(self.bash(cmd), cmd)
 
 
@@ -404,6 +404,20 @@ class PublishVersionTest(GuardCase):
                              'git push origin HEAD:refs/heads/v2-board', 'git push --no-tags origin b', 'git push --no-follow-tags',
                              'git commit -m "never git push --tags or git push origin v0.1.0"', 'git fetch --tags',
                              'git log v0.1.0..HEAD', 'git push --dry-run origin fix-525'))
+
+    def test_text_that_only_quotes_a_refused_form_passes(self):
+        """ADR 0018's PRs, tickets and handoffs quote these forms: quoted text is not cut into commands."""
+        self.assert_allowed(('git commit -m "x; git push origin v0.1.0"',
+                             "gh pr create --body 'refuses `git push --tags` && more'",
+                             'gh issue comment 1 --body "\\`git tag v0.1.0 && git push origin v0.1.0\\`"',
+                             "git commit -F - <<'EOF'\nGuard: refuses `git push --tags`\nEOF",
+                             "gh pr create --body-file - <<'EOF'\nrefuses `gh release create v0.1.0`; and $(git push --tags)\nEOF"))
+
+    def test_a_substitution_inside_double_quotes_still_runs(self):
+        """Unescaped backticks and `$( )` run inside double quotes: a refused form inside them stays refused."""
+        self.assert_refused(('gh issue comment 1 --body "`git push origin v0.1.0`"',
+                             'gh issue comment 1 --body "done: $(git push --tags)"', 'echo "$(gh release create v0.1.0)"',
+                             'git push "$(git remote | head -1)" --tags'))
 
 
 class HookTest(GuardCase):

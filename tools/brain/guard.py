@@ -14,10 +14,12 @@ One narrow exception (#280): AltMount's failed NZBs, `altmount-kf/config/.nzbs/f
 that folder), may be read, as the given path and with links resolved; the rest of that config folder stays refused.
 Allowed: the brain tools (`tools/brain/*.py|sh`, `npm run check:brain`: runs, preflights, applying expected settings
 and `testbed.py read-settings`, the settings with secrets as ***) and every unrelated command. A command line is cut at
-`;`, `&&`, `||`, `|`, `$(` and backticks; each piece is judged alone, so a brain tool does not excuse a read chained
-after it. A heredoc's body is judged line by line as commands only when it may run (a shell on its line: `bash`, `sh`,
-`ssh`, `eval`, `xargs`, ...; or a command not known to only store it); the body `cat`, `tee` or a `>` redirect stores or
-prints is skipped, and a script read by `python3 -`/`node -` is not judged as commands but still may not name the test
+`;`, `&&`, `||`, `|` and newlines outside quotes, and a `$( )` or backtick substitution (it runs, also inside double
+quotes) is a command of its own; each piece is judged alone, so a brain tool does not excuse a read chained after it,
+and text in quotes that only mentions a refused form (`git commit -m "x; git push --force"`) passes. A heredoc's body is
+judged line by line as commands only when it may run (a shell on its line: `bash`, `sh`, `ssh`, `eval`, `xargs`, ...;
+or a command not known to only store it); the body `cat`, `tee`, `git`, `gh` or a `>` redirect stores, prints or sends
+as text is skipped, and a script read by `python3 -`/`node -` is not judged as commands but still may not name the test
 folder (as `python3 -c` may not; retro of #394).
 Known limits (a guardrail against slips, not a sandbox): paths built at run time (`$(...)` output, globs over the
 folder's name, symlinks inside the repo), `pushd`/subshell `cd`s, another program's own working folder (`git -C`,
@@ -50,7 +52,6 @@ HOME_SPELLINGS = r'(?:~|\$HOME|\$\{HOME\}|/home/[^/\s]+)'
 KEY_FILE = r'(?<![\w.-])(?:indexers|limits|provider|metadata-keys|admin-login|[\w-]*-secrets)\.json\b|(?<![\w.-])db\.sqlite\b'
 CONTAINER_SECRET = re.compile(KEY_FILE + r'|(?<![\w.-])/config\b')
 BRAIN_TOOL = re.compile(r'^(?:python3?\s+(?:-I\s+)?)?(?:\./)?tools/brain/[\w.-]+\.(?:py|sh)(?:\s|$)|^npm run check:brain\b')
-CUT = re.compile(r'&&|\|\||[;|\n`]|\$\(')
 REDIRECT = re.compile(r'^\d*[<>]+&?')
 OPEN_FOLDER = {'ls', 'cd', 'du', 'df', 'stat', 'mkdir'}  # commands that name a folder without reading a file in it
 SEARCH = {'find', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'tree', 'tar', 'zip', 'rsync', 'cp'}  # a bare `/` counts for these only
@@ -118,6 +119,55 @@ def _names_test_folder(segment, command):
         elif command not in OPEN_FOLDER:  # the folder itself, e.g. `grep -r x ~/kaijuflow-test`
             return True
     return False
+
+
+def _segments(text):
+    """The commands in `text`: cut at `;`, `&&`, `||`, `|` and newlines outside quotes. A `$( )` or backtick substitution
+    runs (also inside double quotes), so it is a command of its own, left out of the one around it
+    (`git push "$(git remote)" --tags` is `git remote` and `git push "" --tags`). Text in single quotes, in double quotes
+    or escaped with `\\` is not cut: `git commit -m "x; git push origin v0.1.0"` is one command."""
+    segments = []
+
+    def scan(i, closer):
+        """Scan from `i` to the end of the substitution `closer` ends (or of the text); return the index after it."""
+        current, quote, depth = [], None, 0
+        while i < len(text):
+            c = text[i]
+            if c == '\\' and quote != "'":
+                current.append(text[i:i + 2])
+                i += 2
+                continue
+            if quote == "'":
+                quote = None if c == "'" else quote
+            elif c == '`' and closer == '`':
+                i += 1
+                break
+            elif text.startswith('$(', i) or c == '`':
+                i = scan(i + (2 if c == '$' else 1), ')' if c == '$' else '`')
+                continue
+            elif quote == '"':
+                quote = None if c == '"' else quote
+            elif c in '\'"':
+                quote = c
+            elif c == '(':
+                depth += 1
+            elif c == ')' and closer == ')' and not depth:
+                i += 1
+                break
+            elif c == ')':
+                depth = max(depth - 1, 0)
+            elif c in ';|\n' or text.startswith('&&', i):
+                segments.append(''.join(current))
+                current = []
+                i += 2 if text.startswith(('&&', '||'), i) else 1
+                continue
+            current.append(c)
+            i += 1
+        segments.append(''.join(current))
+        return i
+
+    scan(0, None)
+    return [s.strip() for s in segments if s.strip()]
 
 
 def _words(segment):
@@ -302,7 +352,7 @@ def _runs_publishing_workflow(words):
 
 HEREDOC = re.compile(r'(?<!<)<<(-?)\s*([\'"]?)([\w.-]+)\2')
 SHELLS = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'ssh', 'eval', 'xargs', 'source', 'exec'}  # a heredoc they read runs
-DATA = {'cat', 'tee'}  # a heredoc they read is stored or printed
+DATA = {'cat', 'tee', 'git', 'gh'}  # a heredoc they read is stored, printed or sent as text (a commit message, a PR body)
 SCRIPTS = {'python', 'python3', 'node'}  # with `-`, a heredoc they read is a script
 
 
@@ -310,7 +360,7 @@ def _heredoc_kind(line, segment):
     """How a heredoc opened in `segment` of `line` is judged: 'judge' (its body goes to a shell, or to a command not known
     to only store or print it: each line judged as a command), 'data' (stored or printed: skipped) or 'script' (a
     program on stdin: not judged as commands, but a test-folder path it names is refused, as with `python3 -c`)."""
-    if any(os.path.basename(w) in SHELLS for s in CUT.split(line) for w in _words(s)):
+    if any(os.path.basename(w) in SHELLS for s in _segments(line) for w in _words(s)):
         return 'judge'
     words = _words(segment)
     if words[:1] == ['sudo']:
@@ -332,7 +382,7 @@ def _split_heredocs(lines):
         line = lines[i]
         judged.append(line)
         i += 1
-        for segment in CUT.split(line):
+        for segment in _segments(line):
             for m in HEREDOC.finditer(segment):
                 body = []
                 while i < len(lines) and (lines[i].lstrip('\t') if m.group(1) else lines[i]) != m.group(3):
@@ -354,9 +404,7 @@ def check_command(command, cwd):
     if any(_names_test_folder(script, '') for script in scripts):
         return REFUSE_SECRET
     tagged = False  # a Version tag made earlier on the line: a push after it publishes it
-    for segment in (s.strip() for s in CUT.split('\n'.join(judged))):
-        if not segment:
-            continue
+    for segment in _segments('\n'.join(judged)):
         words = _words(segment)
         if _force_push(words):
             return REFUSE_FORCE_PUSH
