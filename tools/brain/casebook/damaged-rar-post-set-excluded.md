@@ -24,6 +24,11 @@ seen:
     play: evidence/02-the-lion-king
     date: 2026-12-03
     rules: 2
+  - check: 2026-12-03T195039Z-drill-down
+    title: The Lion King
+    play: evidence/01-the-lion-king
+    date: 2026-12-03
+    rules: 2
 ---
 
 ## What the viewer saw
@@ -47,7 +52,7 @@ The obfuscated 139-part RAR post by 4K4U on NinjaCentral lacks articles on Newsh
 
 ## How it was proved
 
-The confirming test is a recipe of Clues: check-passed-source answers yes, played-source-unchecked answers no, articles-missing answers yes, altmount-dropped-damaged-file answers yes. It passed on 2026-12-03T184203Z-full-check (check). Probable, not proved: it was not repeated at will (no Drill-down or replay has played it again).
+The confirming test is a recipe of Clues: check-passed-source answers yes, played-source-unchecked answers no, articles-missing answers yes, altmount-dropped-damaged-file answers yes. It passed on 2026-12-03T184203Z-full-check (check), 2026-12-03T195039Z-drill-down (repeat). Proved: it was repeated at will (2026-12-03T195039Z-drill-down, run on the owner's word with the everyday KaijuFlow stopped).
 Written up from Case log `check-miss-import-wait-f6344f68` (the notes repo, `diagnosis/cases/check-miss-import-wait-f6344f68/`).
 
 ## Ruled out
@@ -62,3 +67,4 @@ A cause that is Usenet's gets a workaround, no ticket. None is needed for the vi
 ## History
 
 - 2026-12-03: written up from Case log `check-miss-import-wait-f6344f68` (probable) by the diagnosing agent (#287).
+- 2026-12-03: proved by the Drill-down 2026-12-03T195039Z-drill-down, added to the Case log with `case repeat`.

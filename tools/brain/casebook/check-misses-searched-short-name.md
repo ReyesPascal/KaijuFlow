@@ -18,6 +18,11 @@ seen:
     play: evidence/21-the-tonight-show-starring-jimmy-fallon-s03e41
     date: 2026-12-03
     rules: 2
+  - check: 2026-12-03T195251Z-drill-down
+    title: The Tonight Show Starring Jimmy Fallon S03E41
+    play: evidence/01-the-tonight-show-starring-jimmy-fallon-s03e41
+    date: 2026-12-03
+    rules: 2
 ---
 
 ## What the viewer saw
@@ -39,7 +44,7 @@ Daily-show posts use the host's short name and the air date. KaijuFlow searched 
 
 ## How it was proved
 
-The confirming test is a recipe of Clues: right-by-search-name answers yes. It passed on 2026-12-03T184203Z-full-check (check). Probable, not proved: it was not repeated at will (no Drill-down or replay has played it again).
+The confirming test is a recipe of Clues: right-by-search-name answers yes. It passed on 2026-12-03T184203Z-full-check (check), 2026-12-03T195251Z-drill-down (repeat). Proved: it was repeated at will (2026-12-03T195251Z-drill-down, run on the owner's word with the everyday KaijuFlow stopped).
 Written up from Case log `wrong-title-first-byte-6f7606e1` (the notes repo, `diagnosis/cases/wrong-title-first-byte-6f7606e1/`), cause 2.
 Its Case log holds 1 other cause under the same fingerprint, each told apart by its own recipe: The right film played, but the check's strict title rule failed a yearless anime film that KaijuFlow kept as maybe; the judge has passed such a play since #359 (occurrence 1, Casebook entry `yearless-maybe-film-judged-strictly`).
 
@@ -54,3 +59,4 @@ Workaround: a wrong title whose played release fits the drawn title by a name th
 ## History
 
 - 2026-12-03: written up from Case log `wrong-title-first-byte-6f7606e1` (probable) by the diagnosing agent (#287).
+- 2026-12-03: proved by the Drill-down 2026-12-03T195251Z-drill-down, added to the Case log with `case repeat`.

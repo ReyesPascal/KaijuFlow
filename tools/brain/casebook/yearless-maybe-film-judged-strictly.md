@@ -4,7 +4,7 @@ title: "The right film played, but the check's strict title rule failed a yearle
 kind: wrong title
 step: played
 whose: test-only
-status: fixed awaiting proof
+status: proved fixed
 match:
   - rules: 2
     sign: "wrong title | first_byte ok | the wrong title played: <release> (the name \"<title>\" is not in it)"
@@ -55,3 +55,4 @@ The cure is in the check, and it is in: #359 (606be81, 2026-11-30) made `quickch
 ## History
 
 - 2026-12-03: written up from Case log `wrong-title-first-byte-6f7606e1` (probable) by the diagnosing agent (#287).
+- 2026-12-03: proved fixed by the Drill-down 2026-12-03T195417Z-drill-down: Battle Through the Heavens: The Battle of Two Emperors played with no failure (evidence/01-battle-through-the-heavens-the-battle-of-two-emperors). (Drill-down, #272)

@@ -20,6 +20,11 @@ seen:
     play: evidence/01-doctors-s01e35
     date: 2026-12-03
     rules: 2
+  - check: 2026-12-03T194940Z-drill-down
+    title: Doctors S01E35
+    play: evidence/01-doctors-s01e35
+    date: 2026-12-03
+    rules: 2
 ---
 
 ## What the viewer saw
@@ -41,7 +46,7 @@ Neither indexer holds Doctors (2000) S01E35, and every ID search found nothing. 
 
 ## How it was proved
 
-The confirming test is a recipe of Clues: pack-lacks-episode answers yes, check-passed-episode-not-in-pack answers no. It passed on 2026-12-03T184203Z-full-check (check). Probable, not proved: it was not repeated at will (no Drill-down or replay has played it again).
+The confirming test is a recipe of Clues: pack-lacks-episode answers yes, check-passed-episode-not-in-pack answers no. It passed on 2026-12-03T184203Z-full-check (check), 2026-12-03T194940Z-drill-down (repeat). Proved: it was repeated at will (2026-12-03T194940Z-drill-down, run on the owner's word with the everyday KaijuFlow stopped).
 Written up from Case log `nothing-to-play-indexer-page-7dacef7b` (the notes repo, `diagnosis/cases/nothing-to-play-indexer-page-7dacef7b/`).
 
 ## Ruled out
@@ -57,3 +62,4 @@ An indexer's cause gets a workaround, no ticket. There is none to give: the inde
 ## History
 
 - 2026-12-03: written up from Case log `nothing-to-play-indexer-page-7dacef7b` (probable) by the diagnosing agent (#287).
+- 2026-12-03: proved by the Drill-down 2026-12-03T194940Z-drill-down, added to the Case log with `case repeat`.

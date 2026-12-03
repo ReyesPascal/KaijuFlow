@@ -157,7 +157,7 @@
           "answer": "yes"
         }
       ],
-      "occurrences": 1,
+      "occurrences": 2,
       "first_seen": "2026-12-03",
       "last_seen": "2026-12-03"
     },
@@ -312,7 +312,7 @@
           "answer": "yes"
         }
       ],
-      "occurrences": 1,
+      "occurrences": 2,
       "first_seen": "2026-12-03",
       "last_seen": "2026-12-03"
     },
@@ -368,7 +368,7 @@
           "answer": "no"
         }
       ],
-      "occurrences": 1,
+      "occurrences": 2,
       "first_seen": "2026-12-03",
       "last_seen": "2026-12-03"
     },
@@ -1105,7 +1105,7 @@
       "kind": "wrong title",
       "step": "played",
       "whose": "test-only",
-      "status": "fixed awaiting proof",
+      "status": "proved fixed",
       "match": [
         {
           "rules": 2,
