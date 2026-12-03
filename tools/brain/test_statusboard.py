@@ -346,8 +346,8 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.assertEqual([(p['source'], p['error']) for p in self.started], [('the milestone', "KeyError: 'nodes'")])
         quest = text_of(section(sb.page(snap), 'quest'))
         self.assertIn("Couldn't read the milestone since 8:15 PM: KeyError: 'nodes'. Showing what it said at 8:14 PM. "
-                      'Its cause is not one the board knows: a fixing agent, board-fix-the-milestone-1202, was asked '
-                      'for at 8:20 PM (started it).', quest)
+                      'Its cause is not one the board knows: a fixing agent, board-fix-the-milestone-1202, was started '
+                      'at 8:20 PM (started it).', quest)
 
     def test_the_service_starts_fixing_agents_and_keeps_its_own_state(self):
         g = sb.service_gatherer()
