@@ -150,8 +150,8 @@ def paths(steps, links, done=(), first=None):
         return _no_empty(items)
 
     # the paths, grown holders first: a step joins its holders' paths, unless it waits on two or more paths that are
-    # tracks already (two steps or more): then it sits on its barrier's holder's path alone and merges nothing (#501,
-    # story 19: no step "where the tracks meet")
+    # chains already (two steps or more): then it sits on its barrier's holder's path alone and merges nothing (#501,
+    # story 19: no step "where the paths meet")
     group = {k: k for k in keys}
 
     def root(k):

@@ -140,7 +140,7 @@ def _step(st, waiters, path_of, here):
 _STEEL, _IRON = ('url(#steel)', '#3d434b'), ('url(#iron)', '#22272e')
 _GOLD = ('url(#goldm)', '#7a5200')
 LINE_X = 16  # the path's line: the seats' centre (CSS .seat, .tpath>li::before)
-PAD = 14  # the column's side padding (CSS .track), which the band spans too
+PAD = 14  # the column's side padding (CSS .path), which the band spans too
 
 
 def _links(x0, y, n, fill, edge, angle=0):
@@ -196,7 +196,7 @@ def _barrier(it):
     h, lifted = it['holder'], it['lifted']
     words = (f'<b>Barrier lifted</b> · #{h["number"]} {e(h["title"])} is done' if lifted
              else f'<b>Barrier</b> · lifts when #{h["number"]} {e(h["title"])} is done')
-    return (f'<li class="gate{" open" if lifted else ""}" data-holder="{h["number"]}">{barrier_art(h["number"], lifted)}'
+    return (f'<li class="barrier{" open" if lifted else ""}" data-holder="{h["number"]}">{barrier_art(h["number"], lifted)}'
             f'<div class="gl">{words}</div></li>')
 
 
@@ -235,11 +235,11 @@ def section(snap):
             for w in st['waits_on'] if st['state'] != bs.DONE else ():  # a done step waits on nothing (owner-2)
                 waiters.setdefault(w['number'], []).append(st)
     path_of.pop(None, None)
-    tracks = ''.join(f'<div class="track" data-path="{p["n"]}"><div class="tn">Path {p["n"]}</div>'
+    columns = ''.join(f'<div class="path" data-path="{p["n"]}"><div class="tn">Path {p["n"]}</div>'
                      f'<ul class="tpath">{_items(p["items"], waiters, path_of, p["n"])}</ul></div>' for p in q['paths'])
     n = max(1, min(len(q['paths']), 4))  # up to four paths a row; more wrap
     return (head + f'<div class="qname"><a href="{e(m["url"])}" target="_blank" rel="noopener">{e(m["title"])}</a></div>'
-            + board_now.objective_html(snap) + f'<div class="tracks" style="--n:{n}">{tracks}</div>'
+            + board_now.objective_html(snap) + f'<div class="paths" style="--n:{n}">{columns}</div>'
             + f'<div class="converge" style="--n:{n}">{"<i></i>" * n}</div><!--converge-->'
             + f'<div class="reward" tabindex="0">{CHEST}<div><b>{e(m["title"])}</b><div class="muted">Every path ends here.</div>'
             f'</div>{_reward_tip(m)}</div>'
@@ -252,16 +252,16 @@ CSS = '''
 .banner{display:inline-block;background:#4a2c0f;color:#fff3b0;font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:14px;padding:5px 18px;clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%,6% 50%)}
 .qname{font-size:38px;letter-spacing:-.01em;font-weight:800;line-height:1.15;margin:2px 0 0}
 .qname a{text-decoration:none}
-.tracks{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:16px;margin-top:18px}
-@media (max-width:900px){.tracks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.paths{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:16px;margin-top:18px}
+@media (max-width:900px){.paths{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .converge{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:16px;height:34px;border-bottom:4px solid #d9a62a;border-radius:0 0 14px 14px;margin:0}
 .converge i{display:block;width:4px;margin:0 auto;background:#d9a62a;opacity:.7;height:100%}
-.track{border:1.5px solid var(--rule);border-radius:12px;padding:10px 14px 4px;background:var(--bg)}
-.track .tn{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.path{border:1.5px solid var(--rule);border-radius:12px;padding:10px 14px 4px;background:var(--bg)}
+.path .tn{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
 .tpath{list-style:none;margin:0;padding:0}
 .tpath>li{position:relative;padding:2px 0 20px 46px;min-height:52px}
 .tpath>li::before{content:"";position:absolute;left:14px;top:16px;bottom:-16px;width:4px;border-radius:2px;background:var(--rule);z-index:0}
-.tpath>li.done::before,.tpath>li.gate.open::before{background:#d9a62a}
+.tpath>li.done::before,.tpath>li.barrier.open::before{background:#d9a62a}
 .tpath>li:last-child::before{display:none}
 .tpath .ttl{font-weight:700;line-height:1.3}
 .tpath .done .ttl{font-weight:600}
@@ -273,14 +273,14 @@ CSS = '''
 .seat .ic{width:28px;height:28px}
 .step{cursor:help}.step:focus{outline:none}.step:focus-visible .seat{outline:3px solid var(--blue);outline-offset:2px}
 .step>.tip,.reward>.tip{display:none}.reward{cursor:help}
-.tpath>li.gate{padding:0 0 16px 0;padding-top:60px;min-height:0}
-.tpath>li.gate:not(.open)::before{display:block;top:0;bottom:auto;height:34px;background:var(--rule)}
-.tpath>li.gate.open::before{top:0}
+.tpath>li.barrier{padding:0 0 16px 0;padding-top:60px;min-height:0}
+.tpath>li.barrier:not(.open)::before{display:block;top:0;bottom:auto;height:34px;background:var(--rule)}
+.tpath>li.barrier.open::before{top:0}
 .chain{position:absolute;left:-14px;top:0;display:block;width:calc(100% + 28px);height:56px;overflow:hidden;z-index:1}
-.gate .gl{position:relative;z-index:1;margin-left:46px;padding-top:22px;min-height:46px;font-size:16px;line-height:1.4}
-.gate .gl b{font-weight:800}
-.gate.open .gl{color:var(--gold)}
-.tpath>li.gate .gl{padding-top:0;min-height:0}.gate .chain{height:66px}
+.barrier .gl{position:relative;z-index:1;margin-left:46px;padding-top:22px;min-height:46px;font-size:16px;line-height:1.4}
+.barrier .gl b{font-weight:800}
+.barrier.open .gl{color:var(--gold)}
+.tpath>li.barrier .gl{padding-top:0;min-height:0}.barrier .chain{height:66px}
 .reward{margin:14px auto 0;display:flex;gap:14px;align-items:center;font-size:24px;font-weight:800;width:max-content;max-width:100%;border:2.5px solid #d9a62a;background:var(--gold-bg);border-radius:14px;padding:10px 22px}
 .reward .muted{font-size:16px;font-weight:400}
 .ic{display:inline-block;width:28px;height:28px;flex:none;vertical-align:middle}

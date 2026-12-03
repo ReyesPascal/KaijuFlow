@@ -54,8 +54,8 @@ class Paths(unittest.TestCase):
                                                    [30, ('barrier', 30, False, [31])], [40]])
 
     def test_a_step_waiting_on_two_paths_sits_on_one_and_does_not_merge_them(self):
-        # two tracks (1 holds 2; 5 holds 6) and a piece that waits on 2 and 6: the tracks stay two paths (#501, story
-        # 19: no step "where the tracks meet"); the piece sits behind the open holder's barrier, on its path alone
+        # two chains (1 holds 2; 5 holds 6) and a piece that waits on 2 and 6: the chains stay two paths (#501, story
+        # 19: no step "where the paths meet"); the piece sits behind the open holder's barrier, on its path alone
         got = bq.paths([1, 2, 5, 6, 'build order'], [(1, 2), (5, 6), (2, 'build order'), (6, 'build order')],
                        done={1, 5, 6})
         self.assertEqual([shape(p) for p in got], [
@@ -63,7 +63,7 @@ class Paths(unittest.TestCase):
             [5, ('barrier', 5, True, [6])]])
 
     def test_a_step_waiting_on_one_track_and_lone_steps_joins_them(self):
-        # 3 waits on the track 1-2 and on 7 and 8, which hold nothing else: one path, as a grilling waits on
+        # 3 waits on the chain 1-2 and on 7 and 8, which hold nothing else: one path, as a grilling waits on
         # several look-overs
         got = bq.paths([1, 2, 3, 7, 8], [(1, 2), (2, 3), (7, 3), (8, 3)], done={7, 8})
         self.assertEqual(len(got), 1)
