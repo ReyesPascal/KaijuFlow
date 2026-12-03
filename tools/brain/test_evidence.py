@@ -319,5 +319,103 @@ class FailedSourcesOfOneNameTest(unittest.TestCase):
         self.assertEqual(evidence.failed_sources(steps), [{'release': self.NAME, 'failed': 'import', 'status': None}])
 
 
+SAME_NAME = os.path.join(HERE, 'fixtures', '2026-12-03-same-name-nzbs')
+ROCCAT = 'An.Officer.and.a.Spy.2019.2160p.WEB-DL.x265-ROCCaT'
+BLURANIUM = 'An.Officer.And.A.Spy.AKA.Jaccuse.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-BLURANiUM'
+NTB = 'The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb'
+SCRAMBLED, PLAYED = b'46aed1c5829a3f4d26a5886f87cfe193', b'66a8ac9a93d97f399813e0ce2b8ec22d'  # ROCCaT's two posts
+STALLED, BLOCKED = b'7f1833fb4616e9f767272896e71b4277', b'X6Je8uRhcmGPatsLEItye7ma'  # NTb's two posts
+
+
+class SavedFolderIO:
+    """The io `evidence.save` reads, over a captured evidence folder: its kept answers stand for the check's store, and
+    its stand-in log for the stand-in's lines."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def check_answers(self):
+        return os.path.join(self.folder, evidence.ANSWERS)
+
+    def standin_lines(self):
+        return captured_lines(self.folder, 'standin.log')
+
+    def altmount_file(self, path):
+        return None
+
+    def secret_values(self):
+        return []
+
+
+def captured_lines(folder, name):
+    with open(os.path.join(folder, 'logs', name)) as f:
+        return f.read().splitlines()
+
+
+def save_again(case, name):
+    """The captured folder `name` saved again by today's evidence.save, from what it kept (its step lines as KaijuFlow's
+    log writes them, AltMount's log, the stand-in's lines and kept answers): the new folder's path."""
+    src = os.path.join(SAME_NAME, name)
+    with open(os.path.join(src, 'evidence.json')) as f:
+        meta = json.load(f)
+    with open(os.path.join(src, 'steps.jsonl')) as f:
+        kf_text = ''.join(f"{json.loads(line)['t']} [KF-STEP] {line.strip()}\n" for line in f if line.strip())
+    play = {'check': meta['check'], 'kind': meta['kind'], 'outcome': meta['outcome'], 'kf_text': kf_text,
+            'be_text': '\n'.join(captured_lines(src, 'altmount-kf-test.log')), 'settings': {}, 'commit': meta['commit'],
+            'head': meta['head'], 'dirty': meta['dirty'], 'altmount': meta.get('altmount'),
+            'visit': {k: meta[k] for k in ('label', 'id', 'title', 't_start', 't_end')},
+            'until': br.iso(br.parse_ts(meta['t_end']) + datetime.timedelta(seconds=30))}
+    run_dir = tempdir(case)
+    return os.path.join(run_dir, evidence.save(run_dir, int(name[:2]), play, SavedFolderIO(src)))
+
+
+class SameNameNzbsTest(unittest.TestCase):
+    """Two Sources of one play share a release name (#467): a Clue reads the failed one's NZB, never the other's. Captures
+    from the full check 2026-12-02T135955Z (fixtures/2026-12-03-same-name-nzbs/): An Officer and a Spy's ROCCaT, a
+    Scrambled set Unscramble gave up on (46aed1c5…) and an unscrambled post that played (66a8ac9a…); The Closer S04E04's
+    NTb, a post blocked by its check (X6Je8u…) and one whose import stalled (7f1833fb…)."""
+
+    def posts(self, body):
+        """Which of the four posts an NZB's bytes are, by the obfuscated name of their files."""
+        return {mark.decode() for mark in (SCRAMBLED, PLAYED, STALLED, BLOCKED) if mark in (body or b'')}
+
+    def nzb(self, folder, release):
+        return self.posts(evidence.read(folder).nzb(release))
+
+    def test_a_folder_saved_before_467_gives_the_scrambled_set_unscramble_gave_up_on(self):
+        self.assertEqual(self.nzb(os.path.join(SAME_NAME, '07-an-officer-and-a-spy'), ROCCAT), {SCRAMBLED.decode()})
+
+    def test_a_folder_saved_before_467_gives_the_post_whose_import_stalled(self):
+        self.assertEqual(self.nzb(os.path.join(SAME_NAME, '06-the-closer-s04e04'), NTB), {STALLED.decode()})
+
+    def test_a_name_only_one_source_has_gives_its_kept_nzb_as_before(self):
+        folder = os.path.join(SAME_NAME, '07-an-officer-and-a-spy')
+        with open(os.path.join(folder, 'nzbs', BLURANIUM + '.nzb'), 'rb') as f:
+            self.assertEqual(evidence.read(folder).nzb(BLURANIUM), f.read())
+
+    def test_the_saver_keeps_the_scrambled_set_unscramble_gave_up_on(self):
+        out = save_again(self, '07-an-officer-and-a-spy')
+        with open(os.path.join(out, 'nzbs', ROCCAT + '.nzb'), 'rb') as f:
+            self.assertEqual(self.posts(f.read()), {SCRAMBLED.decode()})
+        self.assertEqual(self.nzb(out, ROCCAT), {SCRAMBLED.decode()})
+
+    def test_the_saver_keeps_the_post_whose_import_stalled(self):
+        out = save_again(self, '06-the-closer-s04e04')
+        with open(os.path.join(out, 'nzbs', NTB + '.nzb'), 'rb') as f:
+            self.assertEqual(self.posts(f.read()), {STALLED.decode()})
+        self.assertEqual(self.nzb(out, NTB), {STALLED.decode()})
+
+    def test_a_shared_name_whose_failed_post_nothing_names_gives_no_nzb(self):
+        """Nothing in the step lines or AltMount's log tells which post of the name failed: a Clue gets no NZB (it says
+        it can't tell) rather than maybe the one that played."""
+        folder = os.path.join(tempdir(self), '07')
+        shutil.copytree(os.path.join(SAME_NAME, '07-an-officer-and-a-spy'), folder)
+        with open(os.path.join(folder, 'steps.jsonl')) as f:
+            steps = [json.loads(line) for line in f if line.strip()]
+        with open(os.path.join(folder, 'steps.jsonl'), 'w') as f:
+            f.writelines(json.dumps({k: v for k, v in s.items() if k != 'why'}) + '\n' for s in steps)
+        self.assertTrue(evidence.read(folder).nzb(ROCCAT) is None)
+
+
 if __name__ == '__main__':
     unittest.main()

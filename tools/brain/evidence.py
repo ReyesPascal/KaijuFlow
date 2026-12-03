@@ -6,6 +6,7 @@ The quick check calls `save` for every play `kept_because` names, the Drill-down
 lines, AltMount's copy of a failed import, the test copies' secret values for scrubbing); it never asks an indexer.
 """
 import datetime
+import html
 import json
 import os
 import re
@@ -92,8 +93,8 @@ def failed_sources(steps):
 def _failed_sources_now(saved, steps):
     """The saved `failed_sources` told again by today's rule: an entry saved as blocked by its check takes what
     failed_sources says for its name over the folder's steps, so a folder saved before that rule says a later failure
-    of the name (another post of it) too. Other entries stay as saved. Each entry keeps the NZB the saver kept for its
-    name, which until #467 may be another Source's of the same name (the blocked one's)."""
+    of the name (another post of it) too. Other entries stay as saved, each with the NZB the saver kept for its name
+    (Saved.nzb picks again among the folder's NZBs of a name several Sources share, #467)."""
     told = {f['release']: f for f in failed_sources(steps)}
     return [dict(told[f['release']], nzb=f.get('nzb')) if f.get('failed') == 'check' and f.get('release') in told
             else f for f in saved]
@@ -199,7 +200,7 @@ def save(run_dir, n, play, io):
 
     failed = failed_sources(steps)
     for f in failed:
-        body = _source_nzb(out, kept, f['release'])
+        body = failed_nzb(_nzbs_of(out, f['release'], kept), f['release'], steps, play['be_text'])
         if body is not None:
             f['nzb'] = f'nzbs/{_safe_name(f["release"])}.nzb'
             _write(os.path.join(out, f['nzb']), body)
@@ -231,18 +232,69 @@ def _read_bytes(path):
         return f.read()
 
 
-def _source_nzb(out, kept, release):
-    """The NZB of one Source among the answers kept: its link's token found in a kept search answer (the stand-in names
-    each link by the release before it, indexer_standin.nzb_titles), its stored NZB the kept answer with that key."""
-    for slug in sorted({s for s, _ in kept}):
-        d = os.path.join(out, ANSWERS, slug)
+def _nzbs_of(out, release, kept=None):
+    """The NZB bodies an evidence folder `out` keeps for one release name, each once, in the order the stand-in's links
+    name them (indexer_standin.nzb_titles: each link takes the release before it): several when several Sources share
+    the name (#467). An NZB is a kept answer at the stored key of a link the name gives; `kept` the (slug, key) pairs
+    kept, else every answer in the folder."""
+    out_bodies, seen = [], set()
+    root = os.path.join(out, ANSWERS)
+    try:
+        slugs = sorted(n for n in os.listdir(root) if os.path.isdir(os.path.join(root, n)))
+    except OSError:
+        return []
+    for slug in slugs:
+        d = os.path.join(root, slug)
         for token, title in indexer_standin.nzb_titles(d).items():
-            if title != release:
-                continue
             key = indexer_standin.cache_key('nzb', [('token', token)])
-            if (slug, key) in kept:
-                return _read_bytes(os.path.join(d, key + '.body'))
-    return None
+            path = os.path.join(d, key + '.body')
+            if title != release or (slug, key) in seen or (kept is not None and (slug, key) not in kept):
+                continue
+            if os.path.exists(path):
+                seen.add((slug, key))
+                out_bodies.append(_read_bytes(path))
+    return out_bodies
+
+
+NZB_SUBJECT = re.compile(rb'<file\b[^>]*?\bsubject="([^"]*)"')
+MIN_FILE_NAME = 8  # a file name shorter than this is not looked for in a log (it would match ordinary words)
+
+
+def _file_names(body):
+    """The file names an NZB's subjects quote (each `[n/total] - "name" yEnc ...`, &quot; in the XML)."""
+    out = set()
+    for m in NZB_SUBJECT.finditer(body):
+        subject = html.unescape(m.group(1).decode('utf-8', 'replace'))
+        q = re.search(r'"([^"]+)"', subject)
+        if q and len(q.group(1)) >= MIN_FILE_NAME:
+            out.add(q.group(1))
+    return out
+
+
+def failed_nzb(bodies, release, steps, am_text):
+    """Which of the NZBs of one failed release name (`bodies`, _nzbs_of's) is the Source that failed, or None (#467).
+    Several Sources can share a name (one played, one failed): the failed one is the NZB holding a file its own step
+    lines name (Unscramble's `why` names the part it could not read, `46aed1c5….133: Newshosting: 430 No Such
+    Article`), else, when an import of the name failed, the one holding a file AltMount's log names (an import that
+    stalled; a post its check blocked never reached AltMount). When neither tells one NZB: the name's only NZB if the
+    play checked only one Source of the name, the first if every Source of the name was blocked by its check (each is
+    one that failed); else none, so a Clue says it can't tell rather than answer about another Source."""
+    if not bodies:
+        return None
+    names = [_file_names(b) for b in bodies]
+
+    def named(text):
+        hit = [b for b, ns in zip(bodies, names) if any(n in text for n in ns)]
+        return hit[0] if len(hit) == 1 else None
+    mine = [s for s in steps if s.get('title') == release]
+    said = '\n'.join(str(s.get(k)) for s in mine for k in ('why', 'reason') if s.get(k))
+    body = named(said) if said else None
+    if body is None and any(s.get('step') == 'import_wait' and not s.get('ok') for s in mine):
+        body = named(am_text)
+    checks = [s for s in mine if s.get('step') == 'play_check']
+    if body is None and (len(bodies) == 1 and len(checks) <= 1 or checks and not any(s.get('ok') for s in checks)):
+        body = bodies[0]
+    return body
 
 
 # --------------------------------------------------------------------------- reading a saved folder (Diagnosis, #283)
@@ -293,8 +345,16 @@ class Saved:
             return []
 
     def nzb(self, release):
+        """The bytes of the NZB of the failed Source `release`, or None. When the folder keeps NZBs of the name in its
+        answers they are told apart by failed_nzb, the rule `save` keeps by, so a folder saved before #467 (which kept
+        the name's first NZB, maybe the Source that played) gives the failed one too; else the one in nzbs/."""
         for s in self.meta.get('failed_sources') or []:
-            if s.get('release') == release and s.get('nzb'):
+            if s.get('release') != release:
+                continue
+            bodies = _nzbs_of(self.folder, release)
+            if bodies:
+                return failed_nzb(bodies, release, self.steps, '\n'.join(self.am_lines))
+            if s.get('nzb'):
                 return _read_bytes(os.path.join(self.folder, s['nzb']))
         for a in self.meta.get('altmount_nzbs') or []:  # else AltMount's copy of its failed import, named after the release
             if a.get('nzb') and os.path.basename(a.get('from') or '') == release + '.nzb':
