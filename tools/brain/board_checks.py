@@ -347,23 +347,14 @@ CSS = '''
 '''
 
 
+SOURCES = ('the running check', 'the allowance')  # each read on its own: one that fails is said in this section
+
+
 def gather(ctx):
-    """The running check and the allowance (each kept as last read when it cannot be read: the Gatherer)."""
-    out, errors = {}, []
-    try:
-        out['allowance'] = read_allowance(ctx.test_dir, ctx.runs, ctx.clock())
-    except Exception as e:  # noqa: BLE001  (a test folder half written must not stop the board)
-        out['allowance'] = None
-        errors.append(f'Indexer allowance: could not read ({type(e).__name__}: {e})')
-    try:
-        out['check'] = read_check(ctx.runs, ctx.proc, ctx.clock())
-        ctx.kept['check'] = (out['check'], ctx.clock())
-    except Exception as e:  # noqa: BLE001  (a check folder half written or oddly named must not stop the board)
-        had, at = ctx.kept.get('check', (None, None))
-        out['check'] = had
-        errors.append(f'Running check: could not read ({type(e).__name__}: {e})'
-                      + (f'; showing what it said at {clock(_iso(at))}' if at else ''))
-    return dict(out, errors=errors)
+    """The running check and the allowance, each read through the Gatherer's `read` (one that cannot be read keeps its
+    last facts and is said with since when in this section, #501 story 49)."""
+    return {'check': ctx.read(SOURCES[0], lambda: read_check(ctx.runs, ctx.proc, ctx.clock())),
+            'allowance': ctx.read(SOURCES[1], lambda: read_allowance(ctx.test_dir, ctx.runs, ctx.clock()))}
 
 
 def section(snap):

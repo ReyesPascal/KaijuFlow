@@ -313,9 +313,24 @@ class GatherTheWholeBoard(unittest.TestCase):
         with mock.patch.object(board_checks, 'read_check', side_effect=ValueError("time data '2026-13-45T100000Z' does not match")):
             snap = self.gather()
         self.assertEqual(snap['check'], first['check'])
-        self.assertEqual(snap['errors'], ["Running check: could not read (ValueError: time data '2026-13-45T100000Z' "
-                                          "does not match); showing what it said at 8:14 PM"])
-        self.assertIn('Full check starting', text_of(section(sb.page(snap), 'checks')))
+        self.assertEqual(snap['errors'], [])  # said in the Checks section, with since when (#501 story 49)
+        checks = text_of(section(sb.page(snap), 'checks'))
+        self.assertIn("Couldn't read the running check since 8:15 PM: ValueError: time data '2026-13-45T100000Z' does "
+                      'not match. Showing what it said at 8:14 PM.', checks)
+        self.assertIn('Full check starting', checks)
+
+    def test_an_allowance_that_cannot_be_read_keeps_the_last_one_read_and_says_since_when(self):
+        # #512 review, Spec 2 (#501 story 49): its facts kept, said in one line in the section showing them
+        first = self.gather()
+        self.clock[0] += 60
+        with mock.patch.object(board_checks, 'read_allowance', side_effect=OSError('the key file is half written')):
+            snap = self.gather()
+        self.assertEqual(snap['allowance'], first['allowance'])
+        self.assertEqual(snap['errors'], [])
+        checks = text_of(section(sb.page(snap), 'checks'))
+        self.assertIn("Couldn't read the allowance since 8:15 PM: OSError: the key file is half written. Showing what it "
+                      'said at 8:14 PM.', checks)
+        self.assertIn('There is no key file yet', checks)  # the last one read
 
     def test_a_part_that_fails_keeps_its_last_facts(self):
         first = self.gather()

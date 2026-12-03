@@ -108,7 +108,8 @@ class Gatherer:
     cause a fixing agent (`start_agent`, its record in `fixes`; None: none). Each part's
     gather(ctx) reads this object: `tracker` (the last GraphQL answer, None before the first), `read_at` (when it
     was read), `clock`, `list_agents`,
-    `list_worktrees` (the KaijuFlow repo's checkouts), `notes`, `runs`, `proc`, `test_dir`, and `kept` (a dict a part may keep its own last facts in)."""
+    `list_worktrees` (the KaijuFlow repo's checkouts), `notes`, `runs`, `proc`, `test_dir`, `read` (a source of its own,
+    kept and said, board_checks) and `kept` (a dict a part may keep its own last facts in)."""
 
     def __init__(self, run_gh=gh, clock=time.time, list_agents=None, notes=NOTES, runs=RUNS, proc='/proc',
                  test_dir=DEFAULT_TEST_DIR, parts=PARTS, list_worktrees=None, fixes=None, start_agent=None):
@@ -118,6 +119,15 @@ class Gatherer:
         self.repo, self.tracker, self.tried_at, self.read_at = None, None, None, None
         self.kept, self.last = {}, {}
         self.keep = board_sources.Keeper(clock, state=fixes, start_agent=start_agent)
+
+    def read(self, name, read):
+        """For a part that reads more than one source: read() through the Keeper under its own `name`, else the last
+        it gave (None before the first). The part's section says it with board_sources.said."""
+        try:
+            self.kept[name] = self.keep.read(name, read)
+        except board_sources.Unread:
+            pass
+        return self.kept.get(name)
 
     def _tracker(self):
         if self.tried_at is not None and self.clock() - self.tried_at < TRACKER_EVERY:
@@ -247,7 +257,7 @@ def board_html(snap):
     return (board_asks.strip_html(snap) + '<main class="wrap">' + board_sources.errors_html(snap)
             + '<div class="log">' + said(snap, ('GitHub', 'the now-file', 'the milestone'), board_quest_page.section(snap))
             + said(snap, ('GitHub', 'the PRs'), board_asks.section(snap)) + '</div>'
-            + said(snap, ('herdr',), board_agents.section(snap)) + said(snap, ('the checks',), board_checks.section(snap))
+            + said(snap, ('herdr',), board_agents.section(snap)) + said(snap, ('the checks', *board_checks.SOURCES), board_checks.section(snap))
             + f'<p class="facts">Facts as of {e(clock(snap["taken"]))}: GitHub every 2 minutes; sessions, agents and checks '
             'every 10 s. Drawn by tools/brain/statusboard.py with no AI usage. Served on this laptop only.</p></main>')
 
