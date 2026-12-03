@@ -12,6 +12,10 @@ import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-wo
 import { assertBytes } from './parity/bytes.mjs';
 import { filmOffers, withIndexers, parity, caught, listed, plays, playEntryPlays, isPlayEntry, entryTitle } from './parity/backups.mjs';
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
+// The first-Source switch (#192) at 2 s instead of 25 s, so a clicked Source still warming fits the suite's time. Read
+// once, when KaijuFlow's stream handler loads (the world loads it).
+const SWITCH_MS = 2000;
+process.env.PLAY_FIRST_SOURCE_SWITCH_MS = String(SWITCH_MS);
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
 assert.match(root, /kaijuflow-a4-[^/]+\/positive\/work$/);
 assert.deepEqual(Object.keys(os.networkInterfaces()), ['lo']);
@@ -178,6 +182,29 @@ const scenarios = [
         assert.deepEqual(backupSaid(steps), askedLate, 'the backup was asked');
         assert.ok(lines.some(l => l.includes('No sure Source left [3/3]: asking the backup indexers before the maybes')), 'by the clicked entry\'s hunt, before the maybe');
         assert.equal(askedFor(w, id), 1, 'once');
+      }));
+    },
+  },
+  {
+    // A clicked entry's hunt whose clicked sure Source is still warming (the first-Source switch left it preparing,
+    // #192) when the hunt reaches its last sure Source: no sure Source has failed it yet, so the backup waits. The
+    // warming one then fails its Health check: now every sure Source has failed, and the backup is asked before the
+    // maybe; its sure Source plays (#530 review, spec finding 6).
+    name: "a clicked entry's hunt asks the backup when its warming sure Source then fails, and plays the backup's sure Source",
+    run: w => {
+      const { id, first: [clicked], backup: [sure] } = offerFilm(w, 'warming', failingFirst('warming'), [{ tag: 'warming-backup' }]);
+      return asBackup(w, () => withPlay(w, { whenToResolve: 'on-tile-selection' }, async () => {
+        w.news.slow(`${clicked.tag}-`, SWITCH_MS + 3000);
+        try {
+          const { steps, lines } = await caught(w, async () => {
+            const entry = (await w.list('movie', id)).find(s => !isPlayEntry(s) && entryTitle(s) === clicked.title);
+            assert.ok(entry, `${clicked.tag} is listed`);
+            await plays(entry.url, sure, assertBytes, 'the clicked entry');
+          });
+          assert.ok(lines.some(l => l.includes('kept warming')), 'the clicked Source was left warming');
+          assert.deepEqual(backupSaid(steps), askedLate, 'the backup was asked');
+          assert.equal(askedFor(w, id), 1, 'once');
+        } finally { w.news.slow(`${clicked.tag}-`, 0); }
       }));
     },
   },
