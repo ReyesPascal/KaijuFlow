@@ -501,6 +501,7 @@ class Gatherer:
         self.run_gh, self.clock, self.list_agents = run_gh, clock, list_agents or herdr_agents
         self.note, self.notes, self.runs, self.proc, self.test_dir = note, notes, runs, proc, test_dir
         self.repo, self.tracker, self.tried_at, self.read_at, self.tracker_error = None, None, None, None, None
+        self.check, self.check_at = None, None  # the running check as last read, and when (#496)
 
     def _tracker(self):
         if self.tried_at is not None and self.clock() - self.tried_at < TRACKER_EVERY:
@@ -534,6 +535,11 @@ class Gatherer:
         except Exception as e:  # noqa: BLE001  (a test folder half written must not stop the board)
             limits = None
             errors.append(f'Indexer allowance: could not read ({type(e).__name__}: {e})')
+        try:
+            self.check, self.check_at = read_check(self.runs, self.proc, self.clock()), self.clock()
+        except Exception as e:  # noqa: BLE001  (a check folder half written or oddly named must not stop the board)
+            had = f'; showing what it said at {time.strftime("%H:%M", time.localtime(self.check_at))}' if self.check_at else ''
+            errors.append(f'Running check: could not read ({type(e).__name__}: {e}){had}')
         t = self.tracker or {'maps': {}, 'specs': [], 'others': [], 'prs': [], 'today_gh': []}
         now = datetime.datetime.fromtimestamp(self.clock()).astimezone()
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -543,7 +549,7 @@ class Gatherer:
         return {'taken': now.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
                 'repo': self.repo or '', 'maps': t['maps'], 'specs': t['specs'], 'others': t['others'],
                 'prs': t['prs'], 'today': today, 'agents': agents, 'running': running_now(self.proc), 'checks': checks,
-                'check': read_check(self.runs, self.proc, self.clock()), 'allowance': limits,
+                'check': self.check, 'allowance': limits,
                 'note': note, 'errors': errors}
 
 

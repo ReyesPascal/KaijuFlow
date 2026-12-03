@@ -567,6 +567,19 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.assertEqual(snap['prs'], first['prs'])
         self.assertIn('could not read (HTTP 502)', text_of(sb.page(sb.board(snap))))
 
+    def test_a_check_folder_that_cannot_be_read_keeps_the_last_check_read(self):
+        from unittest import mock
+        first = self.gather()
+        self.assertEqual(first['check']['state'], 'starting')
+        self.clock[0] += 15
+        with mock.patch.object(sb, 'read_check', side_effect=ValueError("time data '2026-13-45T100000Z' does not match")):
+            snap = self.gather()  # a source that fails keeps its last good facts (the Gatherer)
+        self.assertEqual(snap['check'], first['check'])
+        self.assertEqual(snap['errors'], ["Running check: could not read (ValueError: time data '2026-13-45T100000Z' "
+                                          "does not match); showing what it said at "
+                                          + time.strftime('%H:%M', time.localtime(1764719400.0))])
+        self.assertIn('Full check starting', text_of(section(sb.page(sb.board(snap)), 'now')))
+
 
 class Serve(unittest.TestCase):
     def test_serves_the_page_on_loopback_only(self):
