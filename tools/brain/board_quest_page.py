@@ -7,7 +7,7 @@ Each path is one trail, top to bottom: each step's icon sits on a round seat, th
 centre, gold where done. A step shows its number and title, and, when not done, one short line: what to do ("Then: …"
 for a held step), or a piece's one line. A barrier is a slim band across the column (#512, item 10): a post at each
 edge, a chain strung between them, the padlock on the path's line where the path stops, its words beside the lock;
-lifted, the chain is broken at the lock, its halves hang from their posts and the open lock sits below, all gold; it
+lifted, the same band turned gold, its chain whole and its gold lock open, hanging crooked off it (owner-1); it
 stays above what it held (the owner, grill round 11: "I still want it to stay there"). Nothing moves (#512, item 12). Hovering or focusing a
 step shows its tooltip by the pointer (the page's script, statusboard.TIP_SCRIPT). Everything is drawn inline.
 
@@ -115,7 +115,8 @@ def _also(st, path_of, here):
 
 def _step(st, waiters, path_of, here):
     """A step (page.js `trackHtml` and `subHtml`): done, its title alone; held, its title and "Then: …"; a piece, its
-    name and one short line; any other, its state and what to do (#512, item 4)."""
+    name and one short line; being worked on, what it is and what to do (owner-1); any other, its state and what to do
+    (#512, item 4)."""
     num = f'#{st["number"]} ' if st['number'] else ''
     title = f'<a href="{e(st["url"])}" target="_blank" rel="noopener">{e(st["title"])}</a>' if st['url'] else e(st['title'])
     sub = ''
@@ -123,7 +124,9 @@ def _step(st, waiters, path_of, here):
         sub = f'<div class="sub">{e(st["purpose"] or bs.STATES[bs.NOT_A_TICKET])}</div>'
     elif st['state'] != bs.DONE:
         held, words = _then(st['what_to_do'] or '')
-        if st['state'] != bs.HELD:
+        if st['state'] == bs.WORKING:  # the sword says it is worked on: its line says what it is (owner-1, 3A)
+            sub = f'<div class="sub">{e(st["purpose"])}</div>' if st['purpose'] else ''
+        elif st['state'] != bs.HELD:
             sub = f'<div class="sub">{e(bs.STATES.get(st["state"], st["state"]))}</div>'
         if words:
             sub += f'<div class="how">{"<b>Then:</b>" if held else "▸"} {say(words)}</div>'
@@ -158,7 +161,7 @@ def _links(x0, y, n, fill, edge, angle=0):
 def _lock(fill, edge, open_):
     """The padlock, centred on 0: its shackle round the chain, its body below; open: the shackle swung up and out."""
     shackle = ('M-6 18V9a6 6 0 0 1 12 0' if open_ else 'M-6 18V9a6 6 0 0 1 12 0v9')
-    turn = ' transform="translate(0 -5) rotate(28 6 18)"' if open_ else ''
+    turn = ' transform="rotate(-25 -6 18)"' if open_ else ''  # the short leg swung up clear; the long one hooked
     return (f'<path class="shackle" d="{shackle}" fill="none" stroke="{fill}" stroke-width="3.6" stroke-linecap="round"{turn}/>'
             f'<rect x="-10.5" y="16" width="21" height="18" rx="4" fill="{fill}" stroke="{edge}" stroke-width="1.3"/>'
             f'<rect x="-8" y="18.4" width="16" height="2.6" rx="1.3" fill="#ffffff" opacity=".35"/>'
@@ -167,24 +170,20 @@ def _lock(fill, edge, open_):
 
 def barrier_art(holder, lifted):
     """The barrier's band (#512, item 10), drawn across the column's whole width (its padding too): a post at each
-    edge, the chain strung between them, the lock hung on it where it crosses the path's line. Lifted: the chain broken
-    at the lock, a short half hanging from each post, the lock open and lower, all gold."""
+    edge, the chain strung between them, the lock hung on it where it crosses the path's line. Lifted (owner-1): the
+    same band turned gold, the chain whole, the lock gold and open, hanging crooked off the chain."""
     line = LINE_X + PAD  # the path's line in the band, which starts at the column's border
-    if not lifted:
-        fill, edge = _STEEL
-        chain = _links(4, 12, 64, fill, edge)  # past the widest column; the band cuts it at the right post
-        lock = f'<g class="lock" transform="translate({line} 0)">{_lock(_IRON[0], _IRON[1], False)}</g>'
-    else:
-        # broken at the lock: the left half hangs straight down from its post, clear of the line and the lock; the
-        # right half hangs from its post towards the middle; the lock lies open on the line, the words level with it
-        fill, edge = _GOLD
-        chain = (_links(9, 8, 2, fill, edge, angle=90)
-                 + f'<svg x="100%" overflow="visible">{_links(-4.5, 8, 3, fill, edge, angle=118)}</svg>')
-        lock = f'<g class="lock" transform="translate({line} 6)">{_lock(fill, edge, True)}</g>'
+    # lifted, it is the same chain turned gold, whole, its lock gold and open, hanging crooked off the chain (owner-1)
+    fill, edge = _GOLD if lifted else _STEEL
+    chain = _links(4, 12, 64, fill, edge)  # past the widest column; the band cuts it at the right post
+    lock = (f'<g class="lock" transform="translate({line} 0) rotate(18 -6 12)">{_lock(fill, edge, True)}</g>' if lifted
+            else f'<g class="lock" transform="translate({line} 0)">{_lock(_IRON[0], _IRON[1], False)}</g>')
     posts = (f'<rect class="post" x="1" y="0" width="7" height="26" rx="2.5" fill="{fill}" stroke="{edge}" stroke-width="1"/>'
              f'<svg x="100%" overflow="visible"><rect class="post" x="-8" y="0" width="7" height="26" rx="2.5" fill="{fill}" '
              f'stroke="{edge}" stroke-width="1"/></svg>')
-    return f'<svg class="chain" aria-hidden="true">{chain}{posts}{lock}</svg>'
+    band = chain + posts + lock
+    # lifted, its chain sits mid-way down a taller box, as the prototype's barrier row (owner-1)
+    return f'<svg class="chain" aria-hidden="true">{f"<g transform=\"translate(0 14)\">{band}</g>" if lifted else band}</svg>'
 
 
 def _barrier(it):
@@ -274,7 +273,8 @@ CSS = '''
 .chain{position:absolute;left:-14px;top:0;display:block;width:calc(100% + 28px);height:56px;overflow:hidden;z-index:1}
 .gate .gl{position:relative;z-index:1;margin-left:46px;padding-top:22px;min-height:46px;font-size:16px;line-height:1.4}
 .gate .gl b{font-weight:800}
-.gate.open .gl{color:var(--gold);padding-top:16px;padding-right:44px}
+.gate.open .gl{color:var(--gold)}
+.tpath>li.gate.open{padding-top:60px}.tpath>li.gate.open .gl{padding-top:0;min-height:0}.gate.open .chain{height:66px}
 .reward{margin:14px auto 0;display:flex;gap:14px;align-items:center;font-size:24px;font-weight:800;width:max-content;max-width:100%;border:2.5px solid #d9a62a;background:var(--gold-bg);border-radius:14px;padding:10px 22px}
 .reward .muted{font-size:16px;font-weight:400}
 .ic{display:inline-block;width:28px;height:28px;flex:none;vertical-align:middle}

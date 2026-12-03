@@ -113,6 +113,11 @@ class Steps(unittest.TestCase):
         self.assertEqual(step_words(bqp.section(s.snapshot(quest=quest)), 'none'),
                          'The lamp fixes the release needs Its fails are what get fixed.')
 
+    def test_owner_1_a_step_being_worked_on_shows_its_purpose_not_its_state(self):
+        # owner-1 (3A): "being worked on" only repeats the sword
+        self.assertEqual(step_words(self.html, 812), '#812 The token bucket Requests wait their turn. ▸ An agent does it.')
+        self.assertNotIn('being worked on', seen(self.html.split('<div class="tracks"')[1]))
+
     def test_a_step_waiting_on_another_path_too_says_so_in_one_line(self):
         quest = s.snapshot()['quest']
         held = quest['paths'][0]['items'][1]['items'][1]['items'][0]  # #813, behind #812 on Path 1
@@ -158,7 +163,7 @@ class Steps(unittest.TestCase):
 
 class Barriers(unittest.TestCase):
     """#512, item 10: a slim band across the column: posts at its edges, the chain between them, the lock on the
-    path's line; lifted, the chain broken, its halves hanging, the lock open below, all gold."""
+    path's line; lifted (owner-1), the same band turned gold, the chain whole, the gold lock open and hanging."""
 
     def setUp(self):
         self.html = bqp.section(s.snapshot())
@@ -174,17 +179,33 @@ class Barriers(unittest.TestCase):
         self.assertEqual(text_of(re.search(r'<div class="gl">(.*?)</div>', closed).group(1)),
                          'Barrier · lifts when #812 The token bucket is done')
 
-    def test_a_lifted_barrier_is_gold_its_chain_broken_and_its_lock_open(self):
-        lifted = barrier(self.html, 801)
-        self.assertIn('class="gate open"', lifted)
+    def test_owner_1_the_lifted_barrier_is_the_closed_one_turned_gold_unbroken(self):
+        # owner-1: "just turn the chain to gold, the same chain that's already there"
+        closed, lifted = bqp.barrier_art(812, False), bqp.barrier_art(801, True)
+        chain = lambda art: art.split('<g class="lock"')[0]  # noqa: E731
+        self.assertEqual(chain(lifted).count('stroke-width="3.8"'), chain(closed).count('stroke-width="3.8"'))
+        self.assertEqual(re.findall(r'<rect class="post" x="(-?\d+)"', lifted), re.findall(r'<rect class="post" x="(-?\d+)"', closed))
         self.assertNotIn('url(#steel)', lifted)
-        self.assertIn('url(#goldm)', lifted)
-        self.assertIn('class="shackle"', lifted)
-        self.assertIn('rotate(28', lifted)  # the shackle swung open
-        self.assertEqual(lifted.count('class="post"'), 2)  # the closed band's posts, gold: the halves hang from them
-        self.assertIn('rotate(90 9 8)', lifted)  # the left half straight down, clear of the line and the lock
-        self.assertIn('rotate(118 -4.5 8)', lifted)  # the right half towards the middle
-        self.assertEqual(lifted.count('stroke-width="3.8"'), 5)
+        self.assertIn('stroke="url(#goldm)"', chain(lifted))
+        self.assertNotIn('rotate(', chain(lifted))
+
+    def test_owner_1_the_lifted_lock_is_gold_open_and_hangs_off_the_chain(self):
+        lock = bqp.barrier_art(801, True).split('<g class="lock"')[1]
+        self.assertIn('url(#goldm)', lock)
+        self.assertIn('rotate(18 -6 12)', lock)  # turned about the hook on the chain
+        self.assertNotIn('v9"', lock)  # the shackle open: no closing leg
+        closed = bqp.barrier_art(812, False).split('<g class="lock"')[1]
+        self.assertIn('url(#iron)', closed)
+        self.assertIn('v9"', closed)
+        self.assertNotIn('rotate(', closed)
+
+    def test_owner_1_the_lifted_rows_words_and_spacing(self):
+        css = ' '.join(bqp.CSS.split())
+        self.assertIn('.gate.open .gl{color:var(--gold)}', css)  # under the chain, as the closed one's
+        self.assertIn('<g transform="translate(0 14)">', bqp.barrier_art(801, True))  # the chain mid-box, as the prototype's
+        self.assertNotIn('translate(0 14)', bqp.barrier_art(812, False))
+        self.assertRegex(css, r'\.tpath>li\.gate\.open\{[^}]*padding-top:60px')  # the words 60 px down, clear of the lock
+        self.assertNotIn('padding-right:44px', css)
 
     def test_the_band_spans_the_column_and_the_path_stops_at_a_closed_one(self):
         css = ' '.join(bqp.CSS.split())
@@ -238,7 +259,7 @@ class Tooltips(unittest.TestCase):
         self.assertIn('.step>.tip,.reward>.tip{display:none}', ' '.join(bqp.CSS.split()))
 
     def test_the_purpose_is_in_the_tooltip_not_on_the_path(self):
-        self.assertNotIn('Requests wait their turn.', seen(self.html))
+        self.assertNotIn('A busy answer is asked again later.', seen(self.html))  # a held step's (a working one shows it)
 
     def test_the_tip_is_shown_small_by_the_pointer_or_the_focused_step(self):
         page = sb.page(s.snapshot())
