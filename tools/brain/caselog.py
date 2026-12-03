@@ -827,10 +827,15 @@ def entry_text(log, entry_id, c=None):
     proof = (f"Proved: it was repeated at will ({', '.join(occs[n]['check'] for n in c['passed_on'] if occs[n]['how'] == 'repeat')})."
              if c['result'] == 'proved' else
              'Probable, not proved: it was not repeated at will (no Drill-down or replay has played it again).')
+    mine = set(c['occurrences'])  # with several causes, what was ruled out about another cause's occurrences is not this one's
+
+    def about(quotes):
+        named = {q.get('occurrence') for q in quotes} - {None}
+        return not named or bool(named & mine)
     ruled = [f"- {h['says']}: refuted ({h['result']['says']}; Case log `{log['id']}`, hypothesis {h['n']})."
-             for h in log['hypotheses'] if h['status'] == 'refuted']
+             for h in log['hypotheses'] if h['status'] == 'refuted' and about(h['quotes'] + h['result']['quotes'])]
     ruled += [f"- {o['says']} (Case log `{log['id']}`)." for o in log['observations']
-              if o['by'] == 'code' and ': ruled out:' in o['says']]
+              if o['by'] == 'code' and ': ruled out:' in o['says'] and o['occurrence'] in mine | {None}]
     body = [
         '', '## What the viewer saw', '', c['saw'], '',
         '## Signs', '', f"The fingerprint: `{log['fingerprint']}`", ''] + quotes + [

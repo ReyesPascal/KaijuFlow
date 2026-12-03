@@ -646,6 +646,10 @@ class TwoCausesTest(CausesUnderOneFingerprint):
         self.assertEqual([s['play'] for s in entries['passed-not-in-pack']['seen']],
                          ['evidence/01-04-star-wars-clone-wars-s01e04', 'evidence/02-08-rent-a-girlfriend-s01e41'])
         self.assertEqual(entries['passed-not-in-pack']['confirm'], PASSED_NOT_IN_PACK)
+        ruled = {e: casebook.read_entry(os.path.join(self.book, e + '.md'))[1]['Ruled out']
+                 for e in ('wire-ssee', 'passed-not-in-pack')}
+        self.assertIn('the Usenet articles of the episode were gone', ruled['wire-ssee'])  # it quoted occurrence 1 only
+        self.assertNotIn('the Usenet articles of the episode were gone', ruled['passed-not-in-pack'])
         index = diagnosis.load_index(self.book)
         for folder, release, cause in ((WIRE_S0407, CTRLHD, 'wire-ssee'), (STAR_WARS_ONE_FILE, IVY, 'passed-not-in-pack'),
                                        (RENT_EXTRAS, TRASH, 'passed-not-in-pack')):
