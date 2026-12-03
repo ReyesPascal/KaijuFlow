@@ -25,6 +25,8 @@ export interface PlayRecord {
   indexer?: string;
   failedSources: number;
   reason?: string;
+  /** Setup's Try it's showing, not a Player's (#391). */
+  by?: 'try-it';
 }
 
 export interface StatusData {
