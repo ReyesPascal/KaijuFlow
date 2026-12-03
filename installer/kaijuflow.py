@@ -107,6 +107,7 @@ def install(laptop, tag):
     port = pick_port(laptop)
     folder = make_folder(laptop, owner, compose, port)
     start(laptop, folder, port)
+    add_icon(laptop, owner, port)
     print('\nKaijuFlow is running.')
 
 
@@ -142,13 +143,21 @@ def make_folder(laptop, owner, compose, port):
     folder = os.path.join(home, FOLDER)
     print(f'Making {folder}')
     for path in (folder, os.path.join(folder, 'config'), os.path.join(folder, 'altmount')):
-        os.makedirs(path, exist_ok=True)
-        laptop.chown(path, uid, gid)
+        make_dirs(laptop, owner, path)
     write(laptop, owner, os.path.join(folder, COMPOSE_FILE), compose)
     write(laptop, owner, os.path.join(folder, '.env'), (
         "# KaijuFlow's own values for this folder, read by docker-compose.yml (written by the install line).\n"
         f'KAIJUFLOW_PORT={port}\nKAIJUFLOW_UID={uid}\nKAIJUFLOW_GID={gid}\n').encode())
     return folder
+
+
+def make_dirs(laptop, owner, path):
+    """Makes the folder and any missing folders above it, each the user's; folders already there are left as they are."""
+    if os.path.isdir(path):
+        return
+    make_dirs(laptop, owner, os.path.dirname(path))
+    os.mkdir(path)
+    laptop.chown(path, owner[0], owner[1])
 
 
 def write(laptop, owner, path, data):
@@ -219,6 +228,26 @@ def not_running(laptop, folder):
     log = laptop.run([*compose, 'logs', '--no-color', '--tail', str(LOG_LINES)], cwd=folder)[1].rstrip()
     return (f'{words}\nThe last lines of its log:\n{log}\n'
             f'KaijuFlow is left as it is in {folder}; the removal line on the Release page takes it off.')
+
+
+# --- 7. The icon: a desktop entry for the user, with KaijuFlow's icon as the image serves it, opening KaijuFlow.
+def add_icon(laptop, owner, port):
+    home = owner[2]
+    icon = os.path.join(home, '.local', 'share', 'icons', 'kaijuflow.png')
+    entry = os.path.join(home, '.local', 'share', 'applications', 'kaijuflow.desktop')
+    lines = ['[Desktop Entry]', 'Type=Application', 'Name=KaijuFlow', 'Comment=Open KaijuFlow in the browser',
+             f'Exec=xdg-open http://localhost:{port}', 'Terminal=false', 'Categories=AudioVideo;Video;']
+    try:
+        png = laptop.download(f'http://localhost:{port}/icon-512.png', timeout=10)
+    except Unreachable:
+        png = None  # the entry still opens KaijuFlow, with the desktop's own icon
+    if png:
+        make_dirs(laptop, owner, os.path.dirname(icon))
+        write(laptop, owner, icon, png)
+        lines.append(f'Icon={icon}')
+    make_dirs(laptop, owner, os.path.dirname(entry))
+    write(laptop, owner, entry, ('\n'.join(lines) + '\n').encode())
+    print('Added a KaijuFlow icon to your apps')
 
 
 def main(argv=None, laptop=None):

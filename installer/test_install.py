@@ -6,6 +6,7 @@ downloads (FakeLaptop below, as tools/brain/test_preflight.py stands in for Dock
 throwaway home; only the change of owner is recorded rather than made, since the tests do not run as root.
     python3 -I -m unittest discover -s installer -p 'test_*.py'
 """
+import configparser
 import contextlib
 import io
 import os
@@ -354,6 +355,26 @@ class Start(Install):
         self.assertIn('KaijuFlow did not start:\n  dependency failed to start: container kaijuflow-altmount-1 is unhealthy',
                       out)
         self.assert_says_what_is_not_running(out)
+
+
+class Icon(Install):
+    def test_a_desktop_entry_with_kaijuflows_own_icon_opens_kaijuflow_on_its_port_all_the_users(self):
+        self.laptop.listening = {1337}
+        os.makedirs(os.path.join(self.home, '.local'))  # already there: left as it is
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        entry = configparser.ConfigParser(interpolation=None)
+        entry.read(os.path.join(self.home, '.local/share/applications/kaijuflow.desktop'))
+        app = entry['Desktop Entry']
+        self.assertEqual((app['Type'], app['Name']), ('Application', 'KaijuFlow'))
+        self.assertEqual(app['Exec'], 'xdg-open http://localhost:1338')
+        with open(app['Icon'], 'rb') as f:
+            self.assertEqual(f.read(), PNG)  # the image's own icon, as KaijuFlow serves it
+        self.assertIn('http://localhost:1338/icon-512.png', self.laptop.asked)
+        made = ['.local/share', '.local/share/applications', '.local/share/applications/kaijuflow.desktop',
+                os.path.relpath(os.path.dirname(app['Icon']), self.home), os.path.relpath(app['Icon'], self.home)]
+        self.assertEqual({p: self.laptop.owners.get(p) for p in made}, {p: (UID, GID) for p in made})
+        self.assertNotIn('.local', self.laptop.owners)
 
 
 if __name__ == '__main__':
