@@ -309,6 +309,8 @@ class EverydayCheckTest(unittest.TestCase):
         self.assertEqual(world.during_plays, [])
         meta = json.loads(read(os.path.join(self.folder, 'meta.json')))
         self.assertEqual((meta['status'], meta['verdict']), ('failed', None))
+        # a stop that failed may have stopped some of it: what it tried to stop is started again
+        self.assertEqual([sorted(c[2:]) for c in world.docker.verbs('start')], [['kaijuflow-altmount', 'kaijuflow-app']])
 
     def test_one_that_cannot_be_started_again_is_said_with_its_command_and_the_owner_alerted(self):
         docker = with_everyday()
