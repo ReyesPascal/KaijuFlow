@@ -316,7 +316,6 @@ class RunningCheck(unittest.TestCase):
     and each finished title's line; when it ends, its result and exit."""
 
     def test_the_board_reads_a_check_folder_as_brainrun_writes_it(self):
-        import brainrun
         from test_quickcheck import CheckWorld, check_cfg, run_check
         cfg, seen = check_cfg(self), {}
         start = epoch('2026-11-25T09:59:00Z')  # the command started a minute before its folder: the preflight
@@ -329,7 +328,6 @@ class RunningCheck(unittest.TestCase):
                 return super().check_visit(kind, vid, pause_s, step)
         code, out = run_check(cfg, Watched())
         self.assertEqual(code, 0, out)
-        self.assertEqual(brainrun.PROGRESS, sb.PROGRESS)
         now = seen['old film']
         self.assertEqual({k: now[k] for k in ('state', 'kind', 'folder', 'done', 'planned', 'title', 'step', 'step_at', 'started')},
                          {'state': 'running', 'kind': 'quick check', 'folder': '2026-11-25T100000Z-quick-check', 'done': 2,

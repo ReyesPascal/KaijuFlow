@@ -284,14 +284,12 @@ def agents_from(listing, progress):
 
 # --------------------------------------------------------------------------- a running check (#496)
 
-PROGRESS = 'progress.log'  # brainrun.PROGRESS: a check's lines as it goes, in its folder (formats.md, "Check folder")
+PROGRESS = brainrun.PROGRESS  # a check's lines as it goes, in its folder (formats.md, "Check folder")
 CLK_TCK = os.sysconf('SC_CLK_TCK')  # /proc/<pid>/stat counts a process's start in these after boot
 CHECK_CMD = re.compile(r'^\S*python3?\S* .*brainrun\.py (check|drill)\b(.*)')
 IMAGE_BUILD = re.compile(r'^\S*docker build .*-t kaijuflow:test\b')  # brainrun.build_image, the preflight's --rebuild-image
 LINE = re.compile(r'^(\d\d):(\d\d):(\d\d) \[(\d+)/(\d+|\?)\] (.*)$')  # brainrun.line_prefix and the text
-# brainrun's step names (VISIT_STEPS, VIEWER_STEPS, the draw, the reset and the ending), longest first: a `> ` line names one
-STEPS = sorted(('list', 'Browse pause', 'press of Best', 'watch', 'browse', 'search by name', 'next episode after', 'draw', 'reset',
-                'the ending: report, Diagnosis'), key=len, reverse=True)
+STEPS = sorted(brainrun.PROGRESS_STEPS, key=len, reverse=True)  # longest first: a `> ` line names one
 FOLDER_START = re.compile(r'^(\d{4}-\d\d-\d\dT\d{6}Z)-')  # brainreport.create_run_dir's name
 ENDED_SHOWN = 12 * 3600  # how long the board shows a check that ended (or was cut off) in Right now
 
@@ -361,14 +359,15 @@ def read_progress_log(folder):
             day = at
         out['done'], out['planned'] = int(done), None if planned == '?' else int(planned)
         when_ = _iso(at.timestamp()) if at else None
-        if text.endswith(' started') and text[:-len(' started')] in checkkinds.NAMES:
-            out['kind'] = text[:-len(' started')]
-        elif text.startswith('> '):
-            rest = text[2:]
+        started = ' ' + brainrun.STARTED
+        if text.endswith(started) and text[:-len(started)] in checkkinds.NAMES:
+            out['kind'] = text[:-len(started)]
+        elif text.startswith(brainrun.STEP):
+            rest = text[len(brainrun.STEP):]
             name = next((n for n in STEPS if rest == n or rest.startswith(n + ': ')), None)
             out['step'], out['title'] = (name, rest[len(name) + 2:] or None) if name else (rest, None)
             out['step_at'] = when_
-        elif text.startswith('ended: '):
+        elif text.startswith(brainrun.ENDED):
             m2 = re.match(r'ended: (\S+), exit (\d+): (.*)$', text)
             out['result'], out['exit'], out['ended'] = (m2.group(1), int(m2.group(2)), m2.group(3)) if m2 else ('?', None, text[7:])
             out['ended_at'], out['step'], out['title'], out['step_at'] = when_, None, None, None

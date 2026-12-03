@@ -1443,6 +1443,7 @@ def _write(path, text):
 # `<kind> started`, the last `ended: <result>, exit <n>: <headline>`.
 PROGRESS = 'progress.log'
 STARTED, STEP, ENDED = 'started', '> ', 'ended: '
+DRAW, RESET = 'draw', 'reset'  # the steps before the plays (the visit's, the viewer's and the ending's are below)
 
 
 def check_say(io, check):
@@ -1594,6 +1595,7 @@ FULL_CHECK = fullcheck.FULL_CHECK
 # the progress line's name of a step between plays (#496), and of the ending
 VIEWER_STEPS = {'browse': 'browse', 'search': 'search by name', 'next': 'next episode after'}
 ENDING = 'the ending: report, Diagnosis'
+PROGRESS_STEPS = (DRAW, RESET, *VISIT_STEPS.values(), *VIEWER_STEPS.values(), ENDING)  # every step a `> ` line names
 STEP_ROLES = {'next': fullcheck.NEXT_EPISODE, 'stop': fullcheck.STOPPED_EARLY}  # a play's role in the report, by its step
 
 
@@ -1667,13 +1669,13 @@ def play_check(cfg, io, kind, steps):
             check['head'], check['dirty'] = io.git_info()
             check['commit'] = io.image_label()
             _write(os.path.join(run_dir, 'settings.json'), json.dumps(check['settings'], indent=1, sort_keys=True))
-            say(f'{STEP}draw')
+            say(f'{STEP}{DRAW}')
             plan = steps(check)
             check['titles'] = [list(s['title']) for s in plan if s.get('title')]
             _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
             check['planned'] = sum(1 for s in plan if s['do'] in ('play', 'stop', 'next'))  # the plays, a viewer's steps left out
             check['stage'] = 'the reset'
-            say(f'{STEP}reset')
+            say(f'{STEP}{RESET}')
             io.reset(ALL_TESTBED, say)
             check['altmount'] = io.altmount_image()  # after the reset, which starts the copy (#287: what changed)
             altmount = io.altmount_pool()  # read while each play runs (#379): one login for the check
