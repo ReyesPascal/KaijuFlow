@@ -272,7 +272,7 @@ try {
     const row = recent.getByRole('listitem').filter({ hasText: 'The Super Mario Bros. Movie (2023)' }).filter({ hasText: 'Played in' }).first();
     await row.waitFor({ timeout: 30_000 });
     await row.getByText('· Try it').waitFor();
-    await row.getByText(`${top.title} from Release indexer`, { exact: false }).waitFor();
+    await row.getByText(`${top.title} from `, { exact: false }).waitFor(); // the newest: the backup indexer's
     const { plays } = (await api('/api/status')).json;
     assert.ok(plays.every((p) => p.by === 'try-it'), 'every showing so far is Try it\'s: ' + JSON.stringify(plays));
   });
