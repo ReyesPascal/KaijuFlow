@@ -1,33 +1,198 @@
-"""Tests for board_agents.py, the status board's Agent activity part (#501, #509): herdr's agents as Agents and the
-progress files read from the notes folder. No herdr.
+"""Tests for the status board's Agent activity part (#501, #509): `kf-agent`'s record (kf_agent_record.py, written by
+the real `kf-agent` against a fake herdr) and board_agents.py, which joins herdr's agents with their records, reports
+and progress files. Sample files only: no herdr, no network.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_board_agents.py'
 """
 import os
+import stat
+import subprocess
 import tempfile
+import textwrap
 import unittest
 
 import board_agents as ba
+import board_now
+import kf_agent_record as rec
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+FAKE_HERDR = textwrap.dedent('''\
+    #!/usr/bin/env python3
+    """A made-up herdr for kf-agent's test: logs each call and answers as herdr does."""
+    import json, os, sys
+    args = sys.argv[1:]
+    with open(os.environ['FAKE_HERDR_LOG'], 'a') as f:
+        f.write(json.dumps(args) + '\\n')
+    say = lambda d: print(json.dumps({'result': d}))
+    if args[:2] == ['agent', 'get']:
+        sys.exit(1)  # no agent by that name yet
+    elif args[:2] == ['pane', 'current']:
+        say({'pane': {'pane_id': 'p1', 'workspace_id': 'w1'}})
+    elif args[:2] == ['tab', 'list']:
+        say({'tabs': [{'tab_id': 't1', 'label': 'agents', 'workspace_id': 'w1'}]})
+    elif args[:2] == ['pane', 'list']:
+        say({'panes': [{'pane_id': 'p2', 'tab_id': 't1'}]})
+    elif args[:2] == ['pane', 'split']:
+        say({'pane': {'pane_id': 'p3'}})
+    elif args[:2] in (['agent', 'start'], ['agent', 'prompt']):
+        say({})
+    else:
+        sys.exit(2)
+''')
 
 
-class Agents(unittest.TestCase):
-    def test_agents_from_herdr(self):
-        listing = {'result': {'agents': [
-            {'name': 'build-454', 'agent_status': 'working', 'cwd': '/x', 'terminal_title_stripped': 'Building #454'},
-            {'name': 'review-9', 'agent_status': 'blocked', 'cwd': '/y', 'terminal_title_stripped': 'Reviewing'}]}}
-        progress = [{'file': 'build-454-progress.md', 'updated': '2026-12-02T23:45:00Z', 'last': 'step 2'}]
-        self.assertEqual(ba.agents_from(listing, progress), [
-            {'name': 'build-454', 'ticket': 454, 'doing': 'Building #454', 'status': 'working', 'report': None,
-             'progress': {'updated': '2026-12-02T23:45:00Z', 'last': 'step 2'}, 'cwd': '/x'},
-            {'name': 'review-9', 'ticket': None, 'doing': 'Reviewing', 'status': 'asking', 'report': None,
-             'progress': None, 'cwd': '/y'}])
+class KfAgentRecord(unittest.TestCase):
+    """`kf-agent` records each agent's name, ticket and report path when it starts one (#509)."""
 
-    def test_progress_files(self):
-        with tempfile.TemporaryDirectory() as d:
-            with open(os.path.join(d, 'build-454-progress.md'), 'w') as f:
-                f.write('# Progress\n\n- step 1 done\n- **step 2**: red test written\n\n')
-            prog = ba.read_progress(d, max_age_s=3600)
-            self.assertEqual([(p['file'], p['last']) for p in prog], [('build-454-progress.md', 'step 2: red test written')])
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.home = self.dir.name
+        self.bin = os.path.join(self.home, 'bin')
+        os.makedirs(self.bin)
+        herdr = os.path.join(self.bin, 'herdr')
+        with open(herdr, 'w') as f:
+            f.write(FAKE_HERDR)
+        os.chmod(herdr, os.stat(herdr).st_mode | stat.S_IXUSR)
+        self.wt = os.path.join(self.home, 'code', 'wt-812')
+        os.makedirs(self.wt)
+        self.notes = os.path.join(self.home, 'kaijuflow-notes')
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def kf_agent(self, *argv):
+        env = dict(os.environ, HOME=self.home, HERDR_ENV='1', PATH=f'{self.bin}:{os.environ["PATH"]}',
+                   FAKE_HERDR_LOG=os.path.join(self.home, 'herdr.log'))
+        return subprocess.run([os.path.join(HERE, 'kf-agent'), *argv], env=env, capture_output=True, text=True,
+                              timeout=60)
+
+    def test_the_brief_names_the_ticket_and_the_report(self):
+        done = self.kf_agent('build-812', '--cwd', self.wt, 'You are the builder of ticket #812 (spec #800). '
+                             'Report: ~/kaijuflow-notes/build-800/report-812.md (progress file beside it).')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('build-812 is working in pane p3', done.stdout)
+        self.assertEqual(rec.read(self.notes, 'build-812'), {
+            'name': 'build-812', 'ticket': 812, 'report': os.path.join(self.notes, 'build-800', 'report-812.md'),
+            'cwd': os.path.realpath(self.wt), 'started': rec.read(self.notes, 'build-812')['started']})
+        with open(os.path.join(self.notes, 'agents', '.gitignore')) as f:
+            self.assertEqual(f.read(), '*\n')  # live state, never committed to the notes
+
+    def test_ticket_and_report_given_outright_win(self):
+        done = self.kf_agent('review-831', '--cwd', self.wt, '--ticket', '831', '--report', '/elsewhere/review.md',
+                             'Review ticket #9. Report: /notes/r.md')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        got = rec.read(self.notes, 'review-831')
+        self.assertEqual((got['ticket'], got['report']), (831, '/elsewhere/review.md'))
+
+    def test_watch_names_the_report(self):
+        self.assertEqual(rec.from_prompt('Fix it.', watch='/n/report-9.md'), {'ticket': None, 'report': '/n/report-9.md'})
+
+    def test_a_brief_without_them_records_none(self):
+        self.assertEqual(rec.from_prompt('Look at the lamp tests and tell me what you find.'),
+                         {'ticket': None, 'report': None})
+
+    def test_an_agent_that_does_not_start_leaves_no_record(self):
+        done = self.kf_agent('build-812', '--cwd', os.path.join(self.home, 'nowhere'), 'Ticket: #812')
+        self.assertEqual(done.returncode, 1)
+        self.assertIsNone(rec.read(self.notes, 'build-812'))
+
+
+class Ctx:
+    """What the Gatherer gives a part (statusboard.Gatherer), for one part alone."""
+
+    def __init__(self, listing, notes, worktrees, clock=1796264040.0, last=None):
+        self.list_agents, self.notes, self.clock = (lambda: listing), notes, (lambda: clock)
+        self.list_worktrees, self.last = (lambda: worktrees), last or {}
+
+
+def herdr(name, status, cwd, title=''):
+    return {'name': name, 'agent_status': status, 'cwd': cwd, 'terminal_title_stripped': title}
+
+
+class ActivityFromRecords(unittest.TestCase):
+    """The board reads each agent's progress and DONE from the report path its record names, never from its name."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        d = self.dir.name
+        self.notes = os.path.join(d, 'notes')
+        self.wt = os.path.join(d, 'code', 'wt-812')
+        self.main = os.path.join(d, 'code', 'lantern')
+        for p in (self.notes, self.wt, self.main, os.path.join(d, 'code', 'other-project')):
+            os.makedirs(p)
+        build = os.path.join(self.notes, 'build-800')
+        os.makedirs(build)
+        self.write(build, 'report-812-progress.md', '# Progress\n\n- slice 1 done\n- **Slice 2 of 4**: the refill test passes\n')
+        self.write(build, 'report-801.md', 'Built the cache.\n\nDONE board-801 abc1234\n\n')
+        self.write(build, 'report-801-progress.md', '- all slices green\n')
+        self.write(self.notes, 'review-831-progress.md', '- an old review of another PR\n')  # same name, no record
+        for name, ticket, report, cwd in (
+                ('build-812', 812, os.path.join(build, 'report-812.md'), self.wt),
+                ('build-801', 801, os.path.join(build, 'report-801.md'), self.wt)):
+            rec.write(self.notes, {'name': name, 'ticket': ticket, 'report': report, 'cwd': cwd,
+                                   'started': '2026-12-03T01:00:00Z'})
+        self.listing = {'result': {'agents': [
+            herdr('build-812', 'working', self.wt, 'Building #812: the token bucket'),
+            herdr('review-831', 'blocked', os.path.join(self.main, 'tools'), 'Reviewing PR #831'),
+            herdr('build-801', 'done', self.wt, 'Building #801'),
+            herdr('notes-tidy', 'idle', self.notes, 'Tidying the notes'),
+            herdr('other-1', 'working', os.path.join(d, 'code', 'other-project'), 'Something else'),
+            herdr('lead-7', 'working', self.main, 'Leading #800')]}}
+        self.lead = {board_now: ({'now': {'session': 'lead-7', 'doing': 'Leading'}}, 0)}
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    @staticmethod
+    def write(folder, name, text):
+        with open(os.path.join(folder, name), 'w') as f:
+            f.write(text)
+
+    def gather(self):
+        return ba.gather(Ctx(self.listing, self.notes, [self.main, self.wt], last=self.lead))['agents']
+
+    def test_each_agent_its_status_and_progress(self):
+        got = {a['name']: a for a in self.gather()}
+        self.assertEqual(list(got), ['build-812', 'review-831', 'build-801', 'notes-tidy'])
+        self.assertEqual(got['build-812']['status'], 'working')
+        self.assertEqual(got['build-812']['ticket'], 812)
+        self.assertEqual(got['build-812']['progress']['last'], 'Slice 2 of 4: the refill test passes')
+        self.assertEqual(got['review-831']['status'], 'asking')  # herdr's blocked
+        self.assertIsNone(got['review-831']['progress'])  # its name matches a progress file, but no record names it
+        self.assertEqual(got['build-801']['status'], 'finished')  # its report says DONE
+        self.assertEqual(got['build-801']['report'], os.path.join(self.notes, 'build-800', 'report-801.md'))
+        self.assertEqual(got['notes-tidy']['status'], 'idle')
+
+    def test_another_projects_session_and_the_lead_are_left_out(self):
+        names = [a['name'] for a in self.gather()]
+        self.assertNotIn('other-1', names)
+        self.assertNotIn('lead-7', names)  # no "this session" row: the objective already says it
+
+    def test_a_report_not_yet_done_is_not_finished(self):
+        self.write(os.path.join(self.notes, 'build-800'), 'report-801.md', 'Half way.\nDONE is the last line, later.\n')
+        got = {a['name']: a for a in self.gather()}
+        self.assertEqual(got['build-801']['status'], 'idle')
+
+    def test_the_page_from_the_records(self):
+        snap = dict(ba.gather(Ctx(self.listing, self.notes, [self.main, self.wt], last=self.lead)), taken='2026-12-03T02:14:00Z')
+        html = ba.section(snap)
+        for said in ('build-812', 'Building #812: the token bucket', 'Slice 2 of 4: the refill test passes', 'working',
+                     'review-831', 'asking you', 'build-801', 'finished'):
+            self.assertIn(said, html)
+        self.assertNotIn('other-1', html)
+        self.assertNotIn('an old review', html)
+
+    def test_worktrees_from_git_porcelain(self):
+        listing = 'worktree /code/lantern\nHEAD 1\nbranch refs/heads/main\n\nworktree /code/wt-812\nHEAD 2\ndetached\n\n'
+        self.assertEqual(ba.worktrees_from(listing), ['/code/lantern', '/code/wt-812'])
+
+    def test_a_folder_is_kaijuflows_only_inside_one_of_its_folders(self):
+        dirs = ['/code/lantern', '/notes']
+        self.assertTrue(ba.is_kaijuflow('/code/lantern/tools/brain', dirs))
+        self.assertTrue(ba.is_kaijuflow('/notes', dirs))
+        self.assertFalse(ba.is_kaijuflow('/code/lantern-other', dirs))
+        self.assertFalse(ba.is_kaijuflow('', dirs))
 
 
 if __name__ == '__main__':

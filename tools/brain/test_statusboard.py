@@ -21,6 +21,7 @@ from unittest import mock
 import board_checks
 import board_samples as s
 import board_snapshot as bs
+import kf_agent_record
 import statusboard as sb
 
 
@@ -64,7 +65,7 @@ class PageFromSnapshot(unittest.TestCase):
                      'finished', 'Slice 2 of 4: the refill test passes'):
             self.assertIn(said, agents)
         side = text_of(section(self.page, 'side'))
-        for said in ('Fix PR #831: it conflicts with main. Say: fix PR #831', '#850 Tidy the lamp test names',
+        for said in ('Fix PR #831: it conflicts with main and its checks failed. Say: fix PR #831', '#850 Tidy the lamp test names',
                      '#851 Spell the wick sizes one way'):
             self.assertIn(said, side)
         chores = text_of(section(self.page, 'chores'))
@@ -185,13 +186,18 @@ class GatherTheWholeBoard(unittest.TestCase):
         os.makedirs(os.path.join(d, 'proc', '4243'))
         with open(os.path.join(d, 'proc', '4243', 'cmdline'), 'wb') as f:
             f.write(b'vim\0tools/brain/brainrun.py\0')  # an editor on the file is not a check
-        with open(os.path.join(d, 'review-1-progress.md'), 'w') as f:
+        os.makedirs(os.path.join(d, 'build', 'wt-1'))
+        with open(os.path.join(d, 'build', 'review-1-progress.md'), 'w') as f:
             f.write('- read the PR\n- second pass: two findings\n')
+        kf_agent_record.write(d, {'name': 'review-1', 'ticket': 831, 'report': os.path.join(d, 'build', 'review-1.md'),
+                                  'cwd': os.path.join(d, 'build', 'wt-1'), 'started': '2026-12-03T02:00:00Z'})
         self.clock = [1796264040.0]  # 2026-12-03T02:14:00Z, 8:14 PM US Central
         self.gh = FakeGh()
-        self.listing = {'result': {'agents': [{'name': 'review-1', 'agent_status': 'blocked', 'cwd': '/x',
+        wt = os.path.join(d, 'build', 'wt-1')
+        self.listing = {'result': {'agents': [{'name': 'review-1', 'agent_status': 'blocked', 'cwd': wt,
                                                'terminal_title_stripped': 'Reviewing PR #831'}]}}
         self.gather = sb.Gatherer(run_gh=self.gh, clock=lambda: self.clock[0], list_agents=lambda: self.listing,
+                                  list_worktrees=lambda: [wt],
                                   test_dir=os.path.join(d, 'td'), notes=d, runs=os.path.join(d, 'runs'),
                                   proc=os.path.join(d, 'proc'))
 
@@ -224,6 +230,12 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.assertNotIn('(spec #800)', quest)
         self.assertIn('Reviewing PR #831', text_of(section(page, 'agents')))
         self.assertIn('Facts as of 8:14 PM', text_of(page))
+        self.assertEqual(snap['side_quests'], s.SIDE_QUESTS)
+        self.assertEqual(snap['chores'], s.CHORES)
+        self.assertIn('Fix PR #831: it conflicts with main and its checks failed. Say: fix PR #831 #850 Tidy the lamp test '
+                      'names Say: start side quest #850 #851 Spell the wick sizes one way', text_of(section(page, 'side')))
+        self.assertIn('Delete the merged branches Say: delete the 37 merged branches Answer the lamp shop check-in Say: '
+                      'the lamp shop check-in is fine', text_of(section(page, 'chores')))
 
     def test_gh_is_asked_once_every_two_minutes_and_a_failure_keeps_the_last_facts(self):
         first = self.gather()
@@ -322,6 +334,25 @@ vm.runInContext(script, ctx);
 """
 
 
+# the same stand-in, with elements that animate once: barrier-801 was on the page before the swap, barrier-812 is new
+ONCE_HOOK = r"""
+const vm = require('vm'), fs = require('fs');
+const {script, answers} = JSON.parse(fs.readFileSync(0, 'utf8'));
+const el = (once, cls) => { const c = new Set(cls); return {dataset: {once}, classList: {remove: x => c.delete(x)}, c}; };
+let dom = [el('barrier-801', [])];
+const fresh = [el('barrier-801', ['fresh']), el('barrier-812', ['fresh'])];
+const board = {set innerHTML(v) { dom = fresh; }};
+const pick = q => q === '[data-once]' ? dom : q === '[data-once].fresh' ? dom.filter(x => x.c.has('fresh')) : [];
+const win = {scrollX: 0, scrollY: 0, scrollTo: () => 0};
+const ctx = {window: win, scrollTo: win.scrollTo, setInterval: () => 0, Date, isNaN, String, Math, JSON, Set,
+  document: {getElementById: () => board, querySelectorAll: pick},
+  fetch: async url => { const a = answers[url]; return {ok: true, json: async () => a, text: async () => a}; }};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+win.kfNews().then(() => process.stdout.write(JSON.stringify(Object.fromEntries(dom.map(x => [x.dataset.once, [...x.c]])))));
+"""
+
+
 class InPlaceUpdate(unittest.TestCase):
     """#501, story 24: the page swaps in new contents without a reload, keeping where the owner is scrolled."""
 
@@ -340,3 +371,14 @@ class InPlaceUpdate(unittest.TestCase):
         self.assertFalse(got['reloaded'])
         self.assertEqual(got['second'], False)  # the same stamp again: nothing swapped
         self.assertEqual(got['asked'], ['/stamp', '/board', '/stamp'])
+
+    def test_a_lifted_barrier_already_shown_does_not_animate_again_after_a_swap(self):
+        """#507: a barrier lifted in the last 24 hours animates once, not again at every swap of the contents."""
+        if not shutil.which('node'):
+            self.fail('node is needed to run the page script (npm run check installs it)')
+        script = re.search(r'<script>(.*?)</script>', sb.page(s.snapshot(), stamp='old'), re.S).group(1)
+        answers = {'/stamp': {'stamp': 'new', 'taken': '8:15 PM'}, '/board': 'new'}
+        done = subprocess.run(['node', '-e', ONCE_HOOK], input=json.dumps({'script': script, 'answers': answers}),
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), {'barrier-801': [], 'barrier-812': ['fresh']})

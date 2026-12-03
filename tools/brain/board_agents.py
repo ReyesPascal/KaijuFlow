@@ -1,23 +1,26 @@
-"""The status board's Agent activity part (#501; #509 builds it out): every agent, what it is doing and its status
-(working, asking you, finished), from herdr's agent list.
+"""The status board's Agent activity part (#501, #509): every KaijuFlow agent, what it is doing and its status
+(working, asking you, finished), from herdr's agent list joined with `kf-agent`'s record (kf_agent_record.py).
 
-Snapshot fact: `agents`, a list of Agent (board_snapshot.py). Until #509 reads `kf-agent`'s record, an agent's
-progress file is still matched by its name and its ticket is the first #n of its pane title, as #479 did.
+Only agents whose folder is the KaijuFlow repo, one of its worktrees or the notes show; the lead session does not (its
+now-file is the objective). An agent's progress and its DONE are read from the report path its record names (the
+progress file `<report>-progress.md` beside it), never matched by the agent's name.
+
+Snapshot fact: `agents`, a list of Agent (board_snapshot.py).
 """
 import datetime
 import json
 import os
 import re
 import subprocess
-import time
 
+import board_now
 import board_snapshot as bs
+import kf_agent_record
 from board_words import ago, e, first_sentence, plain
 
-NOTES = os.path.expanduser('~/kaijuflow-notes')
-PROGRESS_AGE = 12 * 3600  # a progress file older than this belongs to no running agent
-SKIP_DIRS = {'.git', 'brain-runs', 'recordings', 'sources', 'node_modules', 'archive'}
-HERDR_STATUS = {'working': 'working', 'blocked': 'asking', 'done': 'finished'}  # any other: idle
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HERDR_STATUS = {'working': 'working', 'blocked': 'asking'}  # any other, without a DONE: idle
+DONE = re.compile(r'DONE \S+ [0-9a-f]{7,40}$')
 
 
 def herdr_agents():
@@ -27,50 +30,73 @@ def herdr_agents():
     return json.loads(done.stdout)
 
 
-def read_progress(root=NOTES, max_age_s=PROGRESS_AGE, now=None):
-    """Progress files (`<name>-progress.md`, rules.md "Long agents keep a progress file") changed lately: file, time,
-    last line."""
-    now = now or time.time()
-    out = []
-    for top, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and top.count(os.sep) - root.count(os.sep) < 3]
-        for f in files:
-            if not f.endswith('-progress.md'):
-                continue
-            path = os.path.join(top, f)
-            try:
-                mtime = os.path.getmtime(path)
-                if now - mtime > max_age_s:
-                    continue
-                with open(path, errors='replace') as fh:
-                    lines = [ln for ln in fh.read().splitlines() if ln.strip()]
-            except OSError:
-                continue
-            last = plain(re.sub(r'^\s*([-*]|\d+\.)\s+', '', lines[-1])) if lines else ''
-            out.append({'file': f, 'updated': datetime.datetime.fromtimestamp(mtime, datetime.timezone.utc)
-                        .strftime('%Y-%m-%dT%H:%M:%SZ'), 'last': first_sentence(last)})
-    return sorted(out, key=lambda p: p['updated'], reverse=True)
+def worktrees_from(porcelain):
+    """The folders `git worktree list --porcelain` names."""
+    return [ln[len('worktree '):] for ln in porcelain.splitlines() if ln.startswith('worktree ')]
 
 
-def agents_from(listing, progress):
-    """herdr's agents as Agents: what each is doing (its pane title), its status, and its progress file when one is
-    named after it."""
-    out = []
-    for a in (listing.get('result') or {}).get('agents', []):
-        name = a.get('name') or ''
-        prog = next((p for p in progress if p['file'][:-len('-progress.md')] == name), None) or next(
-            (p for p in progress if name and (name in p['file'] or p['file'][:-len('-progress.md')] in name)), None)
-        doing = a.get('terminal_title_stripped') or ''
-        ticket = re.search(r'#(\d+)', doing)
-        out.append({'name': name, 'ticket': int(ticket.group(1)) if ticket else None, 'doing': doing,
-                    'status': HERDR_STATUS.get(a.get('agent_status') or '', 'idle'), 'report': None,
-                    'progress': {'updated': prog['updated'], 'last': prog['last']} if prog else None,
-                    'cwd': a.get('cwd') or ''})
-    return out
+def worktrees(repo=REPO_DIR):
+    """The KaijuFlow repo's checkouts: the main one and every worktree."""
+    done = subprocess.run(['git', '-C', repo, 'worktree', 'list', '--porcelain'], capture_output=True, text=True,
+                          timeout=10)
+    if done.returncode:
+        raise OSError((done.stderr or done.stdout).strip()[:200] or 'git worktree list failed')
+    return worktrees_from(done.stdout)
+
+
+def is_kaijuflow(cwd, dirs):
+    """Whether a folder is one of `dirs` or inside one."""
+    return bool(cwd) and any(cwd == d or cwd.startswith(d.rstrip(os.sep) + os.sep) for d in dirs if d)
+
+
+def _lines(path):
+    try:
+        with open(path, errors='replace') as f:
+            return [ln for ln in f.read().splitlines() if ln.strip()]
+    except OSError:
+        return None
+
+
+def read_progress(report):
+    """The progress file beside a report (`<report>-progress.md`): {'updated': ISO, 'last': its last line} or None."""
+    path = re.sub(r'\.md$', '', report) + '-progress.md'
+    lines = _lines(path)
+    if not lines:
+        return None
+    updated = datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc)
+    last = plain(re.sub(r'^\s*([-*]|\d+\.)\s+', '', lines[-1]))
+    return {'updated': updated.strftime('%Y-%m-%dT%H:%M:%SZ'), 'last': first_sentence(last)}
+
+
+def says_done(report):
+    """Whether a report ends with its DONE line (the lasting brief: `DONE <branch> <sha>`)."""
+    lines = _lines(report)
+    return bool(lines) and bool(DONE.match(lines[-1].strip()))
+
+
+def agent(a, record):
+    """One herdr agent and its record (or None) as an Agent."""
+    doing = a.get('terminal_title_stripped') or ''
+    report = (record or {}).get('report')
+    ticket = (record or {}).get('ticket')
+    if ticket is None:
+        found = re.search(r'#(\d+)', doing)
+        ticket = int(found.group(1)) if found else None
+    status = 'finished' if report and says_done(report) else HERDR_STATUS.get(a.get('agent_status') or '', 'idle')
+    return {'name': a.get('name') or '', 'ticket': ticket, 'doing': doing, 'status': status, 'report': report,
+            'progress': read_progress(report) if report else None, 'cwd': a.get('cwd') or ''}
 
 
 def gather(ctx):
-    return {'agents': agents_from(ctx.list_agents(), read_progress(ctx.notes, now=ctx.clock()))}
+    dirs = [*ctx.list_worktrees(), ctx.notes]
+    got = (getattr(ctx, 'last', {}) or {}).get(board_now)
+    lead = ((got[0].get('now') if got else None) or {}).get('session')
+    out = []
+    for a in (ctx.list_agents().get('result') or {}).get('agents', []):
+        if not is_kaijuflow(a.get('cwd') or '', dirs) or (lead and a.get('name') == lead):
+            continue
+        out.append(agent(a, kf_agent_record.read(ctx.notes, a.get('name') or '') if a.get('name') else None))
+    return {'agents': out}
 
 
 CSS = '''

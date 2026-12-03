@@ -108,7 +108,7 @@ class NowFiles(unittest.TestCase):
                     '--story', 'The token bucket was built.', '--how', 'Say `go` in the lead session.')
         snap = sb.Gatherer(run_gh=FakeGh(), clock=lambda: self.clock[0], list_agents=lambda: self.listing,
                            notes=self.notes, runs=os.path.join(self.notes, 'runs'), proc=os.path.join(self.notes, 'proc'),
-                           test_dir=os.path.join(self.notes, 'td'))()  # every part, as the service runs it
+                           test_dir=os.path.join(self.notes, 'td'), list_worktrees=lambda: [])()  # every part, as the service runs it
         self.assertEqual(snap['errors'], [])
         page = sb.page(snap)
         self.assertIn('Current objective #812 The token bucket Waiting on your go for the review How you got here: The token bucket was '
