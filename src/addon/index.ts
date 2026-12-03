@@ -432,6 +432,9 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     const answer = await kaijuSearch(searchCtx, rule);
 
     // === STEP 3: WHAT THE LIST KEEPS, BUILT (no health check, #191) ===
+    console.log('');
+    console.log('═══ Results Processing ' + '═'.repeat(40));
+    console.log(`📊 Found ${answer.indexer.length} total results (indexer: ${answer.indexer.length})`);
     const { streams, regenerationCandidates, regenerationGroupId } = listFrom(answer.indexer, facts, sorting);
     cacheList(answer.indexer);
 

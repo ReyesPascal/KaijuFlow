@@ -42,11 +42,6 @@ export function listRule(facts: ListFacts, play: PlayContext): ListRule {
   const keeps = (found: any[], { logged = false } = {}): any[] => {
     // Tag results with their origin (searchers don't emit it natively).
     const tagged = found.map(r => (r.origin ? r : { ...r, origin: 'indexer' }));
-    if (logged) {
-      console.log('');
-      console.log('═══ Results Processing ' + '═'.repeat(40));
-      console.log(`📊 Found ${tagged.length} total results (indexer: ${found.length})`);
-    }
     const deduped = deduplicateAndPreFilter(tagged, facts.hasRemake, facts.episodeName, facts.year, facts.titleYear);
     const results = markSources(deduped.results, facts.flow), packs = markSources(deduped.deprioritizedPacks, facts.flow);
     // Dead marks on both main results and deprioritized packs: yearless season packs of remade shows take the
