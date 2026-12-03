@@ -149,6 +149,7 @@ def pr_node(p):
 # ------------------------------------------------------------------ the tracker's answer, each part's alias
 
 GRAPHQL = {'data': {'asks': {'pullRequests': {'nodes': [pr_node(p) for p in PRS]}},
+                    'quest': {'issues': {'nodes': [MAP_NODE]}},
                     'rateLimit': {'cost': 1, 'remaining': 4999}}}
 
 

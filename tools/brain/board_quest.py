@@ -6,8 +6,11 @@ Snapshot fact: `quest`, a Quest or None (board_snapshot.py; samples board_sample
 Its part of the tracker's one GraphQL call goes in graphql() (statusboard.tracker_query), read back from the answer
 in gather (ctx.tracker).
 """
+import json
 import re
 
+import board_agents
+import board_now
 import board_snapshot as bs
 from board_words import purpose, section_of
 
@@ -246,10 +249,54 @@ def read_quest(maps, extra=None, now=None, agents=()):
             'objective': steps[pick] if pick is not None else None}
 
 
+ISSUE = 'number title url state closedAt body labels(first:20){nodes{name}}'
+MAP = (f'{ISSUE} subIssues(first:100){{nodes{{{ISSUE} blockedBy(first:20){{nodes{{{ISSUE} '
+       f'blockedBy(first:20){{nodes{{number title state}}}}}}}}}}}}')
+
+
+def _repository(repo):
+    owner, name = repo.split('/')
+    return f'repository(owner:{json.dumps(owner)},name:{json.dumps(name)})'
+
+
 def graphql(repo):
-    """This part's top-level fields of the tracker's GraphQL query (none yet)."""
-    return ''
+    """This part's fields of the tracker's one GraphQL query (statusboard.tracker_query), under its alias `quest`: the
+    open maps labelled `milestone:current`, their sub-issues and the issues blocking them."""
+    return f'quest: {_repository(repo)}{{issues(labels:["milestone:current"],states:OPEN,first:2){{nodes{{{MAP}}}}}}}'
+
+
+def _extra(ctx, maps):
+    """The tickets the pieces wait on that are on no path: one small gh call per tracker read (kept between)."""
+    steps = {sub['number'] for m in maps[:1] for sub in m['subIssues']['nodes']} | {
+        b['number'] for m in maps[:1] for sub in m['subIssues']['nodes'] for b in sub['blockedBy']['nodes']}
+    wanted = [n for n in piece_numbers(maps) if n not in steps]
+    kept = ctx.kept.get('quest-extra')
+    if not wanted:
+        return {}
+    if kept and kept[0] == (ctx.read_at, wanted):
+        return kept[1]
+    fields = ' '.join(f'i{n}: {_repository(ctx.repo)}{{issue(number:{n}){{{ISSUE} blockedBy(first:20){{nodes{{number title '
+                      f'state}}}}}}}}' for n in wanted)
+    answer = json.loads(ctx.run_gh(['api', 'graphql', '-f', f'query=query{{ {fields} }}']))['data']
+    got = {n: (answer.get(f'i{n}') or {}).get('issue') for n in wanted}
+    got = {n: v for n, v in got.items() if v}
+    ctx.kept['quest-extra'] = ((ctx.read_at, wanted), got)
+    return got
+
+
+def _read_before(ctx, part, fact):
+    """A fact a part read before this one (statusboard.PARTS order), as the snapshot shows it."""
+    got = (getattr(ctx, 'last', {}) or {}).get(part)
+    return got[0].get(fact) if got else None
 
 
 def gather(ctx):
-    return {'quest': None}
+    if ctx.tracker is None:
+        return {}  # not read yet: keep what the snapshot has
+    maps = sorted(ctx.tracker['quest']['issues']['nodes'], key=lambda m: m['number'])
+    out = {'quest': read_quest(maps, _extra(ctx, maps), now=_read_before(ctx, board_now, 'now'),
+                               agents=_read_before(ctx, board_agents, 'agents') or ())}
+    if len(maps) > 1:
+        out['errors'] = [f'Two maps are labelled milestone:current ({", ".join(f"#{m["number"]}" for m in maps)}): '
+                         f'showing #{maps[0]["number"]}; only the owner moves the label.']
+    return out

@@ -3,6 +3,8 @@ barriers, each step's state and words.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_board_quest.py'
 """
+import json
+import types
 import unittest
 
 import board_quest as bq
@@ -145,6 +147,60 @@ class ReadTheMap(unittest.TestCase):
 
     def test_no_map_labelled_means_no_milestone(self):
         self.assertEqual(bq.read_quest([], {}), s.NO_MILESTONE)
+
+
+class Gather(unittest.TestCase):
+    """gather(ctx) reads this part's alias of the tracker's answer; the tickets the pieces wait on that are on no path
+    are asked for apart, once per tracker read; the lead's now-file and the agents come from the parts read before."""
+
+    def setUp(self):
+        self.asked = []
+
+        def run_gh(args):
+            query = next(a[len('query='):] for a in args if a.startswith('query='))
+            self.asked.append(query)
+            return json.dumps({'data': {'i880': {'issue': s.MAP_EXTRA[880]}}})
+        self.ctx = types.SimpleNamespace(tracker={'quest': {'issues': {'nodes': [s.MAP_NODE]}}}, read_at=1.0,
+                                         run_gh=run_gh, repo='o/r', kept={}, last={})
+
+    def test_the_query_asks_for_the_labelled_map(self):
+        q = bq.graphql('o/r')
+        self.assertTrue(q.startswith('quest: repository(owner:"o",name:"r")'), q)
+        self.assertIn('issues(labels:["milestone:current"],states:OPEN', q)
+        self.assertIn('subIssues(', q)
+        self.assertIn('blockedBy(', q)
+        self.assertEqual(q.count('{'), q.count('}'))
+
+    def test_pieces_tickets_are_asked_for_once_per_tracker_read(self):
+        got = bq.gather(self.ctx)['quest']
+        self.assertEqual(find(got, 880)['title'], 'The release date')
+        self.assertEqual(len(self.asked), 1)
+        self.assertIn('i880: repository(owner:"o",name:"r"){issue(number:880)', self.asked[0])
+        bq.gather(self.ctx)
+        self.assertEqual(len(self.asked), 1)
+        self.ctx.read_at = 121.0
+        bq.gather(self.ctx)
+        self.assertEqual(len(self.asked), 2)
+
+    def test_the_lead_and_the_agents_read_before_make_steps_worked_on(self):
+        import board_agents
+        import board_now
+        self.ctx.last = {board_now: ({'now': dict(s.NOW, ticket=821)}, 1.0),
+                         board_agents: ({'agents': [dict(s.AGENTS[0], ticket=813)]}, 1.0)}
+        got = bq.gather(self.ctx)['quest']
+        self.assertEqual((find(got, 821)['state'], find(got, 813)['state']), (bs.WORKING, bs.WORKING))
+
+    def test_not_read_yet_keeps_what_the_snapshot_has(self):
+        self.ctx.tracker = None
+        self.assertEqual(bq.gather(self.ctx), {})
+
+    def test_two_maps_labelled_say_so_and_show_the_lowest(self):
+        other = dict(s.MAP_NODE, number=900, title='Map: Another', subIssues={'nodes': []}, body='')
+        self.ctx.tracker = {'quest': {'issues': {'nodes': [other, s.MAP_NODE]}}}
+        got = bq.gather(self.ctx)
+        self.assertEqual(got['quest']['milestone']['number'], 800)
+        self.assertEqual(got['errors'], ['Two maps are labelled milestone:current (#800, #900): showing #800; '
+                                         'only the owner moves the label.'])
 
 
 class PathShape(unittest.TestCase):
