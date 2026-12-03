@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -283,6 +284,122 @@ class TagTest(PublishCase):
         code, said, outputs = self.run_step('tag', 'v0.1.0-test.2', FakeGitHub())
         self.assertEqual(code, 0, said)
         self.assertEqual(outputs, {'number': '0.1.0-test.2', 'candidate': IMAGE + ':0.1.0-test.2-candidate'})
+
+
+class DraftTest(PublishCase):
+    """`draft`, after the image is pushed under its candidate tag: a hidden draft Release of the Version."""
+
+    def draft(self, tag='v0.1.0', releases=(), registry=None):
+        number = tag[1:]
+        github = FakeGitHub(releases, registry if registry is not None else {number + '-candidate': DIGEST})
+        code, said, _ = self.run_step('draft', tag, github)
+        self.assertEqual(code, 0, said)
+        drafts = github.drafts(tag)
+        self.assertEqual(len(drafts), 1, github.releases)
+        return drafts[0], github
+
+    def test_a_version_tag_makes_a_draft(self):
+        made, _ = self.draft('v0.1.0')
+        self.assertEqual(made['name'], 'KaijuFlow 0.1.0')
+        self.assertFalse(made['prerelease'])
+        self.assertEqual(sorted(made['assets']), ['docker-compose.yml', 'kaijuflow-version.json'])
+
+    def test_a_test_tag_makes_a_pre_release_draft(self):
+        made, _ = self.draft('v0.1.0-test.1')
+        self.assertTrue(made['prerelease'])
+        self.assertEqual(made['name'], 'KaijuFlow 0.1.0-test.1 (Test Version)')
+
+    def test_the_version_file_holds_number_commit_and_both_fingerprints(self):
+        """The candidate's fingerprint as the registry gives it back, AltMount's from the development compose file's pin."""
+        made, _ = self.draft('v0.1.0-test.1', registry={'0.1.0-test.1-candidate': DIGEST, '0.1.0-candidate': OTHER_DIGEST})
+        self.assertEqual(json.loads(made['assets']['kaijuflow-version.json']),
+                         {'version': '0.1.0-test.1', 'commit': self.repo.head(), 'kaijuflow': f'{IMAGE}@{DIGEST}',
+                          'altmount': AM})
+
+    def test_the_version_file_is_what_a_check_on_the_version_reads(self):
+        """#558's reader takes it: `brainrun.py --version` reads this file from the draft."""
+        import brainrun
+        made, _ = self.draft('v0.1.0-test.1')
+        self.assertIsNone(brainrun.version_file_fault(json.loads(made['assets']['kaijuflow-version.json']), '0.1.0-test.1'))
+
+    def test_the_compose_file_is_project_kaijuflow_with_both_images_by_fingerprint(self):
+        made, _ = self.draft('v0.1.0')
+        compose = made['assets']['docker-compose.yml']
+        lines = compose.splitlines()
+        self.assertIn('name: kaijuflow', lines)
+        self.assertNotIn('kaijuflow-dev', compose)
+        self.assertNotIn('build:', compose)
+        self.assertNotIn('kaijuflow:dev', compose)
+        self.assertNotIn('development copy', compose)
+        images = [line.strip() for line in lines if line.strip().startswith('image:')]
+        self.assertEqual(images, [f'image: {IMAGE}@{DIGEST}', f"image: ghcr.io/kipsilabs/altmount:v0.4.0@{AM.split('@')[1]}"])
+        self.assertIn('    volumes: ["./config:/app/config"]', lines)  # the rest kept as it is
+        self.assertIn('KaijuFlow 0.1.0', lines[0])
+
+    def test_the_repos_own_compose_file_makes_one_with_the_test_copys_altmount(self):
+        """The real docker-compose.yml: a change the script cannot follow fails here, not in the owner's run; its AltMount
+        is the one the test copy runs (tools/brain/compose.test.yaml), so a check on the Version passes AltMount's step."""
+        with open(os.path.join(HERE, '..', '..', 'docker-compose.yml')) as f:
+            self.repo.write('docker-compose.yml', f.read())
+        with open(os.path.join(HERE, 'compose.test.yaml')) as f:
+            pin = re.search(r'image: (ghcr\.io/kipsilabs/altmount):[\w.-]+@(sha256:[0-9a-f]{64})', f.read())
+        made, _ = self.draft('v0.1.0')
+        compose = made['assets']['docker-compose.yml']
+        self.assertIn('\nname: kaijuflow\n', compose)
+        self.assertNotRegex(compose, r'(?m)^\s+build:')
+        self.assertEqual(re.findall(r'(?m)^\s+image: (\S+)$', compose), [f'{IMAGE}@{DIGEST}', pin[0][len('image: '):]])
+        self.assertEqual(json.loads(made['assets']['kaijuflow-version.json'])['altmount'], f'{pin[1]}@{pin[2]}')
+
+    def test_the_notes_list_the_pull_requests_merged_since_the_last_published_version(self):
+        self.repo.merge_pr(10, 'fix-10', 'The play starts sooner')
+        self.repo.git('tag', 'v0.0.9')
+        self.repo.merge_pr(11, 'fix-11', 'Search memory keeps a week')
+        self.repo.git('tag', 'v0.1.0-test.1')  # a Test Version is not the last published Version
+        self.repo.merge_pr(12, 'fix-12', 'The settings app says the number')
+        self.repo.git('tag', 'v0.1.0')
+        releases = [release(1, 'v0.0.9'), release(2, 'v0.1.0-test.1', prerelease=True)]
+        made, _ = self.draft('v0.1.0', releases)
+        notes = made['body']
+        self.assertIn('- #11 Search memory keeps a week', notes)
+        self.assertIn('- #12 The settings app says the number', notes)
+        self.assertNotIn('#10', notes)
+        self.assertIn('since 0.0.9', notes)
+        self.assertIn('DRAFT NOTES', notes)
+        self.assertIn('the lead rewrites them in plain words', notes)
+        self.assertIn(publishversion.INSTALLER_PLACE, notes)
+
+    def test_the_first_version_lists_every_merged_pull_request(self):
+        self.repo.merge_pr(1, 'first', 'The first change')
+        self.repo.merge_pr(2, 'second', 'The second change')
+        made, _ = self.draft('v0.1.0', [release(1, 'v0.1.0-test.1', prerelease=True)])
+        self.assertIn('- #1 The first change', made['body'])
+        self.assertIn('- #2 The second change', made['body'])
+        self.assertIn('since the start', made['body'])
+
+    def test_tagging_the_same_number_again_replaces_the_draft(self):
+        old = release(7, 'v0.1.0', draft=True, assets={'kaijuflow-version.json': '{"version": "0.1.0"}'})
+        twin = release(8, 'v0.1.0', draft=True)
+        kept = [release(1, 'v0.0.9'), release(2, 'v0.1.0-test.1', draft=True, prerelease=True)]
+        self.repo.git('tag', 'v0.0.9')
+        made, github = self.draft('v0.1.0', [old, twin] + kept)
+        self.assertNotIn(made['id'], (7, 8))
+        self.assertEqual(sorted(r['id'] for r in github.releases), [1, 2, made['id']])
+        deletes = [c for c in github.calls if '-X' in c]
+        self.assertEqual(sorted(c[-1] for c in deletes), [f'repos/{REPO}/releases/7', f'repos/{REPO}/releases/8'])
+
+    def test_a_published_number_is_refused_and_nothing_is_made(self):
+        github = FakeGitHub([release(1, 'v0.1.0')], {'0.1.0-candidate': DIGEST})
+        code, said, _ = self.run_step('draft', 'v0.1.0', github)
+        self.assertEqual(code, 1)
+        self.assertIn('already published', said)
+        self.assertEqual([r['id'] for r in github.releases], [1])
+
+    def test_a_candidate_missing_from_the_registry_makes_no_draft(self):
+        github = FakeGitHub([release(7, 'v0.1.0', draft=True)], {})
+        code, said, _ = self.run_step('draft', 'v0.1.0', github)
+        self.assertEqual(code, 1)
+        self.assertIn(f'{IMAGE}:0.1.0-candidate', said)
+        self.assertEqual([r['id'] for r in github.releases], [7])  # the old draft stays
 
 
 if __name__ == '__main__':
