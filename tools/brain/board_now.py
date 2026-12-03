@@ -66,39 +66,89 @@ def _title(snap, number):
     return '', f"https://github.com/{snap['repo']}/issues/{number}" if snap.get('repo') else ''
 
 
+def _next(snap, number):
+    """The first step behind a step's barrier not done yet (what comes after it), or None (owner-2)."""
+    for path in (snap.get('quest') or {}).get('paths') or []:
+        for b in bs.barriers(path['items']):
+            if number is not None and b['holder']['number'] == number:
+                return next((st for st in bs.steps(b['items']) if st['state'] != bs.DONE), None)  # never a done one
+    return None
+
+
+def _and(words):
+    return ' and '.join([', '.join(words[:-1]), words[-1]] if len(words) > 2 else words)
+
+
+def _how(snap, number):
+    """"How you got here" from what the paths show, for a step with no story of its own (review-all-2): the done
+    steps on its path and what not done waits on it (owner-2), numbers ascending."""
+    for path in (snap.get('quest') or {}).get('paths') or []:
+        steps = list(bs.steps(path['items']))
+        at = next((i for i, st in enumerate(steps) if st['number'] == number), None)
+        if at is None:
+            continue
+        done = sorted(st['number'] for st in steps if st['state'] == bs.DONE and st['number'])
+        waiting = [st for p in snap['quest']['paths'] for st in bs.steps(p['items'])
+                   if st['state'] != bs.DONE and any(w['number'] == number for w in st['waits_on'])]
+        names = [f'#{n}' for n in sorted(st['number'] for st in waiting if st['number'])] + [
+            st['title'][:1].lower() + st['title'][1:] if st['title'].startswith('The ') else st['title']
+            for st in waiting if not st['number']]
+        said = ([f'{_and([f"#{n}" for n in done])} {"is" if len(done) == 1 else "are"} done'] if done else []) + (
+            [f'{_and(names)} {"waits" if len(names) == 1 else "wait"} on it'] if names else [])
+        return '; '.join(said) + '.' if said else ''
+    return ''
+
+
 def objective(snap):
-    """The current objective: the lead's now-file when one leads, else the paths' first step that needs the owner or
-    an agent can do; None when neither. {'number', 'title', 'url', 'doing', 'story', 'how', 'needs_owner', 'lead'}"""
+    """The current objective: the lead's now-file when one leads on a ticket (a now-file naming none names no
+    objective: review-all-1), else the paths' first step that needs the owner or
+    an agent can do; None when neither. {'number', 'title', 'url', 'doing', 'story', 'how', 'needs_owner', 'lead' (the
+    now-file when the objective is the lead's), 'session' (the lead's now-file whenever a session leads)}"""
     now = snap.get('now')
-    if now:
+    if now and now.get('ticket'):
         title, url = _title(snap, now['ticket']) if now.get('ticket') else ('', '')
         return {'number': now.get('ticket'), 'title': title, 'url': url, 'doing': now['doing'], 'story': now['story'],
-                'how': now['how'], 'needs_owner': now.get('waits_on') == 'owner' or bool(now.get('paused')), 'lead': now}
+                'how': now['how'], 'needs_owner': now.get('waits_on') == 'owner' or bool(now.get('paused')), 'lead': now,
+                'session': now}
     st = (snap.get('quest') or {}).get('objective')
-    if not st:
-        return None
-    return {'number': st['number'], 'title': st['title'], 'url': st['url'], 'doing': '', 'story': st['story'],
-            'how': st['what_to_do'], 'needs_owner': st['state'] == bs.NEEDS_YOU, 'lead': None}
+    if not st:  # nothing on the paths: a lead on no ticket is still said, by what it is doing
+        return ({'number': None, 'title': '', 'url': '', 'doing': now['doing'], 'story': now['story'], 'how': now['how'],
+                 'needs_owner': now.get('waits_on') == 'owner' or bool(now.get('paused')), 'lead': now, 'session': now}
+                if now else None)
+    after = _next(snap, st['number'])
+    doing = bs.STATES.get(st['state'], st['state']).capitalize() + '.' + (
+        f" Next: #{after['number']} {after['title']}." if after and after['number'] else
+        f" Next: {after['title']}." if after else '')
+    return {'number': st['number'], 'title': st['title'], 'url': st['url'], 'doing': doing,
+            'story': st['story'] or _how(snap, st['number']),
+            'how': st['what_to_do'], 'needs_owner': st['state'] == bs.NEEDS_YOU, 'lead': None, 'session': now}
 
 
 def objective_html(snap):
+    """The current objective box (the prototype's page.js `quest`): its ticket, one line under it, How you got here,
+    What to do; magenta when it needs the owner."""
     o = objective(snap)
     if not o:
-        return '<div class="objective" data-state="objective"><p class="quiet">No session is leading, and no step is open.</p></div>'
-    name = f'#{o["number"]} {o["title"]}'.strip() if o['number'] else o['title']
+        return ('<div class="objective" data-state="objective"><div class="kicker">Current objective</div>'
+                '<div class="muted">No step is open.</div></div>')
+    name = (f'#{o["number"]} {o["title"]}'.strip() if o['number'] else o['title']) or o['doing']  # never an empty title
     head = f'<a href="{e(o["url"])}" target="_blank" rel="noopener">{e(name)}</a>' if o['url'] else e(name)
-    lead = '' if o['lead'] else '<p class="hint">No session is leading.</p>'
-    return (f'<div class="objective" data-state="objective"{" data-you" if o["needs_owner"] else ""}>'
-            f'<span class="kicker">Current objective</span><p class="big">{head}</p>'
-            + (f'<p class="doing">{e(o["doing"])}</p>' if o['doing'] else '')
-            + (f'<p class="paused"><b>Paused by you:</b> {e(o["lead"]["paused"])}. Say <code>go</code> to carry on.</p>'
-               if o['lead'] and o['lead'].get('paused') else '')
-            + (f'<p><b>How you got here:</b> {e(o["story"])}</p>' if o['story'] else '')
-            + (f'<p><b>What to do:</b> {say(o["how"])}</p>' if o['how'] else '') + lead + '</div>')
+    lead = o.get('session')
+    sub = o['doing'] if name != o['doing'] else ''  # whether a session leads is the board's, not the owner's (review-owner-2-1)
+    return (f'<div class="objective{" you" if o["needs_owner"] else ""}" data-state="objective"{" data-you" if o["needs_owner"] else ""}>'
+            f'<div class="kicker">Current objective</div><div class="big">{head}</div>'
+            + (f'<div class="muted">{e(sub)}</div>' if sub else '')
+            + (f'<div class="story paused"><b>Paused by you:</b> {e(lead["paused"])}. Say <code>go</code> to carry on.</div>'
+               if lead and lead.get('paused') else '')
+            + (f'<div class="story"><b>How you got here:</b> {e(o["story"])}</div>' if o['story'] else '')
+            + (f'<div class="story"><b>What to do:</b> {say(o["how"])}</div>' if o['how'] else '') + '</div>')
 
 
+# page.html's objective box, as it is
 CSS = '''
-.objective{margin:16px 0 18px;border-left:6px solid var(--blue);padding:10px 16px;background:var(--panel);border-radius:0 10px 10px 0}
-.objective[data-you]{border-left-color:var(--magenta)}.objective p{margin:4px 0}
-.objective .paused{color:var(--magenta);font-weight:600}.objective .big{font-size:24px;font-weight:800;line-height:1.3}
+.objective{margin:16px 0 6px;border-left:6px solid var(--blue);padding:10px 14px 10px 16px;background:var(--panel);border-radius:0 10px 10px 0}
+.objective.you{border-color:var(--you);background:var(--you-bg)}
+.objective .big{font-size:24px;font-weight:800;line-height:1.25}
+.story{font-size:17px;margin-top:6px}.story code{background:var(--bg);border:1px solid var(--rule);border-radius:5px;padding:0 5px;font-size:14px;white-space:nowrap}
+.objective .paused{color:var(--you);font-weight:600}
 '''

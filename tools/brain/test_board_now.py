@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import unittest
 
+import board_asks as ba
 import board_now as bn
 import board_samples as s
 import kf_now
@@ -126,11 +127,11 @@ class NowFiles(unittest.TestCase):
         self.assertEqual(len(snap['errors']), 1)
         self.assertTrue(snap['errors'][0].startswith('The now-file lead-x.json: could not read ('), snap['errors'])
 
-    def test_with_no_live_now_file_the_page_says_no_session_is_leading(self):
+    def test_with_no_live_now_file_the_page_shows_the_paths_objective(self):
         self.listing = agents()
         self.kf_now('A step of a session now gone')
         quest = s.snapshot(now=self.snap()['now'])
-        self.assertIn('No session is leading.', text_of(sb.page(quest)))
+        self.assertNotIn('No session is leading', text_of(sb.page(quest)))  # review-owner-2-1: bookkeeping, not the owner's
         self.assertIn('/kf #820', text_of(bn.objective_html(quest)))  # the paths' objective
 
     def test_a_bad_ticket_or_wait_is_refused(self):
@@ -171,7 +172,55 @@ class Objective(unittest.TestCase):
         self.assertEqual((o['number'], o['needs_owner'], o['how']), (820, True, 'Type in a new session: `/kf #820` (a grilling)'))
         html = bn.objective_html(s.snapshot(now=None))
         self.assertIn('<code>/kf #820</code>', html)
-        self.assertIn('No session is leading.', text_of(html))
+        self.assertNotIn('No session is leading', text_of(html))  # review-owner-2-1
+
+    def test_with_no_lead_the_box_says_the_steps_state_and_what_comes_next(self):
+        quest = dict(s.QUEST, objective=s.PATH_1['items'][1]['items'][0])  # #812, being worked on; #813 behind it
+        box = text_of(bn.objective_html(s.snapshot(now=None, quest=quest)))
+        self.assertIn('Current objective #812 The token bucket Being worked on. Next: #813 Retry on a busy answer. '
+                      'How you got here: The cache merged, so it could start. What to do: An agent does it.', box)
+
+    def test_a_now_file_naming_no_ticket_leaves_the_objective_to_the_paths(self):
+        # review-all-1 fix 1: a lead whose now-file names no ticket names no objective (spec #501, Main quest)
+        now = dict(s.NOW, ticket=None, story='', how='', doing='Grilling an ADR: round 1 asked')
+        o = bn.objective(s.snapshot(now=now))
+        self.assertEqual(o['number'], 820)
+        box = text_of(bn.objective_html(s.snapshot(now=now)))
+        self.assertIn('Current objective #820 Which lamps the release needs', box)
+        self.assertIn('How you got here: Opened from the map. What to do: Type in a new session: /kf #820 (a grilling)', box)
+        self.assertNotIn('No session is leading', box)  # a session leads; it is just not on a step
+
+    def test_a_step_needing_the_owner_waits_on_them_while_the_lead_is_on_no_ticket(self):
+        now = dict(s.NOW, ticket=None, story='', how='', doing='Grilling an ADR: round 1 asked')
+        self.assertIn('#820 Which lamps the release needs', [w['what'] for w in ba.waits(s.snapshot(now=now, agents=[]))])
+
+    def test_the_box_title_is_never_empty(self):
+        now = dict(s.NOW, ticket=None, story='', how='', doing='Grilling an ADR: round 1 asked')
+        html = bn.objective_html(s.snapshot(now=now, quest=None))
+        self.assertIn('<div class="big">Grilling an ADR: round 1 asked</div>', html)
+        self.assertNotIn('<div class="big"></div>', html)
+
+    def test_with_no_story_the_box_says_how_you_got_here_from_the_paths(self):
+        # review-all-2 fix 1: the done steps above it on its path, and what waits on it, numbers ascending
+        quest = s.snapshot()['quest']
+        st = quest['paths'][0]['items'][1]['items'][0]  # #812, behind #801 (done); #813 waits on it
+        st['story'] = ''
+        box = text_of(bn.objective_html(s.snapshot(now=None, quest=dict(quest, objective=st))))
+        self.assertIn('How you got here: #801 is done; #813 waits on it.', box)
+        quest['paths'][1]['items'][0]['story'] = ''  # #820: nothing done above it; the lamp fixes wait on it
+        box = text_of(bn.objective_html(s.snapshot(now=None, quest=dict(quest, objective=quest['paths'][1]['items'][0]))))
+        self.assertIn('How you got here: the lamp fixes the release needs waits on it.', box)
+
+    def test_owner_2_a_done_waiter_is_not_next_and_does_not_wait(self):
+        quest = s.snapshot()['quest']
+        st = quest['paths'][0]['items'][1]['items'][0]  # #812; behind its barrier #813, then a new #814
+        st['story'] = ''
+        barrier = quest['paths'][0]['items'][1]['items'][1]
+        barrier['items'] = [s.step(813, 'Retry on a busy answer', 'done', waits_on=[(812, 'The token bucket')]),
+                            s.step(814, 'Back off', 'held', waits_on=[(812, 'The token bucket')])]
+        box = text_of(bn.objective_html(s.snapshot(now=None, quest=dict(quest, objective=st))))
+        self.assertIn('Next: #814 Back off.', box)
+        self.assertIn('How you got here: #801 and #813 are done; #814 waits on it.', box)
 
     def test_a_lead_waiting_on_the_owner_or_a_pause_needs_the_owner(self):
         self.assertTrue(bn.objective(s.snapshot(now=s.NOW_WAITS))['needs_owner'])
@@ -195,7 +244,9 @@ class Objective(unittest.TestCase):
 
     def test_nothing_to_lead(self):
         self.assertIsNone(bn.objective(s.snapshot(now=None, quest=s.NO_MILESTONE)))
-        self.assertIn('No session is leading', text_of(bn.objective_html(s.snapshot(now=None, quest=None))))
+        empty = text_of(bn.objective_html(s.snapshot(now=None, quest=None)))
+        self.assertEqual(empty, 'Current objective No step is open.')
+        self.assertNotIn('No session is leading', empty)
 
 
 if __name__ == '__main__':

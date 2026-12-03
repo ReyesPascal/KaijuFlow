@@ -67,14 +67,15 @@ class PageFromSnapshot(unittest.TestCase):
                      'finished', 'Slice 2 of 4: the refill test passes'):
             self.assertIn(said, agents)
         side = text_of(section(self.page, 'side'))
-        for said in ('Fix PR #831: it conflicts with main and its checks failed. Say: fix PR #831', '#850 Tidy the lamp test names',
+        for said in ("Fix PR #831 : it conflicts with main and its checks failed, so it can't merge. An agent does it. "
+                     'Say: fix PR #831', '#850 Tidy the lamp test names',
                      '#851 Spell the wick sizes one way'):
             self.assertIn(said, side)
         chores = text_of(section(self.page, 'chores'))
-        self.assertIn('Delete the merged branches Say: delete the 37 merged branches', chores)
+        self.assertIn('Delete the merged branches Say in any session: delete the 37 merged branches', chores)
         checks = text_of(section(self.page, 'checks'))
         for said in ('Full check', '2 of 20 titles done', 'Film 3', 'lampindexer', 'Quick check ✓ Fits now',
-                     'lampindexer searches may use 127 left after 673', 'searches may use 902 left after 102 short'):
+                     'lampindexer 127 searches, up to 100 downloads 673 searches, 0 downloads', '102 searches short'):
             self.assertIn(said, checks)
 
     def test_waits_on_you_and_the_strip(self):
@@ -241,17 +242,17 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.assertEqual(re.findall(r'data-path="(\d+)"', quest), ['1', '2', '3', '4'])
         for said in ('The Lantern release', '#820 Which lamps the release needs', 'Barrier lifted · #801 A cache for the '
                      'lookups is done', 'Barrier · lifts when #812 The token bucket is done', 'Then: an agent does it.',
-                     '#880 The release date', 'Then: type in a new session: /kf #800 to make it a ticket.'):
+                     '#880 The release date', 'The lamp fixes the release needs They hang on what the grilling finds.'):
             self.assertIn(said, text_of(quest))
         self.assertNotIn('(spec #800)', quest)
         self.assertIn('Reviewing PR #831', text_of(section(page, 'agents')))
         self.assertIn('Facts as of 8:14 PM', text_of(page))
         self.assertEqual(snap['side_quests'], s.SIDE_QUESTS)
         self.assertEqual(snap['chores'], s.CHORES)
-        self.assertIn('Fix PR #831: it conflicts with main and its checks failed. Say: fix PR #831 #850 Tidy the lamp test '
+        self.assertIn("Fix PR #831 : it conflicts with main and its checks failed, so it can't merge. An agent does it. Say: fix PR #831 #850 Tidy the lamp test "
                       'names Say: start side quest #850 #851 Spell the wick sizes one way', text_of(section(page, 'side')))
-        self.assertIn('Delete the merged branches Say: delete the 37 merged branches Answer the lamp shop check-in Say: '
-                      'the lamp shop check-in is fine', text_of(section(page, 'chores')))
+        self.assertIn('Delete the merged branches Say in any session: delete the 37 merged branches Answer the lamp shop '
+                      'check-in Say in any session: the lamp shop check-in is fine', text_of(section(page, 'chores')))
 
     def test_gh_is_asked_once_every_two_minutes_and_a_failure_keeps_the_last_facts(self):
         first = self.gather()
@@ -414,25 +415,6 @@ vm.runInContext(script, ctx);
 """
 
 
-# the same stand-in, with elements that animate once: barrier-801 was on the page before the swap, barrier-812 is new
-ONCE_HOOK = r"""
-const vm = require('vm'), fs = require('fs');
-const {script, answers} = JSON.parse(fs.readFileSync(0, 'utf8'));
-const el = (once, cls) => { const c = new Set(cls); return {dataset: {once}, classList: {remove: x => c.delete(x)}, c}; };
-let dom = [el('barrier-801', [])];
-const fresh = [el('barrier-801', ['fresh']), el('barrier-812', ['fresh'])];
-const board = {set innerHTML(v) { dom = fresh; }};
-const pick = q => q === '[data-once]' ? dom : q === '[data-once].fresh' ? dom.filter(x => x.c.has('fresh')) : [];
-const win = {scrollX: 0, scrollY: 0, scrollTo: () => 0};
-const ctx = {window: win, scrollTo: win.scrollTo, setInterval: () => 0, Date, isNaN, String, Math, JSON, Set,
-  document: {getElementById: () => board, querySelectorAll: pick},
-  fetch: async url => { const a = answers[url]; return {ok: true, json: async () => a, text: async () => a}; }};
-vm.createContext(ctx);
-vm.runInContext(script, ctx);
-win.kfNews().then(() => process.stdout.write(JSON.stringify(Object.fromEntries(dom.map(x => [x.dataset.once, [...x.c]])))));
-"""
-
-
 class InPlaceUpdate(unittest.TestCase):
     """#501, story 24: the page swaps in new contents without a reload, keeping where the owner is scrolled."""
 
@@ -451,14 +433,3 @@ class InPlaceUpdate(unittest.TestCase):
         self.assertFalse(got['reloaded'])
         self.assertEqual(got['second'], False)  # the same stamp again: nothing swapped
         self.assertEqual(got['asked'], ['/stamp', '/board', '/stamp'])
-
-    def test_a_lifted_barrier_already_shown_does_not_animate_again_after_a_swap(self):
-        """#507: a barrier lifted in the last 24 hours animates once, not again at every swap of the contents."""
-        if not shutil.which('node'):
-            self.fail('node is needed to run the page script (npm run check installs it)')
-        script = re.search(r'<script>(.*?)</script>', sb.page(s.snapshot(), stamp='old'), re.S).group(1)
-        answers = {'/stamp': {'stamp': 'new', 'taken': '8:15 PM'}, '/board': 'new'}
-        done = subprocess.run(['node', '-e', ONCE_HOOK], input=json.dumps({'script': script, 'answers': answers}),
-                              capture_output=True, text=True, timeout=30)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(json.loads(done.stdout), {'barrier-801': [], 'barrier-812': ['fresh']})

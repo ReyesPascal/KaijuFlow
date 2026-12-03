@@ -53,6 +53,52 @@ class Paths(unittest.TestCase):
         self.assertEqual([shape(p) for p in got], [[11, ('barrier', 11, True, [12])], [20],
                                                    [30, ('barrier', 30, False, [31])], [40]])
 
+    def test_a_step_waiting_on_two_paths_sits_on_one_and_does_not_merge_them(self):
+        # two tracks (1 holds 2; 5 holds 6) and a piece that waits on 2 and 6: the tracks stay two paths (#501, story
+        # 19: no step "where the tracks meet"); the piece sits behind the open holder's barrier, on its path alone
+        got = bq.paths([1, 2, 5, 6, 'build order'], [(1, 2), (5, 6), (2, 'build order'), (6, 'build order')],
+                       done={1, 5, 6})
+        self.assertEqual([shape(p) for p in got], [
+            [1, ('barrier', 1, True, [2, ('barrier', 2, False, ['build order'])])],
+            [5, ('barrier', 5, True, [6])]])
+
+    def test_a_step_waiting_on_one_track_and_lone_steps_joins_them(self):
+        # 3 waits on the track 1-2 and on 7 and 8, which hold nothing else: one path, as a grilling waits on
+        # several look-overs
+        got = bq.paths([1, 2, 3, 7, 8], [(1, 2), (2, 3), (7, 3), (8, 3)], done={7, 8})
+        self.assertEqual(len(got), 1)
+
+    def test_the_road_to_the_beta_is_two_paths(self):
+        # map #484's links as the tracker gives them (2026-12-03), its two pieces too: Path 1 the look-overs and
+        # the full check, Path 2 the install pieces; the build order waits on both and joins neither to the other
+        links = [(485, 490), (490, 491), (486, 491), (487, 492), (485, 492), (274, 493), (489, 493), (488, 493),
+                 (274, 'play fixes'), (491, 'build order'), (492, 'build order'), (493, 'build order')]
+        got = bq.paths([485, 486, 487, 488, 489, 490, 491, 492, 493, 'play fixes', 'build order'], links,
+                       done={485, 486, 487, 488, 489, 490, 491, 492}, first=274)
+        self.assertEqual([sorted(bs_keys(p), key=str) for p in got], [
+            [274, 488, 489, 493, 'build order', 'play fixes'], [485, 486, 487, 490, 491, 492]])
+        self.assertEqual(shape(got[0]), [488, 489, 274, ('barrier', 274, False, [
+            493, 'play fixes', ('barrier', 493, False, ['build order'])])])
+
+    def test_owner_2_a_closed_barrier_sits_above_the_first_step_it_still_holds(self):
+        # 1 is open and holds 2 (done) and 3 (open): 2 stays where it is, the barrier comes after it, before 3
+        got = bq.paths([1, 2, 3], [(1, 2), (1, 3)], done={2})
+        self.assertEqual([shape(p) for p in got], [[1, 2, ('barrier', 1, False, [3])]])
+
+    def test_owner_2_a_closed_barrier_holding_nothing_open_is_not_drawn(self):
+        got = bq.paths([1, 2], [(1, 2)], done={2})
+        self.assertEqual([shape(p) for p in got], [[1, 2]])
+
+    def test_owner_2_a_step_comes_after_every_step_of_its_path_it_waits_on(self):
+        # #484 today: the build order waits on 491 (behind 490, behind 485) and 492 (behind 487), all done
+        links = [(485, 490), (490, 491), (486, 491), (487, 492), (485, 492), (491, 'build order'), (492, 'build order')]
+        got = bq.paths([485, 486, 487, 490, 491, 492, 'build order'], links, done={485, 486, 487, 490, 491, 492})
+        order = bs_keys(got[0])
+        self.assertEqual(order[-1], 'build order')
+        self.assertGreater(order.index('build order'), order.index(492))
+        empty = [b for p in got for b in bs.barriers(p) if not b['items']]
+        self.assertEqual(empty, [])  # the barrier it left (491's) holds nothing now: not drawn
+
     def test_a_piece_sorts_after_tickets_and_a_loop_does_not_hang(self):
         got = bq.paths(['piece 1', 7, 8], [(8, 7), (7, 8)], done=())
         self.assertEqual(len(got), 2)
@@ -82,6 +128,11 @@ class ReadTheMap(unittest.TestCase):
     def test_the_milestone_is_named_without_its_map_marks(self):
         self.assertEqual(self.quest['milestone'], {'number': 800, 'title': 'The Lantern release', 'url': s.url(800)})
 
+    def test_the_milestone_is_the_destination_not_the_road_to_it(self):
+        # the map is "the Road to" the Milestone (GLOSSARY: the Road is the work, the Milestone the destination)
+        self.assertEqual(bq.milestone_name('Map: the Road to the Beta (Wayfinder)'), 'The Beta')
+        self.assertEqual(bq.milestone_name('Map: The Lantern release (map #800)'), 'The Lantern release')
+
     def test_steps_are_sub_issues_their_blockers_and_the_pieces_in_their_paths(self):
         self.assertEqual(flat(self.quest), [
             [(820, bs.NEEDS_YOU), ('The lamp fixes the release needs', bs.NOT_A_TICKET)],
@@ -107,6 +158,32 @@ class ReadTheMap(unittest.TestCase):
         self.assertEqual((quest['objective']['number'], quest['objective']['state']), (812, bs.FREE))
         self.assertEqual(quest['paths'][0]['items'][0]['number'], 801)
 
+    def test_with_nothing_free_the_objective_is_the_step_being_worked_on(self):
+        # #812 has an agent on it and #813 waits on it: the box is never empty while work exists (#501, story 7)
+        node = dict(s.MAP_NODE, body='', subIssues={'nodes': s.MAP_NODE['subIssues']['nodes'][:3]})
+        quest = bq.read_quest([node], {}, agents=[{'name': 'build-812', 'ticket': 812, 'status': 'idle'}])
+        self.assertEqual((quest['objective']['number'], quest['objective']['state']), (812, bs.WORKING))
+
+    def test_a_piece_carries_its_one_line_from_the_map(self):
+        self.assertEqual(find(self.quest, 'The lamp fixes the release needs')['purpose'],
+                         'They hang on what the grilling finds.')
+        self.assertEqual(find(self.quest, 'The release notes')['purpose'], 'Written last.')
+
+    def test_no_word_pieces(self):
+        # owner, grill round 8: "I don't really like the word pieces"
+        self.assertEqual(find(self.quest, 'The release notes')['story'], "On the Lantern release's map (#800), not a ticket yet.")
+
+    def test_how_it_got_here_is_one_short_sentence(self):
+        # review-all-1 fix 2: finished prerequisites by number only; no "It holds ..." (the tooltip's "Waiting on it" says it)
+        self.assertEqual(find(self.quest, 820)['story'], "On the Lantern release's map (#800).")
+        self.assertEqual(find(self.quest, 870)['story'], '')  # off the map, holding #821: nothing more to say
+        self.assertEqual(bq.after([3, 1, 2]), 'after #1, #2 and #3')  # ascending (review-all-2)
+
+    def test_owner_2_waits_on_lists_only_steps_not_done(self):
+        node = dict(s.MAP_NODE, subIssues={'nodes': [dict(n) for n in s.MAP_NODE['subIssues']['nodes']]})
+        q = bq.read_quest([node], s.MAP_EXTRA)
+        self.assertEqual(find(q, 812)['waits_on'], [])  # its one blocker, #801, is done
+
     def test_each_step_not_done_says_what_to_do(self):
         q = self.quest
         self.assertEqual(find(q, 812)['what_to_do'], 'An agent does it.')
@@ -131,7 +208,7 @@ class ReadTheMap(unittest.TestCase):
         st = find(self.quest, 801)
         self.assertEqual((st['title'], st['purpose'], st['closed_at']),
                          ('A cache for the lookups', 'Lookups are kept for a day.', '2026-12-01T15:00:00Z'))
-        self.assertEqual(find(self.quest, 812)['story'], 'On the map The Lantern release; #801 A cache for the lookups is done.')
+        self.assertEqual(find(self.quest, 812)['story'], "On the Lantern release's map (#800), after #801.")
 
     def test_a_now_file_or_a_live_agent_makes_a_step_worked_on_never_an_assignee(self):
         now = dict(s.NOW, ticket=812, how='Wait for the builder.')
@@ -144,6 +221,13 @@ class ReadTheMap(unittest.TestCase):
         self.assertEqual(find(q, 870)['state'], bs.FREE)  # its agent finished
         self.assertEqual(find(q, 820)['state'], bs.FREE)  # a session leads: the fallback objective is not marked
         self.assertEqual(q['paths'][0]['items'][0]['number'], 801)  # the path holding the lead's ticket first
+
+    def test_a_session_idle_on_a_step_says_to_go_on_in_it(self):
+        # #512: Agent activity leaves an idle session out, so the step says where it is and what to do
+        agents = [{'name': 'full-813', 'ticket': 813, 'status': 'idle', 'report': None}]
+        q = bq.read_quest([s.MAP_NODE], s.MAP_EXTRA, agents=agents)
+        self.assertEqual((find(q, 813)['state'], find(q, 813)['what_to_do']),
+                         (bs.WORKING, 'Say `go` in the `full-813` session, or type `/kf #813` in a new one.'))
 
     def test_no_map_labelled_means_no_milestone(self):
         self.assertEqual(bq.read_quest([], {}), s.NO_MILESTONE)

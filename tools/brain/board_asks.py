@@ -10,6 +10,8 @@ import json
 import re
 
 import board_now
+import board_quest_page as bqp
+import board_snapshot as bs
 from board_words import e, purpose, say
 
 ISSUES = 'nodes{number title url body state}'
@@ -44,6 +46,14 @@ def read_prs(repository):
 
 # until the sort in #493 labels issues `side-quest` (#501, story 37; Part 2 lifts it)
 SORT_493 = "More once the sort in #493 marks them. Ask 'any good side quests?'"
+ASK = "Ask 'any good side quests?'"  # once #493 is done (owner-2)
+SORT = 493
+
+
+def _sort_done(snap):
+    """Whether the sort (#493) shows done on the main quest."""
+    quest = snap.get('quest') or {}
+    return any(st['number'] == SORT and st['state'] == bs.DONE for p in quest.get('paths') or [] for st in bs.steps(p['items']))
 
 
 def _say(body):
@@ -115,9 +125,11 @@ def strip_html(snap):
 
 
 def _waits_html(snap):
-    items = ''.join(f'<li><b>{e(i["what"])}</b><span class="hint">{say(i["say"])}</span></li>' for i in waits(snap))
-    body = f'<ul class="asks">{items}</ul>' if items else '<p class="quiet">Nothing right now.</p>'
-    return f'<section id="waits" class="sec box"><h2>Waits on you</h2>{body}</section><!--waits-->'
+    w = waits(snap)
+    items = ''.join(f'<li><b>{e(i["what"])}</b><span class="say">{say(i["say"])}</span></li>' for i in w)
+    body = f'<ul class="compact">{items}</ul>' if items else '<div class="muted">Nothing right now.</div>'
+    return (f'<section id="waits" class="box{" you" if w else ""}"><div class="kicker">Waits on you</div>{body}</section>'
+            '<!--waits-->')
 
 
 def _side_html(snap):
@@ -125,35 +137,48 @@ def _side_html(snap):
     for q in snap.get('side_quests') or []:
         link = f'<a href="{e(q["url"])}" target="_blank" rel="noopener">'
         if q['kind'] == 'pr':
-            head = f'{link}Fix PR #{q["number"]}: {e(q["why"])}.</a>'
+            head = f'<b>{link}Fix PR #{q["number"]}</a></b>: {e(q["why"])}, so it can\'t merge.'
         else:
             head = f'{link}#{q["number"]} {e(q["title"])}</a>'
-        rows.append(f'<li{" data-done" if q["done"] else ""}>{head}'
-                    + (f' <span class="say">Say: <code>{e(q["say"])}</code></span>' if q['say'] and not q['done'] else '')
-                    + '</li>')
-    body = f'<ul class="asks">{"".join(rows)}</ul>' if rows else ''
+        say_it = ('An agent does it. ' if q['kind'] == 'pr' else '') + f'Say: <code>{e(q["say"])}</code>'
+        rows.append(f'<li class="q"{" data-done" if q["done"] else ""}>'
+                    f'{bqp.icon(bs.DONE if q["done"] else bs.FREE)}<div>{head}'
+                    + (f' <span class="say">{say_it}</span>' if q['say'] and not q['done'] else '') + '</div></li>')
     if not any(q['kind'] == 'issue' for q in snap.get('side_quests') or []):
-        body += f'<p class="quiet">{e(SORT_493)}</p>'
-    return f'<section id="side" class="sec box"><h2>Side quests</h2>{body}</section><!--side-->'
+        rows.append(f'<li class="muted later">{e(ASK if _sort_done(snap) else SORT_493)}</li>')
+    return (f'<section id="side" class="box"><div class="kicker">Side quests</div><ul class="compact">{"".join(rows)}</ul>'
+            '</section><!--side-->')
 
 
 def _chores_html(snap):
-    rows = ''.join(f'<li><a href="{e(c["url"])}" target="_blank" rel="noopener">{e(c["title"])}</a> '
-                   f'<span class="say">Say: <code>{e(c["say"])}</code></span></li>' for c in snap.get('chores') or [])
-    body = f'<ul class="asks">{rows}</ul>' if rows else '<p class="quiet">No chore right now.</p>'
-    return f'<section id="chores" class="sec box"><h2>When you have a minute</h2>{body}</section><!--chores-->'
+    rows = ''.join(f'<li><a href="{e(c["url"])}" target="_blank" rel="noopener">{e(c["title"])}</a>'
+                   + (f'<span class="say">Say in any session: <code>{e(c["say"])}</code></span>' if c['say'] else '')
+                   + '</li>' for c in snap.get('chores') or [])
+    body = f'<ul class="compact">{rows}</ul>' if rows else '<div class="muted">No chore right now.</div>'
+    return (f'<section id="chores" class="box"><div class="kicker">When you have a minute</div>{body}</section>'
+            '<!--chores-->')
 
 
 def section(snap):
-    """The row: Waits on you, Side quests, When you have a minute."""
-    return f'<div class="row">{_waits_html(snap)}{_side_html(snap)}{_chores_html(snap)}</div>'
+    """The row under the main quest (the prototype's page.js `side`): three framed cards, small headings; magenta only
+    when something waits on the owner (#512, item 6)."""
+    return f'<div class="side">{_waits_html(snap)}{_side_html(snap)}{_chores_html(snap)}</div>'
 
 
+# page.html's side cards and the strip, as they are
 CSS = '''
-.strip{background:var(--magenta-bg);border-bottom:3px solid var(--magenta);padding:10px max(3vw,16px);font-weight:600}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 28px}
-.row .sec{margin-top:36px}
-.asks{list-style:none;padding:0;margin:0}.asks li{padding:8px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
-.asks li[data-done]{color:var(--gold)}.say{display:block}
-#waits h2{color:var(--magenta)}
+.strip{background:var(--you-bg);border-bottom:3px solid var(--you);padding:10px max(3vw,16px);font-weight:700}
+.strip .more{font-weight:400;color:var(--muted)}
+.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;align-items:start}
+.side>section{margin:0}
+.box{border:1.5px solid var(--rule);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}
+.box.you{border-color:var(--you);border-width:2.5px;background:var(--you-bg)}
+.box.you .kicker{color:var(--you)}
+.compact{list-style:none;padding:0;margin:8px 0 0}
+.compact li{padding:8px 0;border-top:1px solid var(--rule)}
+.compact li.q{display:grid;grid-template-columns:28px 1fr;gap:10px}
+.compact li.later{font-size:16px}
+.compact li[data-done]{color:var(--gold)}
+.say{display:block;font-size:15px;color:var(--muted);margin-top:2px}
+.say code{background:var(--panel);border-radius:5px;padding:0 5px;color:var(--ink);font-size:14px;white-space:normal;overflow-wrap:anywhere}
 '''

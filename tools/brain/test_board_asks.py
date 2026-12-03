@@ -39,14 +39,31 @@ class SideQuestsAndChores(unittest.TestCase):
     def test_until_the_sort_marks_side_quests_the_box_says_so(self):
         only_prs = [q for q in s.SIDE_QUESTS if q['kind'] == 'pr']
         box = text_of(ba.section(s.snapshot(side_quests=only_prs)))
-        self.assertIn('Fix PR #831: it conflicts with main and its checks failed. Say: fix PR #831 ' + self.SORT, box)
+        self.assertIn("Fix PR #831 : it conflicts with main and its checks failed, so it can't merge. An agent does it. Say: fix PR #831 " + self.SORT, box)
         self.assertIn('Side quests ' + self.SORT + ' When you have a minute', text_of(ba.section(s.snapshot(side_quests=[]))))
         self.assertNotIn('#493', text_of(ba.section(s.snapshot())))  # a side-quest issue: the sort has marked them
 
+    def test_owner_2_once_the_sort_is_done_the_line_only_says_ask(self):
+        only_prs = [q for q in s.SIDE_QUESTS if q['kind'] == 'pr']
+        quest = dict(s.QUEST, paths=[{'n': 1, 'items': [s.step(493, 'Which open work the release needs', 'done')]}])
+        box = text_of(ba.section(s.snapshot(side_quests=only_prs, quest=quest)))
+        self.assertIn("Ask 'any good side quests?'", box)
+        self.assertNotIn('More once the sort', box)
+
     def test_a_done_side_quest_stays_gold_with_nothing_to_say(self):
         html = ba.section(s.snapshot())
-        self.assertIn('<li data-done><a href="https://github.com/o/r/issues/851"', html)
-        self.assertIn('#851 Spell the wick sizes one way</a></li>', html)
+        done = re.search(r'<li class="q" data-done>(.*?)</li>', html).group(1)
+        self.assertIn('url(#coin)', done)  # the gold coin
+        self.assertEqual(text_of(done), '#851 Spell the wick sizes one way')
+        self.assertIn('.compact li[data-done]{color:var(--gold)}', ba.CSS)
+
+    def test_three_framed_cards_with_small_headings_magenta_only_when_something_waits(self):
+        quiet = ba.section(s.snapshot(now=None, quest=s.NO_MILESTONE, agents=[]))
+        self.assertNotIn('<h2', quiet)
+        self.assertEqual(re.findall(r'<section id="(\w+)" class="box"><div class="kicker">([^<]+)</div>', quiet),
+                         [('waits', 'Waits on you'), ('side', 'Side quests'), ('chores', 'When you have a minute')])
+        self.assertIn('<section id="waits" class="box you">', ba.section(s.snapshot()))  # an agent asks
+        self.assertIn('.box.you{border-color:var(--you)', ' '.join(ba.CSS.split()))
 
     def test_each_box_shows_only_its_facts(self):
         row = ba.section(s.snapshot(now=None, quest=s.NO_MILESTONE, agents=[]))
@@ -56,8 +73,8 @@ class SideQuestsAndChores(unittest.TestCase):
         self.assertNotIn('lamp shop', side)
         self.assertNotIn('#832', side)  # a draft with pending checks is not stuck
         chores = text_of(re.search(r'<section id="chores".*?</section>', row).group(0))
-        self.assertEqual(chores, 'When you have a minute Delete the merged branches Say: delete the 37 merged branches '
-                                 'Answer the lamp shop check-in Say: the lamp shop check-in is fine')
+        self.assertEqual(chores, 'When you have a minute Delete the merged branches Say in any session: delete the 37 merged branches '
+                                 'Answer the lamp shop check-in Say in any session: the lamp shop check-in is fine')
         self.assertIn('No chore right now.', text_of(ba.section(s.snapshot(chores=[]))))
 
 

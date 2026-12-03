@@ -50,11 +50,45 @@ def _acyclic(links):
     return kept, held_by
 
 
+def _keys(items):
+    """Every step key of a path's items, barriers opened, in order."""
+    for it in items:
+        if it['kind'] == 'barrier':
+            yield from _keys(it['items'])
+        else:
+            yield it['key']
+
+
+def _no_empty(items):
+    """The items less any barrier left holding nothing (a step moved out of it, owner-2)."""
+    out = []
+    for it in items:
+        if it['kind'] == 'barrier':
+            it = dict(it, items=_no_empty(it['items']))
+            if not it['items']:
+                continue
+        out.append(it)
+    return out
+
+
+def _where(items, key):
+    """The list holding a step's item, and its index there."""
+    for i, it in enumerate(items):
+        if it['kind'] == 'step' and it['key'] == key:
+            return items, i
+        if it['kind'] == 'barrier':
+            got = _where(it['items'], key)
+            if got:
+                return got
+    return None
+
+
 def paths(steps, links, done=(), first=None):
     """The paths from blocking links alone: `steps` the keys (ticket numbers, or a piece's name), `links` (holder,
-    held) pairs, `done` the keys that are done, `first` the objective's key (its path comes first). Each connected
-    set of steps is a path, a list of items: {'kind': 'step', 'key'} or {'kind': 'barrier', 'holder', 'lifted',
-    'items'}. Inside a path: done steps, then steps nothing in it holds, then a barrier for each step that holds
+    held) pairs, `done` the keys that are done, `first` the objective's key (its path comes first). Steps linked
+    together are a path, except that a step waiting on two or more paths of two steps or more joins none of them to
+    the others: it sits on one path, behind its barrier (below). A path is a list of items: {'kind': 'step', 'key'}
+    or {'kind': 'barrier', 'holder', 'lifted', 'items'}. Inside a path: done steps, then steps nothing in it holds, then a barrier for each step that holds
     another, with the steps behind it, nested. A step held by several sits behind an open holder's barrier (the
     deepest, then the highest), so a step never shows behind a lifted barrier while something open holds it."""
     done = set(done)
@@ -77,11 +111,47 @@ def paths(steps, links, done=(), first=None):
         items = [{'kind': 'step', 'key': k} for k in members]
         for k in members:
             behind = [m for m, p in parent.items() if p == k]
-            if behind:
-                items.append({'kind': 'barrier', 'holder': k, 'lifted': k in done, 'items': container(behind)})
+            if not behind:
+                continue
+            inner = container(behind)
+            if k in done:
+                items.append({'kind': 'barrier', 'holder': k, 'lifted': True, 'items': inner})
+                continue
+            # a closed barrier sits above the first step it still holds: the done ones it held stay above it, with
+            # what they hold; one that holds nothing open is not drawn (owner-2)
+            above = [it for it in inner if it['kind'] == 'step' and it['key'] in done]
+            ks = {it['key'] for it in above}
+            above += [it for it in inner if it['kind'] == 'barrier' and it['holder'] in ks]
+            rest = [it for it in inner if it not in above]
+            items += above
+            if any(key not in done for key in _keys(rest)):
+                items.append({'kind': 'barrier', 'holder': k, 'lifted': False, 'items': rest})
+            else:
+                items += rest
         return items
 
-    # connected sets, by the links either way
+    def after_its_holders(items):
+        """A step whose holders on its path are all done comes after every one of them (owner-2): moved, with its own
+        barrier, to just after the last of them drawn."""
+        for k in list(_keys(items)):
+            hs = [h for h in held_by.get(k, []) if h in set(_keys(items))]
+            if len(hs) < 2 or any(h not in done for h in hs):
+                continue
+            order = list(_keys(items))
+            last = max(hs, key=order.index)
+            if order.index(k) > order.index(last):
+                continue
+            home, at = _where(items, k)
+            moved = [home.pop(at)]
+            if at < len(home) and home[at]['kind'] == 'barrier' and home[at]['holder'] == k:
+                moved.append(home.pop(at))
+            there, i = _where(items, last)
+            there[i + 1:i + 1] = moved
+        return _no_empty(items)
+
+    # the paths, grown holders first: a step joins its holders' paths, unless it waits on two or more paths that are
+    # tracks already (two steps or more): then it sits on its barrier's holder's path alone and merges nothing (#501,
+    # story 19: no step "where the tracks meet")
     group = {k: k for k in keys}
 
     def root(k):
@@ -89,13 +159,21 @@ def paths(steps, links, done=(), first=None):
             group[k] = group[group[k]]
             k = group[k]
         return k
-    for h, held in links:
-        group[root(h)] = root(held)
+    size = {k: 1 for k in keys}
+    for k in sorted(keys, key=lambda k: (deep(k), _order(k))):
+        roots = {root(h) for h in held_by.get(k, [])}
+        if sum(size[r] > 1 for r in roots) > 1:
+            roots = {root(parent[k])}
+        for r in roots:
+            a, b = root(k), r
+            if a != b:
+                group[a] = b
+                size[b] += size[a]
     sets = {}
     for k in keys:
         sets.setdefault(root(k), set()).add(k)
     ordered = sorted(sets.values(), key=lambda ks: (first not in ks, min(_order(k) for k in ks)))
-    return [container([k for k in ks if k not in parent]) for ks in ordered]
+    return [after_its_holders(container([k for k in ks if k not in parent])) for ks in ordered]
 
 
 def clean(title):
@@ -104,21 +182,26 @@ def clean(title):
 
 
 def milestone_name(title):
-    """The milestone's name only: the map's title less "Map:" and any part in brackets at its end."""
-    return re.sub(r'\s*\([^()]*\)\s*$', '', re.sub(r'^\s*map:\s*', '', clean(title), flags=re.I)).strip()
+    """The milestone's name only: the map's title less "Map:", "the Road to" (the Road is the work, the Milestone
+    its destination: GLOSSARY) and any part in brackets at its end, its first letter a capital."""
+    name = re.sub(r'\s*\([^()]*\)\s*$', '', re.sub(r'^\s*map:\s*', '', clean(title), flags=re.I)).strip()
+    name = re.sub(r'^the road to\s+', '', name, flags=re.I)
+    return name[:1].upper() + name[1:]
 
 
 def pieces(body):
-    """The map body's "Not yet specified" pieces: [{'title', 'waits': [n]}], each waiting on the tickets its
-    "(waits on #n)" names."""
+    """The map body's "Not yet specified" pieces: [{'title', 'waits': [n], 'line'}], each waiting on the tickets its
+    "(waits on #n)" names, `line` its words after the name (the one line the page shows, #512)."""
     out = []
     for item in re.split(r'^[-*]\s+', section_of(body, 'Not yet specified'), flags=re.M)[1:]:
         text = ' '.join(item.split())
         bold = re.match(r'\*\*(.+?)\*\*', text)
         title = (bold.group(1) if bold else re.split(r'(?<=[.:])\s', text)[0]).strip().rstrip(':.').strip()
         waits = [int(n) for w in re.findall(r'\(waits on ([^)]*)\)', text, re.I) for n in re.findall(r'#(\d+)', w)]
+        rest = text[bold.end():] if bold else text[len(title):]
+        line = ' '.join(re.sub(r'\(waits on [^)]*\)', '', rest, flags=re.I).lstrip(' :.').split())
         if title:
-            out.append({'title': title, 'waits': waits})
+            out.append({'title': title, 'waits': waits, 'line': line[:1].upper() + line[1:]})
     return out
 
 
@@ -139,6 +222,12 @@ def _what_to_do(node):
     return f"Type in a new session: `/kf #{node['number']}`" + (' (a grilling)' if 'wayfinder:grilling' in labels else '')
 
 
+def after(numbers):
+    """"after #1, #2 and #3": finished prerequisites by number only (the tooltip stays short, review-all-1)."""
+    refs = [f'#{n}' for n in sorted(numbers)]
+    return 'after ' + (', '.join(refs[:-1]) + ' and ' + refs[-1] if len(refs) > 1 else refs[0])
+
+
 def _then(words):
     return 'Then: ' + (words[:1].lower() + words[1:] if words[:1].isupper() else words)
 
@@ -151,6 +240,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
         return {'milestone': None, 'paths': [], 'objective': None}
     m = sorted(maps, key=lambda x: x['number'])[0]
     name = milestone_name(m['title'])
+    on_map = f"On {'the ' + name[4:] if name.startswith('The ') else 'the ' + name}'s map (#{m['number']})"
     nodes, links = {}, set()
     for sub in m['subIssues']['nodes']:
         nodes[sub['number']] = sub
@@ -184,6 +274,8 @@ def read_quest(maps, extra=None, now=None, agents=()):
 
     lead = now.get('ticket') if now else None
     on_it = {a['ticket']: a['name'] for a in agents or () if a.get('ticket') and a.get('status') != 'finished'}
+    # a session idle on it and not building: Agent activity leaves it out, so the step says where to go (#512)
+    idle = {a['ticket'] for a in agents or () if a.get('ticket') and a.get('status') == 'idle' and not a.get('report')}
 
     def state(key):
         if isinstance(key, str):
@@ -197,26 +289,26 @@ def read_quest(maps, extra=None, now=None, agents=()):
     def make(key):
         st = state(key)
         bl = blockers(key)
-        waits = [{'number': b['number'], 'title': b['title']} for b in ([b for b in bl if b['open']] or bl)]
+        waits = [{'number': b['number'], 'title': b['title']} for b in bl if b['open']]  # not done only (owner-2)
         if isinstance(key, str):
             own = f"Type in a new session: `/kf #{m['number']}` to make it a ticket."
-            return {'kind': 'step', 'number': None, 'title': key, 'purpose': '', 'url': '', 'state': st,
+            line = next(p['line'] for p in parts if p['title'] == key)
+            return {'kind': 'step', 'number': None, 'title': key, 'purpose': line, 'url': '', 'state': st,
                     'what_to_do': _then(own) if any(b['open'] for b in bl) else own,
-                    'story': f'A piece of the map {name}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
+                    'story': f'{on_map}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
         node = nodes[key]
         own = _what_to_do(node)
         if st == bs.WORKING:
-            todo = (now.get('how') or own) if key == lead else f'An agent ({on_it[key]}) is on it.'
+            todo = ((now.get('how') or own) if key == lead else
+                    f'Say `go` in the `{on_it[key]}` session, or type `/kf #{key}` in a new one.' if key in idle else
+                    f'An agent ({on_it[key]}) is on it.')
         elif st == bs.HELD:
             todo = _then(own)
         else:
             todo = '' if st == bs.DONE else own
-        done_bl = [f"#{b['number']} {b['title']} is done" for b in bl if not b['open']]
-        if any(sub['number'] == key for sub in m['subIssues']['nodes']):
-            story = f'On the map {name}' + ('; ' + ', '.join(done_bl) if done_bl else '') + '.'
-        else:
-            holds = ', '.join(f'#{h} {title(h)}' if isinstance(h, int) else h for b, h in sorted(links, key=str) if b == key)
-            story = f'It holds {holds} on the map {name}.'
+        done_bl = [b['number'] for b in bl if not b['open']]
+        on = any(sub['number'] == key for sub in m['subIssues']['nodes'])
+        story = (on_map + (f', {after(done_bl)}' if done_bl else '') + '.') if on else ''
         return {'kind': 'step', 'number': key, 'title': title(key), 'purpose': purpose(node.get('body')),
                 'url': node.get('url') or '', 'state': st, 'what_to_do': todo, 'story': story, 'waits_on': waits,
                 'closed_at': node.get('closedAt')}
@@ -231,10 +323,15 @@ def read_quest(maps, extra=None, now=None, agents=()):
             else:
                 yield it['key']
     order = [k for path in paths(keys, links, done) for k in walk(path)]
+    def owners(ks):
+        return [k for k in ks if not {x['name'] for x in nodes[k]['labels']['nodes']} & AGENT_LABELS]
     free = [k for k in order if steps[k]['state'] == bs.FREE]
-    owner = [k for k in free if not {x['name'] for x in nodes[k]['labels']['nodes']} & AGENT_LABELS]
-    pick = (owner or free or [None])[0]
-    if pick is not None and now is None and pick in owner:
+    working = [k for k in order if steps[k]['state'] == bs.WORKING]
+    owner = owners(free)
+    # the first free step that needs the owner, else the first an agent can do, else the first being worked on (the
+    # box is never empty while work exists, #501 story 7)
+    pick = (owner or free or owners(working) or working or [None])[0]
+    if pick is not None and not (now and now.get('ticket')) and pick in owner:
         steps[pick]['state'] = bs.NEEDS_YOU
 
     def build(items):

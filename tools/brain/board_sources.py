@@ -223,6 +223,8 @@ def said(snap, names, html):
     at = html.find('</h2>')
     if at >= 0:
         at += len('</h2>')
+    elif (k := html.find('class="kicker"')) >= 0:  # the prototype's small card headings (#512's port)
+        at = html.find('</div>', k) + len('</div>')
     else:
         at = html.find('>') + 1
     return html[:at] + lines + html[at:]
