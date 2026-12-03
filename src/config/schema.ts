@@ -15,6 +15,8 @@ import type { EntryStyle } from './entryStyle.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const CONFIG_FILE = path.join(__dirname, '..', '..', 'config', 'config.json');
+/** The Installer's helper's file, beside config.json: the laptop's facts it leaves for KaijuFlow (src/setup/helperFile.ts). */
+export const HELPER_FILE = path.join(path.dirname(CONFIG_FILE), 'helper.json');
 
 export interface ConfigData {
   /**
