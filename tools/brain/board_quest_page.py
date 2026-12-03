@@ -68,6 +68,6 @@ font-size:15px;padding:4px 16px;border-radius:4px}
 .step[data-state=stuck] .icon{color:var(--red)}.step[data-state=held] .icon,.step[data-state=not-a-ticket] .icon{color:var(--muted)}
 .barrier{margin:10px 0;padding:8px 0 0 10px;border-left:3px solid var(--muted)}
 .barrier[data-lifted]{border-left-color:var(--gold)}.barrier .bar{font-weight:700;margin:0 0 4px}
-.barrier[data-lifted] .bar{color:var(--gold)}
+.barrier[data-lifted]>.bar{color:var(--gold)}
 .chest{margin-top:18px;font-weight:700;color:var(--gold)}
 '''
