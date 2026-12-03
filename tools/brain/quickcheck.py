@@ -829,7 +829,8 @@ def check_name(check):
 def ticket_texts(check, outcomes):
     """One ready-to-file ticket per fail and per check miss: [(title, body)]."""
     name = check_name(check)
-    where = f"{name} `{check['folder']}` (commit {str(check.get('commit') or '?')[:7]}, {check['started']})"
+    version = f"Version {check['version']['version']}, " if check.get('version') else ''  # #558
+    where = f"{name} `{check['folder']}` ({version}commit {str(check.get('commit') or '?')[:7]}, {check['started']})"
     out = []
     for o in outcomes:
         tid, kind = o['id'], o['kind']

@@ -825,6 +825,10 @@ ADD_INDEXER = allowance.add_command  # the indexer command that writes an indexe
 TESTBED = 'python3 -I tools/brain/testbed.py'
 
 
+class VersionRefused(Exception):
+    """A check on a Version (#558) that cannot go on: its one sentence says why and what to do."""
+
+
 class PreflightFailed(Exception):
     def __init__(self, problems):
         super().__init__(' '.join(problems))
@@ -1897,6 +1901,10 @@ def play_check(cfg, io, kind, steps):
             say(f'{STEP}{RESET}')
             io.reset(ALL_TESTBED, say)
             check['altmount'] = io.altmount_image()  # after the reset, which starts the copy (#287: what changed)
+            if check['version']:  # the AltMount the reset started is the Version's too (#558), or nothing is played
+                problem = altmount_version_problem(check['version']['version'], check['version'], io)
+                if problem:
+                    raise VersionRefused(problem)
             altmount = io.altmount_pool()  # read while each play runs (#379): one login for the check
             io.open_check_store(run_dir)
             handle = io.start_standin(os.path.join(run_dir, 'logs', 'standin.log'), mode='record')
@@ -1986,7 +1994,8 @@ def play_check(cfg, io, kind, steps):
                                          'where': 'indexer stand-in LIMIT_REACHED.json, after the last title'}
             finally:
                 io.stop_all()
-    except (draw.Refused, pool.TmdbError) as e:  # the draw could not be made: its one sentence, no traceback
+    except (draw.Refused, pool.TmdbError, VersionRefused) as e:  # the draw could not be made, or the Version's AltMount
+        # did not start: its one sentence, no traceback
         check['status'], check['error'] = 'failed', str(e)
     except Exception as e:  # noqa: BLE001
         check['status'], check['error'] = 'failed', br.scrub_text(f'{type(e).__name__}: {e}')

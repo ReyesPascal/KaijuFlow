@@ -276,6 +276,23 @@ class VersionCheckTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn(f'GitHub has no Release of Version {NUMBER}', out)
         self.assertFalse(os.path.exists(self.folder))
+    def test_a_fails_ticket_names_the_version_it_failed_on(self):
+        world = VersionCheckWorld(self.cfg, plays={'tt0000002': 'Wrong.Film.1999.1080p'})
+        code, out = run_check(self.cfg, world)
+        self.assertEqual(code, brainrun.EXIT_FAILS, out)
+        report = read(os.path.join(self.folder, 'report.md'))
+        self.assertIn(f'Quick check `2026-11-25T100000Z-quick-check` (Version {NUMBER}, commit ccccccc, ', report)
+
+    def test_an_altmount_that_the_reset_starts_with_another_fingerprint_ends_the_check_with_no_verdict(self):
+        world = VersionCheckWorld(self.cfg, after_reset_altmount=(OTHER_AM,))
+        code, out = run_check(self.cfg, world)
+        self.assertEqual(code, 1, out)
+        self.assertNotIn('Traceback', out)
+        self.assertIn(f"has the fingerprint {OTHER_AM}, not Version {NUMBER}'s {AM}", out)  # said to whoever runs it
+        self.assertEqual([c for c in world.calls if c[0] == 'visit'], [])  # nothing played on another AltMount
+        meta = json.loads(read(os.path.join(self.folder, 'meta.json')))
+        self.assertEqual((meta['status'], meta['verdict']), ('failed', None))
+        self.assertIn(f"has the fingerprint {OTHER_AM}, not Version {NUMBER}'s {AM}", meta['error'])
 
 if __name__ == '__main__':
     unittest.main()
