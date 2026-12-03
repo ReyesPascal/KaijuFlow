@@ -20,10 +20,12 @@ and text in quotes that only mentions a refused form (`git commit -m "x; git pus
 judged line by line as commands only when it may run (a shell on its line: `bash`, `sh`, `ssh`, `eval`, `xargs`, ...;
 or a command not known to only store it); the body `cat`, `tee`, `git`, `gh` or a `>` redirect stores, prints or sends
 as text is skipped, and a script read by `python3 -`/`node -` is not judged as commands but still may not name the test
-folder (as `python3 -c` may not; retro of #394).
+folder (as `python3 -c` may not; retro of #394). Each piece is judged from the command it runs: env assignments and the
+plain wrappers `env`, `command`, `time`, `nohup`, `sudo` before it are skipped (`GIT_TRACE=1 git push --tags`), and the
+command string of `bash -c` (`sh -c`, ...) is judged as a command line of its own.
 Known limits (a guardrail against slips, not a sandbox): paths built at run time (`$(...)` output, globs over the
 folder's name, symlinks inside the repo), `pushd`/subshell `cd`s, another program's own working folder (`git -C`,
-`docker exec -w /config`).
+`docker exec -w /config`), and a command run by another wrapper (`xargs git push`, `ssh host '...'`, `eval '...'`).
 Also refused: a force push (`git push --force`, `-f`, `--force-with-lease`, a `+branch` refspec; retro of #323), and CI read by
 commit (`gh api .../actions/runs?head_sha=...`, `gh run list --commit`) with `prwatch.py` named, which reads the PR's
 check runs (retro of #394); `gh run view <id> --log` and a plain `gh run list` stay allowed. The `gh` calls it refused
@@ -34,8 +36,9 @@ of every tag (`--tags`, `--follow-tags`, `--mirror`, `push.followTags`), any pus
 `gh release create` without `--draft` (a pre-release is a Test Version, published too), `gh release edit --draft=false`
 or `--prerelease=false`, and `gh workflow run` of the publishing workflow (PUBLISHING_WORKFLOW until it is written). A
 bare name in a push counts as a Version tag only as `v<digit>...` (`voice-test-next` is a branch). Its known limits: a
-release or tag made through `gh api`, `gh run rerun` of a publishing run, a workflow named by its number, and a push of a
-tag made in an earlier call (with push.followTags off, a plain push does not send it).
+GitHub release or tag made through `gh api`, `gh run rerun` of a publishing run, a workflow named by its number, a push
+of a tag made in an earlier call (with push.followTags off, a plain push does not send it), and a branch named
+`v<digit>...`, refused as a Version tag (`git push -u origin v3`; push it as `HEAD:refs/heads/v3`).
 
     python3 -I -m unittest discover -s tools/brain -p 'test_guard.py'
 """
@@ -177,9 +180,42 @@ def _words(segment):
         return segment.split()
 
 
+ASSIGNMENT = re.compile(r'[A-Za-z_]\w*=')
+# The plain wrappers that run the command after them, each with its options that take a value.
+WRAPPERS = {'env': {'-u', '--unset', '-C', '--chdir', '-S', '--split-string'}, 'command': set(), 'nohup': set(),
+            'time': {'-f', '--format', '-o', '--output'}, 'sudo': {'-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U', '-T'}}
+SHELL_C = {'bash', 'sh', 'zsh', 'dash', 'ksh'}  # `<shell> -c '<cmd>'` runs <cmd>
+
+
+def _command(words):
+    """`words` from the command they run: without the env assignments and plain wrappers before it (`GIT_TRACE=1 git
+    push`, `env X=1 git push`, `command`, `time`, `nohup`, `sudo -u brain`)."""
+    i = 0
+    while i < len(words):
+        if ASSIGNMENT.match(words[i]):
+            i += 1
+        elif words[i] in WRAPPERS:
+            options, i = WRAPPERS[words[i]], i + 1
+            while i < len(words) and words[i].startswith('-'):
+                i += 2 if words[i] in options else 1
+        else:
+            break
+    return words[i:]
+
+
+def _shell_command(words):
+    """The command string `bash -c '<cmd>'` runs (`sh`, `zsh`, ... too, and `-c` among other flags: `bash -lc`), or None."""
+    if not words or os.path.basename(words[0]) not in SHELL_C:
+        return None
+    for i, word in enumerate(words[1:-1], 1):
+        if re.fullmatch(r'-[a-zA-Z]*c[a-zA-Z]*', word):
+            return words[i + 1]
+    return None
+
+
 def _reaches_test_folder(words, cwd):
     """A word that, as a path from `cwd`, lies in the test folder, or is a folder holding it and is searched."""
-    command = words[1] if words[:1] == ['sudo'] and len(words) > 1 else (words[0] if words else '')
+    command = words[0] if words else ''
     for word in words:
         word = REDIRECT.sub('', word)
         if word.startswith('-'):
@@ -362,11 +398,7 @@ def _heredoc_kind(line, segment):
     program on stdin: not judged as commands, but a test-folder path it names is refused, as with `python3 -c`)."""
     if any(os.path.basename(w) in SHELLS for s in _segments(line) for w in _words(s)):
         return 'judge'
-    words = _words(segment)
-    if words[:1] == ['sudo']:
-        words = words[1:]
-        while words[:1] and words[0].startswith('-'):
-            words = words[1:]
+    words = _command(_words(segment))
     command = os.path.basename(words[0]) if words else ''
     if command in SCRIPTS and '-' in words:
         return 'script'
@@ -405,7 +437,11 @@ def check_command(command, cwd):
         return REFUSE_SECRET
     tagged = False  # a Version tag made earlier on the line: a push after it publishes it
     for segment in _segments('\n'.join(judged)):
-        words = _words(segment)
+        words = _command(_words(segment))
+        inner = _shell_command(words)
+        refused = check_command(inner, cwd) if inner is not None else None
+        if refused:
+            return refused
         if _force_push(words):
             return REFUSE_FORCE_PUSH
         git = _git(words)

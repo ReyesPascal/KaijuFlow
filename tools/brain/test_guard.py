@@ -305,7 +305,8 @@ class CiStateTest(GuardCase):
                     "gh api 'repos/ReyesPascal/KaijuFlow/actions/runs?branch=x&head_sha=72693e2' --jq '.total_count'",
                     'gh api repos/{owner}/{repo}/actions/runs -f head_sha=72693e2 -X GET', 'gh api -X GET repos/o/r/actions/runs -F head_sha=abc',
                     'gh run list --commit 72693e2', 'gh run list -c 72693e2 --json status,conclusion', 'gh run list --commit=72693e2',
-                    'n=$(gh run list -c abc --json databaseId -q length)'):
+                    'n=$(gh run list -c abc --json databaseId -q length)', 'GH_REPO=o/r gh run list --commit 72693e2',
+                    'env GH_PAGER= gh run list -c abc'):
             code, err = self.hook(cmd)
             self.assertEqual(code, 2, cmd)
             self.assertIn('python3 -I tools/brain/prwatch.py <n> [--sha <commit>]', err, cmd)
@@ -323,6 +324,7 @@ class ForcePushTest(GuardCase):
     def test_refuses_every_force_push(self):
         for cmd in ('git push --force', 'git push -f origin ui323-fixup', 'git push --force-with-lease origin b',
                     'git push origin +ui323-fixup', 'cd x && git push -fu origin b', 'git -C ../wt push --force origin b',
+                    'GIT_TRACE=1 git push -f origin b', 'env git push --force', 'sudo git push -f', 'bash -c "git push --force"',
                     'git push --force-if-includes --force-with-lease=b origin b'):
             self.assertIn('git merge', self.bash(cmd) or '', cmd)
 
@@ -403,7 +405,17 @@ class PublishVersionTest(GuardCase):
         self.assert_allowed(('git push', 'git push -u origin fix-525', 'git push origin voice-test-next',
                              'git push origin HEAD:refs/heads/v2-board', 'git push --no-tags origin b', 'git push --no-follow-tags',
                              'git commit -m "never git push --tags or git push origin v0.1.0"', 'git fetch --tags',
-                             'git log v0.1.0..HEAD', 'git push --dry-run origin fix-525'))
+                             'git log v0.1.0..HEAD', 'git push --dry-run origin fix-525', 'GIT_TRACE=1 git push origin fix-525',
+                             'env X=1 git push', 'sudo -u brain git push -u origin fix-525', 'command -v git', 'time npm run check',
+                             'bash -c "echo git push --tags"', "sh -c 'git push origin fix-525'"))
+
+    def test_a_prefix_does_not_let_a_form_through(self):
+        """Env assignments and the plain wrappers (`env`, `command`, `time`, `nohup`, `sudo`) run the command after them."""
+        self.assert_refused(('GIT_TRACE=1 git push --tags', 'env X=1 git push origin v0.1.0', 'env -i PATH=/usr/bin git push --tags',
+                             'sudo git push --tags', 'sudo -u brain git push origin v0.1.0', 'command git push --tags',
+                             'time git push --tags', 'nohup gh release create v0.1.0', 'GH_REPO=o/r gh release create v0.1.0',
+                             'A=1 B=2 nohup time gh workflow run publish.yml', 'env GIT_TRACE=1 git tag v0.1.0 && git push',
+                             'bash -c "git push --tags"', "sh -c 'gh release create v0.1.0'", 'sudo bash -c "git push origin v0.1.0"'))
 
     def test_text_that_only_quotes_a_refused_form_passes(self):
         """ADR 0018's PRs, tickets and handoffs quote these forms: quoted text is not cut into commands."""
