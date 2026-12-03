@@ -459,5 +459,44 @@ class PublishTest(PublishCase):
         self.assertEqual(github.calls, [])
 
 
+class WorkflowFileTest(unittest.TestCase):
+    """`.github/workflows/publish-version.yml`: run only by a Version tag or a Release published, only checkout, build,
+    push and this script, and only the permissions it needs (read as text: the brain tools use no YAML library)."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, '..', '..', '.github', 'workflows', 'publish-version.yml')) as f:
+            self.text = f.read()
+
+    def block(self, key):
+        """The lines of the top-level block `key:` (its indented lines, comments dropped)."""
+        m = re.search(rf'(?m)^{key}:\n((?:[ \t]+.*\n|\n)*)', self.text)
+        self.assertIsNotNone(m, key)
+        return [re.sub(r'\s+#.*', '', line).rstrip() for line in m.group(1).splitlines() if line.strip()]
+
+    def test_it_runs_on_a_version_tag_and_a_release_published_only(self):
+        self.assertEqual(self.block('on'), ['  push:', "    tags: ['v*']", '  release:', '    types: [published]'])
+        self.assertIn('\nname: Publish a Version\n', self.text)
+
+    def test_its_permissions_are_contents_and_packages_write_only(self):
+        self.assertEqual(self.block('permissions'), ['  contents: write', '  packages: write'])
+        self.assertEqual(self.text.count('permissions:'), 1)
+
+    def test_it_holds_only_checkout_build_push_and_the_script(self):
+        uses = re.findall(r'(?m)^\s+(?:- )?uses: (\S+)', self.text)
+        self.assertEqual(sorted({u.split('@')[0] for u in uses}),
+                         ['actions/checkout', 'docker/build-push-action', 'docker/login-action', 'docker/setup-buildx-action'])
+        runs = re.findall(r'(?m)^\s+(?:- )?run: ?(.*)', self.text)
+        self.assertEqual(runs, ['python3 tools/brain/publishversion.py tag', 'python3 tools/brain/publishversion.py draft',
+                                'python3 tools/brain/publishversion.py publish'])
+
+    def test_it_builds_once_for_amd64_with_the_tags_number_and_pushes_the_candidate(self):
+        self.assertEqual(self.text.count('docker/build-push-action'), 1)
+        for line in ('platforms: linux/amd64', 'build-args: VERSION=${{ steps.version.outputs.number }}',
+                     'tags: ${{ steps.version.outputs.candidate }}', 'org.opencontainers.image.revision=${{ github.sha }}',
+                     'org.opencontainers.image.version=${{ steps.version.outputs.number }}', 'push: true'):
+            self.assertIn(line, self.text)
+        self.assertNotIn(':latest', self.text)  # no latest tag: installs name fingerprints
+
+
 if __name__ == '__main__':
     unittest.main()
