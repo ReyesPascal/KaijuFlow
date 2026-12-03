@@ -2367,6 +2367,59 @@ export const scrambledSetScenarios = [
     },
   },
   {
+    // The failed read named (#404): a news server's other answers, here '502 service unavailable', fail the read as
+    // '403 internal fault' does (Lead B), and each unscramble step line names the part, the provider and the answer.
+    id: 'a-first-article-answered-502-is-a-read-error-named-on-the-step-line',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-502');
+      const next = healthyBelow(w, 'pans-502-next', 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      const failing = top.firstIdOf('.19');
+      w.news.body(failing, '502 service unavailable');
+      const savedDev = w.configData.devDiagnostics;
+      w.configData.devDiagnostics = true; // `why` is a diagnostic field (#280): written with the dev switch on, as on Brain
+      try {
+        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, next.media, 'the next Healthy Source plays');
+        const unscrambles = stepsOf(lines).filter(s => s.step === 'unscramble' && s.title === top.item.title);
+        assert.deepEqual(unscrambles.map(s => s.result), ['read-error', 'read-error'], 'a read-error, retried once');
+        for (const s of unscrambles) assert.match(String(s.why), /\.19: Fake News: 502 service unavailable$/, 'the step line names the failed read');
+      } finally {
+        w.news.body(failing, undefined);
+        w.configData.devDiagnostics = savedDev;
+      }
+    },
+  },
+  {
+    // The failed read named (#404): part .19's first article is asked and no answer ever comes. Unscramble's time limit
+    // (15 s) ends it, and its step line, with the dev switch on, names the read still under way: the part, the provider,
+    // and how long it had waited for the answer. Before, the line said only `timeout`, and diagnosis could not tell a
+    // provider that stopped answering from a KaijuFlow-side stall.
+    id: 'a-first-article-read-that-times-out-is-named-on-the-step-line',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-hang');
+      const next = healthyBelow(w, 'pans-hang-next', 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      const hanging = top.firstIdOf('.19');
+      w.news.body(hanging, 'no answer');
+      const savedDev = w.configData.devDiagnostics;
+      w.configData.devDiagnostics = true; // `why` is a diagnostic field (#280): written with the dev switch on, as on Brain
+      try {
+        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+        assert.equal(r.status, 200, 'The Play entry plays');
+        const unscrambles = stepsOf(lines).filter(s => s.step === 'unscramble' && s.title === top.item.title);
+        assert.deepEqual(unscrambles.map(s => s.result), ['timeout'], 'Unscramble runs out of time');
+        const waited = /\.19: Fake News: no answer in (\d+) ms$/.exec(String(unscrambles[0].why));
+        assert.ok(waited, `the step line names the read under way (${unscrambles[0].why})`);
+        assert.ok(Number(waited[1]) > 10000, `it waited most of the time limit for that answer (${waited[1]} ms)`);
+      } finally {
+        w.news.body(hanging, undefined);
+        w.configData.devDiagnostics = savedDev;
+      }
+    },
+  },
+  {
     // Lead D, the drill-down's own case: part .19's first article answers a STAT (223) but not a BODY (430), as on
     // Newshosting, where AltMount said "first article is missing" and the live STAT of every article found all. The
     // check reads no part's first article (#411: reading them all cost every Scrambled RAR set's check up to its 15 s),

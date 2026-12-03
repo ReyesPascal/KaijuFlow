@@ -219,6 +219,7 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
             const instead = rule?.answer;
             if (rule && --rule.left <= 0) bodies.delete(prefix);
             if (instead === 'no data') { sock.write(`222 0 <${id}>\r\n.\r\n`); return; }
+            if (instead === 'no answer') { ask.answered = null; return; }
             if (instead !== undefined) { sock.write(`${instead}\r\n`); return; }
             const data = articles.get(id);
             if (!data) { sock.write('430 no such article\r\n'); return; }
@@ -258,8 +259,8 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
     drop(prefix, times = Infinity) { if (times > 0) dropped.set(prefix, times); else dropped.delete(prefix); },
     /**
      * Answer the next `times` BODY asks for ids starting with `prefix` (every one, by default) with `answer` instead
-     * (#403): a reply line such as '430 no such article' or '403 internal fault', or 'no data' (222 and an empty body);
-     * undefined serves them again. STAT still answers by whether the article is there, as a news server whose index and
+     * (#403): a reply line such as '430 no such article' or '403 internal fault', 'no data' (222 and an empty body), or
+     * 'no answer' (none ever comes: a read that times out, #404); undefined serves them again. STAT still answers by whether the article is there, as a news server whose index and
      * spool disagree does. A count is a 430 that lasts a moment (#463): the asks after it are served.
      */
     body(prefix, answer, times = Infinity) { if (answer === undefined || !(times > 0)) bodies.delete(prefix); else bodies.set(prefix, { answer, left: times }); },
