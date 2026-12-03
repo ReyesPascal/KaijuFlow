@@ -35,7 +35,7 @@ What tells the owner a newer Version is out and, when the owner clicks, moves Ka
 _Avoid_: upgrade script, auto-update (when it asks first)
 
 **Helper**:
-The small service the Installer sets up on the laptop, outside Docker, run as root from a program only an administrator can change: it tells KaijuFlow the laptop's address and keeps the laptop awake while a video plays, reading only the few fixed files KaijuFlow leaves for it, as data; the Updater adds its updating to the same helper (from #565; ADR 0016, ADR 0017).
+The small service the Installer sets up on the laptop, outside Docker, run as root from a program only an administrator can change: it tells KaijuFlow the laptop's address and keeps the laptop awake while a video plays, reading only the few fixed files KaijuFlow leaves for it, as data (ADR 0016, ADR 0017); the Updater adds its updating to the same helper (from #574).
 _Avoid_: daemon, sidecar (it is not a container), updater (the Updater is the whole feature)
 
 **Beta**:
