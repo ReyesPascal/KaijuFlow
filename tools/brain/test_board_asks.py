@@ -43,6 +43,13 @@ class SideQuestsAndChores(unittest.TestCase):
         self.assertIn('Side quests ' + self.SORT + ' When you have a minute', text_of(ba.section(s.snapshot(side_quests=[]))))
         self.assertNotIn('#493', text_of(ba.section(s.snapshot())))  # a side-quest issue: the sort has marked them
 
+    def test_owner_2_once_the_sort_is_done_the_line_only_says_ask(self):
+        only_prs = [q for q in s.SIDE_QUESTS if q['kind'] == 'pr']
+        quest = dict(s.QUEST, paths=[{'n': 1, 'items': [s.step(493, 'Which open work the release needs', 'done')]}])
+        box = text_of(ba.section(s.snapshot(side_quests=only_prs, quest=quest)))
+        self.assertIn("Ask 'any good side quests?'", box)
+        self.assertNotIn('More once the sort', box)
+
     def test_a_done_side_quest_stays_gold_with_nothing_to_say(self):
         html = ba.section(s.snapshot())
         done = re.search(r'<li class="q" data-done>(.*?)</li>', html).group(1)

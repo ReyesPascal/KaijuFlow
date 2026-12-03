@@ -67,11 +67,11 @@ def _title(snap, number):
 
 
 def _next(snap, number):
-    """The first step behind a step's barrier (what comes after it), or None."""
+    """The first step behind a step's barrier not done yet (what comes after it), or None (owner-2)."""
     for path in (snap.get('quest') or {}).get('paths') or []:
         for b in bs.barriers(path['items']):
             if number is not None and b['holder']['number'] == number:
-                return next(bs.steps(b['items']), None)
+                return next((st for st in bs.steps(b['items']) if st['state'] != bs.DONE), None)  # never a done one
     return None
 
 
@@ -81,15 +81,15 @@ def _and(words):
 
 def _how(snap, number):
     """"How you got here" from what the paths show, for a step with no story of its own (review-all-2): the done
-    steps above it on its path and what waits on it, numbers ascending."""
+    steps on its path and what not done waits on it (owner-2), numbers ascending."""
     for path in (snap.get('quest') or {}).get('paths') or []:
         steps = list(bs.steps(path['items']))
         at = next((i for i, st in enumerate(steps) if st['number'] == number), None)
         if at is None:
             continue
-        done = sorted(st['number'] for st in steps[:at] if st['state'] == bs.DONE and st['number'])
+        done = sorted(st['number'] for st in steps if st['state'] == bs.DONE and st['number'])
         waiting = [st for p in snap['quest']['paths'] for st in bs.steps(p['items'])
-                   if any(w['number'] == number for w in st['waits_on'])]
+                   if st['state'] != bs.DONE and any(w['number'] == number for w in st['waits_on'])]
         names = [f'#{n}' for n in sorted(st['number'] for st in waiting if st['number'])] + [
             st['title'][:1].lower() + st['title'][1:] if st['title'].startswith('The ') else st['title']
             for st in waiting if not st['number']]

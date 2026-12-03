@@ -46,6 +46,14 @@ def read_prs(repository):
 
 # until the sort in #493 labels issues `side-quest` (#501, story 37; Part 2 lifts it)
 SORT_493 = "More once the sort in #493 marks them. Ask 'any good side quests?'"
+ASK = "Ask 'any good side quests?'"  # once #493 is done (owner-2)
+SORT = 493
+
+
+def _sort_done(snap):
+    """Whether the sort (#493) shows done on the main quest."""
+    quest = snap.get('quest') or {}
+    return any(st['number'] == SORT and st['state'] == bs.DONE for p in quest.get('paths') or [] for st in bs.steps(p['items']))
 
 
 def _say(body):
@@ -137,7 +145,7 @@ def _side_html(snap):
                     f'{bqp.icon(bs.DONE if q["done"] else bs.FREE)}<div>{head}'
                     + (f' <span class="say">{say_it}</span>' if q['say'] and not q['done'] else '') + '</div></li>')
     if not any(q['kind'] == 'issue' for q in snap.get('side_quests') or []):
-        rows.append(f'<li class="muted later">{e(SORT_493)}</li>')
+        rows.append(f'<li class="muted later">{e(ASK if _sort_done(snap) else SORT_493)}</li>')
     return (f'<section id="side" class="box"><div class="kicker">Side quests</div><ul class="compact">{"".join(rows)}</ul>'
             '</section><!--side-->')
 

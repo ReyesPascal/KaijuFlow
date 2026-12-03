@@ -160,9 +160,15 @@ def _links(x0, y, n, fill, edge, angle=0):
 
 def _lock(fill, edge, open_):
     """The padlock, centred on 0: its shackle round the chain, its body below; open: the shackle swung up and out."""
-    shackle = ('M-6 18V9a6 6 0 0 1 12 0' if open_ else 'M-6 18V9a6 6 0 0 1 12 0v9')
-    turn = ' transform="rotate(-25 -6 18)"' if open_ else ''  # the short leg swung up clear; the long one hooked
-    return (f'<path class="shackle" d="{shackle}" fill="none" stroke="{fill}" stroke-width="3.6" stroke-linecap="round"{turn}/>'
+    if open_:  # outlined as the links are, solid gold, the short leg swung out clear of the body (owner-2)
+        d, turn = 'M-6 18V9a6 6 0 0 1 12 0', ' transform="rotate(-30 -6 16)"'
+        shackle = (f'<g class="shackle"{turn}><path d="{d}" fill="none" stroke="#7a5200" stroke-width="5.6" '
+                   f'stroke-linecap="round"/><path d="{d}" fill="none" stroke="#e8b923" stroke-width="3.6" '
+                   'stroke-linecap="round"/></g>')
+    else:
+        shackle = (f'<path class="shackle" d="M-6 18V9a6 6 0 0 1 12 0v9" fill="none" stroke="{fill}" stroke-width="3.6" '
+                   'stroke-linecap="round"/>')
+    return (shackle +
             f'<rect x="-10.5" y="16" width="21" height="18" rx="4" fill="{fill}" stroke="{edge}" stroke-width="1.3"/>'
             f'<rect x="-8" y="18.4" width="16" height="2.6" rx="1.3" fill="#ffffff" opacity=".35"/>'
             f'<circle cx="0" cy="24.4" r="2.6" fill="{edge}"/><path d="M0 25.2l-1.6 5h3.2z" fill="{edge}"/>')
@@ -176,14 +182,14 @@ def barrier_art(holder, lifted):
     # lifted, it is the same chain turned gold, whole, its lock gold and open, hanging crooked off the chain (owner-1)
     fill, edge = _GOLD if lifted else _STEEL
     chain = _links(4, 12, 64, fill, edge)  # past the widest column; the band cuts it at the right post
-    lock = (f'<g class="lock" transform="translate({line} 0) rotate(18 -6 12)">{_lock(fill, edge, True)}</g>' if lifted
+    lock = (f'<g class="lock" transform="translate({line} 10) rotate(16 -6 13)">{_lock(fill, edge, True)}</g>' if lifted
             else f'<g class="lock" transform="translate({line} 0)">{_lock(_IRON[0], _IRON[1], False)}</g>')
     posts = (f'<rect class="post" x="1" y="0" width="7" height="26" rx="2.5" fill="{fill}" stroke="{edge}" stroke-width="1"/>'
              f'<svg x="100%" overflow="visible"><rect class="post" x="-8" y="0" width="7" height="26" rx="2.5" fill="{fill}" '
              f'stroke="{edge}" stroke-width="1"/></svg>')
     band = chain + posts + lock
-    # lifted, its chain sits mid-way down a taller box, as the prototype's barrier row (owner-1)
-    return f'<svg class="chain" aria-hidden="true">{f"<g transform=\"translate(0 14)\">{band}</g>" if lifted else band}</svg>'
+    # its chain sits mid-way down the row's box, as the prototype's barrier row (owner-1, owner-2: closed or lifted)
+    return f'<svg class="chain" aria-hidden="true"><g transform="translate(0 14)">{band}</g></svg>'
 
 
 def _barrier(it):
@@ -226,7 +232,7 @@ def section(snap):
     for p in q['paths']:
         for st in bs.steps(p['items']):
             path_of[st['number']] = p['n']
-            for w in st['waits_on']:
+            for w in st['waits_on'] if st['state'] != bs.DONE else ():  # a done step waits on nothing (owner-2)
                 waiters.setdefault(w['number'], []).append(st)
     path_of.pop(None, None)
     tracks = ''.join(f'<div class="track" data-path="{p["n"]}"><div class="tn">Path {p["n"]}</div>'
@@ -267,14 +273,14 @@ CSS = '''
 .seat .ic{width:28px;height:28px}
 .step{cursor:help}.step:focus{outline:none}.step:focus-visible .seat{outline:3px solid var(--blue);outline-offset:2px}
 .step>.tip,.reward>.tip{display:none}.reward{cursor:help}
-.tpath>li.gate{padding:0 0 16px 0;min-height:0}
-.tpath>li.gate:not(.open)::before{display:none}
+.tpath>li.gate{padding:0 0 16px 0;padding-top:60px;min-height:0}
+.tpath>li.gate:not(.open)::before{display:block;top:0;bottom:auto;height:34px;background:var(--rule)}
 .tpath>li.gate.open::before{top:0}
 .chain{position:absolute;left:-14px;top:0;display:block;width:calc(100% + 28px);height:56px;overflow:hidden;z-index:1}
 .gate .gl{position:relative;z-index:1;margin-left:46px;padding-top:22px;min-height:46px;font-size:16px;line-height:1.4}
 .gate .gl b{font-weight:800}
 .gate.open .gl{color:var(--gold)}
-.tpath>li.gate.open{padding-top:60px}.tpath>li.gate.open .gl{padding-top:0;min-height:0}.gate.open .chain{height:66px}
+.tpath>li.gate .gl{padding-top:0;min-height:0}.gate .chain{height:66px}
 .reward{margin:14px auto 0;display:flex;gap:14px;align-items:center;font-size:24px;font-weight:800;width:max-content;max-width:100%;border:2.5px solid #d9a62a;background:var(--gold-bg);border-radius:14px;padding:10px 22px}
 .reward .muted{font-size:16px;font-weight:400}
 .ic{display:inline-block;width:28px;height:28px;flex:none;vertical-align:middle}

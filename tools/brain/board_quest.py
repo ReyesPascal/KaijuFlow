@@ -50,6 +50,39 @@ def _acyclic(links):
     return kept, held_by
 
 
+def _keys(items):
+    """Every step key of a path's items, barriers opened, in order."""
+    for it in items:
+        if it['kind'] == 'barrier':
+            yield from _keys(it['items'])
+        else:
+            yield it['key']
+
+
+def _no_empty(items):
+    """The items less any barrier left holding nothing (a step moved out of it, owner-2)."""
+    out = []
+    for it in items:
+        if it['kind'] == 'barrier':
+            it = dict(it, items=_no_empty(it['items']))
+            if not it['items']:
+                continue
+        out.append(it)
+    return out
+
+
+def _where(items, key):
+    """The list holding a step's item, and its index there."""
+    for i, it in enumerate(items):
+        if it['kind'] == 'step' and it['key'] == key:
+            return items, i
+        if it['kind'] == 'barrier':
+            got = _where(it['items'], key)
+            if got:
+                return got
+    return None
+
+
 def paths(steps, links, done=(), first=None):
     """The paths from blocking links alone: `steps` the keys (ticket numbers, or a piece's name), `links` (holder,
     held) pairs, `done` the keys that are done, `first` the objective's key (its path comes first). Steps linked
@@ -78,9 +111,43 @@ def paths(steps, links, done=(), first=None):
         items = [{'kind': 'step', 'key': k} for k in members]
         for k in members:
             behind = [m for m, p in parent.items() if p == k]
-            if behind:
-                items.append({'kind': 'barrier', 'holder': k, 'lifted': k in done, 'items': container(behind)})
+            if not behind:
+                continue
+            inner = container(behind)
+            if k in done:
+                items.append({'kind': 'barrier', 'holder': k, 'lifted': True, 'items': inner})
+                continue
+            # a closed barrier sits above the first step it still holds: the done ones it held stay above it, with
+            # what they hold; one that holds nothing open is not drawn (owner-2)
+            above = [it for it in inner if it['kind'] == 'step' and it['key'] in done]
+            ks = {it['key'] for it in above}
+            above += [it for it in inner if it['kind'] == 'barrier' and it['holder'] in ks]
+            rest = [it for it in inner if it not in above]
+            items += above
+            if any(key not in done for key in _keys(rest)):
+                items.append({'kind': 'barrier', 'holder': k, 'lifted': False, 'items': rest})
+            else:
+                items += rest
         return items
+
+    def after_its_holders(items):
+        """A step whose holders on its path are all done comes after every one of them (owner-2): moved, with its own
+        barrier, to just after the last of them drawn."""
+        for k in list(_keys(items)):
+            hs = [h for h in held_by.get(k, []) if h in set(_keys(items))]
+            if len(hs) < 2 or any(h not in done for h in hs):
+                continue
+            order = list(_keys(items))
+            last = max(hs, key=order.index)
+            if order.index(k) > order.index(last):
+                continue
+            home, at = _where(items, k)
+            moved = [home.pop(at)]
+            if at < len(home) and home[at]['kind'] == 'barrier' and home[at]['holder'] == k:
+                moved.append(home.pop(at))
+            there, i = _where(items, last)
+            there[i + 1:i + 1] = moved
+        return _no_empty(items)
 
     # the paths, grown holders first: a step joins its holders' paths, unless it waits on two or more paths that are
     # tracks already (two steps or more): then it sits on its barrier's holder's path alone and merges nothing (#501,
@@ -106,7 +173,7 @@ def paths(steps, links, done=(), first=None):
     for k in keys:
         sets.setdefault(root(k), set()).add(k)
     ordered = sorted(sets.values(), key=lambda ks: (first not in ks, min(_order(k) for k in ks)))
-    return [container([k for k in ks if k not in parent]) for ks in ordered]
+    return [after_its_holders(container([k for k in ks if k not in parent])) for ks in ordered]
 
 
 def clean(title):
@@ -222,7 +289,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
     def make(key):
         st = state(key)
         bl = blockers(key)
-        waits = [{'number': b['number'], 'title': b['title']} for b in ([b for b in bl if b['open']] or bl)]
+        waits = [{'number': b['number'], 'title': b['title']} for b in bl if b['open']]  # not done only (owner-2)
         if isinstance(key, str):
             own = f"Type in a new session: `/kf #{m['number']}` to make it a ticket."
             line = next(p['line'] for p in parts if p['title'] == key)

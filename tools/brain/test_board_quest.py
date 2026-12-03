@@ -80,6 +80,25 @@ class Paths(unittest.TestCase):
         self.assertEqual(shape(got[0]), [488, 489, 274, ('barrier', 274, False, [
             493, 'play fixes', ('barrier', 493, False, ['build order'])])])
 
+    def test_owner_2_a_closed_barrier_sits_above_the_first_step_it_still_holds(self):
+        # 1 is open and holds 2 (done) and 3 (open): 2 stays where it is, the barrier comes after it, before 3
+        got = bq.paths([1, 2, 3], [(1, 2), (1, 3)], done={2})
+        self.assertEqual([shape(p) for p in got], [[1, 2, ('barrier', 1, False, [3])]])
+
+    def test_owner_2_a_closed_barrier_holding_nothing_open_is_not_drawn(self):
+        got = bq.paths([1, 2], [(1, 2)], done={2})
+        self.assertEqual([shape(p) for p in got], [[1, 2]])
+
+    def test_owner_2_a_step_comes_after_every_step_of_its_path_it_waits_on(self):
+        # #484 today: the build order waits on 491 (behind 490, behind 485) and 492 (behind 487), all done
+        links = [(485, 490), (490, 491), (486, 491), (487, 492), (485, 492), (491, 'build order'), (492, 'build order')]
+        got = bq.paths([485, 486, 487, 490, 491, 492, 'build order'], links, done={485, 486, 487, 490, 491, 492})
+        order = bs_keys(got[0])
+        self.assertEqual(order[-1], 'build order')
+        self.assertGreater(order.index('build order'), order.index(492))
+        empty = [b for p in got for b in bs.barriers(p) if not b['items']]
+        self.assertEqual(empty, [])  # the barrier it left (491's) holds nothing now: not drawn
+
     def test_a_piece_sorts_after_tickets_and_a_loop_does_not_hang(self):
         got = bq.paths(['piece 1', 7, 8], [(8, 7), (7, 8)], done=())
         self.assertEqual(len(got), 2)
@@ -159,6 +178,11 @@ class ReadTheMap(unittest.TestCase):
         self.assertEqual(find(self.quest, 820)['story'], "On the Lantern release's map (#800).")
         self.assertEqual(find(self.quest, 870)['story'], '')  # off the map, holding #821: nothing more to say
         self.assertEqual(bq.after([3, 1, 2]), 'after #1, #2 and #3')  # ascending (review-all-2)
+
+    def test_owner_2_waits_on_lists_only_steps_not_done(self):
+        node = dict(s.MAP_NODE, subIssues={'nodes': [dict(n) for n in s.MAP_NODE['subIssues']['nodes']]})
+        q = bq.read_quest([node], s.MAP_EXTRA)
+        self.assertEqual(find(q, 812)['waits_on'], [])  # its one blocker, #801, is done
 
     def test_each_step_not_done_says_what_to_do(self):
         q = self.quest

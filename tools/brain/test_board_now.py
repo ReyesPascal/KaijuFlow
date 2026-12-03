@@ -211,6 +211,17 @@ class Objective(unittest.TestCase):
         box = text_of(bn.objective_html(s.snapshot(now=None, quest=dict(quest, objective=quest['paths'][1]['items'][0]))))
         self.assertIn('How you got here: the lamp fixes the release needs waits on it.', box)
 
+    def test_owner_2_a_done_waiter_is_not_next_and_does_not_wait(self):
+        quest = s.snapshot()['quest']
+        st = quest['paths'][0]['items'][1]['items'][0]  # #812; behind its barrier #813, then a new #814
+        st['story'] = ''
+        barrier = quest['paths'][0]['items'][1]['items'][1]
+        barrier['items'] = [s.step(813, 'Retry on a busy answer', 'done', waits_on=[(812, 'The token bucket')]),
+                            s.step(814, 'Back off', 'held', waits_on=[(812, 'The token bucket')])]
+        box = text_of(bn.objective_html(s.snapshot(now=None, quest=dict(quest, objective=st))))
+        self.assertIn('Next: #814 Back off.', box)
+        self.assertIn('How you got here: #801 and #813 are done; #814 waits on it.', box)
+
     def test_a_lead_waiting_on_the_owner_or_a_pause_needs_the_owner(self):
         self.assertTrue(bn.objective(s.snapshot(now=s.NOW_WAITS))['needs_owner'])
         self.assertTrue(bn.objective(s.snapshot(now=s.NOW_PAUSED))['needs_owner'])
