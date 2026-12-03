@@ -8,17 +8,19 @@
  * - When the time is up the request answers with a self-redirect to its own route, its redirect count one
  *   up (inside the `t` envelope, so it survives iOS handoff); the work it waited for goes on and the next
  *   request picks it up.
- * - After MAX_SELF_REDIRECTS redirects a request waits without a limit (the cap only stops endless loops).
+ * - After the self-redirect limit's redirects a request waits without a limit (the cap only stops endless loops).
  */
 
 import type { Request, Response as ExpressResponse } from 'express';
 import { incrementRedirectCounter } from './redirectHelpers.js';
+import { tuningEnv } from '../config/tuning.js';
 
 const STREMIO_TIMEOUT_MS = 60_000;       // Stremio's built-in HTTP timeout
 const STREMIO_SAFETY_MARGIN_MS = 5_000;  // Answered this long before Stremio's timeout
 const EXO_PLAYER_BUDGET_MS = 8_000;      // The most a request after a self-redirect blocks (keeps ExoPlayer alive on Android)
 const MIN_WAIT_MS = 1_000;
-const MAX_SELF_REDIRECTS = Number(process.env.PLAY_MAX_SELF_REDIRECTS) || 500; // Supports long Walks without an endless loop
+/** The self-redirect limit (500: long Walks without an endless loop); a tuning number (#556), set with the dev switch on. */
+const maxSelfRedirects = (): number => Number(tuningEnv('PLAY_MAX_SELF_REDIRECTS')) || 500;
 
 /** What a wait came to: the work's value, or the time ran out first (`timeUp`: the time left, not the wait's own cap). */
 export type Waited<T> = { done: true; value: T } | { done: false; timeUp: boolean };
@@ -40,7 +42,7 @@ export interface KeepAlive {
 export function keepAlive(req: Request, redirectCount: number, startedAt = Date.now()): KeepAlive {
   const windowMs = redirectCount > 0 ? EXO_PLAYER_BUDGET_MS : STREMIO_TIMEOUT_MS - STREMIO_SAFETY_MARGIN_MS;
   const elapsed = () => Date.now() - startedAt;
-  const canRedirect = () => redirectCount < MAX_SELF_REDIRECTS;
+  const canRedirect = () => redirectCount < maxSelfRedirects();
   return {
     redirectCount,
     canRedirect,
@@ -61,7 +63,7 @@ export function keepAlive(req: Request, redirectCount: number, startedAt = Date.
     },
     redirect(res, ci) {
       const at = ci !== undefined ? `, resuming at candidate ${ci + 1}` : '';
-      console.log(`⏰ Self-redirect to keep the player waiting (${Math.round(elapsed() / 1000)}s elapsed, redirect ${redirectCount + 1}/${MAX_SELF_REDIRECTS}${at})`);
+      console.log(`⏰ Self-redirect to keep the player waiting (${Math.round(elapsed() / 1000)}s elapsed, redirect ${redirectCount + 1}/${maxSelfRedirects()}${at})`);
       res.redirect(302, incrementRedirectCounter(req, ci).href);
     },
   };

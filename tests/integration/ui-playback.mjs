@@ -1,7 +1,7 @@
 // The Playback page through a real browser (seam 1 of spec #323, #333): the real KaijuFlow server serves the built UI
 // with its fakes on loopback (ui-world/world.mjs), and headless Chromium, as a signed-in viewer, switches the Head
 // start off and on. Checked: the switch's cost line names the NZBs a Head start grabs (the server's Sources checked at
-// once, set here to 4 by its env), each change saves at once and says Saved, reaches KaijuFlow's config and survives a
+// once, set here to 4 by its env with the dev switch on), each change saves at once and says Saved, reaches KaijuFlow's config and survives a
 // reload; a save that doesn't reach KaijuFlow says so in words and the switch goes back; the page shows the Play entry
 // as a player lists it; signed out it asks to sign in, in place; the search box finds the switch. Plus axe, keyboard and overflow on this page, signed in.
 // What a list request does with the switch off or on is seam 2, in parity/play-time-scenarios.mjs.
@@ -34,8 +34,9 @@ const diskWhen = () => JSON.parse(fs.readFileSync(root + '/config/config.json', 
 let world, browser;
 try {
   // The server's Sources checked at once (env only, #332): not the default 3, so the cost line is seen to come from it.
+  // A tuning number: it works with the dev switch on, as in a test copy (#556).
   process.env.PLAY_CANDIDATE_COUNT = '4';
-  world = await createUiWorld({ root });
+  world = await createUiWorld({ root, config: { devDiagnostics: true } });
   const { base } = world;
   const user = await world.setupUser();
   const apiConfig = async () => (await fetch(base + '/api/config', { headers: { Authorization: `Bearer ${user.token}` } })).json();

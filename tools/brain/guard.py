@@ -35,7 +35,7 @@ Also refused, naming the rule "Only the owner publishes a Version" (ADR 0018, #5
 account, so GitHub does not stop them): a push of a Version tag (`v0.1.0`, `refs/tags/v*`, `tag v*`, deleting one too) or
 of every tag (`--tags`, `--follow-tags`, `--mirror`, `push.followTags`), any push after `git tag v*` on the same line,
 `gh release create` without `--draft` (a pre-release is a Test Version, published too), `gh release edit --draft=false`
-or `--prerelease=false`, and `gh workflow run` of the publishing workflow (PUBLISHING_WORKFLOW until it is written). A
+or `--prerelease=false`, and `gh workflow run` of the publishing workflow (`Publish a Version`, `publish-version.yml`, #559). A
 bare name in a push counts as a Version tag only as `v<digit>...` (`voice-test-next` is a branch). Its known limits: a
 GitHub release or tag made through `gh api`, `gh run rerun` of a publishing run, a workflow named by its number, a push
 of a tag made in an earlier call (with push.followTags off, a plain push does not send it), and a branch named
@@ -379,18 +379,20 @@ def _publishes_github_release(words):
     return False
 
 
-# ADR 0018's publishing workflow is not written yet and the ADR names none: until it is, a workflow whose name or file
-# says publish, release or version is taken for it (#525).
-PUBLISHING_WORKFLOW = re.compile(r'(?i)publish|release|version')
+# The publishing workflow (ADR 0018, #559): `gh workflow run` takes its name or its file (the stand-in pattern of #525,
+# any workflow named publish, release or version, is gone).
+PUBLISHING_WORKFLOW_NAME = 'Publish a Version'
+PUBLISHING_WORKFLOW_FILES = {'publish-version.yml', 'publish-version.yaml'}  # .github/workflows/publish-version.yml
 WORKFLOW_RUN_VALUE_OPTIONS = {'-f', '--raw-field', '-F', '--field', '-r', '--ref', '-R', '--repo'}
 
 
 def _runs_publishing_workflow(words):
-    """`gh workflow run <workflow>` of the publishing workflow (PUBLISHING_WORKFLOW on its name or file)."""
+    """`gh workflow run <workflow>` of the publishing workflow, named by its name (any case) or its file."""
     if words[:3] != ['gh', 'workflow', 'run']:
         return False
     workflow = _options_and_positionals(words[3:], WORKFLOW_RUN_VALUE_OPTIONS.__contains__)[1][:1]  # the first argument
-    return bool(workflow) and bool(PUBLISHING_WORKFLOW.search(workflow[0]))
+    return bool(workflow) and (workflow[0].strip().casefold() == PUBLISHING_WORKFLOW_NAME.casefold()
+                               or os.path.basename(workflow[0]) in PUBLISHING_WORKFLOW_FILES)
 
 
 HEREDOC = re.compile(r'(?<!<)<<(-?)\s*([\'"]?)([\w.-]+)\2')
@@ -449,12 +451,12 @@ def check_command(command, cwd):
         refused = check_command(inner, cwd) if inner is not None else None
         if refused:
             return refused
-        if _force_push(words):
-            return REFUSE_FORCE_PUSH
         git = _git(words)
         if (_pushes_version_tag(words) or (tagged and git and git.command == 'push') or _publishes_github_release(words)
                 or _runs_publishing_workflow(words)):
-            return REFUSE_PUBLISH
+            return REFUSE_PUBLISH  # before a force push's: a Version tag moved by force is the owner's to move
+        if _force_push(words):
+            return REFUSE_FORCE_PUSH
         tagged = tagged or _makes_version_tag(words)
         if _ci_by_commit(words):
             return REFUSE_CI_BY_COMMIT
