@@ -78,7 +78,7 @@ def _then(text):
 
 
 def _names(refs):
-    return ', '.join(f'#{w["number"]} {w["title"]}' for w in refs)
+    return ', '.join(f'#{w["number"]} {w["title"]}' if w['number'] else w['title'] for w in refs)
 
 
 def _tip(st, waiters):

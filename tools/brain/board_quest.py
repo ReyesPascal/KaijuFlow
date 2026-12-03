@@ -115,8 +115,11 @@ def clean(title):
 
 
 def milestone_name(title):
-    """The milestone's name only: the map's title less "Map:" and any part in brackets at its end."""
-    return re.sub(r'\s*\([^()]*\)\s*$', '', re.sub(r'^\s*map:\s*', '', clean(title), flags=re.I)).strip()
+    """The milestone's name only: the map's title less "Map:", "the Road to" (the Road is the work, the Milestone
+    its destination: GLOSSARY) and any part in brackets at its end, its first letter a capital."""
+    name = re.sub(r'\s*\([^()]*\)\s*$', '', re.sub(r'^\s*map:\s*', '', clean(title), flags=re.I)).strip()
+    name = re.sub(r'^the road to\s+', '', name, flags=re.I)
+    return name[:1].upper() + name[1:]
 
 
 def pieces(body):
@@ -162,6 +165,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
         return {'milestone': None, 'paths': [], 'objective': None}
     m = sorted(maps, key=lambda x: x['number'])[0]
     name = milestone_name(m['title'])
+    road = re.sub(r'\s*\([^()]*\)\s*$', '', re.sub(r'^\s*map:\s*', '', clean(m['title']), flags=re.I)).strip()
     nodes, links = {}, set()
     for sub in m['subIssues']['nodes']:
         nodes[sub['number']] = sub
@@ -213,7 +217,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
             own = f"Type in a new session: `/kf #{m['number']}` to make it a ticket."
             return {'kind': 'step', 'number': None, 'title': key, 'purpose': '', 'url': '', 'state': st,
                     'what_to_do': _then(own) if any(b['open'] for b in bl) else own,
-                    'story': f'A piece of the map {name}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
+                    'story': f'A piece of the map {road}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
         node = nodes[key]
         own = _what_to_do(node)
         if st == bs.WORKING:
@@ -224,10 +228,10 @@ def read_quest(maps, extra=None, now=None, agents=()):
             todo = '' if st == bs.DONE else own
         done_bl = [f"#{b['number']} {b['title']} is done" for b in bl if not b['open']]
         if any(sub['number'] == key for sub in m['subIssues']['nodes']):
-            story = f'On the map {name}' + ('; ' + ', '.join(done_bl) if done_bl else '') + '.'
+            story = f'On the map {road}' + ('; ' + ', '.join(done_bl) if done_bl else '') + '.'
         else:
             holds = ', '.join(f'#{h} {title(h)}' if isinstance(h, int) else h for b, h in sorted(links, key=str) if b == key)
-            story = f'It holds {holds} on the map {name}.'
+            story = f'It holds {holds} on the map {road}.'
         return {'kind': 'step', 'number': key, 'title': title(key), 'purpose': purpose(node.get('body')),
                 'url': node.get('url') or '', 'state': st, 'what_to_do': todo, 'story': story, 'waits_on': waits,
                 'closed_at': node.get('closedAt')}

@@ -131,6 +131,11 @@ class Tooltips(unittest.TestCase):
         self.assertEqual(tip_of(self.html, 813), 'A busy answer is asked again later. Waits on: #812 The token bucket. '
                                                  'Once it opens: an agent does it.')
 
+    def test_a_piece_waiting_on_a_step_is_named_without_a_number(self):
+        tip = tip_of(self.html, 820)
+        self.assertIn('Waiting on it: The lamp fixes the release needs.', tip)
+        self.assertNotIn('#None', self.html)
+
     def test_a_done_step_says_what_it_is_and_how_it_got_here(self):
         self.assertEqual(tip_of(self.html, 801), 'Lookups are kept for a day. How it got here: Grilled on Monday.')
 

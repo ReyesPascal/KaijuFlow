@@ -109,6 +109,11 @@ class ReadTheMap(unittest.TestCase):
     def test_the_milestone_is_named_without_its_map_marks(self):
         self.assertEqual(self.quest['milestone'], {'number': 800, 'title': 'The Lantern release', 'url': s.url(800)})
 
+    def test_the_milestone_is_the_destination_not_the_road_to_it(self):
+        # the map is "the Road to" the Milestone (GLOSSARY: the Road is the work, the Milestone the destination)
+        self.assertEqual(bq.milestone_name('Map: the Road to the Beta (Wayfinder)'), 'The Beta')
+        self.assertEqual(bq.milestone_name('Map: The Lantern release (map #800)'), 'The Lantern release')
+
     def test_steps_are_sub_issues_their_blockers_and_the_pieces_in_their_paths(self):
         self.assertEqual(flat(self.quest), [
             [(820, bs.NEEDS_YOU), ('The lamp fixes the release needs', bs.NOT_A_TICKET)],
