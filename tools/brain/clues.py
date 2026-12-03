@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I lea
 import brainreport as br  # noqa: E402
 import common  # noqa: E402
 import kaijuflow_code  # noqa: E402
+import nzbfile  # noqa: E402
 
 YES, NO, CANT = 'yes', 'no', "can't tell"
 ANSWERS = (YES, NO, CANT)
@@ -860,8 +861,6 @@ def rar_part_names_out_of_posting_order(evidence, failure):
 # Clue registered under the same name in CLUES reads that kept answer, so a later diagnosis never asks again.
 
 LIVE = {}
-NZB_NS = '{http://www.newzbin.com/DTD/2003/nzb}'
-SUBJECT_NAME = re.compile(r'"([^"]+)"')
 MISS, HAVE = 430, 223
 
 
@@ -896,18 +895,7 @@ def run_live(name, evidence, failure, usenet):
     return {'clue': name, 'answer': answer, 'facts': [fact(f) for f in facts]}
 
 
-def nzb_entries(body):
-    """[(subject, file name, [(segment number, bytes, message-id)] in number order)] of an NZB's bytes, in the NZB's
-    order; the name is the one in the subject's quotes, else the subject."""
-    import xml.etree.ElementTree as ET  # an NZB is the indexer's XML: parsed only when a Clue needs it
-    out = []
-    for f in ET.fromstring(body).iter(NZB_NS + 'file'):
-        subject = f.get('subject') or ''
-        m = SUBJECT_NAME.search(subject)
-        segs = sorted(((int(s.get('number') or 0), int(s.get('bytes') or 0), (s.text or '').strip())
-                       for s in f.iter(NZB_NS + 'segment')), key=lambda s: s[0])
-        out.append((subject, m.group(1) if m else subject, segs))
-    return out
+nzb_entries = nzbfile.entries  # [(subject, file name, segments)] of an NZB's bytes
 
 
 def nzb_files(body):
