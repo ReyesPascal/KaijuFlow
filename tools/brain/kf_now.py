@@ -12,7 +12,6 @@ Write commands in backticks in --how ("Type in a new session: `/kf #493`"); the 
 Run it at each step: before starting one, when waiting on the owner or an agent, and when the owner pauses or says go.
 """
 import argparse
-import datetime
 import json
 import os
 import re
@@ -20,7 +19,10 @@ import subprocess
 import sys
 import time
 
-NOTES = os.path.expanduser('~/kaijuflow-notes')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
+import kf_state  # noqa: E402
+
+NOTES = kf_state.NOTES
 FOLDER = 'now'  # under the notes
 
 
@@ -51,44 +53,17 @@ def _waits_on(text):
     return int(m.group(1))
 
 
-def _ticket(text):
-    m = re.fullmatch(r'#?(\d+)', text.strip())
-    if not m:
-        raise argparse.ArgumentTypeError(f'--ticket is a ticket number, not {text!r}')
-    return int(m.group(1))
-
-
 def path_of(notes, session):
-    safe = re.sub(r'[^A-Za-z0-9._-]', '_', session)
-    return os.path.join(folder(notes), f'{safe}.json')
+    return kf_state.path_of(folder(notes), session)
 
 
 def read(notes, session):
-    try:
-        with open(path_of(notes, session)) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
+    return kf_state.read(folder(notes), session)
 
 
 def write(notes, session, now):
-    """Write the now-file whole (a temporary file renamed over it, so the board never reads half of one)."""
-    os.makedirs(folder(notes), exist_ok=True)
-    ignore = os.path.join(folder(notes), '.gitignore')
-    if not os.path.exists(ignore):  # live state, not notes: never committed to the notes repo
-        with open(ignore, 'w') as f:
-            f.write('*\n')
-    path = path_of(notes, session)
-    tmp = f'{path}.tmp{os.getpid()}'
-    with open(tmp, 'w') as f:
-        json.dump(now, f, indent=1)
-        f.write('\n')
-    os.replace(tmp, path)
-    return path
-
-
-def _iso(epoch):
-    return datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    """Write the now-file whole (kf_state.write)."""
+    return kf_state.write(folder(notes), session, now)
 
 
 def parser():
@@ -96,7 +71,7 @@ def parser():
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog='\n'.join(__doc__.splitlines()[4:]))
     ap.add_argument('doing', help='what the session is doing now; or `pause "<what>"`, or `clear`')
     ap.add_argument('what', nargs='?', help='with pause: what the owner paused')
-    ap.add_argument('--ticket', type=_ticket, help='the ticket (or spec) it is on')
+    ap.add_argument('--ticket', type=kf_state.ticket, help='the ticket (or spec) it is on')
     ap.add_argument('--next', default='', help='what comes next')
     ap.add_argument('--waits-on', type=_waits_on, help='owner, agent or a ticket number')
     ap.add_argument('--story', default='', help='"How you got here", one plain sentence')
@@ -111,7 +86,7 @@ def main(argv=None, notes=NOTES, session=None, clock=time.time):
     session = a.session or session or herdr_session()
     if not session:
         ap.error('no session name: run it inside herdr, or give --session NAME')
-    at = _iso(clock())
+    at = kf_state.iso(clock())
     if a.doing == 'clear' and a.what is None:
         try:
             os.remove(path_of(notes, session))

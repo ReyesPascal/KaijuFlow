@@ -50,8 +50,7 @@ import board_feeds  # noqa: E402
 from board_words import clock, e, iso  # noqa: E402
 from common import DEFAULT_TEST_DIR  # noqa: E402
 
-REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-NOTES = os.path.expanduser('~/kaijuflow-notes')
+from kf_state import NOTES, REPO_DIR  # noqa: E402
 RUNS = os.path.join(NOTES, 'brain-runs')
 PORT = 8479
 TRACKER_EVERY = 120  # seconds between gh calls (#501: GitHub every 2 minutes)

@@ -10,6 +10,10 @@ import html
 import re
 import zoneinfo
 
+import kf_state
+
+iso = kf_state.iso  # an epoch as a UTC ISO time: the board's, kf-now's and kf-agent's one
+
 CENTRAL = zoneinfo.ZoneInfo('America/Chicago')
 
 
@@ -85,11 +89,6 @@ def day_clock(iso):
     """"Dec 2, 8:14 PM": the day and the time, US Central; '' when unreadable."""
     t = when(iso)
     return f'{t.strftime("%b")} {t.day}, {clock(iso)}' if t else ''
-
-
-def iso(epoch):
-    """An epoch as a UTC ISO time, to the second."""
-    return datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
 def ago(then, now):

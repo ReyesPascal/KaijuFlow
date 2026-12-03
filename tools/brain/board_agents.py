@@ -7,7 +7,6 @@ progress file `<report>-progress.md` beside it), never matched by the agent's na
 
 Snapshot fact: `agents`, a list of Agent (board_snapshot.py).
 """
-import datetime
 import json
 import os
 import re
@@ -16,9 +15,9 @@ import subprocess
 import board_now
 import board_snapshot as bs
 import kf_agent_record
-from board_words import ago, e, first_sentence, plain
+from kf_state import REPO_DIR
+from board_words import ago, e, first_sentence, iso, plain
 
-REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERDR_STATUS = {'working': 'working', 'blocked': 'asking'}  # any other, without a DONE: idle
 DONE = re.compile(r'DONE [\w./-]+( [0-9a-f]{7,40})?$')  # a builder's `DONE <branch> <sha>`; a review's `DONE review-spec`
 
@@ -63,9 +62,8 @@ def read_progress(report):
     lines = _lines(path)
     if not lines:
         return None
-    updated = datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc)
     last = plain(re.sub(r'^\s*([-*]|\d+\.)\s+', '', lines[-1]))
-    return {'updated': updated.strftime('%Y-%m-%dT%H:%M:%SZ'), 'last': first_sentence(last)}
+    return {'updated': iso(os.path.getmtime(path)), 'last': first_sentence(last)}
 
 
 def says_done(report):

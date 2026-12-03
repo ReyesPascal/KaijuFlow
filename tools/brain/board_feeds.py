@@ -25,11 +25,10 @@ import re
 import subprocess
 
 from board_words import CENTRAL, clock, e, iso, say, when
+from kf_state import NOTES, REPO_DIR
 
 FIXES = os.path.expanduser('~/.local/state/kf-statusboard/fixes.json')  # the board's own state: fixing agents started
 LOGS = os.path.dirname(FIXES)
-NOTES = os.path.expanduser('~/kaijuflow-notes')
-REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIXED_SHOWN = 3600  # seconds a fix the board made stays noted on the page
 AGENT_AFTER = 300  # seconds an unknown cause lasts before an agent starts (a passing glitch spends no usage)
 AGENT_EVERY = 24 * 3600  # at most one fixing agent per problem in this many seconds (#501: once a problem a day)
