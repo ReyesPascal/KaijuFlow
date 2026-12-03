@@ -2,7 +2,8 @@
 but check out, build and push the image. The workflow runs on the owner's Version tag and on a Release being published.
 
     python3 tools/brain/publishversion.py tag       # on a tag, before the build: refuse it, or say what to build
-    python3 tools/brain/publishversion.py draft     # on a tag, after the push: the draft Release (DEVELOPING.md)
+    python3 tools/brain/publishversion.py draft     # on a tag, after the push: the draft Release, with the Installer's
+                                                    # program and its two lines (DEVELOPING.md)
     python3 tools/brain/publishversion.py publish   # on a Release published: the Version's number on the same image
 
 It reads the workflow's own env (GITHUB_REF_NAME, GITHUB_SHA, GITHUB_ACTOR, ...), talks to GitHub through `gh` and to
