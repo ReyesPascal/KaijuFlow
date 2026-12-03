@@ -8,6 +8,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { kaijuSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
+import { listRuleOf } from './list-rule-of.ts';
 import { ANSWERS, item, rss, quiet, plainSettings, twoIndexers } from './fake-indexers.ts';
 
 beforeEach(plainSettings);
@@ -26,7 +27,7 @@ const shown = (r: { title: string; sources: { indexerName: string; size: number 
 test('NinjaCentral answers fast with a sure Source: the search answers at its time, and DrunkenSlug\'s Sources come later, merged into their Releases', async () => {
   // #354: DrunkenSlug is held until released, so "answered at NinjaCentral's time" is an order, not a time.
   const drunkenSlug = await twoIndexers(ninja(), slug(), Infinity);
-  const answer = await quiet(() => kaijuSearch(girlfriends));
+  const answer = await quiet(() => kaijuSearch(girlfriends, listRuleOf(girlfriends)));
 
   assert.equal(drunkenSlug.answered(), false, 'answered at NinjaCentral\'s time: DrunkenSlug had not answered yet');
   assert.ok(answer.indexer.length > 0);
@@ -51,7 +52,7 @@ test('NinjaCentral answers fast with only a maybe: the search waits for DrunkenS
   const GB = 1_000_000_000;
   const MAYBE = 'Girlfriends.Uncut.S04E04.720p.HDTV.x264-AAA'; // the loose rule keeps it, the strict one does not
   const drunkenSlug = await twoIndexers(rss([item(MAYBE, 'nc-1', 2 * GB)]), slug(), SLOW_MS);
-  const answer = await quiet(() => kaijuSearch(girlfriends));
+  const answer = await quiet(() => kaijuSearch(girlfriends, listRuleOf(girlfriends)));
 
   assert.ok(drunkenSlug.answered(), 'waited for DrunkenSlug: it had answered when the search did');
   assert.equal(answer.late, undefined, 'nothing is left to come');
