@@ -18,16 +18,17 @@ import { configData } from '../../src/config/index.ts';
 import { checkSource } from '../../src/play/playTimeCheck.ts';
 import { buildEpisodePattern } from '../../src/play/utils.ts';
 import { archiveFixture, nzbWithNews, type F } from './health-nzb.ts';
+import { IVY_PARTS } from '../fixtures/archives/releases.mjs';
 
 const savedHealthChecks = configData.healthChecks;
 after(() => { configData.healthChecks = savedHealthChecks; });
 
 const IVY = 'Star Wars Clone Wars (2003) S01 1080p WEBRip 10bit EAC3 2 0 x265-iVy';
-const RAG = '[TrashEnthusiast] Rent-a-Girlfriend S01 (BD 1080p HEVC Opus) [Dual-Audio]';
+const RENT_A_GIRLFRIEND = '[TrashEnthusiast] Rent-a-Girlfriend S01 (BD 1080p HEVC Opus) [Dual-Audio]';
 /** iVy's RAR5 set as posted (`.part01.rar` ...), one file inside: Star.Wars.Clone.Wars.S01E01-E10.Chapter.I.-Chapter.X... */
-const ivyRar = (): F[] => [1, 2, 3, 4, 5, 6].map(i => ({ name: `${IVY}.part0${i}.rar`, segs: 2, data: archiveFixture(`star-wars-ivy.part${i}.rar`) }));
+const ivyRar = (): F[] => IVY_PARTS.map((part, i) => ({ name: `${IVY}.part0${i + 1}.rar`, segs: 2, data: archiveFixture(part) }));
 /** TrashEnthusiast's one 7z as posted, holding only Extras/... NCED and NCOP. */
-const ragSevenZip = (): F[] => [{ name: `${RAG}.7z`, segs: 3, data: archiveFixture('rent-a-girlfriend-extras.7z') }];
+const rentAGirlfriendSevenZip = (): F[] => [{ name: `${RENT_A_GIRLFRIEND}.7z`, segs: 3, data: archiveFixture('rent-a-girlfriend-extras.7z') }];
 /** Loose video files, one article each. */
 const loose = (names: string[]): F[] => names.map(name => ({ name, segs: 3 }));
 
@@ -52,7 +53,7 @@ test("iVy's set passes for S01E10 and S01E01, the episodes AltMount reads in its
 });
 
 test("TrashEnthusiast's 7z, only an NCED and an NCOP under Extras, is blocked for S01E41, for that episode only", async () => {
-  const result = await check(RAG, ragSevenZip(), 1, 41);
+  const result = await check(RENT_A_GIRLFRIEND, rentAGirlfriendSevenZip(), 1, 41);
   assert.equal(result.status, 'blocked', result.message);
   assert.match(result.message, /^No file of the pack is S01E41: its 2 videos are all extras/);
   assert.equal(result.episodeOnly, true);
@@ -60,7 +61,7 @@ test("TrashEnthusiast's 7z, only an NCED and an NCOP under Extras, is blocked fo
 
 test('both archives pass as films: no episode is asked', async () => {
   assert.equal((await check(IVY, ivyRar())).status, 'verified_stored');
-  assert.equal((await check(RAG, ragSevenZip())).status, 'verified_stored');
+  assert.equal((await check(RENT_A_GIRLFRIEND, rentAGirlfriendSevenZip())).status, 'verified_stored');
 });
 
 test('one loose video naming another episode of the season is blocked; naming the asked one, it passes', async () => {
