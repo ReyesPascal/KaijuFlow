@@ -250,7 +250,7 @@ class RealIO:
         return download_image(ref, self.command)
 
     def altmount_fingerprints(self):
-        """The fingerprints of the image AltMount's test container was made from, None when it has no container."""
+        """(the image AltMount's test container was made from, its fingerprints), None when it has no container."""
         return container_fingerprints(ALTMOUNT_CONTAINER, self.command)
 
 
@@ -569,12 +569,13 @@ def image_fingerprints(image, command):
 
 
 def container_fingerprints(container, command):
-    """The RepoDigests of the image a container (running or stopped) was made from, None when there is no container."""
+    """(the image a container, running or stopped, was made from as its compose file names it, the RepoDigests of that
+    image), None when there is no container."""
     r = command(['docker', 'inspect', '-f', '{{.Config.Image}} {{.Image}}', container])
     parts = r.stdout.split() if r.returncode == 0 else []
     if len(parts) != 2:
         return None
-    return image_fingerprints(parts[1], command) or []
+    return parts[0], image_fingerprints(parts[1], command) or []
 
 
 def download_image(ref, command):
@@ -1297,9 +1298,29 @@ def version_problems(number, io, seen=None):
             return [f"The test image {IMAGE} has {has}, not Version {number}'s {v['kaijuflow']}, so the check would not run "
                     f"the Version's image: remove it (docker image rm {IMAGE}) and run the preflight again, which downloads "
                     'it anew.']
+    problem = altmount_version_problem(number, v, io)
+    if problem:
+        return [problem]
     if seen is not None:
         seen['version'] = v
     return []
+
+
+def altmount_version_problem(number, v, io):
+    """Why AltMount's test copy is not the AltMount Version `number` names (its Version file `v`), or None (#558, spec
+    #554 point d: a check on a Version covers both images it ships)."""
+    got = io.altmount_fingerprints()
+    if got is None:
+        return (f"AltMount's test copy ({ALTMOUNT_CONTAINER}) has no container, so nothing says which AltMount the check would "
+                f"run: start it ({TESTBED} reset altmount-kf) and run the preflight again.")
+    image, fingerprints = got
+    if holds_fingerprint(v['altmount'], fingerprints):
+        return None
+    has = f"the fingerprint {', '.join(fingerprints)}" if fingerprints else 'no fingerprint'
+    return (f"The test copy's AltMount ({image}) has {has}, not Version {number}'s {v['altmount']}, so a check would not "
+            "cover the AltMount the Version ships: name the Version's AltMount in the test copy's compose file "
+            f"(tools/brain/compose.test.yaml) and start it again ({TESTBED} reset altmount-kf), or check the Version made "
+            'with this AltMount.')
 
 
 def setup_problems(cfg, io):

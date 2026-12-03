@@ -177,6 +177,23 @@ class VersionPreflightTest(unittest.TestCase):
         code, text = run_command(self.cfg, world)
         self.assertEqual(code, 0, text)
         self.assertEqual([c for c in world.commands if c[1] in ('pull', 'tag')], [])
+    def test_a_test_copy_whose_altmount_has_another_fingerprint_is_refused(self):
+        world = VersionWorld(self.cfg, docker=FakeDocker(registry={KF: [KF]}, altmount_digests=(OTHER_AM,)))
+        self.assert_refused(world, "The test copy's AltMount (ghcr.io/kipsilabs/altmount:v0.4.0) has the fingerprint "
+                                   f"{OTHER_AM}, not Version {NUMBER}'s {AM}",
+                            'tools/brain/compose.test.yaml', 'testbed.py reset altmount-kf')
+
+    def test_a_test_copy_with_no_altmount_container_is_refused(self):
+        world = VersionWorld(self.cfg, docker=FakeDocker(registry={KF: [KF]}, altmount=None))
+        self.assert_refused(world, "AltMount's test copy (altmount-kf-test) has no container, so nothing says which AltMount "
+                                   'the check would run', 'testbed.py reset altmount-kf')
+
+    def test_an_altmount_named_with_its_tag_and_fingerprint_is_the_one_with_that_fingerprint(self):
+        tagged = 'ghcr.io/kipsilabs/altmount:v0.4.0@sha256:' + '2' * 64  # as the compose files name it (spec #554)
+        world = VersionWorld(self.cfg, github=FakeGitHub({TAG: {'assets': {'kaijuflow-version.json':
+                                                                           version_file(altmount=tagged)}}}))
+        code, text = run_command(self.cfg, world)
+        self.assertEqual(code, 0, text)
 
 if __name__ == '__main__':
     unittest.main()
