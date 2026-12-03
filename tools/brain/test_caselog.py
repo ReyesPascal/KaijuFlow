@@ -513,9 +513,11 @@ def fact(log, clue, n):
 
 class CausesUnderOneFingerprint(unittest.TestCase):
     """A Case log whose fingerprint more than one cause shares (#471): each cause concluded for the occurrences it covers."""
+    entries = ()  # the Casebook's entries a check diagnoses with: none yet
+
     def check(self, name, plays, **kw):
         _, run_dir = stored_check(self, name=name, plays=plays)
-        return diagnosis.after_check(run_dir, os.path.dirname(run_dir), cases=self.cases, entries=[], **kw)  # no entry yet
+        return diagnosis.after_check(run_dir, os.path.dirname(run_dir), cases=self.cases, entries=list(self.entries), **kw)
 
     def add(self, write):
         path = os.path.join(tempdir(self), 'write.json')
@@ -555,7 +557,7 @@ SSEE = [{'clue': 'altmount-episode-name-unread', 'answer': 'yes'}]
 PASSED_NOT_IN_PACK = [{'clue': 'check-passed-episode-not-in-pack', 'answer': 'yes'}]
 
 
-class TwoCausesTest(CausesUnderOneFingerprint):
+class TwoCauses(CausesUnderOneFingerprint):
     """Case log check-miss-import-wait-f98e6990: `AltMount returned no ready file for this Source` for The Wire's CtrlHD
     pack (AltMount cannot read S0407) and for Star Wars' one-video release and Rent-a-Girlfriend's extras-only 7z (the
     Play-time check passed a release no file of which is the episode), real captures in fixtures/2026-12-01-episode-match/
@@ -577,6 +579,8 @@ class TwoCausesTest(CausesUnderOneFingerprint):
             {'occurrence': n, 'clue': 'check-passed-episode-not-in-pack',
              'text': fact(log, 'check-passed-episode-not-in-pack', n)} for n in (2, 3)])
 
+
+class TwoCausesTest(TwoCauses):
     def test_each_cause_is_concluded_for_its_own_occurrences_and_the_log_closes_when_every_one_is_under_one(self):
         self.assertEqual(self.conclude(self.passed, PASSED_NOT_IN_PACK)[1].strip(),  # no occurrences named: all of them
                          'refused: the recipe says no on occurrence 1: check-passed-episode-not-in-pack answered no '
@@ -674,6 +678,29 @@ class TwoCausesTest(CausesUnderOneFingerprint):
         self.assertEqual(log['status'], 'probable')
         self.assertIn({'id': self.id, 'status': 'probable', 'occurrences': 5, 'new': False}, summary['cases'])
         self.assertFalse(any(self.id in ids for ids in started))  # only Rent-a-Girlfriend's wrong title, its own log
+
+
+class LeadsRuledOutTest(TwoCauses):
+    """The checks diagnose with the Casebook but AltMount's entry: yearless-pack-of-another-show, whose sign fits, is
+    tried on each occurrence and ruled out."""
+    def setUp(self):
+        self.entries = [e for e in diagnosis.load_index(casebook_copy(self)) if e['id'] != 'altmount-ssee-episode-names']
+        super().setUp()
+
+    def test_each_causes_entry_rules_out_the_lead_as_tried_on_its_own_occurrences(self):
+        self.conclude(self.ssee, SSEE, [1])
+        self.conclude(self.passed, PASSED_NOT_IN_PACK, [2, 3])
+        tried = [o['occurrence'] for o in self.log()['observations'] if ': ruled out:' in o['says']]
+        self.assertEqual(tried, [1, 2])  # can't tell on Rent-a-Girlfriend's 7z
+        self.assertEqual(self.entry('wire-ssee', '--cause', '1')[0], 0)
+        self.assertEqual(self.entry('passed-not-in-pack', '--cause', '2')[0], 0)
+        lead = ('- looked like yearless-pack-of-another-show (`* | import_wait not ok | AltMount returned no ready file for '
+                'this Source`); its confirming test: ruled out: pack-lacks-episode answered no (wanted yes) (Case log '
+                f'`{self.id}`).')
+        for e in ('wire-ssee', 'passed-not-in-pack'):
+            with self.subTest(entry=e):  # each tried once on the cause's own occurrences, not on the other's
+                ruled = casebook.read_entry(os.path.join(self.book, e + '.md'))[1]['Ruled out'].split('\n')
+                self.assertEqual(ruled.count(lead), 1)
 
 
 class OpenAgainTest(CausesUnderOneFingerprint):
