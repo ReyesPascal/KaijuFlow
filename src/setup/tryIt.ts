@@ -70,9 +70,10 @@ async function showing(): Promise<TryResult> {
   }
 
   // A press of Pulse Hunt with no Player: its hunt starts here (no Head start), and the press claims it, so no Player's
-  // list request stops it before its video arrives. The Status page's showing began with Try it's search.
+  // list request stops it before its video arrives. The Status page's showing began with Try it's search; each Try it
+  // is a showing of its own, never a seek of the one before (its key is the run's).
   const { play, sources: list } = found;
-  const press = pressOf({ key: play.sessionKey, sessionKey: play.sessionKey, title, releases: list.map(c => c.title), fresh: true, startedAt, by: 'try-it' });
+  const press = pressOf({ key: `${play.sessionKey}@${startedAt}`, sessionKey: play.sessionKey, title, releases: list.map(c => c.title), fresh: true, startedAt, by: 'try-it' });
   playEntryFromCandidates(play, list, config.play!).catch(err => console.error('❌ Try it\'s hunt:', err));
   claimSession(play.sessionKey);
   try {
