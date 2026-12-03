@@ -10,6 +10,7 @@ import http from 'node:http';
 import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-world.mjs';
 import { assertBytes } from './parity/bytes.mjs';
 import { MARIO, offerMario, tryItIn } from './parity/try-it-title.mjs';
+import { withIndexers, parity } from './parity/backups.mjs';
 
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
@@ -106,6 +107,24 @@ const scenarios = [
         assert.equal(w.backend.submitsFor(healthy.tag), submits, 'ready: not handed to AltMount again');
         assert.ok(lines.some(l => l.step === 'played' && l.title === healthy.title && l.by === undefined), 'the Player\'s showing is not marked as Try it\'s');
       } finally { w.configData.play = saved; }
+    },
+  },
+  {
+    id: 'the backups were not needed and the sure Source fails its check: Try it asks them, as Pulse Hunt does, and plays their Source (#537)',
+    async run(w) {
+      const [failing] = offerMario(w, [{ kind: 'dead' }]);
+      const [backups] = offerMario({ backend: w.backend, indexer: w.second }, [{ kind: 'healthy' }]);
+      const asked = w.second.searches.length;
+      await withIndexers(w, [{ entry: parity(w) }, { entry: w.second.entry, backup: true }], async () => {
+        const r = await w.tryIt();
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+        assert.ok(w.second.searches.length > asked, 'the backup indexer was asked');
+        assert.equal(r.json.found, 1, 'the list had the first indexer\'s sure Source only: ' + JSON.stringify(r.json));
+        assert.equal(r.json.ok, true, JSON.stringify(r.json));
+        assert.equal(r.json.played?.title, backups.title, JSON.stringify(r.json));
+        assert.equal(r.json.skipped, 1, JSON.stringify(r.json));
+        assert.equal(w.backend.submitsFor(failing.tag), 0);
+      });
     },
   },
 ];
