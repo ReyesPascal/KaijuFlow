@@ -226,10 +226,14 @@ test('a release whose number follows only a subtitle name of the title is kept, 
 test('a number after a plain other name proves as before: a fansub name under it is sure (#535)', () => {
   const [plain] = markSources([{ title: '[Group] Aa! Megami-sama! - 18 (DVD 480p)' }], flowTitleOf(goddess));
   assert.deepEqual([plain.flow, plain.proof], ['sure', 'episode number'], plain.flowWhy);
-  // A main name with a subtitle is no other name: the plain romaji under it proves, and so does the main name.
+  // A main name with a subtitle is no other name: the plain romaji under it proves, and so does the main name, though it
+  // begins with another of the title's names.
   const frieren = {
     type: 'series', title: 'Frieren: Beyond Journey\'s End', season: 1, episode: 5, absoluteEpisodeNumber: 5,
-    otherNames: { list: [{ name: 'Sousou no Frieren', from: 'manami' as const, ask: 'asked' as const }], atOnce: true },
+    otherNames: { list: [
+      { name: 'Sousou no Frieren', from: 'manami' as const, ask: 'asked' as const },
+      { name: 'Frieren', from: 'tvdb' as const, ask: 'short' as const }, // the main name begins with it
+    ], atOnce: true },
     animeNumbers: { absolute: 5 },
   };
   const [romaji, main] = markSources([

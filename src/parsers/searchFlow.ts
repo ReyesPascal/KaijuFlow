@@ -470,16 +470,16 @@ function fitsNumber(release: string, title: FlowTitle, against: boolean, numbers
 
 /**
  * Whether a name is a subtitle name of the title (#535, spec #530): an other name whose words begin with all the words
- * of the main name, or of another of its names (`more` too), and go on past them ("Ah! My Goddess: Flights of Fancy"
+ * of the main name, or of another of its names, and go on past them ("Ah! My Goddess: Flights of Fancy"
  * after "Ah! My Goddess"; "Aa! Megami-sama! Sorezore no Tsubasa" after "Aa! Megami-sama!"), the words compared as the
  * strict rule compares names. TVDB gives a sequel it holds as a later season its names as the show's own, so a number
  * after one says nothing about which season it is. The main name is never one.
  */
-function isSubtitleName(name: string, title: FlowTitle, more: string[] = []): boolean {
+function isSubtitleName(name: string, title: FlowTitle): boolean {
   const w = words(name);
   const main = words(title.name);
   if (w.length === main.length && w.every((x, k) => main[k] === x)) return false;
-  return [title.name, ...(title.otherNames ?? []), ...(title.knownNames ?? []), ...more].some(other => {
+  return [title.name, ...(title.otherNames ?? []), ...(title.knownNames ?? [])].some(other => {
     const o = words(other);
     return o.length > 0 && o.length < w.length && o.every((x, k) => w[k] === x);
   });
@@ -489,12 +489,11 @@ function isSubtitleName(name: string, title: FlowTitle, more: string[] = []): bo
  * The title's numbers that prove a release is the episode: not one counted from the seasons before it (r2-1), each
  * with the names it proves with, its subtitle names left out (#535: a number after one proves nothing). With
  * `subtitles`, each with only the subtitle names left out, for the why of a maybe. A cour's own number keeps its cour's
- * name: it is that cour's, not one of the title's names.
+ * name either way: it is that cour's, not one of the title's names.
  */
 function proofNumbers(title: FlowTitle, subtitles = false): FlowNumber[] {
-  return (title.numbers ?? []).filter(n => !n.counted).map(n => n.numbering === 'own'
-    ? (subtitles ? { ...n, names: [] } : n)
-    : { ...n, names: n.names.filter(name => isSubtitleName(name, title) === subtitles) });
+  return (title.numbers ?? []).filter(n => !n.counted)
+    .map(n => (n.numbering === 'own' ? n : { ...n, names: n.names.filter(name => isSubtitleName(name, title) === subtitles) }));
 }
 
 /**
@@ -530,7 +529,7 @@ function memoryProves(source: FlowSource, title: FlowTitle, against: boolean): b
 function memoryNumbers(title: FlowTitle, subtitles: boolean): FlowNumber[] {
   const m = title.remembered;
   if (!m || (m.numbering !== 'absolute' && m.numbering !== 'own') || m.episode === undefined || m.counted) return [];
-  const names = [m.name, title.name, ...(title.otherNames ?? [])].filter(name => isSubtitleName(name, title, [m.name]) === subtitles);
+  const names = [m.name, title.name, ...(title.otherNames ?? [])].filter(name => isSubtitleName(name, title) === subtitles);
   return [{ names, episode: m.episode }];
 }
 
