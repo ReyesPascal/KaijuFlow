@@ -72,6 +72,24 @@ const scenarios = [
       assert.ok(w.backend.submitsFor(next.tag) >= 1, 'the next Source was handed to AltMount');
     },
   },
+  {
+    id: 'every Source failing fails, with Pulse Hunt\'s words',
+    async run(w) {
+      const [dead, refused] = offerMario(w, [{ kind: 'dead' }, { kind: 'rejected' }]);
+      const r = await w.tryIt();
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.equal(r.json.ok, false, JSON.stringify(r.json));
+      assert.equal(r.json.played, undefined, JSON.stringify(r.json));
+      // Pulse Hunt's words for a showing that found nothing to play: the reason the Status page gives it.
+      const showing = (await w.load('status/plays')).recentPlays()[0];
+      assert.equal(showing.result, 'failed', JSON.stringify(showing));
+      assert.ok(showing.reason, JSON.stringify(showing));
+      const reason = /[.!?]$/.test(showing.reason) ? showing.reason : `${showing.reason}.`;
+      assert.equal(r.json.message, `Found 2 Sources, but KaijuFlow could not play The Super Mario Bros. Movie (2023): ${reason}`);
+      assert.equal(w.backend.submitsFor(dead.tag), 0, 'the Source that failed its check was never handed to AltMount');
+      assert.ok(w.backend.submitsFor(refused.tag) >= 1, 'the healthy one was handed to AltMount, which refused it');
+    },
+  },
 ];
 
 try {
