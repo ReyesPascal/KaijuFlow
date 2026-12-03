@@ -427,3 +427,10 @@ A session that runs `/mattpocock-skills:wayfinder` runs on Opus 5.5 at high effo
 
 - **Why:** "Well, then we should just default do Wayfinder Opus 5.5 on high. Always do Wayfinder on that. thats a srule" (owner, 2026-12-02, after weighing Opus max and Fable medium for the road to a usable beta).
 - **Enforced by:** no tool; by hand.
+
+### Note to self is an idea for later
+
+When the owner says "note to self", what they say after it is an idea for the app's future: it becomes one GitHub issue labelled `idea`, on no map and with no triage label, its body quoting the owner's words with the date, and it is not worked on until the owner picks it up.
+
+- **Why:** "I'll be able to say note to self, and then after I say note to self, whatever I say after that goes into ideas I have for future things for the app." and, for where: "A GitHub issue each" (owner, 2026-12-02, picked over a line on map #484 and a notes file, since GitHub already holds the plans for after the Beta).
+- **Enforced by:** the status board leaves `idea` issues out of its lanes of work (`test_statusboard.py`); `frontier.py` lists only the map's sub-issues; writing the issue, by hand.
