@@ -45,6 +45,7 @@ class FakeLaptop(kaijuflow.Laptop):
     def __init__(self, home, euid=0, sudo_user=USER):
         super().__init__()
         self.home, self.euid_, self.sudo_user = home, euid, sudo_user
+        self.root = tempfile.mkdtemp(prefix='kf-root-')  # the laptop's own folders (/usr, /etc), made by the test
         self.docker, self.compose, self.daemon = True, True, True
         self.at_boot, self.sleep_type, self.sleep_timeout = 'enabled', "'nothing'", 'uint32 0'
         self.listening, self.published = set(), []  # ports something listens on; `docker ps` Ports lines
@@ -64,7 +65,8 @@ class FakeLaptop(kaijuflow.Laptop):
         return (UID, GID, self.home) if name == USER else None
 
     def chown(self, path, uid, gid):
-        self.owners[os.path.relpath(path, self.home)] = (uid, gid)
+        inside = os.path.commonpath([path, self.home]) == self.home
+        self.owners[os.path.relpath(path, self.home) if inside else '/' + os.path.relpath(path, self.root)] = (uid, gid)
 
     # --- time
     def now(self):
@@ -141,6 +143,8 @@ class FakeLaptop(kaijuflow.Laptop):
             log = [f'kaijuflow-1  | log line {i}' for i in range(1, 101)]
             tail = int(argv[argv.index('--tail') + 1]) if '--tail' in argv else len(log)
             return 0, '\n'.join(log[-tail:]) + '\n', ''
+        if argv[0] == 'systemctl' and argv[1] in ('daemon-reload', 'enable', 'restart'):
+            return 0, '', ''
         if argv[:2] == ['systemctl', 'is-enabled']:
             return (0 if self.at_boot == 'enabled' else 1), self.at_boot + '\n', ''
         if 'gsettings' in argv:
@@ -168,6 +172,7 @@ class Install(unittest.TestCase):
         self.home = tempfile.mkdtemp(prefix='kf-install-')
         self.addCleanup(shutil.rmtree, self.home)
         self.laptop = FakeLaptop(self.home)
+        self.addCleanup(shutil.rmtree, self.laptop.root)
 
     def install(self, *args):
         out = io.StringIO()
@@ -177,7 +182,9 @@ class Install(unittest.TestCase):
 
     def made_nothing(self):
         self.assertEqual(os.listdir(self.home), [])
+        self.assertEqual(os.listdir(self.laptop.root), [])
         self.assertFalse([a for a in self.laptop.ran if 'up' in a], 'compose was started')
+        self.assertFalse([a for a in self.laptop.ran if a[0] == 'systemctl' and 'is-enabled' not in a], 'a service was set up')
 
 
 class WhoRunsIt(Install):
@@ -240,7 +247,8 @@ class FirstInstall(Install):
         self.assertIn(KF_IMAGE, folder['docker-compose.yml'])
         self.assertEqual(values(folder['.env']), {'KAIJUFLOW_PORT': '1337', 'KAIJUFLOW_UID': str(UID),
                                                   'KAIJUFLOW_GID': str(GID)})
-        self.assertEqual(sorted(folder), ['.env', 'altmount/', 'config/', 'docker-compose.yml'])
+        # config/helper.json: the desktop's sleep fact, written before the helper starts writing the same file (#567)
+        self.assertEqual(sorted(folder), ['.env', 'altmount/', 'config/', 'config/helper.json', 'docker-compose.yml'])
         made = {'kaijuflow', *(os.path.join('kaijuflow', f.rstrip('/')) for f in folder)}
         self.assertEqual({p: self.laptop.owners.get(p) for p in made}, {p: (UID, GID) for p in made})
         self.assertIn(RELEASE + 'kaijuflow-compose.yml', self.laptop.asked)
@@ -387,8 +395,8 @@ class ChecksThatChangeNothing(Install):
     def install_ok(self):
         code, out = self.install()
         self.assertEqual(code, 0, out)
-        changed = [a for a in self.laptop.ran if ('systemctl' in a and 'is-enabled' not in a) or
-                   ('gsettings' in a and 'get' not in a)]
+        changed = [a for a in self.laptop.ran if ('systemctl' in a and any(n.startswith(('docker', 'containerd')) for n in a)
+                                                  and 'is-enabled' not in a) or ('gsettings' in a and 'get' not in a)]
         self.assertEqual(changed, [])
         return out
 
@@ -430,6 +438,50 @@ class ChecksThatChangeNothing(Install):
         out = self.install_ok()
         self.assertIn('Could not tell whether this laptop sleeps by itself when plugged in', out)
         self.assertFalse(os.path.exists(os.path.join(self.home, 'kaijuflow', 'config', 'helper.json')))
+
+
+class HelpersService(Install):
+    """The program copies itself where only root can change it and sets up a system service running its run command,
+    started after Docker at boot and again whenever it stops (#567, ADR 0017)."""
+
+    def unit(self):
+        unit = configparser.ConfigParser(interpolation=None)
+        unit.optionxform = str
+        unit.read(os.path.join(self.laptop.root, 'etc/systemd/system/kaijuflow-helper.service'))
+        return unit
+
+    def test_the_helpers_program_is_this_program_in_a_place_only_root_can_change(self):
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        place = os.path.join(self.laptop.root, 'usr/local/lib/kaijuflow')
+        with open(os.path.join(place, 'kaijuflow.py'), 'rb') as copy, open(kaijuflow.__file__, 'rb') as this:
+            self.assertEqual(copy.read(), this.read())
+        for path, mode in (('/usr/local/lib/kaijuflow', 0o755), ('/usr/local/lib/kaijuflow/kaijuflow.py', 0o644)):
+            self.assertEqual(self.laptop.owners.get(path), (0, 0), path)
+            self.assertEqual(os.stat(self.laptop.root + path).st_mode & 0o777, mode, path)
+
+    def test_the_service_runs_the_helper_on_the_folder_and_port_after_docker_at_boot_and_restarts_when_it_stops(self):
+        self.laptop.listening = {1337}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        unit = self.unit()
+        self.assertIn('docker.service', unit['Unit']['After'].split())
+        self.assertEqual(unit['Service']['ExecStart'], '/usr/bin/python3 -I /usr/local/lib/kaijuflow/kaijuflow.py run '
+                         f'"{os.path.join(self.home, "kaijuflow")}" 1338')
+        self.assertEqual(unit['Service']['Restart'], 'always')
+        self.assertEqual(unit['Install']['WantedBy'], 'multi-user.target')
+        self.assertEqual(self.laptop.owners.get('/etc/systemd/system/kaijuflow-helper.service'), (0, 0))
+        self.assertEqual(os.stat(os.path.join(self.laptop.root, 'etc/systemd/system/kaijuflow-helper.service')).st_mode
+                         & 0o777, 0o644)
+        service = [a for a in self.laptop.ran if a[0] == 'systemctl' and 'is-enabled' not in a]
+        self.assertEqual(service, [['systemctl', 'daemon-reload'], ['systemctl', 'enable', 'kaijuflow-helper.service'],
+                                   ['systemctl', 'restart', 'kaijuflow-helper.service']])
+        # set up before KaijuFlow starts (spec, install step 5), so its address is there when KaijuFlow first answers
+        self.assertLess(self.laptop.ran.index(service[-1]), [i for i, a in enumerate(self.laptop.ran) if 'up' in a][0])
+        self.assertIn('Set up the helper', out)
+
+    def test_a_folder_whose_path_holds_a_percent_or_quote_is_written_so_systemd_reads_it_back_whole(self):
+        self.assertEqual(kaijuflow.unit_arg('/home/a "b"/100%/$x'), '"/home/a \\"b\\"/100%%/$$x"')
 
 
 class TheEnd(Install):

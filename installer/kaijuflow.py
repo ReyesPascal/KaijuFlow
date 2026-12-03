@@ -35,6 +35,7 @@ class Laptop:
     """Everything the program asks of the laptop it runs on."""
 
     proc = '/proc'
+    root = '/'  # where the laptop's own folders (/usr, /etc) are
 
     def euid(self):
         return os.geteuid()
@@ -63,6 +64,10 @@ class Laptop:
 
     def chown(self, path, uid, gid):
         os.chown(path, uid, gid)
+
+    def system_path(self, path):
+        """A path of the laptop's own folders, such as /etc/systemd/system."""
+        return os.path.join(self.root, path.lstrip('/'))
 
     def now(self):
         return time.monotonic()
@@ -106,9 +111,11 @@ def install(laptop, tag):
     compose = download_compose(laptop, tag)
     port = pick_port(laptop)
     folder = make_folder(laptop, owner, compose, port)
+    sleep_note = desktop_sleep(laptop, owner, folder)  # written before the helper starts writing the same file
+    set_up_helper(laptop, folder, port)
     start(laptop, folder, port)
     add_icon(laptop, owner, port)
-    notes = [docker_at_boot(laptop), desktop_sleep(laptop, owner, folder)]
+    notes = [docker_at_boot(laptop), sleep_note]
     print(f'\nKaijuFlow is running.\n'
           f'  On this laptop: http://localhost:{port} (or the KaijuFlow icon among your apps), where first-time setup starts\n'
           f'  Port: {port}\n'
@@ -194,7 +201,59 @@ def published_ports(laptop):
     return ports
 
 
-# --- 5. Start: compose up in the folder, then wait until KaijuFlow answers on its port (after AltMount is healthy). When
+# --- 5. The helper (ADR 0017): this program, copied where only root can change it (outside ~/kaijuflow), run as a
+# system service by its run command, started after Docker at boot and again whenever it stops.
+HELPER_PLACE = '/usr/local/lib/kaijuflow'
+HELPER_UNIT = 'kaijuflow-helper.service'
+UNIT_PLACE = '/etc/systemd/system'
+PYTHON = '/usr/bin/python3'  # Ubuntu's own, never a python the user could change
+
+
+def set_up_helper(laptop, folder, port):
+    print('Setting up the helper, which tells KaijuFlow this laptop\'s address')
+    place = laptop.system_path(HELPER_PLACE)
+    os.makedirs(place, exist_ok=True)
+    laptop.chown(place, 0, 0)
+    os.chmod(place, 0o755)
+    with open(os.path.abspath(__file__), 'rb') as f:
+        write_as_root(laptop, os.path.join(place, 'kaijuflow.py'), f.read())
+    program = f'{HELPER_PLACE}/kaijuflow.py'
+    write_as_root(laptop, os.path.join(laptop.system_path(UNIT_PLACE), HELPER_UNIT), (
+        '[Unit]\n'
+        "Description=KaijuFlow's helper: tells KaijuFlow this laptop's address (spec #565, ADR 0017)\n"
+        'After=docker.service network-online.target\n'
+        'Wants=network-online.target\n\n'
+        '[Service]\n'
+        f'ExecStart={PYTHON} -I {program} run {unit_arg(folder)} {port}\n'
+        'Restart=always\n'
+        'RestartSec=10\n\n'
+        '[Install]\n'
+        'WantedBy=multi-user.target\n').encode())
+    for step in (['daemon-reload'], ['enable', HELPER_UNIT], ['restart', HELPER_UNIT]):
+        code, _, errors = laptop.run(['systemctl', *step])
+        if code != 0:
+            raise Stop(f"Could not set up KaijuFlow's helper (systemctl {' '.join(step)}):\n  {errors.strip()}")
+    print('Set up the helper')
+
+
+def unit_arg(text):
+    """One argument of a systemd unit's ExecStart, quoted so systemd reads it back whole (its own \\, \", % and $)."""
+    return '"' + text.replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%').replace('$', '$$') + '"'
+
+
+def write_as_root(laptop, path, data):
+    """A file only root can change, swapped in whole so a running helper never reads half of it."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    new = path + '.new'
+    with open(new, 'wb') as f:
+        f.write(data)
+    laptop.chown(new, 0, 0)
+    os.chmod(new, 0o644)
+    os.replace(new, path)
+    laptop.chown(path, 0, 0)
+
+
+# --- 6. Start: compose up in the folder, then wait until KaijuFlow answers on its port (after AltMount is healthy). When
 # it does not, say what is not running and the log's last lines, and leave things as they are for the removal line.
 WAIT, EVERY, LOG_LINES = 180, 2, 30
 
