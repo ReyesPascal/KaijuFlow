@@ -86,8 +86,24 @@ class Drawing(unittest.TestCase):
         self.assertIn('.trail>li[data-state=done]::before', gold)
         self.assertIn('.trail>li.lifted::before', gold)
 
-    def test_the_chest_is_the_milestone(self):
-        self.assertIn('All paths lead to: The Lantern release', text_of(self.html))
+    def test_the_paths_flow_into_one_gold_line_ending_at_a_treasure_chest_with_the_milestone(self):
+        html = bqp.section(s.snapshot(quest=s.FOUR_PATHS))
+        flow = re.search(r'<div class="flow"[^>]*>(.*?)</div><!--flow-->', html, re.S)
+        self.assertIsNotNone(flow)
+        self.assertLess(html.index('<div class="paths"'), html.index('<div class="flow"'))
+        self.assertEqual(flow.group(1).count('<i></i>'), 4)  # one drop from each path
+        chest = re.search(r'<div class="chest">(.*?)</div>', html, re.S).group(1)
+        self.assertIn('<svg class="ic chest-ic"', chest)
+        self.assertEqual(text_of(chest), 'The Lantern release')
+        self.assertIn('var(--gold-mid)', chest)
+
+    def test_more_than_four_paths_wrap_and_still_flow_into_the_chest(self):
+        five = dict(s.FOUR_PATHS, paths=s.FOUR_PATHS['paths'] + [{'n': 5, 'items': [s.step(870, 'Wick lengths', 'free')]}])
+        html = bqp.section(s.snapshot(quest=five))
+        self.assertIn('style="--n:4"', html)  # four columns a row; the fifth wraps
+        self.assertEqual(re.search(r'<div class="flow"[^>]*>(.*?)</div><!--flow-->', html, re.S).group(1).count('<i></i>'), 4)
+        two = bqp.section(s.snapshot())
+        self.assertIn('style="--n:2"', two)
 
 
 if __name__ == '__main__':

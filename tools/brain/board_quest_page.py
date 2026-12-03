@@ -75,6 +75,15 @@ def _step(st):
             + (f'<p class="todo">{say(st["what_to_do"])}</p>' if st['what_to_do'] and st['state'] != bs.DONE else '')
             + '</div></li>')
 
+# the milestone: a treasure chest (rather than a trophy), gold with its lid, bands, lock and a glint
+CHEST = _svg('<path d="M2.5 11.5h19v8.6a1.9 1.9 0 0 1-1.9 1.9H4.4a1.9 1.9 0 0 1-1.9-1.9z" fill="var(--gold)" '
+             'stroke="var(--gold-deep)" stroke-width="1.1" stroke-linejoin="round"/>'
+             '<path d="M2.5 11.5V9.6A5.6 5.6 0 0 1 8.1 4h7.8a5.6 5.6 0 0 1 5.6 5.6v1.9z" fill="var(--gold-mid)" '
+             'stroke="var(--gold-deep)" stroke-width="1.1" stroke-linejoin="round"/>'
+             '<path d="M2.5 11.5h19M7.5 4.3V22M16.5 4.3V22" stroke="var(--gold-light)" stroke-width="1.4"/>'
+             '<rect x="10" y="9.6" width="4" height="4.6" rx="1" fill="var(--gold-light)" stroke="var(--gold-deep)" stroke-width=".8"/>'
+             '<path d="M12 .6v2M4.6 1.6 5.8 3.2M19.4 1.6 18.2 3.2" stroke="var(--gold-mid)" stroke-width="1.2" stroke-linecap="round"/>',
+             cls='ic chest-ic')
 
 FRESH = datetime.timedelta(hours=24)  # a barrier lifted this recently animates once as it opens (#501, story 16)
 _STEEL, _STEEL_EDGE = '#9aa3ad', '#3d434b'
@@ -139,17 +148,30 @@ def section(snap):
     m = q['milestone']
     paths = ''.join(f'<div class="path" data-path="{p["n"]}"><h3>Path {p["n"]}</h3><ol class="trail">{_items(p["items"], snap["taken"])}</ol></div>'
                     for p in q['paths'])
+    cols = f'style="--n:{max(1, min(len(q["paths"]), 4))}"'  # up to four paths a row; more wrap
+    drops = '<i></i>' * max(1, min(len(q['paths']), 4))
     return (head + f'<h2 class="qname"><a href="{e(m["url"])}" target="_blank" rel="noopener">{e(m["title"])}</a></h2>'
-            + board_now.objective_html(snap) + f'<div class="paths">{paths}</div>'
-            + f'<p class="chest">All paths lead to: <b>{e(m["title"])}</b></p>' + tail)
+            + board_now.objective_html(snap) + f'<div class="paths" {cols}>{paths}</div>'
+            + f'<div class="flow" {cols}>{drops}</div><!--flow-->'
+            + f'<div class="chest">{CHEST}<b>{e(m["title"])}</b></div>' + tail)
 
 
 CSS = '''
 .banner{display:inline-block;background:var(--ink);color:var(--bg);font-weight:800;letter-spacing:.12em;text-transform:uppercase;
 font-size:15px;padding:4px 16px;border-radius:4px}
 .qname{margin-top:8px}
-.paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:20px}
-@media(min-width:1000px){.paths{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.paths,.flow{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:20px}
+@media(max-width:900px){.paths,.flow{grid-template-columns:repeat(min(var(--n),2),minmax(0,1fr))}.flow i:nth-child(n+3){display:none}
+.flow i:nth-child(2)::after{display:none}}
+.path{border:1.5px solid var(--rule);border-radius:12px;padding:10px 14px 0}
+.path h3{font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.flow i{position:relative;display:block;height:30px}
+.flow i::before{content:"";position:absolute;left:calc(50% - 2px);top:0;bottom:0;width:4px;background:var(--gold-mid)}
+.flow i::after{content:"";position:absolute;left:50%;right:calc(-50% - 20px);bottom:0;height:4px;background:var(--gold-mid)}
+.flow i:last-child::after{display:none}
+.chest{display:flex;flex-direction:column;align-items:center;font-size:22px;font-weight:800;color:var(--gold);text-align:center}
+.chest::before{content:"";width:4px;height:22px;background:var(--gold-mid)}
+.chest-ic{width:56px;height:56px;margin:2px 0 4px}
 .trail{list-style:none;padding:0;margin:0}
 .seat{position:relative;z-index:1;flex:none;width:34px;height:34px;border-radius:50%;background:var(--bg);display:grid;place-items:center}
 .ic{display:block;width:30px;height:30px}
@@ -169,5 +191,4 @@ font-size:15px;padding:4px 16px;border-radius:4px}
 .fresh .chain .shackle{animation:kf-fall .8s .6s ease-out backwards}
 .fresh .chain .glow{animation:kf-glow 1.2s 1.4s ease-out backwards}
 @keyframes kf-fall{from{transform:none}}@keyframes kf-glow{from{opacity:0}}
-.chest{margin-top:18px;font-weight:700;color:var(--gold)}
 '''
