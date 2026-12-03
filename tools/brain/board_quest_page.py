@@ -5,6 +5,7 @@ paths side by side, each step with its number, full title and what to do, each b
 Draws the snapshot's `quest` (board_snapshot.py; samples board_samples.QUEST and FOUR_PATHS); plain icons until #507.
 """
 import board_now
+import board_quest
 import board_snapshot as bs
 from board_words import e, say
 
@@ -45,7 +46,7 @@ def section(snap):
     if q is None:
         return head + board_now.objective_html(snap) + '<p class="quiet">The milestone is not read yet.</p>' + tail
     if not q['milestone']:
-        return head + board_now.objective_html(snap) + '<p class="quiet">No milestone is set.</p>' + tail
+        return head + board_now.objective_html(snap) + f'<p class="quiet">{say(board_quest.NO_MILESTONE_SAY)}</p>' + tail
     m = q['milestone']
     paths = ''.join(f'<div class="path" data-path="{p["n"]}"><h3>Path {p["n"]}</h3><ol class="items">{_items(p["items"])}</ol></div>'
                     for p in q['paths'])

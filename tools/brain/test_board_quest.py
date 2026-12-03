@@ -203,6 +203,18 @@ class Gather(unittest.TestCase):
                                          'only the owner moves the label.'])
 
 
+class OnThePage(unittest.TestCase):
+    """The page drawn from what read_quest gives (statusboard.page, the service's page builder)."""
+
+    def test_no_milestone_says_so_and_what_to_say(self):
+        import statusboard as sb
+        page = sb.page(s.snapshot(now=None, quest=bq.read_quest([], {})))
+        quest = page[page.index('id="quest"'):page.index('<!--quest-->')]
+        self.assertIn('No milestone is set.', quest)
+        self.assertIn('<code>make map #', quest)
+        self.assertIn('the current milestone</code>', quest)
+
+
 class PathShape(unittest.TestCase):
     def test_a_paths_steps_and_barriers_in_path_order(self):
         self.assertEqual([st['number'] for st in bs.steps(s.PATH_1['items'])], [801, 812, 813])
