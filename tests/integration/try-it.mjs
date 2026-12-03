@@ -72,6 +72,7 @@ const scenarios = [
       assert.equal(players.result, 'failed', JSON.stringify(players));
       assert.ok(players.reason, JSON.stringify(players));
       assert.equal(r.json.message, `Found 2 Sources, but KaijuFlow could not play The Super Mario Bros. Movie (2023): ${sentence(players.reason)}`);
+      (await w.load('addon/index')).clearSearchCache(); // the next scenarios' lists search again
     },
   },
   {
