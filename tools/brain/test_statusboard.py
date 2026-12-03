@@ -215,6 +215,16 @@ class PageFromSnapshot(unittest.TestCase):
         self.assertNotIn('<script>alert', sb.page(sb.board(snap)))
 
 
+class Ideas(unittest.TestCase):
+    def test_an_idea_is_not_work_an_agent_or_the_owner_can_start(self):
+        # rules.md "Note to self is an idea for later": an owner's idea is an issue labelled `idea`, acted on only when
+        # the owner picks it up, so it is in none of the board's lanes of work
+        idea = issue(510, 'Idea: a drill-down on how checks are tested', labels=('idea',))
+        m = sb.board(dict(SNAPSHOT, others=SNAPSHOT['others'] + [idea]))
+        self.assertNotIn(510, [t['number'] for lane in ('free', 'yours', 'working') for t in m[lane]])
+        self.assertNotIn('#510', text_of(sb.page(m)))
+
+
 class Purpose(unittest.TestCase):
     def test_first_sentence_of_what_or_why(self):
         self.assertEqual(sb.purpose('Part of #183. From the retro.\n\n## Why\n\nOwner said so. Then more.'), 'Owner said so.')

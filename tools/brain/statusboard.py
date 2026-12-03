@@ -47,6 +47,7 @@ LOCAL_EVERY = 15  # seconds between reads of herdr, processes and notes
 PROGRESS_AGE = 12 * 3600  # a progress file older than this belongs to no running agent
 OWNER_LABELS = {'ready-for-human': 'a live step: needs your go', 'wayfinder:grilling': 'a grilling: you talk it through',
                 'needs-info': 'needs your answer', 'needs-triage': 'needs sorting (triage)'}
+IDEA = 'idea'  # the label of an owner's "note to self" idea (rules.md)
 SERVICE = os.path.expanduser('~/.config/systemd/user/kf-statusboard.service')
 
 
@@ -613,7 +614,8 @@ def pr_stage(pr):
 def board(snap):
     """What the page shows, worked out from one snapshot; no I/O."""
     tickets = all_tickets(snap)
-    work = [t for t in tickets.values() if t['state'] == 'open' and not is_spec(t)]
+    # an owner's idea (`idea`, rules.md "Note to self is an idea for later") is no work until the owner picks it up
+    work = [t for t in tickets.values() if t['state'] == 'open' and not is_spec(t) and IDEA not in t['labels']]
     prs_for = {}
     for pr in snap.get('prs', []):
         for c in pr['closes']:
