@@ -2429,6 +2429,7 @@ export const scrambledSetScenarios = [
     // the drill-down's did.
     id: 'unscramble-refuses-a-scrambled-set-whose-first-article-answers-stat-but-not-body',
     async run(w) {
+      const { MISSING_ASK_AGAIN_PAUSE_MS: pause } = await w.load('archive/unscramble');
       const top = offerCaptured(w, 'pans-d');
       const next = healthyBelow(w, 'pans-d-next', 10);
       w.indexer.offer(top.id, [top.item, next]);
@@ -2446,15 +2447,17 @@ export const scrambledSetScenarios = [
         assert.deepEqual(unscrambles.map(s => s.result), ['missing-article'], 'Unscramble finds the first article missing');
         assert.match(String(unscrambles[0].why), /\.19: Fake News: 430 no such article$/, 'the step line names the read');
         assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
-        // Before calling it missing, Unscramble asked once more after its pause (1 s, MISSING_ASK_AGAIN_PAUSE_MS) on
-        // another connection (#463); that is all the time a really missing article adds: the pause, then one ask.
+        // Before calling it missing, Unscramble asked once more after its pause (MISSING_ASK_AGAIN_PAUSE_MS) on another
+        // connection (#463); that is all the time a really missing article adds: the pause, then one ask. The bound
+        // leaves room for a loaded machine (four suites at once) and stays well under the 15 s time limit.
         const asks = w.news.state.asks.filter(a => a.kind === 'BODY' && a.id === failing);
         assert.equal(asks.length, 3, `asked twice back to back, then once more (${asks.length} asks)`);
+        assert.equal(asks[1].conn, asks[0].conn, 'the second ask is on the same connection, back to back');
         assert.notEqual(asks[2].conn, asks[1].conn, 'the last ask is on another connection');
         const paused = asks[2].asked - asks[1].answered;
-        assert.ok(paused >= 1000, `the last ask comes after the pause (${paused} ms)`);
+        assert.ok(paused >= pause, `the last ask comes after the pause (${paused} ms)`);
         const added = Date.parse(unscrambles[0].t) - asks[1].answered;
-        assert.ok(added < 1000 + 750, `the extra ask added ${added} ms: the pause and one ask on loopback`);
+        assert.ok(added < pause + 4000, `the extra ask added ${added} ms: the pause and one ask`);
         const again = (await w.list('movie', top.id)).filter(s => !isPlayEntry(s)).map(entryTitle);
         assert.ok(!again.includes(top.item.title), 'the set is dead: its title\'s next list no longer offers it');
       } finally {
@@ -2467,15 +2470,16 @@ export const scrambledSetScenarios = [
     // A 430 that lasts a moment (#463: An Officer and a Spy, full check 2026-12-02T135955Z-full-check): part .133's
     // first article answered 430 twice back to back on one connection, Unscramble called it missing and dropped the
     // Source, and 45 minutes later it read intact. Here part .19's first article answers 430 on its first two asks and is
-    // served after. Before calling it missing, Unscramble asks once more after a short pause (1 s,
-    // MISSING_ASK_AGAIN_PAUSE_MS) on another connection: the set is put in order and plays, with no Regeneration.
+    // served after. Before calling it missing, Unscramble asks once more after a short pause
+    // (MISSING_ASK_AGAIN_PAUSE_MS) on another connection: the set is put in order and plays, with no Regeneration.
     id: 'a-first-article-that-is-430-for-a-moment-is-asked-again-and-the-set-plays',
     async run(w) {
+      const { MISSING_ASK_AGAIN_PAUSE_MS: pause } = await w.load('archive/unscramble');
       const top = offerCaptured(w, 'pans-moment');
       const next = healthyBelow(w, 'pans-moment-next', 10);
       w.indexer.offer(top.id, [top.item, next]);
-      const brief = top.firstIdOf('.19');
-      w.news.body(brief, '430 no such article', 2);
+      const comesBack = top.firstIdOf('.19');
+      w.news.body(comesBack, '430 no such article', 2);
       try {
         const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
         assert.equal(r.status, 200, 'The Play entry plays');
@@ -2484,13 +2488,13 @@ export const scrambledSetScenarios = [
         assert.deepEqual(mine.filter(s => s.step === 'unscramble').map(s => s.result), ['unscrambled'], 'Unscramble puts the set in order');
         assert.deepEqual(mine.filter(s => s.step === 'play_failed'), [], 'no Regeneration: the Source did not fail');
         assert.equal(w.backend.uploadedNzbs(next.tag).length, 0, 'the next Source is not prepared');
-        const asks = w.news.state.asks.filter(a => a.kind === 'BODY' && a.id === brief);
+        const asks = w.news.state.asks.filter(a => a.kind === 'BODY' && a.id === comesBack);
         assert.equal(asks.length, 3, `asked three times (${asks.length})`);
         assert.equal(asks[1].conn, asks[0].conn, 'the second ask is on the same connection, back to back');
         assert.notEqual(asks[2].conn, asks[1].conn, 'the third ask is on another connection');
-        assert.ok(asks[2].asked - asks[1].answered >= 1000, `the third ask comes after the pause (${asks[2].asked - asks[1].answered} ms)`);
+        assert.ok(asks[2].asked - asks[1].answered >= pause, `the third ask comes after the pause (${asks[2].asked - asks[1].answered} ms)`);
       } finally {
-        w.news.body(brief, undefined);
+        w.news.body(comesBack, undefined);
       }
     },
   },

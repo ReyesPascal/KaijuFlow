@@ -176,7 +176,7 @@ export async function unscrambleNzb(
         if (outcome === 'timeout') {
           // The read still under way the longest is named (#404): a provider that stopped answering, or one that gave no
           // connection.
-          const why = reader.underWay();
+          const why = reader.timeoutWhy();
           return done({ nzb, changed: false, reason: outcome, ...(why ? { why } : {}), parts });
         }
         if (outcome === 'stopped') return done({ nzb, changed: false, reason: outcome, parts });
@@ -341,13 +341,16 @@ function applyRenames(nzb: string, renames: Map<Part, string>): string {
   return out;
 }
 
+/** A first article's bytes, or why its provider says it is missing (ask). */
+type Answer = { data: Buffer } | { missing: string };
+
 /**
  * BODY of one article on `socket`, asked up to `times` times while the server says it is missing (430) or sends it with
  * no data (AltMount's "First segment has no data": no volume header to read): a news server's backends can disagree for
  * a moment (#403; AltMount asks a 430 twice too). Its bytes, or why it is missing (the last answer). Any other failure
  * throws (an ArticleAnswerError when the server answered).
  */
-async function ask(socket: net.Socket | tls.TLSSocket, messageId: string, times: number): Promise<{ data: Buffer } | { missing: string }> {
+async function ask(socket: net.Socket | tls.TLSSocket, messageId: string, times: number): Promise<Answer> {
   let why = '';
   for (let asked = 0; asked < times; asked++) {
     try {
@@ -466,7 +469,7 @@ class FirstArticleReader {
   }
 
   /** The read under way for so long, by which reader (#404): it waits for a connection, then for the answer. */
-  private note(held: Held, part: string, provider: UsenetProvider, waits: UnderWay['waits']): void {
+  private noteUnderWay(held: Held, part: string, provider: UsenetProvider, waits: UnderWay['waits']): void {
     this.reading.set(held, { part, provider: provider.name, waits, since: Date.now() });
   }
 
@@ -474,7 +477,7 @@ class FirstArticleReader {
    * The read under way the longest, for a timeout's `why` (#404): `<part>: <provider>: no answer in <ms> ms` (or `no
    * connection in`), and how many more were under way. Undefined when none is.
    */
-  underWay(): string | undefined {
+  timeoutWhy(): string | undefined {
     const reads = [...this.reading.values()].sort((a, b) => a.since - b.since);
     if (reads.length === 0) return undefined;
     const [r] = reads;
@@ -484,45 +487,72 @@ class FirstArticleReader {
 
   /** readVolume's reads, provider by provider (see there); each step under way noted for a timeout's `why`. */
   private async askProviders(name: string, messageId: string, held: Held): Promise<number | ReadFailed> {
+    const stopped: ReadFailed = { failure: 'read-error', why: 'stopped' };
     let missing: string | null = null;
     let failed: string | null = null;
     for (const provider of this.providers) {
-      if (this.stopped) return { failure: 'read-error', why: 'stopped' };
-      let socket: net.Socket | tls.TLSSocket | undefined;
+      if (this.stopped) return stopped;
       try {
-        this.note(held, name, provider, 'connection');
-        socket = await this.connectionTo(provider, held);
-        if (this.stopped) { this.giveBack(held); return { failure: 'read-error', why: 'stopped' }; }
-        this.inFlight.add(socket);
-        this.note(held, name, provider, 'answer');
-        let got = await ask(socket, messageId, 2);
-        this.inFlight.delete(socket);
-        if ('missing' in got) {
-          this.note(held, name, provider, 'connection');
-          socket = await this.anotherConnection(provider, held);
-          if (this.stopped) { this.giveBack(held); return { failure: 'read-error', why: 'stopped' }; }
-          this.inFlight.add(socket);
-          this.note(held, name, provider, 'answer');
-          got = await ask(socket, messageId, 1);
-          this.inFlight.delete(socket);
-        }
+        const twice = await this.askOn(held, name, provider, messageId, 2, () => this.connectionTo(provider, held));
+        if (twice === 'stopped') return stopped;
+        const got = 'missing' in twice ? await this.askAgain(held, name, provider, messageId, twice) : twice;
+        if (got === 'stopped') return stopped;
         if ('missing' in got) { missing = `${provider.name}: ${got.missing}`; continue; }
         const volume = readRar5VolumeNumber(got.data);
         if (volume === null) return { failure: 'not-rar5', why: 'not a RAR5 volume' };
         rememberVolume(messageId, volume);
         return volume;
       } catch (err) {
-        if (socket) {
-          this.inFlight.delete(socket);
-          // A status line came back: the connection itself is fine, and kept. After any other failure it may hold half
-          // an answer: closed.
-          if (!(err instanceof ArticleAnswerError)) this.close(held);
-        }
+        this.closeUnlessAnswered(held, err);
         failed = `${provider.name}: ${err instanceof ArticleAnswerError ? err.answer : (err as Error).message}`;
       }
     }
     if (failed !== null || missing === null) return { failure: 'read-error', why: failed ?? 'no provider asked' };
     return { failure: 'missing-article', why: missing };
+  }
+
+  /**
+   * Ask `provider` for the article `times` times on the connection `connect` gives the reader (ask), each step noted
+   * as under way. 'stopped' when the reader was stopped meanwhile.
+   */
+  private async askOn(
+    held: Held, name: string, provider: UsenetProvider, messageId: string, times: number,
+    connect: () => Promise<net.Socket | tls.TLSSocket>,
+  ): Promise<Answer | 'stopped'> {
+    this.noteUnderWay(held, name, provider, 'connection');
+    const socket = await connect();
+    if (this.stopped) { this.giveBack(held); return 'stopped'; }
+    this.inFlight.add(socket);
+    try {
+      this.noteUnderWay(held, name, provider, 'answer');
+      return await ask(socket, messageId, times);
+    } finally {
+      this.inFlight.delete(socket);
+    }
+  }
+
+  /**
+   * The extra ask (#463), after `provider` answered the article missing twice: once more after the pause, on another
+   * connection. Any other failure of it (no connection, a cut connection, an answer other than 430) leaves the two
+   * asks' answer, the article missing, as before the extra ask ("any other failure behaves as today").
+   */
+  private async askAgain(held: Held, name: string, provider: UsenetProvider, messageId: string, twice: { missing: string }): Promise<Answer | 'stopped'> {
+    if (this.stopped) return 'stopped';
+    try {
+      return await this.askOn(held, name, provider, messageId, 1, () => this.anotherConnection(provider, held));
+    } catch (err) {
+      if (this.stopped) return 'stopped';
+      this.closeUnlessAnswered(held, err);
+      return twice;
+    }
+  }
+
+  /**
+   * After a failed read: a status line came back (an ArticleAnswerError), so the connection itself is fine, and kept.
+   * After any other failure it may hold half an answer: closed.
+   */
+  private closeUnlessAnswered(held: Held, err: unknown): void {
+    if (!(err instanceof ArticleAnswerError)) this.close(held);
   }
 
   /**
@@ -540,14 +570,19 @@ class FirstArticleReader {
   }
 
   /**
-   * A connection to `provider` other than the held one, after the pause (#463): the held one is closed, so the pool
-   * cannot hand it back, and the next one (another of the pool's, or a new one) is taken during the pause. The reader
-   * holds none while it waits for one.
+   * A new connection to `provider` in place of the held one, after the pause (#463): the held one is closed and the new
+   * one opened in its slot under the cap during the pause (NntpConnectionPool.replace), so a check waiting for a slot
+   * does not take it and the reader does not wait behind one (ADR 0005, #411: the prepare of the Source being played
+   * goes first). It never waits for a slot while it holds one.
    */
   private async anotherConnection(provider: UsenetProvider, held: Held): Promise<net.Socket | tls.TLSSocket> {
-    this.close(held);
-    if (this.stopped) throw new Error('stopped');
-    const [socket] = await Promise.all([this.connectionTo(provider, held), this.pause(MISSING_ASK_AGAIN_PAUSE_MS)]);
+    const { socket: old } = held;
+    held.provider = undefined;
+    held.socket = undefined;
+    const fresh = old ? this.pool.replace(provider, old) : this.pool.acquire(provider);
+    const [socket] = await Promise.all([fresh, this.pause(MISSING_ASK_AGAIN_PAUSE_MS)]);
+    held.provider = provider;
+    held.socket = socket;
     return socket;
   }
 
