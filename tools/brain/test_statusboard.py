@@ -4,6 +4,7 @@ network, no herdr.
     python3 -I -m unittest discover -s tools/brain -p 'test_statusboard.py'
 """
 import html
+import io
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import time
 import unittest
 import urllib.request
 
+import brainrun
 import checkkinds
 import statusboard as sb
 
@@ -362,10 +364,27 @@ class RunningCheck(unittest.TestCase):
             self.assertEqual({k: now[k] for k in ('state', 'kind', 'folder', 'step', 'started', 'lines')},
                              {'state': 'starting', 'kind': 'full check', 'folder': None, 'step': 'preflight',
                               'started': '2026-12-02T23:40:00Z', 'lines': []})
+            built = []
+
+            class Archive:
+                stdout = io.BytesIO()
+
+                def wait(self):
+                    pass
+            brainrun.build_image('abc', '/repo', popen=lambda *a, **k: Archive(), run=lambda argv, **k: built.append(argv))
             os.makedirs(os.path.join(proc, '4250'))
-            with open(os.path.join(proc, '4250', 'cmdline'), 'wb') as f:  # brainrun.build_image's docker build
-                f.write(b'docker\0build\0--label\0kaijuflow.commit=abc\0-t\0kaijuflow:test\0-\0')
+            with open(os.path.join(proc, '4250', 'cmdline'), 'wb') as f:  # brainrun.build_image's own docker build
+                f.write(b'\0'.join(a.encode() for a in built[0]) + b'\0')
             self.assertEqual(sb.read_check(runs, proc)['step'], 'image build')
+            with open(os.path.join(proc, '4250', 'cmdline'), 'wb') as f:  # another image's build is not the check's
+                f.write(b'docker\0build\0-t\0' + brainrun.IMAGE.encode() + b'-old\0-\0')
+            self.assertEqual(sb.read_check(runs, proc)['step'], 'preflight')
+
+    def test_the_ending_line_is_read_as_brainrun_writes_it(self):
+        line = brainrun.ended_line('NULL', 2, 'No verdict: drunkenslug: limit reached at 10:00')
+        self.assertEqual(brainrun.read_ended(line), ('NULL', 2, 'No verdict: drunkenslug: limit reached at 10:00'))
+        self.assertIsNone(brainrun.read_ended('reset kaijuflow: up'))
+        self.assertEqual(brainrun.read_ended(brainrun.ENDED + 'what'), ('?', None, 'what'))  # an ending it cannot read whole
 
     def test_a_full_check_past_midnight_and_a_check_cut_off_without_its_ending(self):
         with tempfile.TemporaryDirectory() as d:

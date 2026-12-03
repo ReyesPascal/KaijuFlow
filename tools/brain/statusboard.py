@@ -288,7 +288,7 @@ def agents_from(listing, progress):
 PROGRESS = brainrun.PROGRESS  # a check's lines as it goes, in its folder (formats.md, "Check folder")
 CLK_TCK = os.sysconf('SC_CLK_TCK')  # /proc/<pid>/stat counts a process's start in these after boot
 CHECK_CMD = re.compile(r'^\S*python3?\S* .*brainrun\.py (check|drill)\b(.*)')
-IMAGE_BUILD = re.compile(r'^\S*docker build .*-t kaijuflow:test\b')  # brainrun.build_image, the preflight's --rebuild-image
+IMAGE_BUILD = re.compile(rf'^\S*docker build .*-t {re.escape(brainrun.IMAGE)}(?!\S)')  # brainrun.build_image (--rebuild-image)
 LINE = re.compile(r'^(\d\d):(\d\d):(\d\d) \[(\d+)/(\d+|\?)\] (.*)$')  # brainrun.line_prefix and the text
 STEPS = sorted(brainrun.PROGRESS_STEPS, key=len, reverse=True)  # longest first: a `> ` line names one
 FOLDER_START = re.compile(r'^(\d{4}-\d\d-\d\dT\d{6}Z)-')  # brainreport.create_run_dir's name
@@ -368,9 +368,8 @@ def read_progress_log(folder):
             name = next((n for n in STEPS if rest == n or rest.startswith(n + ': ')), None)
             out['step'], out['title'] = (name, rest[len(name) + 2:] or None) if name else (rest, None)
             out['step_at'] = when_
-        elif text.startswith(brainrun.ENDED):
-            m2 = re.match(r'ended: (\S+), exit (\d+): (.*)$', text)
-            out['result'], out['exit'], out['ended'] = (m2.group(1), int(m2.group(2)), m2.group(3)) if m2 else ('?', None, text[7:])
+        elif ending := brainrun.read_ended(text):
+            out['result'], out['exit'], out['ended'] = ending
             out['ended_at'], out['step'], out['title'], out['step_at'] = when_, None, None, None
         else:
             out['lines'].insert(0, line)
@@ -930,7 +929,7 @@ def _since(iso, taken):
 
 
 CHECK_STEPS = {'preflight': 'the preflight: the setup check before anything is drawn (its folder is made once it passes)',
-               'image build': 'building the kaijuflow:test image (the preflight\'s --rebuild-image)'}
+               'image build': f"building the {brainrun.IMAGE} image (the preflight's --rebuild-image)"}
 
 
 def _check_html(m):

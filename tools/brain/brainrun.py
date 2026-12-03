@@ -1461,6 +1461,20 @@ def check_say(io, check):
     return say
 
 
+def ended_line(result, exit_code, headline):
+    """A check's last progress line: `ended: <result>, exit <n>: <headline>`."""
+    return f'{ENDED}{result}, exit {exit_code}: {headline}'
+
+
+def read_ended(text):
+    """An ending line (ended_line) read back: (result, exit, headline); ('?', None, the rest) when it cannot be read
+    whole; None for any other line. The status board reads a check's ending with it (#496)."""
+    if not text.startswith(ENDED):
+        return None
+    m = re.match(re.escape(ENDED) + r'(\S+), exit (\d+): (.*)$', text)
+    return (m.group(1), int(m.group(2)), m.group(3)) if m else ('?', None, text[len(ENDED):])
+
+
 def check_result(check):
     """A check's result as its INDEX.md row and its last progress line give it: pass, FAIL, NULL (the cap rule), stopped
     or failed."""
@@ -1773,10 +1787,10 @@ def play_check(cfg, io, kind, steps):
     try:
         say(f'{STEP}{ENDING}')
         write_check_ending(cfg, io, check, started, logbuf)
-        ended = f"{check_result(check)}, exit {check_exit(check)}: {check['headline']}"
+        ended = ended_line(check_result(check), check_exit(check), check['headline'])
     finally:
         try:
-            say(ENDED + (ended or 'failed, exit 1: its ending could not be written'))
+            say(ended or ended_line('failed', 1, 'its ending could not be written'))
             io.close_check_store()  # after the ending: the evidence folders keep a failed play's answers first
         finally:
             restore_signals()
