@@ -18,57 +18,21 @@ from common import DEFAULT_TEST_DIR
 RUNS = os.path.expanduser('~/kaijuflow-notes/brain-runs')
 
 PROGRESS = brainrun.PROGRESS  # a check's lines as it goes, in its folder (formats.md, "Check folder")
-CLK_TCK = os.sysconf('SC_CLK_TCK')  # /proc/<pid>/stat counts a process's start in these after boot
-CHECK_CMD = re.compile(r'^\S*python3?\S* .*brainrun\.py (check|drill)\b(.*)')
+CLK_TCK = brainrun.CLK_TCK
+CHECK_CMD = brainrun.CHECK_CMD
 IMAGE_BUILD = re.compile(rf'^\S*docker build .*-t {re.escape(brainrun.IMAGE)}(?!\S)')  # brainrun.build_image (--rebuild-image)
 LINE = re.compile(r'^(\d\d):(\d\d):(\d\d) \[(\d+)/(\d+|\?)\] (.*)$')  # brainrun.line_prefix and the text
 STEPS = sorted(brainrun.PROGRESS_STEPS, key=len, reverse=True)  # longest first: a `> ` line names one
-FOLDER_START = re.compile(r'^(\d{4}-\d\d-\d\dT\d{6}Z)-')  # brainreport.create_run_dir's name
+FOLDER_START = brainrun.FOLDER_START
 ENDED_SHOWN = 12 * 3600  # how long the board shows a check that ended (or was cut off) in Right now
-
-
-def processes(proc='/proc'):
-    """[(pid, command line)] of the running processes, this one left out."""
-    out = []
-    try:
-        pids = [p for p in os.listdir(proc) if p.isdigit() and int(p) != os.getpid()]
-    except OSError:
-        return out
-    for pid in pids:
-        try:
-            with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
-                out.append((pid, f.read().replace(b'\0', b' ').decode(errors='replace').strip()))
-        except OSError:
-            continue
-    return out
-
-
-def started_at(proc, pid):
-    """When a process started (an epoch), from its stat and the boot time; None when it cannot be read."""
-    try:
-        with open(os.path.join(proc, pid, 'stat')) as f:
-            ticks = int(f.read().rsplit(')', 1)[1].split()[19])
-        with open(os.path.join(proc, 'stat')) as f:
-            boot = int(next(ln.split()[1] for ln in f if ln.startswith('btime ')))
-    except (OSError, ValueError, IndexError, StopIteration):
-        return None
-    return boot + ticks / CLK_TCK
-
-
-def _folder_start(name):
-    """When a check folder was made, from its name (an aware datetime); None when its name's time is no date."""
-    m = FOLDER_START.match(name)
-    try:
-        return datetime.datetime.strptime(m.group(1), '%Y-%m-%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc) if m else None
-    except ValueError:
-        return None
+processes, started_at, _folder_start = brainrun.processes, brainrun.started_at, brainrun.folder_start
 
 
 def _no_progress():
     """What read_progress_log gives before a check's first line: nothing done, no step, no ending."""
     return {'folder': None, 'kind': None, 'done': 0, 'planned': None, 'titles_done': 0, 'titles_drawn': None, 'title': None,
             'step': None, 'step_at': None, 'lines': [], 'result': None, 'exit': None, 'ended': None, 'ended_at': None,
-            'folder_started': None}
+            'folder_started': None, 'by_owner': False}
 
 
 def read_progress_log(folder):
@@ -82,7 +46,8 @@ def read_progress_log(folder):
     except OSError:
         return None
     start = _folder_start(os.path.basename(folder))
-    out = dict(_no_progress(), folder=os.path.basename(folder), folder_started=_iso(start.timestamp()) if start else None)
+    out = dict(_no_progress(), folder=os.path.basename(folder), folder_started=_iso(start.timestamp()) if start else None,
+               by_owner=brainrun.owner_stopped(folder))
     day = start
     for line in raw:
         m = LINE.match(line)
@@ -119,7 +84,8 @@ def read_check(runs=RUNS, proc='/proc', now=None):
     """The check running now, or the last one if it ended lately (#496), for Right now: its `state`
     (`starting`: its command runs and its folder is not made yet, in its `preflight` or its `image build`; `running`;
     `ended`; `cut off`: its command is gone and no ending was written), `kind`, `folder`, `started` (the command's start,
-    else the folder's), what read_progress_log reads. None when no check runs and none ended in the last ENDED_SHOWN."""
+    else the folder's), what read_progress_log reads. None when no check runs and none ended in the last ENDED_SHOWN, and
+    when the owner stopped the newest on purpose (`brainrun.py stop --by-owner`, #508), while it finishes and after."""
     now = now or time.time()
     procs = processes(proc)
     cmd = next(((pid, m) for pid, c in procs for m in [CHECK_CMD.search(c)] if m), None)
@@ -145,9 +111,11 @@ def read_check(runs=RUNS, proc='/proc', now=None):
             building = any(IMAGE_BUILD.search(c) for _, c in procs)
             return dict(_no_progress(), state='starting', kind=kind, started=_iso(began) if began else None,
                         step='image build' if building else 'preflight')
+        if newest['by_owner']:  # the owner stopped it on purpose, and it is finishing its record: left out (#508)
+            return None
         return dict(newest, state='running', kind=newest['kind'] or kind,
                     started=_iso(began) if began else newest['folder_started'])
-    if not newest:
+    if not newest or newest['by_owner']:  # past checks are not shown (#501): an earlier one is not either
         return None
     try:
         changed = os.path.getmtime(os.path.join(runs, newest['folder'], PROGRESS))

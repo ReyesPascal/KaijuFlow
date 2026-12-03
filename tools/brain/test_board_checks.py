@@ -4,9 +4,11 @@ from them. No network, no Docker.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_board_checks.py'
 """
+import contextlib
 import io
 import os
 import shutil
+import signal
 import tempfile
 import unittest
 
@@ -167,6 +169,65 @@ class RunningCheck(unittest.TestCase):
         self.assertIn('Drill-down ended: FAIL, exit 4: Fail: 1 of 1 title failed (The Witcher S01E01).', text_of(now))
         self.assertIn('its report is in its folder', text_of(now))
         self.assertNotIn('class="check"', section(sb.page(s.snapshot(check=None)), 'checks'))  # no check folder: nothing said
+
+
+class StoppedByOwner(unittest.TestCase):
+    """#508: `brainrun.py stop --by-owner` stops the running check and writes "stopped by the owner" into its folder; the
+    board leaves such a check out, and shows any other end without a verdict as didn't finish, with a magenta ⚠ and why."""
+
+    def world(self, d):
+        runs = os.path.join(d, 'runs')
+        write_progress(runs, '2026-12-02T181851Z-quick-check', [  # an earlier check, passed
+            '18:18:51 [0/?] quick check started', '18:19:59 [5/5] ended: pass, exit 0: Pass: 0 fails in 5 titles.'])
+        write_progress(runs, '2026-12-02T234100Z-full-check', [
+            '23:41:00 [0/?] full check started', '23:41:00 [0/?] > draw', '23:41:09 [0/25] titles: 0 of 20 done',
+            '23:41:10 [0/25] > list: Film 1'])
+        proc = fake_proc(d, {4242: (FULL_CMD, epoch('2026-12-02T23:40:00Z')),
+                             4300: (['/usr/bin/python3', 'other.py'], epoch('2026-12-02T23:00:00Z'))})
+        return runs, proc
+
+    def test_stop_by_owner_marks_the_running_checks_folder_and_stops_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            runs, proc = self.world(d)
+            sent, out = [], io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = brainrun.stop_command(runs, proc=proc, kill=lambda pid, sig: sent.append((pid, sig)),
+                                             now=lambda: epoch('2026-12-02T23:50:00Z'))
+            self.assertEqual((code, sent), (0, [(4242, signal.SIGTERM)]))  # the check only, stopped as `timeout` stops it
+            with open(os.path.join(runs, '2026-12-02T234100Z-full-check', brainrun.OWNER_STOP)) as f:
+                self.assertEqual(f.read(), 'stopped by the owner at 2026-12-02T23:50:00Z\n')
+            self.assertFalse(os.path.exists(os.path.join(runs, '2026-12-02T181851Z-quick-check', brainrun.OWNER_STOP)))
+            self.assertIn('2026-12-02T234100Z-full-check', out.getvalue())
+            # while it finishes its record, and after it wrote its ending as stopped, the board leaves it out
+            self.assertIsNone(bc.read_check(runs, proc, now=epoch('2026-12-02T23:50:01Z')))
+            write_progress(runs, '2026-12-02T234100Z-full-check', [
+                '23:41:00 [0/?] full check started', '23:50:02 [0/25] ' + brainrun.ended_line('stopped', 130, 'Stopped by SIGTERM.')])
+            shutil.rmtree(os.path.join(proc, '4242'))
+            self.assertIsNone(bc.read_check(runs, proc, now=epoch('2026-12-02T23:51:00Z')))
+            self.assertNotIn('class="check"', section(sb.page(s.snapshot(check=None)), 'checks'))
+            # a new check's start is shown again
+            fake_proc(d, {4400: (QUICK_CMD, epoch('2026-12-02T23:55:00Z'))})
+            self.assertEqual(bc.read_check(runs, proc, now=epoch('2026-12-02T23:55:10Z'))['state'], 'starting')
+
+    def test_stop_in_the_preflight_marks_nothing_and_no_check_says_so(self):
+        with tempfile.TemporaryDirectory() as d:
+            runs, proc = self.world(d)
+            shutil.rmtree(os.path.join(proc, '4242'))
+            fake_proc(d, {4500: (QUICK_CMD, epoch('2026-12-02T23:59:00Z'))})  # after the newest folder: in its preflight
+            sent, out = [], io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(brainrun.stop_command(runs, proc=proc, kill=lambda pid, sig: sent.append(pid)), 0)
+            self.assertEqual(sent, [4500])
+            self.assertEqual([n for n in os.listdir(os.path.join(runs, '2026-12-02T234100Z-full-check'))], ['progress.log'])
+            shutil.rmtree(os.path.join(proc, '4500'))
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(brainrun.stop_command(runs, proc=proc, kill=lambda pid, sig: sent.append(pid)), 1)
+            self.assertIn('No check is running', out.getvalue())
+
+    def test_stop_needs_by_owner(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            brainrun.main(['stop'])
+        self.assertIn('--by-owner', err.getvalue())
 
 
 def standin_log(runs, folder, lines):
