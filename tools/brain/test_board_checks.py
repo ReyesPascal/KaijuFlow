@@ -4,9 +4,11 @@ from them. No network, no Docker.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_board_checks.py'
 """
+import contextlib
 import io
 import os
 import shutil
+import signal
 import tempfile
 import unittest
 
@@ -156,7 +158,7 @@ class RunningCheck(unittest.TestCase):
             shutil.rmtree(os.path.join(proc, '4242'))  # killed: no ending was written
             gone = bc.read_check(runs, proc, now=epoch('2026-12-03T00:11:00Z'))
             self.assertEqual((gone['state'], gone['title']), ('cut off', 'Film 3'))
-            self.assertIn('stopped without writing its ending', text_of(section(sb.page(s.snapshot(check=gone)), 'checks')))
+            self.assertIn("didn't finish", text_of(section(sb.page(s.snapshot(check=gone)), 'checks')))
 
     def test_an_ended_check_says_its_result_and_exit_and_links_the_checks(self):
         ended = {'state': 'ended', 'kind': 'drill-down', 'folder': '2026-12-02T120000Z-drill-down', 'started': '2026-12-02T12:00:00Z',
@@ -164,9 +166,111 @@ class RunningCheck(unittest.TestCase):
                  'ended': 'Fail: 1 of 1 title failed (The Witcher S01E01).', 'ended_at': '2026-12-02T12:04:00Z',
                  'lines': ['12:03:00 [1/1] The Witcher S01E01: no video list 3.1 s start 9.0 s']}
         now = section(sb.page(s.snapshot(check=ended)), 'checks')
-        self.assertIn('Drill-down ended: FAIL, exit 4: Fail: 1 of 1 title failed (The Witcher S01E01).', text_of(now))
+        self.assertIn('Drill-down failed Fail: 1 of 1 title failed (The Witcher S01E01).', text_of(now))
+        self.assertIn('exit 4', text_of(now))
         self.assertIn('its report is in its folder', text_of(now))
         self.assertNotIn('class="check"', section(sb.page(s.snapshot(check=None)), 'checks'))  # no check folder: nothing said
+
+
+class StoppedByOwner(unittest.TestCase):
+    """#508: `brainrun.py stop --by-owner` stops the running check and writes "stopped by the owner" into its folder; the
+    board leaves such a check out, and shows any other end without a verdict as didn't finish, with a magenta ⚠ and why."""
+
+    def world(self, d):
+        runs = os.path.join(d, 'runs')
+        write_progress(runs, '2026-12-02T181851Z-quick-check', [  # an earlier check, passed
+            '18:18:51 [0/?] quick check started', '18:19:59 [5/5] ended: pass, exit 0: Pass: 0 fails in 5 titles.'])
+        write_progress(runs, '2026-12-02T234100Z-full-check', [
+            '23:41:00 [0/?] full check started', '23:41:00 [0/?] > draw', '23:41:09 [0/25] titles: 0 of 20 done',
+            '23:41:10 [0/25] > list: Film 1'])
+        proc = fake_proc(d, {4242: (FULL_CMD, epoch('2026-12-02T23:40:00Z')),
+                             4300: (['/usr/bin/python3', 'other.py'], epoch('2026-12-02T23:00:00Z'))})
+        return runs, proc
+
+    def test_stop_by_owner_marks_the_running_checks_folder_and_stops_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            runs, proc = self.world(d)
+            sent, out = [], io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = brainrun.stop_command(runs, proc=proc, kill=lambda pid, sig: sent.append((pid, sig)),
+                                             now=lambda: epoch('2026-12-02T23:50:00Z'))
+            self.assertEqual((code, sent), (0, [(4242, signal.SIGTERM)]))  # the check only, stopped as `timeout` stops it
+            with open(os.path.join(runs, '2026-12-02T234100Z-full-check', brainrun.OWNER_STOP)) as f:
+                self.assertEqual(f.read(), 'stopped by the owner at 2026-12-02T23:50:00Z\n')
+            self.assertFalse(os.path.exists(os.path.join(runs, '2026-12-02T181851Z-quick-check', brainrun.OWNER_STOP)))
+            self.assertIn('2026-12-02T234100Z-full-check', out.getvalue())
+            # while it finishes its record, and after it wrote its ending as stopped, the board leaves it out
+            self.assertIsNone(bc.read_check(runs, proc, now=epoch('2026-12-02T23:50:01Z')))
+            write_progress(runs, '2026-12-02T234100Z-full-check', [
+                '23:41:00 [0/?] full check started', '23:50:02 [0/25] ' + brainrun.ended_line('stopped', 130, 'Stopped by SIGTERM.')])
+            shutil.rmtree(os.path.join(proc, '4242'))
+            self.assertIsNone(bc.read_check(runs, proc, now=epoch('2026-12-02T23:51:00Z')))
+            self.assertNotIn('class="check"', section(sb.page(s.snapshot(check=None)), 'checks'))
+            # a new check's start is shown again
+            fake_proc(d, {4400: (QUICK_CMD, epoch('2026-12-02T23:55:00Z'))})
+            self.assertEqual(bc.read_check(runs, proc, now=epoch('2026-12-02T23:55:10Z'))['state'], 'starting')
+
+    def test_stop_in_the_preflight_marks_nothing_and_no_check_says_so(self):
+        with tempfile.TemporaryDirectory() as d:
+            runs, proc = self.world(d)
+            shutil.rmtree(os.path.join(proc, '4242'))
+            fake_proc(d, {4500: (QUICK_CMD, epoch('2026-12-02T23:59:00Z'))})  # after the newest folder: in its preflight
+            sent, out = [], io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(brainrun.stop_command(runs, proc=proc, kill=lambda pid, sig: sent.append(pid)), 0)
+            self.assertEqual(sent, [4500])
+            self.assertEqual([n for n in os.listdir(os.path.join(runs, '2026-12-02T234100Z-full-check'))], ['progress.log'])
+            shutil.rmtree(os.path.join(proc, '4500'))
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(brainrun.stop_command(runs, proc=proc, kill=lambda pid, sig: sent.append(pid)), 1)
+            self.assertIn('No check is running', out.getvalue())
+
+    def test_stop_needs_by_owner(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            brainrun.main(['stop'])
+        self.assertIn('--by-owner', err.getvalue())
+
+
+class DidNotFinish(unittest.TestCase):
+    """#508: a check that ended without a verdict and was not stopped by the owner (the cap rule, a failure, a stop by
+    Ctrl-C or `timeout`, or killed before its ending) shows as didn't finish, with a magenta ⚠ and why; a pass a gold
+    coin, a fail a red ✕."""
+
+    def ended(self, result, code, headline):
+        with tempfile.TemporaryDirectory() as d:
+            runs = os.path.join(d, 'runs')
+            write_progress(runs, '2026-12-02T234100Z-full-check', [
+                '23:41:00 [0/?] full check started', '23:41:10 [0/25] > list: Film 1',
+                '23:50:02 [1/25] ' + brainrun.ended_line(result, code, headline)])
+            got = bc.read_check(runs, fake_proc(d, {}), now=epoch('2026-12-02T23:55:00Z'))
+            return section(sb.page(s.snapshot(taken='2026-12-02T23:55:00Z', check=got)), 'checks')
+
+    def test_an_end_without_a_verdict_did_not_finish_and_says_why(self):
+        for result, code, headline in (('NULL', 2, 'No verdict: drunkenslug: limit reached at 23:50.'),
+                                       ('stopped', 130, 'Stopped by SIGTERM in the plays after 1 of 25 plays.'),
+                                       ('failed', 1, 'The check failed: the stand-in did not start.')):
+            page = self.ended(result, code, headline)
+            self.assertIn('<span class="ico broke" aria-hidden="true">⚠</span>', page)
+            self.assertIn(f"Full check didn't finish {headline}", text_of(page))
+            self.assertNotIn('class="ico coin"', page)
+
+    def test_a_check_cut_off_did_not_finish_and_says_why(self):
+        cut = dict(s.CHECK, state='cut off')
+        page = section(sb.page(s.snapshot(check=cut)), 'checks')
+        self.assertIn('class="ico broke"', page)
+        self.assertIn("Full check didn't finish Its command is gone and it wrote no ending: no report, no verdict "
+                      '(killed, or the machine stopped).', text_of(page))
+
+    def test_a_pass_is_a_gold_coin_and_a_fail_a_red_cross(self):
+        passed = self.ended('pass', 0, 'Pass: 0 fails in 20 titles.')
+        self.assertIn('class="ico coin"', passed)
+        self.assertIn('Full check passed Pass: 0 fails in 20 titles.', text_of(passed))
+        failed = self.ended('FAIL', 4, 'Fail: 1 of 20 titles failed (Film 1).')
+        self.assertIn('class="ico cross"', failed)
+        self.assertIn('Full check failed Fail: 1 of 20 titles failed (Film 1).', text_of(failed))
+        css = sb.page(s.snapshot())
+        self.assertIn('.ico.broke{color:var(--magenta)', css)
+        self.assertIn('.ico.cross{color:var(--red)', css)
 
 
 def standin_log(runs, folder, lines):
@@ -223,16 +327,48 @@ class Allowance(unittest.TestCase):
         page = sb.page(s.snapshot(taken='2026-12-02T23:50:00Z', allowance=got))
         words = text_of(section(page, 'checks'))
         early, late = clock('2026-12-03T01:30:00Z'), clock('2026-12-03T20:00:00Z')
-        for said in (f'drunkenslug rolling: the last 24 hours; the oldest counted search frees up in 20 h 10 min at {late}; '
-                     'no download counted searches 200 1000 800 downloads 0 100 100',
-                     f'ninjacentral rolling: the last 24 hours; the oldest counted search frees up in 1 h 40 min at {early}, '
-                     f'the oldest counted download in 20 h 10 min at {late} searches 4 2000 1996 downloads 1 450 449',
-                     'A quick check fits: it may need 127 searches of each indexer and 150 downloads between them.',
-                     'A full check does not fit: drunkenslug has 800 searches left today, and the check may need 902',
+        for said in ('Indexer Searches left Downloads left Frees up',
+                     f'drunkenslug 800 of 1000 100 of 100 Rolling: the last 24 hours; the oldest counted search frees up in '
+                     f'20 h 10 min at {late}; no download counted',
+                     f'ninjacentral 1996 of 2000 449 of 450 Rolling: the last 24 hours; the oldest counted search frees up in '
+                     f'1 h 40 min at {early}, the oldest counted download in 20 h 10 min at {late}',
+                     'Quick check ✓ Fits now At most 127 searches of each indexer and 150 downloads between them.',
+                     'Full check ✕ Does not fit now drunkenslug has 800 searches left today, and the check may need 902',
                      "This counts this machine only: the stand-in's requests to the indexers."):
             self.assertIn(said, words)
         self.assertIn('data-until="2026-12-03T01:30:00Z"', section(page, 'checks'))  # the page counts down to it
+        self.assertNotIn('meter', section(page, 'checks').split('id="allowance"')[1])  # no bars by the indexers (owner, round 8)
         self.assertEqual(bc._frees_html({'search': None, 'download': None}, '2026-12-02T23:50:00Z'), '; nothing counted in them')
+
+    def test_each_card_says_what_the_check_may_use_of_each_indexer_and_what_would_be_left_after(self):
+        """#508: left after = left minus what the check may use; searches of each indexer, downloads up to the check's
+        need from any one of them (they are shared), a backup indexer its own part."""
+        quick, full = self.read()['needs']
+        self.assertEqual([(u['name'], u['backup'], u['search'], u['download']) for u in quick['use']], [
+            ('ninjacentral', False, {'use': 127, 'left': 1996, 'after': 1869}, {'use': 150, 'left': 449, 'after': 299}),
+            ('drunkenslug', False, {'use': 127, 'left': 800, 'after': 673}, {'use': 100, 'left': 100, 'after': 0})])
+        self.assertEqual([(u['name'], u['search'], u['download']) for u in full['use']], [
+            ('ninjacentral', {'use': 902, 'left': 1996, 'after': 1094}, {'use': 180, 'left': 449, 'after': 269}),
+            ('drunkenslug', {'use': 902, 'left': 800, 'after': -102}, {'use': 100, 'left': 100, 'after': 0})])
+        cards = section(sb.page(s.snapshot(taken='2026-12-02T23:50:00Z', allowance=self.read())), 'checks')
+        quick_card, full_card = cards.split('data-card="quick check"')[1].split('data-card="full check"')
+        self.assertIn('Fits now', text_of(quick_card))
+        for said in ('ninjacentral searches may use 127 left after 1869', 'downloads may use up to 150 left after 299',
+                     'drunkenslug searches may use 127 left after 673', 'downloads may use up to 100 left after 0'):
+            self.assertIn(said, text_of(quick_card))
+        self.assertIn('Does not fit now', text_of(full_card))
+        self.assertIn('drunkenslug searches may use 902 left after 102 short', text_of(full_card))
+
+    def test_a_backup_indexers_card_row_is_its_own_part(self):
+        from test_settings import make_copies, put_limits
+        self.td = make_copies(self, enabled=('ninjacentral', 'drunkenslug'), backups=('drunkenslug',))
+        put_limits(os.path.join(self.td, 'indexers.json'), {'ninjacentral': (2000, 450), 'drunkenslug': (1000, 100)})
+        quick, _ = self.read()['needs']
+        self.assertEqual([(u['name'], u['backup'], u['search']['use'], u['download']['use']) for u in quick['use']],
+                         [('ninjacentral', False, 127, 150), ('drunkenslug', True, 27, 30)])
+        words = text_of(section(sb.page(s.snapshot(allowance=self.read())), 'checks'))
+        self.assertIn('drunkenslug (a backup indexer) searches may use 27 left after 773 downloads may use 30 left after 70',
+                      words)
 
     def test_a_clock_reset_says_when_it_last_reset_and_a_backup_its_part(self):
         from test_settings import make_copies, put_limits
