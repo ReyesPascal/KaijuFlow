@@ -358,23 +358,31 @@ class PackLacksEpisodeTest(unittest.TestCase):
     available_files changed: names in other namings, and names with spaces of their own (Go's %v joins them with one
     space, unquoted)."""
 
+    def changed_copy(self, capture, changes):
+        """A copy of `capture` whose files (paths in it) are each run through their function in `changes`."""
+        copy_dir = os.path.join(tempdir(self), os.path.basename(capture))
+        shutil.copytree(capture, copy_dir)
+        for name, change in changes.items():
+            path = os.path.join(copy_dir, name)
+            with open(path) as f:
+                text = f.read()
+            with open(path, 'w') as f:
+                f.write(change(text))
+        return copy_dir
+
     def ask(self, files, episode=71, release=BLOOM):
         """The Clue on a copy of the capture whose AltMount lines list `files` (as the log writes them, escapes and all)
         for `episode`, and whose Source is renamed `release` everywhere (quoted in nzb_name when it holds a space, as
         Go's slog writes it)."""
-        copy_dir = os.path.join(tempdir(self), 'soul-mate')
-        shutil.copytree(SOUL_MATE, copy_dir)
-        for name in ('logs/altmount-kf-test.log', 'logs/kaijuflow-test.log', 'steps.jsonl', 'evidence.json'):
-            path = os.path.join(copy_dir, name)
-            with open(path) as f:
-                text = f.read()
-            if name == 'logs/altmount-kf-test.log':
-                text = re.sub(r'available_files="\[[^"]*\]"', lambda _: 'available_files="[' + ' '.join(files) + ']"', text)
-                text = text.replace(' episode=71 ', f' episode={episode} ')
-                if ' ' in release:
-                    text = text.replace('nzb_name=' + BLOOM, f'nzb_name="{release}"')
-            with open(path, 'w') as f:
-                f.write(text.replace(BLOOM, release))
+        def altmount(text):
+            text = re.sub(r'available_files="\[[^"]*\]"', lambda _: 'available_files="[' + ' '.join(files) + ']"', text)
+            text = text.replace(' episode=71 ', f' episode={episode} ')
+            if ' ' in release:
+                text = text.replace('nzb_name=' + BLOOM, f'nzb_name="{release}"')
+            return text.replace(BLOOM, release)
+        rename = {name: lambda text: text.replace(BLOOM, release)
+                  for name in ('logs/kaijuflow-test.log', 'steps.jsonl', 'evidence.json')}
+        copy_dir = self.changed_copy(SOUL_MATE, {'logs/altmount-kf-test.log': altmount, **rename})
         return clues.run('pack-lacks-episode', evidence.read(copy_dir), {'release': release})
 
     def test_names_with_spaces_are_counted_whole_and_their_episodes_read(self):
@@ -461,17 +469,12 @@ class PackLacksEpisodeTest(unittest.TestCase):
         self.assertIn('[c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ #2 not healthy (No file of the '
                       'pack is S01E71: its files name S01E01 to S01E08) — ' + BLOOM, got['facts'][0])
 
-    def blocked_play(self, change):
-        """The Clue on a copy of the Drill-down whose two Sources KaijuFlow blocked as a pack without S01E71
-        (fixtures/2026-12-01-sources-by-name/), its KaijuFlow log run through `change`."""
-        copy_dir = os.path.join(tempdir(self), 'by-name')
-        shutil.copytree(BY_NAME, copy_dir)
-        log = os.path.join(copy_dir, 'logs', 'kaijuflow-test.log')
-        with open(log) as f:
-            text = f.read()
-        with open(log, 'w') as f:
-            f.write(change(text))
-        return clues.run('pack-lacks-episode', evidence.read(copy_dir), {'release': None, 'kind': 'nothing to play'})
+    def blocked_play(self, change, kind=clues.NOTHING):
+        """The Clue, for a failure of `kind` that names no Source, on a copy of the Drill-down whose two Sources
+        KaijuFlow blocked as a pack without S01E71 (fixtures/2026-12-01-sources-by-name/), its KaijuFlow log run
+        through `change`."""
+        copy_dir = self.changed_copy(BY_NAME, {'logs/kaijuflow-test.log': change})
+        return clues.run('pack-lacks-episode', evidence.read(copy_dir), {'release': None, 'kind': kind})
 
     def test_another_plays_blocks_cannot_tell(self):
         got = self.blocked_play(lambda text: text.replace(':series:tt0476078:1:71]', ':series:tt0306414:4:7]'))
@@ -483,8 +486,42 @@ class PackLacksEpisodeTest(unittest.TestCase):
             '#1 not healthy (No file of the pack is S01E71: its files name S01E01 to S01E08)',
             '#1 not healthy (Archive header unreadable)'))
         self.assertEqual(got['answer'], "can't tell", got['facts'])
-        self.assertEqual(got['facts'][-1], 'KaijuFlow blocked 1 of the 2 Sources it stopped for this play as a pack '
+        self.assertEqual(got['facts'][-1], "KaijuFlow blocked 1 of the 2 Sources this play's Walk took as a pack "
                                            'without the episode')
+
+    def test_a_source_stopped_with_no_not_healthy_line_cannot_tell(self):
+        # A failed grab (playEntry.ts:487) and a rejected check (:416) write no `not healthy` line; the play's summary
+        # still lists the Source with its end.
+        blocked_line = '❌ #1 not healthy (No file of the pack is S01E71: its files name S01E01 to S01E08) — ' + BLOOM
+        for stopped, end in (('❌ Grab failed for #1: the NZB link is gone', 'grab-failed'), (None, 'check-error')):
+            with self.subTest(end=end):
+                def change(text):
+                    text = text.replace(f'  #1 [MKV] {BLOOM} [NinjaCentral] → dead', f'  #1 [MKV] {BLOOM} [NinjaCentral] → {end}')
+                    if stopped:
+                        return text.replace(blocked_line, stopped)
+                    return '\n'.join(line for line in text.split('\n') if not line.endswith(blocked_line))
+                got = self.blocked_play(change)
+                self.assertEqual(got['answer'], "can't tell", got['facts'])
+                self.assertIn(f'#1 [MKV] {BLOOM} [NinjaCentral] → {end}', got['facts'][1])
+                self.assertEqual(got['facts'][-1], "KaijuFlow blocked 1 of the 2 Sources this play's Walk took as a pack "
+                                                   'without the episode')
+
+    def test_a_source_logged_twice_is_counted_once(self):
+        line = ('▶️ Play entry [c309076c-9dcd-4ba3-bd6d-cae75b6148bc:series:tt0476078:1:71] ❌ #2 not healthy (No file of '
+                'the pack is S01E71: its files name S01E01 to S01E08) — ' + BLOOM)
+        got = self.blocked_play(lambda text: text.replace(line, line + '\n' + line).replace(
+            '#1 not healthy (No file of the pack is S01E71: its files name S01E01 to S01E08)',
+            '#1 not healthy (Archive header unreadable)'))
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+        self.assertEqual(got['facts'][-1], "KaijuFlow blocked 1 of the 2 Sources this play's Walk took as a pack "
+                                           'without the episode')
+
+    def test_a_failure_of_another_kind_is_not_read_from_kaijuflows_blocks(self):
+        for kind in ('wrong title', 'slow play', 'fail'):
+            with self.subTest(kind=kind):
+                got = self.blocked_play(lambda text: text, kind=kind)
+                self.assertEqual(got['answer'], "can't tell", got['facts'])
+                self.assertNotIn('No file of the pack', '\n'.join(got['facts']))
 
 
 class CheckPassedEpisodeNotInPackTest(unittest.TestCase):
