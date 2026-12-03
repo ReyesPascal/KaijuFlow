@@ -28,7 +28,6 @@ const OLD_STYLE_PART = /^(.+)\.r\d{2,3}$/;
  */
 function properlyNamedRarSet(parts: string[]): boolean {
   const names = parts.map(p => p.toLowerCase());
-  if (names.length === 0) return false;
   const partStems = names.map(n => PART_RAR.exec(n)?.[1]);
   if (partStems.every(Boolean)) return new Set(partStems).size === 1;
   const first = names.filter(n => n.endsWith('.rar'));

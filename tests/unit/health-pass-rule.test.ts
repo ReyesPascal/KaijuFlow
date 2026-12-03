@@ -91,6 +91,7 @@ const blocked: Array<[string, F[], string, Opts?]> = [
   ['a compressed RAR4', [fx('rar4-compressed.rar', 'Movie.rar')], 'Compressed archive'],
   ['a video cut into plain .mkv pieces', plainPieces('mkv'), 'Video cut into plain pieces: AltMount refuses them'],
   ['a video cut into plain .mp4 pieces', plainPieces('mp4'), 'Video cut into plain pieces: AltMount refuses them'],
+  ['a 7z set whose first part holds no archive', [1, 2].map(i => ({ name: `Movie.7z.00${i}`, segs: 1, data: plainVideo.subarray(0, 1000) })), 'Archive header unreadable'],
   ['a video cut into plain pieces whose first piece is missing', plainPieces('mkv'), 'Archive header unreadable', { missing: ['Movie.mkv.001'] }],
   ['an archive whose first part is missing', rar5Parts.map(p => fx(p)), 'Archive header unreadable', { missing: [rar5Parts[0]] }],
   ['an archive with no header it can read', [{ name: 'Movie.part1.rar', segs: 3, data: Buffer.alloc(3000, 0x41) }], 'Archive header unreadable'],
