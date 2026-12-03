@@ -14,6 +14,7 @@ import datetime
 import math
 
 import board_now
+import board_quest
 import board_snapshot as bs
 from board_words import e, say, when
 
@@ -179,7 +180,7 @@ def section(snap):
     if q is None:
         return head + board_now.objective_html(snap) + '<p class="quiet">The milestone is not read yet.</p>' + tail
     if not q['milestone']:
-        return head + board_now.objective_html(snap) + '<p class="quiet">No milestone is set.</p>' + tail
+        return head + board_now.objective_html(snap) + f'<p class="quiet">{say(board_quest.NO_MILESTONE_SAY)}</p>' + tail
     m = q['milestone']
     waiters = {}  # a step's number: the steps that wait on it
     for st in (st for p in q['paths'] for st in bs.steps(p['items'])):
