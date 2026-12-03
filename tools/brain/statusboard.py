@@ -57,7 +57,7 @@ SERVICE = os.path.expanduser('~/.config/systemd/user/kf-statusboard.service')
 
 # the parts the gatherer runs, in order (a later part may read what an earlier one put in the snapshot), and what each
 # is called when it cannot be read
-PARTS = (board_now, board_quest, board_agents, board_asks, board_checks)
+PARTS = (board_now, board_agents, board_quest, board_asks, board_checks)  # the quest reads the now-file and agents
 SOURCE = {board_now: 'The now-file', board_quest: 'The milestone', board_agents: 'herdr (the agents)',
           board_asks: 'The PRs', board_checks: 'Checks'}
 

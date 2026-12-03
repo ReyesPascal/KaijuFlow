@@ -165,6 +165,8 @@ class FakeGh:
             return json.dumps({'owner': {'login': 'o'}, 'name': 'r'})
         assert args[:2] == ['api', 'graphql'], args
         self.queries.append(next(a[len('query='):] for a in args if a.startswith('query=')))
+        if 'i880: ' in self.queries[-1]:  # the ticket a map piece waits on, off every path (board_quest)
+            return json.dumps({'data': {'i880': {'issue': s.MAP_EXTRA[880]}}})
         return json.dumps(s.GRAPHQL)
 
 
@@ -212,7 +214,15 @@ class GatherTheWholeBoard(unittest.TestCase):
         checks = text_of(section(page, 'checks'))
         self.assertIn('Full check starting Now: the preflight', checks)  # #496: no folder yet, so in its preflight
         self.assertIn('There is no key file yet', checks)  # this world has no test folder
-        self.assertIn('The milestone is not read yet.', text_of(section(page, 'quest')))  # until #506 reads it
+        self.assertIn('quest: repository(owner:"o",name:"r"){issues(labels:["milestone:current"]', self.gh.queries[0])
+        quest = section(page, 'quest')
+        self.assertEqual(re.findall(r'data-path="(\d+)"', quest), ['1', '2', '3', '4'])
+        for said in ('The Lantern release', '#820 Which lamps the release needs', 'Barrier lifted · #801 A cache for the '
+                     'lookups is done', 'Barrier · lifts when #812 The token bucket is done', 'Then: an agent does it.',
+                     '#880 The release date', 'Then: type in a new session: /kf #800 to make it a ticket.'):
+            self.assertIn(said, text_of(quest))
+        self.assertNotIn('(spec #800)', quest)
+        self.assertIn('Reviewing PR #831', text_of(section(page, 'agents')))
         self.assertIn('Facts as of 8:14 PM', text_of(page))
 
     def test_gh_is_asked_once_every_two_minutes_and_a_failure_keeps_the_last_facts(self):
