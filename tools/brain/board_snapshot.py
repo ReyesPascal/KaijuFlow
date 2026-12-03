@@ -15,7 +15,8 @@ One snapshot is a dict:
     check        dict or None                 the running check (#496; board_checks.read_check; #508)
     allowance    dict or None                 the indexer allowance and the quick and full check cards (#496; #508)
     sources      {name: Source}               each source's freshness (#511)
-    errors       [str]                        a source that could not be read, one line each (until #511 says it in place)
+    errors       [str]                        a problem a part reports itself, one line each (a source the board
+                                              cannot read is in `sources`, said in its own section)
 
 NowFile (written by `kf-now`, one per session, #505):
     session      the session's name (herdr's)          at        ISO UTC time written
@@ -50,9 +51,10 @@ SideQuest (#510): kind ('pr' or 'issue'); number; title; url; why (a stuck PR's 
 
 Chore (#510, a `chore` issue): number; title; url; say (the body's "Say: `<words>`")
 
-Source (#511): name ('GitHub', 'herdr', ...); ok (bool); read_at (ISO: its last good read, or None); since (ISO:
-    failing since, or None); error (str); owner_fix (what the owner types, for the strip, or None); fixed (what the
-    board fixed by itself, or None)
+Source (#511, board_sources.Keeper): name ('GitHub', 'herdr', 'the now-file', 'the milestone', 'the PRs',
+    'the checks'); ok (bool); read_at (ISO: its last good read, or None); since (ISO: failing since, or None); error
+    (str); owner_fix (what the owner types, for the strip, or None); fixed (what the board fixed by itself and when,
+    for an hour, or None); agent (the fixing agent asked for on this problem, {'name', 'at', 'said'}, or None)
 """
 
 # a step's states (#501, "States"), in the order the facts decide them

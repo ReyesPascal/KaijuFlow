@@ -58,8 +58,9 @@ SERVICE = os.path.expanduser('~/.config/systemd/user/kf-statusboard.service')
 # the parts the gatherer runs, in order (a later part may read what an earlier one put in the snapshot), and what each
 # is called when it cannot be read
 PARTS = (board_now, board_agents, board_quest, board_asks, board_checks)  # the quest reads the now-file and agents
-SOURCE = {board_now: 'The now-file', board_quest: 'The milestone', board_agents: 'herdr (the agents)',
-          board_asks: 'The PRs', board_checks: 'Checks'}
+SOURCE = {board_now: 'the now-file', board_quest: 'the milestone', board_agents: 'herdr', board_asks: 'the PRs',
+          board_checks: 'the checks'}
+FIX = {board_agents: 'read herdr again'}  # the board's own fix for a part, said on the page (else "read <it> again")
 
 
 # ---------------------------------------------------------------------------------------------------------- gather
@@ -102,45 +103,59 @@ def read_tracker(repo, run_gh=gh, parts=PARTS):
 
 class Gatherer:
     """gather(): one snapshot (board_snapshot.py) of everything the board shows. gh is asked at most once every
-    TRACKER_EVERY seconds; a source that fails keeps its last good facts and adds one line to `errors`. Each part's
-    gather(ctx) reads this object: `tracker` (the last GraphQL answer, None before the first), `clock`, `list_agents`,
+    TRACKER_EVERY seconds. Every read goes through `keep` (board_sources.Keeper, #511): a source that fails keeps its
+    last good facts, is said with since when in the `sources` fact, gets the board's own fix once, and an unknown
+    cause a fixing agent (`start_agent`, its record in `fixes`; None: none). Each part's
+    gather(ctx) reads this object: `tracker` (the last GraphQL answer, None before the first), `read_at` (when it
+    was read), `clock`, `list_agents`,
     `list_worktrees` (the KaijuFlow repo's checkouts), `notes`, `runs`, `proc`, `test_dir`, and `kept` (a dict a part may keep its own last facts in)."""
 
     def __init__(self, run_gh=gh, clock=time.time, list_agents=None, notes=NOTES, runs=RUNS, proc='/proc',
-                 test_dir=DEFAULT_TEST_DIR, parts=PARTS, list_worktrees=None):
+                 test_dir=DEFAULT_TEST_DIR, parts=PARTS, list_worktrees=None, fixes=None, start_agent=None):
         self.run_gh, self.clock, self.list_agents = run_gh, clock, list_agents or board_agents.herdr_agents
         self.list_worktrees = list_worktrees or board_agents.worktrees
         self.notes, self.runs, self.proc, self.test_dir, self.parts = notes, runs, proc, test_dir, parts
-        self.repo, self.tracker, self.tried_at, self.read_at, self.tracker_error = None, None, None, None, None
+        self.repo, self.tracker, self.tried_at, self.read_at = None, None, None, None
         self.kept, self.last = {}, {}
+        self.keep = board_sources.Keeper(clock, state=fixes, start_agent=start_agent)
 
     def _tracker(self):
         if self.tried_at is not None and self.clock() - self.tried_at < TRACKER_EVERY:
             return
         self.tried_at = self.clock()
-        try:
+
+        def read():
             self.repo = self.repo or repo_name(self.run_gh)
-            self.tracker, self.read_at, self.tracker_error = read_tracker(self.repo, self.run_gh, self.parts), self.tried_at, None
-        except (GhError, KeyError, TypeError, ValueError) as ex:
-            had = f'; showing what it said at {clock(iso(self.read_at))}' if self.tracker is not None else ''
-            self.tracker_error = f'GitHub: could not read ({ex}){had}'
+            return read_tracker(self.repo, self.run_gh, self.parts)
+
+        def restart():  # the board's own GitHub reader, afresh: the repository asked again
+            self.repo = None
+        try:
+            self.tracker = self.keep.read('GitHub', read, restart, fix='restarted its GitHub reader', plain=(GhError,))
+            self.read_at = self.tried_at
+        except board_sources.Unread:
+            pass  # the last answer stays
 
     def __call__(self):
         self._tracker()
         snap = bs.empty(iso(self.clock()), self.repo or '')
-        errors = [self.tracker_error] if self.tracker_error else []
+        errors = []
         for part in self.parts:
+            name = SOURCE.get(part, part.__name__)
             try:
-                got = part.gather(self)
+                got = self.keep.read(name, lambda: part.gather(self), fix=FIX.get(part))
                 self.last[part] = (got, self.clock())
-            except Exception as ex:  # noqa: BLE001  (one source that cannot be read must not stop the board)
-                got, at = self.last.get(part, ({}, None))
-                errors.append(f'{SOURCE.get(part, part.__name__)}: could not read ({type(ex).__name__}: {ex})'
-                              + (f'; showing what it said at {clock(iso(at))}' if at else ''))
+            except board_sources.Unread:
+                got = self.last.get(part, ({}, None))[0]
             errors += got.get('errors', [])
             snap.update({k: v for k, v in got.items() if k != 'errors'})
-        snap['errors'] = errors
+        snap['errors'], snap['sources'] = errors, self.keep.fact()
         return snap
+
+
+def service_gatherer():
+    """The Gatherer the service runs: fixing agents started through kf-agent, recorded in the board's own state."""
+    return Gatherer(fixes=board_sources.FIXES, start_agent=board_sources.kf_agent)
 
 
 # ---------------------------------------------------------------------------------------------------------- the page
@@ -194,9 +209,12 @@ setInterval(tick,1000);
 
 def board_html(snap):
     """The board's contents (what the page swaps in): the strip, any source not read, the sections, the facts' time."""
+    said = board_sources.said  # each section says its sources not read, with since when (#511)
     return (board_asks.strip_html(snap) + '<div class="page">' + board_sources.errors_html(snap) + '<main>'
-            + board_quest_page.section(snap) + board_asks.section(snap) + board_agents.section(snap)
-            + board_checks.section(snap) + '</main>'
+            + said(snap, ('GitHub', 'the now-file', 'the milestone'), board_quest_page.section(snap))
+            + said(snap, ('GitHub', 'the PRs'), board_asks.section(snap))
+            + said(snap, ('herdr',), board_agents.section(snap)) + said(snap, ('the checks',), board_checks.section(snap))
+            + '</main>'
             + f'<p class="made">Facts as of {e(clock(snap["taken"]))}; the page asks for news every 10 s. Drawn by '
             'tools/brain/statusboard.py from gh, herdr and ~/kaijuflow-notes, with no AI usage. Served on this laptop only.'
             '</p></div>')
@@ -306,7 +324,7 @@ def main(argv=None):
     if a.cmd == 'install':
         install(a.port)
         return 0
-    live = LivePage(Gatherer())
+    live = LivePage(service_gatherer())
     live.refresh()
     if a.cmd == 'once':
         if a.out:

@@ -196,9 +196,9 @@ ALLOWANCE = {'switched': True, 'problem': None, 'rows': [
 # ------------------------------------------------------------------ #511: sources
 
 SOURCES = {'GitHub': {'name': 'GitHub', 'ok': False, 'read_at': '2026-12-03T02:00:00Z', 'since': '2026-12-03T02:02:00Z',
-                      'error': 'HTTP 502', 'owner_fix': None, 'fixed': None},
+                      'error': 'HTTP 502', 'owner_fix': None, 'fixed': None, 'agent': None},
            'herdr': {'name': 'herdr', 'ok': True, 'read_at': TAKEN, 'since': None, 'error': '', 'owner_fix': None,
-                     'fixed': None}}
+                     'fixed': None, 'agent': None}}
 
 
 # ------------------------------------------------------------------ the whole sample
