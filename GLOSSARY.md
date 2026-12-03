@@ -30,9 +30,25 @@ _Avoid_: upgrade script, auto-update (when it asks first)
 The first Version the owner installs from GitHub with the Installer and uses every day, on the laptop and on the TV over home Wi-Fi (from #484).
 _Avoid_: release candidate, v1, "beta" for a test image
 
+**Milestone**:
+The destination the owner has picked for now, such as the Beta: one at a time, and the next is picked once it is reached (from #501).
+_Avoid_: goal, target, release (a Release is one upload of a title)
+
 **Road**:
-The specs, in build order, that take KaijuFlow from today to the Beta: drawn by the Wayfinder map, shown on the status board (from #484).
+The work, in build order, that takes KaijuFlow from today to the current Milestone: drawn by the Wayfinder map, shown first on the status board (from #484, #501).
 _Avoid_: roadmap, plan, backlog
+
+**Path**:
+One line of work on the Road: steps linked by what waits on what. The Road can have several Paths, worked side by side, and each ends at the Milestone (from #501).
+_Avoid_: track, lane
+
+**Barrier**:
+The point on a Path where the steps after it wait for one step to be done; it lifts when that step is done (from #501).
+_Avoid_: gate, frontier
+
+**Side quest**:
+A ticket that is not on the Road, is free to start, and conflicts with nothing on the Road, picked up while the Road waits at a Barrier (from #501).
+_Avoid_: side work, side project, filler
 
 ### Finding and playing
 
