@@ -19,8 +19,10 @@ import urllib.request
 from unittest import mock
 
 import board_checks
+import board_quest
 import board_samples as s
 import board_snapshot as bs
+import board_sources
 import kf_agent_record
 import statusboard as sb
 
@@ -137,9 +139,14 @@ class PageFromSnapshot(unittest.TestCase):
         for raw in ('<script>alert', '<img src=x', '<b>x</b>'):
             self.assertNotIn(raw, page)
 
-    def test_a_failed_source_is_said_on_the_page(self):
-        page = sb.page(s.snapshot(errors=['GitHub: could not read (HTTP 502); showing what it said at 8:00 PM']))
-        self.assertIn('could not read (HTTP 502)', text_of(page))
+    def test_a_source_not_read_is_said_where_its_facts_are_shown(self):
+        page = sb.page(s.snapshot())  # the sample: GitHub not read since 8:02 PM
+        said = "Couldn't read GitHub since 8:02 PM: HTTP 502. Showing what it said at 8:00 PM."
+        self.assertIn(said, text_of(section(page, 'quest')))
+        self.assertIn(said, text_of(section(page, 'waits')))
+        self.assertNotIn(said, text_of(section(page, 'agents')))
+        self.assertNotIn("Couldn't read", text_of(sb.page(s.snapshot(sources={}))))
+        self.assertIn('could not read (x)', text_of(sb.page(s.snapshot(errors=['Running check: could not read (x)']))))
 
     def test_no_milestone_and_a_quest_not_read_yet(self):
         self.assertIn('No milestone is set', text_of(section(sb.page(s.snapshot(quest=s.NO_MILESTONE, now=None)), 'quest')))
@@ -161,7 +168,7 @@ class FakeGh:
     def __call__(self, args):
         self.calls += 1
         if self.fail:
-            raise sb.GhError('HTTP 502')
+            raise sb.GhError(self.fail if isinstance(self.fail, str) else 'HTTP 502')
         if args[:2] == ['repo', 'view']:
             return json.dumps({'owner': {'login': 'o'}, 'name': 'r'})
         assert args[:2] == ['api', 'graphql'], args
@@ -196,10 +203,19 @@ class GatherTheWholeBoard(unittest.TestCase):
         wt = os.path.join(d, 'build', 'wt-1')
         self.listing = {'result': {'agents': [{'name': 'review-1', 'agent_status': 'blocked', 'cwd': wt,
                                                'terminal_title_stripped': 'Reviewing PR #831'}]}}
-        self.gather = sb.Gatherer(run_gh=self.gh, clock=lambda: self.clock[0], list_agents=lambda: self.listing,
+        self.herdr_fails = 0  # herdr's next answers that fail
+        self.started = []  # the fixing agents started (#511)
+        self.gather = sb.Gatherer(run_gh=self.gh, clock=lambda: self.clock[0], list_agents=self.herdr,
                                   list_worktrees=lambda: [wt],
                                   test_dir=os.path.join(d, 'td'), notes=d, runs=os.path.join(d, 'runs'),
-                                  proc=os.path.join(d, 'proc'))
+                                  proc=os.path.join(d, 'proc'), fixes=os.path.join(d, 'state', 'fixes.json'),
+                                  start_agent=lambda p: self.started.append(p) or 'started it')
+
+    def herdr(self):
+        if self.herdr_fails:
+            self.herdr_fails -= 1
+            raise OSError('herdr: connection refused')
+        return self.listing
 
     def tearDown(self):
         self.dir.cleanup()
@@ -247,9 +263,47 @@ class GatherTheWholeBoard(unittest.TestCase):
         for _ in range(2):  # two failed tries: the time shown stays the time the facts were read
             self.clock[0] += sb.TRACKER_EVERY
             snap = self.gather()
-        self.assertEqual(snap['errors'], ['GitHub: could not read (HTTP 502); showing what it said at 8:14 PM'])
+        self.assertEqual(snap['errors'], [])
+        github = snap['sources']['GitHub']
+        self.assertEqual((github['ok'], github['since'], github['read_at']),
+                         (False, '2026-12-03T02:17:00Z', '2026-12-03T02:14:00Z'))
         self.assertEqual(snap['prs'], first['prs'])
-        self.assertIn('could not read (HTTP 502)', text_of(sb.page(snap)))
+        page = sb.page(snap)
+        said = "Couldn't read GitHub since 8:17 PM: HTTP 502. Showing what it said at 8:14 PM."
+        self.assertIn(said, text_of(section(page, 'quest')))
+        self.assertIn(said, text_of(section(page, 'waits')))
+        self.assertEqual(self.started, [])  # GitHub's own trouble: waited out, no agent
+
+    def test_a_gh_login_running_out_goes_to_the_strip(self):
+        self.gather()
+        self.gh.fail = 'HTTP 401: Bad credentials\nTry authenticating with:  gh auth login'
+        self.clock[0] += sb.TRACKER_EVERY
+        calls = self.gh.calls
+        snap = self.gather()
+        self.assertEqual(self.gh.calls, calls + 1)  # not read again: only the owner can fix it
+        strip = re.search(r'<div class="strip".*?</div>', sb.page(snap), re.S).group(0)
+        self.assertIn('Waits on you: GitHub cannot be read: HTTP 401: Bad credentials', text_of(strip))
+        self.assertIn('<code>! gh auth login</code>', strip)
+        self.gh.fail = False
+        self.clock[0] += sb.TRACKER_EVERY
+        self.assertNotIn('gh auth login', sb.page(self.gather()))
+
+    def test_github_timing_out_restarts_the_boards_reader_and_says_so(self):
+        self.gather()
+        answers = iter(['gh: Post "https://api.github.com/graphql": net/http: TLS handshake timeout'])
+        self.gh.fail = True
+        real = self.gh.__call__
+
+        def once(args):  # the first try times out, the restarted reader's try works
+            self.gh.fail = next(answers, False)
+            return real(args)
+        self.gather.run_gh = once
+        self.gather.repo = None
+        self.clock[0] += sb.TRACKER_EVERY
+        snap = self.gather()
+        self.assertTrue(snap['sources']['GitHub']['ok'])
+        self.assertIn('Fixed by the board: restarted its GitHub reader at 8:16 PM (it had said: gh: Post',
+                      text_of(section(sb.page(snap), 'quest')))
 
     def test_a_check_folder_that_cannot_be_read_keeps_the_last_check_read(self):
         first = self.gather()
@@ -268,9 +322,35 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.listing = None  # herdr answers nothing readable
         snap = self.gather()
         self.assertEqual(snap['agents'], first['agents'])
-        self.assertEqual(len(snap['errors']), 1)
-        self.assertTrue(snap['errors'][0].startswith('herdr (the agents): could not read (AttributeError'), snap['errors'])
-        self.assertTrue(snap['errors'][0].endswith('; showing what it said at 8:14 PM'), snap['errors'])
+        self.assertEqual(snap['errors'], [])
+        self.assertEqual(snap['sources']['herdr']['since'], '2026-12-03T02:15:00Z')
+        self.assertIn("Couldn't read herdr since 8:15 PM: AttributeError: 'NoneType' object has no attribute 'get'. "
+                      'Showing what it said at 8:14 PM.', text_of(section(sb.page(snap), 'agents')))
+
+    def test_herdr_not_answering_once_is_read_again_and_noted(self):
+        self.gather()
+        self.clock[0] += 60
+        self.herdr_fails = 2  # the now-file's reader and Agent activity's first read
+        snap = self.gather()
+        self.assertTrue(snap['sources']['herdr']['ok'])
+        self.assertIn('Fixed by the board: read herdr again at 8:15 PM (it had said: OSError: herdr: connection refused).',
+                      text_of(section(sb.page(snap), 'agents')))
+
+    def test_an_unknown_cause_starts_one_fixing_agent_and_the_page_says_so(self):
+        self.gather()
+        with mock.patch.object(board_quest, 'gather', side_effect=KeyError('nodes')):
+            for _ in range(30):  # half an hour of reads
+                self.clock[0] += 60
+                snap = self.gather()
+        self.assertEqual([(p['source'], p['error']) for p in self.started], [('the milestone', "KeyError: 'nodes'")])
+        quest = text_of(section(sb.page(snap), 'quest'))
+        self.assertIn("Couldn't read the milestone since 8:15 PM: KeyError: 'nodes'. Showing what it said at 8:14 PM. "
+                      'Its cause is not one the board knows: a fixing agent, board-fix-the-milestone-1202, was asked '
+                      'for at 8:20 PM (started it).', quest)
+
+    def test_the_service_starts_fixing_agents_and_keeps_its_own_state(self):
+        g = sb.service_gatherer()
+        self.assertEqual((g.keep.state, g.keep.start_agent), (board_sources.FIXES, board_sources.kf_agent))
 
 
 class Serve(unittest.TestCase):
