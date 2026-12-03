@@ -34,13 +34,13 @@ const askedFor = (w, id) => w.second.searches.filter(s => s.imdbid === id.replac
 /** Ask for a film's list and press Pulse Hunt on it, with the dev switch on: it plays this Source. `meanwhile` runs
  *  between the list and the press. Returns { streams, steps (the step lines of both), list (its `list` line) }. */
 async function listAndPress(w, id, source, meanwhile = async () => {}) {
-  const { result: streams, steps } = await caught(w, async () => {
+  const { result: streams, steps, lines } = await caught(w, async () => {
     const streams = await w.list('movie', id);
     await meanwhile();
     await playEntryPlays(streams, source, assertBytes);
     return streams;
   });
-  return { streams, steps, list: steps.find(s => s.step === 'list' && s.ref === id) };
+  return { streams, steps, lines, list: steps.find(s => s.step === 'list' && s.ref === id) };
 }
 
 /** Run fn with Pulse Hunt's settings patched, then put the suite's back. */
@@ -158,6 +158,7 @@ const scenarios = [
           });
         } finally { clearTimeout(backstop); w.second.slow(0); }
         assert.deepEqual(backupSaid(seen.steps), askedLate, 'one search line says the backup was asked');
+        assert.equal(seen.lines.filter(l => l.includes('No sure Source left: asking the backup indexers')).length, 1, 'by one hunt');
         assert.equal(askedFor(w, id), 1, 'the backup was asked once');
       });
     },
@@ -169,12 +170,13 @@ const scenarios = [
     run: w => {
       const { id, first: [clicked], backup: [sure] } = offerFilm(w, 'clicked', failingFirst('clicked'), [{ tag: 'clicked-backup' }]);
       return asBackup(w, () => withPlay(w, { whenToResolve: 'on-tile-selection' }, async () => {
-        const { steps } = await caught(w, async () => {
+        const { steps, lines } = await caught(w, async () => {
           const entry = (await w.list('movie', id)).find(s => !isPlayEntry(s) && entryTitle(s) === clicked.title);
           assert.ok(entry, `${clicked.tag} is listed`);
           await plays(entry.url, sure, assertBytes, 'the clicked entry');
         });
         assert.deepEqual(backupSaid(steps), askedLate, 'the backup was asked');
+        assert.ok(lines.some(l => l.includes('No sure Source left [3/3]: asking the backup indexers before the maybes')), 'by the clicked entry\'s hunt, before the maybe');
         assert.equal(askedFor(w, id), 1, 'once');
       }));
     },
