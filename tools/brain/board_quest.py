@@ -228,10 +228,6 @@ def after(numbers):
     return 'after ' + (', '.join(refs[:-1]) + ' and ' + refs[-1] if len(refs) > 1 else refs[0])
 
 
-def _then(words):
-    return 'Then: ' + (words[:1].lower() + words[1:] if words[:1].isupper() else words)
-
-
 def read_quest(maps, extra=None, now=None, agents=()):
     """The Quest from the tracker's answer: `maps` the open issues labelled `milestone:current` (the lowest number is
     the milestone), `extra` {n: issue} the tickets its pieces wait on that are on no path, `now` the lead's now-file,
@@ -294,7 +290,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
             own = f"Type in a new session: `/kf #{m['number']}` to make it a ticket."
             line = next(p['line'] for p in parts if p['title'] == key)
             return {'kind': 'step', 'number': None, 'title': key, 'purpose': line, 'url': '', 'state': st,
-                    'what_to_do': _then(own) if any(b['open'] for b in bl) else own,
+                    'what_to_do': own,
                     'story': f'{on_map}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
         node = nodes[key]
         own = _what_to_do(node)
@@ -302,8 +298,6 @@ def read_quest(maps, extra=None, now=None, agents=()):
             todo = ((now.get('how') or own) if key == lead else
                     f'Say `go` in the `{on_it[key]}` session, or type `/kf #{key}` in a new one.' if key in idle else
                     f'An agent ({on_it[key]}) is on it.')
-        elif st == bs.HELD:
-            todo = _then(own)
         else:
             todo = '' if st == bs.DONE else own
         done_bl = [b['number'] for b in bl if not b['open']]
@@ -316,13 +310,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
     keys = list(nodes) + [p['title'] for p in parts]
     steps = {k: make(k) for k in keys}
 
-    def walk(items):
-        for it in items:
-            if it['kind'] == 'barrier':
-                yield from walk(it['items'])
-            else:
-                yield it['key']
-    order = [k for path in paths(keys, links, done) for k in walk(path)]
+    order = [k for path in paths(keys, links, done) for k in _keys(path)]
     def labelled(ks, labels):
         return [k for k in ks if {x['name'] for x in nodes[k]['labels']['nodes']} & labels]
     free = [k for k in order if steps[k]['state'] == bs.FREE]

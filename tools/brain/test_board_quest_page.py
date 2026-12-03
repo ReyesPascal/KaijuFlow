@@ -181,7 +181,7 @@ class Barriers(unittest.TestCase):
 
     def test_owner_1_the_lifted_barrier_is_the_closed_one_turned_gold_unbroken(self):
         # owner-1: "just turn the chain to gold, the same chain that's already there"
-        closed, lifted = bqp.barrier_art(812, False), bqp.barrier_art(801, True)
+        closed, lifted = bqp.barrier_art(False), bqp.barrier_art(True)
         chain = lambda art: art.split('<g class="lock"')[0]  # noqa: E731
         self.assertEqual(chain(lifted).count('stroke-width="3.8"'), chain(closed).count('stroke-width="3.8"'))
         self.assertEqual(re.findall(r'<rect class="post" x="(-?\d+)"', lifted), re.findall(r'<rect class="post" x="(-?\d+)"', closed))
@@ -190,11 +190,11 @@ class Barriers(unittest.TestCase):
         self.assertNotIn('rotate(', chain(lifted))
 
     def test_owner_1_the_lifted_lock_is_gold_open_and_hangs_off_the_chain(self):
-        lock = bqp.barrier_art(801, True).split('<g class="lock"')[1]
+        lock = bqp.barrier_art(True).split('<g class="lock"')[1]
         self.assertIn('url(#goldm)', lock)
         self.assertIn('rotate(16 -6 13)', lock)  # turned about the hook on the chain (owner-2)
         self.assertNotIn('v9"', lock)  # the shackle open: no closing leg
-        closed = bqp.barrier_art(812, False).split('<g class="lock"')[1]
+        closed = bqp.barrier_art(False).split('<g class="lock"')[1]
         self.assertIn('url(#iron)', closed)
         self.assertIn('v9"', closed)
         self.assertNotIn('rotate(', closed)
@@ -202,7 +202,7 @@ class Barriers(unittest.TestCase):
     def test_owner_1_the_lifted_rows_words_and_spacing(self):
         css = ' '.join(bqp.CSS.split())
         self.assertIn('.barrier.open .gl{color:var(--gold)}', css)  # under the chain, as the closed one's
-        self.assertIn('<g transform="translate(0 14)">', bqp.barrier_art(801, True))  # the chain mid-box, as the prototype's
+        self.assertIn('<g transform="translate(0 14)">', bqp.barrier_art(True))  # the chain mid-box, as the prototype's
         self.assertNotIn('padding-right:44px', css)
 
     def test_owner_2_closed_and_lifted_rows_are_spaced_the_same(self):
@@ -213,17 +213,17 @@ class Barriers(unittest.TestCase):
         self.assertNotIn('.tpath>li.barrier.open{padding-top', css)
         self.assertIn('.tpath>li.barrier:not(.open)::before{display:block;top:0;bottom:auto;height:34px;background:var(--rule)}', css)
         for lifted in (False, True):
-            self.assertIn('<g transform="translate(0 14)">', bqp.barrier_art(812, lifted))
+            self.assertIn('<g transform="translate(0 14)">', bqp.barrier_art(lifted))
 
     def test_owner_2_the_lifted_lock_reads_as_open(self):
-        art = bqp.barrier_art(801, True)
+        art = bqp.barrier_art(True)
         lock = art.split('<g class="lock"')[1]
         self.assertLess(art.index('stroke-width="3.8"'), art.index('<g class="lock"'))  # drawn after the chain
         self.assertIn('transform="translate(30 10) rotate(16 -6 13)"', '<g class="lock"' + lock)
         self.assertIn('stroke="#7a5200" stroke-width="5.6"', lock)  # the shackle outlined, as the links
         self.assertIn('stroke="#e8b923" stroke-width="3.6"', lock)  # in solid gold
         self.assertIn('rotate(-30 -6 16)', lock)
-        closed = bqp.barrier_art(812, False).split('<g class="lock"')[1]
+        closed = bqp.barrier_art(False).split('<g class="lock"')[1]
         self.assertNotIn('5.6', closed)
 
     def test_the_band_spans_the_column_and_the_path_stops_at_a_closed_one(self):

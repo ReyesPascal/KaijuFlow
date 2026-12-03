@@ -78,10 +78,12 @@ def icon(state, size=''):
     return svg.replace('class="ic"', f'class="ic {size}"', 1) if size else svg
 
 
-def _then(text):
-    """A held step's "Then: …" split off its words: (True, the words), or (False, the words as they are)."""
-    held = text.startswith('Then:')
-    return held, text[len('Then:'):].strip() if held else text
+def _then(st):
+    """A step's "What to do" and whether it waits first (held, or a piece waiting on a step not done): then the page
+    says "Then: …" ("Once it opens" in its tooltip), its words starting small."""
+    words = st['what_to_do'] or ''
+    held = st['state'] == bs.HELD or (st['state'] == bs.NOT_A_TICKET and bool(st['waits_on']))
+    return held, (words[:1].lower() + words[1:] if held and words[:1].isupper() else words)
 
 
 def _names(refs):
@@ -99,7 +101,7 @@ def _tip(st, waiters):
     if st['story']:
         lines.append(f'How it got here: {e(st["story"])}')
     if st['what_to_do'] and st['state'] != bs.DONE:
-        held, words = _then(st['what_to_do'])
+        held, words = _then(st)
         lines.append(f'<b>{"Once it opens" if held else "What to do"}:</b> {say(words)}')
     return '<div class="tip" role="tooltip">' + ''.join(f'<div>{x}</div>' for x in lines) + '</div>'
 
@@ -123,7 +125,7 @@ def _step(st, waiters, path_of, here):
     if st['state'] == bs.NOT_A_TICKET:
         sub = f'<div class="sub">{e(st["purpose"] or bs.STATES[bs.NOT_A_TICKET])}</div>'
     elif st['state'] != bs.DONE:
-        held, words = _then(st['what_to_do'] or '')
+        held, words = _then(st)
         if st['state'] == bs.WORKING:  # the sword says it is worked on: its line says what it is (owner-1, 3A)
             sub = f'<div class="sub">{e(st["purpose"])}</div>' if st['purpose'] else ''
         elif st['state'] != bs.HELD:
@@ -174,7 +176,7 @@ def _lock(fill, edge, open_):
             f'<circle cx="0" cy="24.4" r="2.6" fill="{edge}"/><path d="M0 25.2l-1.6 5h3.2z" fill="{edge}"/>')
 
 
-def barrier_art(holder, lifted):
+def barrier_art(lifted):
     """The barrier's band (#512, item 10), drawn across the column's whole width (its padding too): a post at each
     edge, the chain strung between them, the lock hung on it where it crosses the path's line. Lifted (owner-1): the
     same band turned gold, the chain whole, the lock gold and open, hanging crooked off the chain."""
@@ -196,7 +198,7 @@ def _barrier(it):
     h, lifted = it['holder'], it['lifted']
     words = (f'<b>Barrier lifted</b> · #{h["number"]} {e(h["title"])} is done' if lifted
              else f'<b>Barrier</b> · lifts when #{h["number"]} {e(h["title"])} is done')
-    return (f'<li class="barrier{" open" if lifted else ""}" data-holder="{h["number"]}">{barrier_art(h["number"], lifted)}'
+    return (f'<li class="barrier{" open" if lifted else ""}" data-holder="{h["number"]}">{barrier_art(lifted)}'
             f'<div class="gl">{words}</div></li>')
 
 

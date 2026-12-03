@@ -199,17 +199,17 @@ class ReadTheMap(unittest.TestCase):
     def test_each_step_not_done_says_what_to_do(self):
         q = self.quest
         self.assertEqual(find(q, 812)['what_to_do'], 'An agent does it.')
-        self.assertEqual(find(q, 813)['what_to_do'], 'Then: an agent does it.')
-        self.assertEqual(find(q, 821)['what_to_do'], 'Then: say `go` in the lamp session once the file is in.')
+        # the step's own words: the page says "Then:" for a held one (#512 review: no prefix added here and parsed there)
+        self.assertEqual(find(q, 813)['what_to_do'], 'An agent does it.')
+        self.assertEqual(find(q, 821)['what_to_do'], 'Say `go` in the lamp session once the file is in.')
         self.assertEqual(find(q, 870)['what_to_do'], 'Type in a new session: `/kf #870`')
         self.assertEqual(find(q, 'The lamp fixes the release needs')['what_to_do'],
-                         'Then: type in a new session: `/kf #800` to make it a ticket.')
+                         'Type in a new session: `/kf #800` to make it a ticket.')
         for p in q['paths']:
             for st in bs.steps(p['items']):
                 if st['state'] != bs.DONE:
                     self.assertTrue(st['what_to_do'], st)
-                if st['state'] in (bs.HELD, bs.NOT_A_TICKET):
-                    self.assertTrue(st['what_to_do'].startswith('Then: '), st)
+                    self.assertFalse(st['what_to_do'].startswith('Then'), st)
 
     def test_a_held_step_and_a_piece_say_what_they_wait_on(self):
         self.assertEqual(find(self.quest, 813)['waits_on'], [{'number': 812, 'title': 'The token bucket'}])

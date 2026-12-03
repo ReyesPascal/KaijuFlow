@@ -35,8 +35,8 @@ Path:   {'n': 1, 'items': [Item]}  ("Path 1", "Path 2": no titles)
 Item:   a Step ({'kind': 'step', ...}) or a Barrier ({'kind': 'barrier', ...}), in path order: done steps first, then
         steps nothing open in the path holds, then each barrier followed (inside it) by the steps behind it, nested.
 Step:   kind 'step'; number (int, or None for a piece not a ticket yet); title (no "(spec #n)"); purpose; url;
-        state (one of STATES); what_to_do ("What to do", or a held step's "Then: …", commands in backticks:
-        board_words.say); story ("How you got here"); waits_on [{'number', 'title'}]; closed_at (ISO or None)
+        state (one of STATES); what_to_do ("What to do", its own words: a held step's is said "Then: …" by the
+        page; commands in backticks: board_words.say); story ("How you got here"); waits_on [{'number', 'title'}]; closed_at (ISO or None)
 Barrier: kind 'barrier'; holder {'number', 'title'} (the step whose being done lifts it); lifted (bool);
         closed_at (ISO or None: when the holder closed, for the one-time animation within 24 hours); items [Item]
 
