@@ -161,16 +161,33 @@ class RunningCheck(unittest.TestCase):
             self.assertIn("didn't finish", text_of(section(sb.page(s.snapshot(check=gone)), 'checks')))
 
     def test_an_ended_check_says_its_result_and_exit_and_links_the_checks(self):
-        ended = {'state': 'ended', 'kind': 'drill-down', 'folder': '2026-12-02T120000Z-drill-down', 'started': '2026-12-02T12:00:00Z',
+        ended = {'state': 'ended', 'kind': 'quick check', 'folder': '2026-12-02T120000Z-quick-check', 'started': '2026-12-02T12:00:00Z',
                  'done': 1, 'planned': 1, 'title': None, 'step': None, 'step_at': None, 'result': 'FAIL', 'exit': 4,
                  'ended': 'Fail: 1 of 1 title failed (The Witcher S01E01).', 'ended_at': '2026-12-02T12:04:00Z',
                  'lines': ['12:03:00 [1/1] The Witcher S01E01: no video list 3.1 s start 9.0 s']}
         now = section(sb.page(s.snapshot(check=ended)), 'checks')
-        self.assertIn('Drill-down failed Fail: 1 of 1 title failed (The Witcher S01E01).', text_of(now))
+        self.assertIn('Quick check failed Fail: 1 of 1 title failed (The Witcher S01E01).', text_of(now))
         self.assertIn('exit 4', text_of(now))
         self.assertIn('its report is in its folder', text_of(now))
         self.assertNotIn('class="check"', section(sb.page(s.snapshot(check=None)), 'checks'))  # no check folder: nothing said
 
+
+    def test_only_quick_and_full_checks_are_shown(self):
+        # owner, grill opening: "drill-downs do not belong"; spec #501 Checks: only quick and full checks
+        drill = {'state': 'ended', 'kind': 'drill-down', 'folder': '2026-12-02T120000Z-drill-down', 'started': '2026-12-02T12:00:00Z',
+                 'done': 1, 'planned': 1, 'title': None, 'step': None, 'step_at': None, 'result': 'pass', 'exit': 0,
+                 'ended': 'Pass: 0 fails in 1 title.', 'ended_at': '2026-12-02T12:04:00Z', 'lines': []}
+        page = section(sb.page(s.snapshot(check=drill)), 'checks')
+        self.assertNotIn('class="check"', page)
+        self.assertNotIn('Drill-down', text_of(page))
+
+    def test_the_card_says_what_is_left_currently_not_today(self):
+        # owner, grill round 8: "today" -> "currently"
+        a = dict(s.ALLOWANCE, needs=[dict(n, fits=False, why=['lampindexer has 800 searches left today, and the check '
+                                                              'may need 902: wait for its reset.']) for n in s.ALLOWANCE['needs']])
+        words = text_of(section(sb.page(s.snapshot(allowance=a)), 'checks'))
+        self.assertIn('lampindexer has 800 searches left now, and the check may need 902', words)
+        self.assertNotIn('today', words)
 
 class StoppedByOwner(unittest.TestCase):
     """#508: `brainrun.py stop --by-owner` stops the running check and writes "stopped by the owner" into its folder; the
@@ -331,7 +348,7 @@ class Allowance(unittest.TestCase):
                      f'drunkenslug 800 of 1,000 100 of 100 from {late}, bit by bit (the last 24 hours count)',
                      f'ninjacentral 1,996 of 2,000 449 of 450 from {early}, bit by bit (the last 24 hours count)',
                      'Quick check ✓ Fits now It may use 127 searches of each indexer and 150 downloads.',
-                     'Full check ✕ Does not fit now drunkenslug has 800 searches left today, and the check may need 902'):
+                     'Full check ✕ Does not fit now drunkenslug has 800 searches left now, and the check may need 902'):
             self.assertIn(said, words)
         for gone in ('counts this machine only', 'brainrun.py usage counts it', 'The indexers switched on'):
             self.assertNotIn(gone, words)  # no explanation (owner, grill round 8; #512, item 7)

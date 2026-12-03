@@ -150,6 +150,10 @@ class ReadTheMap(unittest.TestCase):
                          'They hang on what the grilling finds.')
         self.assertEqual(find(self.quest, 'The release notes')['purpose'], 'Written last.')
 
+    def test_no_word_pieces(self):
+        # owner, grill round 8: "I don't really like the word pieces"
+        self.assertEqual(find(self.quest, 'The release notes')['story'], 'On the map The Lantern release, not a ticket yet.')
+
     def test_each_step_not_done_says_what_to_do(self):
         q = self.quest
         self.assertEqual(find(q, 812)['what_to_do'], 'An agent does it.')

@@ -215,8 +215,8 @@ def _n(x):
 def _check_html(m):
     """The check running now, or the one that ended lately (#496), from read_check, as the prototype's check box."""
     c = m.get('check')
-    if not c:
-        return ''
+    if not c or c.get('kind') not in (checkkinds.QUICK, checkkinds.FULL):
+        return ''  # only quick and full checks (#501; the owner: drill-downs do not belong)
     name = checkkinds.NAMES.get(c['kind'], c['kind'] or 'A check')
     if c['state'] == 'ended':
         took = ''
@@ -275,7 +275,8 @@ def _card_html(n, backup):
             + (f" ({n['backup']['search']} searches and {n['backup']['download']} downloads of a backup indexer)" if backup else '')
             + '.')
     fits = ('<div class="y">✓ Fits now</div>' if n['fits'] else
-            '<div class="y no">✕ Does not fit now</div>' + ''.join(f'<div class="why">{_e(w)}</div>' for w in n['why']))
+            '<div class="y no">✕ Does not fit now</div>'
+            + ''.join(f'<div class="why">{_e(w.replace(" left today", " left now"))}</div>' for w in n['why']))
     rows = ''.join(
         f'<tr><td>{_e(u["name"])}{" <span class=muted>(backup)</span>" if u["backup"] else ""}</td>'
         + ''.join(f'<td class="n">{"up to " if k == "download" and not u["backup"] else ""}{_n(u[k]["use"])} → '

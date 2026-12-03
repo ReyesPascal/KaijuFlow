@@ -222,7 +222,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
             line = next(p['line'] for p in parts if p['title'] == key)
             return {'kind': 'step', 'number': None, 'title': key, 'purpose': line, 'url': '', 'state': st,
                     'what_to_do': _then(own) if any(b['open'] for b in bl) else own,
-                    'story': f'A piece of the map {road}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
+                    'story': f'On the map {road}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
         node = nodes[key]
         own = _what_to_do(node)
         if st == bs.WORKING:

@@ -120,16 +120,16 @@ class Steps(unittest.TestCase):
         self.assertEqual(step_words(bqp.section(s.snapshot(quest=quest)), 813),
                          '#813 Retry on a busy answer Then: an agent does it. Also waits on #820 (Path 2).')
 
-    def test_a_lifted_barrier_with_nothing_left_behind_it_is_left_out(self):
+    def test_a_lifted_barrier_stays_above_what_it_held_once_all_is_done(self):
+        # owner, grill round 11: "I still want it to stay there"; #512 item 4: only where it held something on that path
         quest = s.snapshot()['quest']
         lifted = quest['paths'][0]['items'][1]
         for st in (lifted['items'][0], lifted['items'][1]['items'][0]):
             st['state'] = 'done'
         lifted['items'][1]['lifted'] = True
-        html = bqp.section(s.snapshot(quest=quest))
-        self.assertIsNone(barrier(html, 801))
-        self.assertIsNone(barrier(html, 812))
-        self.assertEqual(re.findall(r'data-number="(\d+)"', html.split('data-path="2"')[0]), ['801', '812', '813'])
+        words = seen(bqp.section(s.snapshot(quest=quest)).split('data-path="2"')[0]).split('Path 1')[1]
+        self.assertLess(words.index('Barrier lifted · #801'), words.index('#812 The token bucket'))
+        self.assertLess(words.index('Barrier lifted · #812'), words.index('#813 Retry on a busy answer'))
 
     def test_each_state_has_its_own_drawn_icon(self):
         html = bqp.section(s.snapshot(quest=s.FOUR_PATHS))

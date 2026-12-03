@@ -7,8 +7,8 @@ Each path is one trail, top to bottom: each step's icon sits on a round seat, th
 centre, gold where done. A step shows its number and title, and, when not done, one short line: what to do ("Then: …"
 for a held step), or a piece's one line. A barrier is a slim band across the column (#512, item 10): a post at each
 edge, a chain strung between them, the padlock on the path's line where the path stops, its words beside the lock;
-lifted, the chain is broken at the lock, its halves hang from their posts and the open lock sits below, all gold. A
-lifted barrier shows only while something behind it is not done. Nothing moves (#512, item 12). Hovering or focusing a
+lifted, the chain is broken at the lock, its halves hang from their posts and the open lock sits below, all gold; it
+stays above what it held (the owner, grill round 11: "I still want it to stay there"). Nothing moves (#512, item 12). Hovering or focusing a
 step shows its tooltip by the pointer (the page's script, statusboard.TIP_SCRIPT). Everything is drawn inline.
 
 Draws the snapshot's `quest` (board_snapshot.py; samples board_samples.QUEST and FOUR_PATHS).
@@ -193,28 +193,10 @@ def _barrier(it):
             f'<div class="gl">{words}</div></li>')
 
 
-def _all_done(items):
-    return all(st['state'] == bs.DONE for st in bs.steps(items))
-
-
-def _flat(items):
-    """A path's items in the order drawn: a lifted barrier with nothing behind it still to do is left out, its steps
-    joining the done steps above it (#512, item 4: lifted barriers only where they still say something)."""
-    done, rest = [], []
-    for it in items:
-        if it['kind'] == 'barrier' and it['lifted'] and _all_done(it['items']):
-            done += [x for x in _flat(it['items'])]
-        elif it['kind'] == 'step' and it['state'] == bs.DONE:
-            done.append(it)
-        else:
-            rest.append(it)
-    return done + rest
-
-
 def _items(items, waiters, path_of, here):
     """A path's items as one trail, top to bottom: a barrier comes just before the steps behind it."""
     out = []
-    for it in _flat(items):
+    for it in items:
         if it['kind'] == 'barrier':
             out.append(_barrier(it) + _items(it['items'], waiters, path_of, here))
         else:
