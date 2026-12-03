@@ -15,8 +15,16 @@ _Avoid_: upstream's name (when you mean KaijuFlow), original
 ### Versions and the Beta
 
 **Version**:
-One numbered KaijuFlow published on GitHub, which the Installer installs and the Updater moves to (from #484).
+One numbered KaijuFlow, checked against the bar the owner sets for it alone and published on GitHub only by the owner, which the Installer installs and the Updater moves to; the Beta is 0.1.0 (from #484, #492; ADR 0018).
 _Avoid_: release (a Release is one upload of a title), build, drop
+
+**Test Version**:
+A Version marked as a test (a GitHub pre-release), published only to prove the Installer and the Updater on a blank test machine, and never offered by the Updater to an everyday KaijuFlow (from #492).
+_Avoid_: beta (that is the first real Version), preview, nightly
+
+**Dev switch**:
+The one setting that turns on what only development needs: Diagnosis's recording, extra logging and the owner's tuning numbers; off in a Version, on in the test copies (from #492 for the tuning numbers).
+_Avoid_: debug mode, developer options
 
 **Installer**:
 What puts a Version of KaijuFlow, with its AltMount, on a Linux computer from one command copied from the Version's Release page, once, using the Docker already there (from #484; ADR 0016).
