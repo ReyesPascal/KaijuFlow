@@ -227,12 +227,42 @@ class Allowance(unittest.TestCase):
                      'no download counted searches 200 1000 800 downloads 0 100 100',
                      f'ninjacentral rolling: the last 24 hours; the oldest counted search frees up in 1 h 40 min at {early}, '
                      f'the oldest counted download in 20 h 10 min at {late} searches 4 2000 1996 downloads 1 450 449',
-                     'A quick check fits: it may need 127 searches of each indexer and 150 downloads between them.',
-                     'A full check does not fit: drunkenslug has 800 searches left today, and the check may need 902',
+                     'Quick check ✓ Fits now At most 127 searches of each indexer and 150 downloads between them.',
+                     'Full check ✕ Does not fit now drunkenslug has 800 searches left today, and the check may need 902',
                      "This counts this machine only: the stand-in's requests to the indexers."):
             self.assertIn(said, words)
         self.assertIn('data-until="2026-12-03T01:30:00Z"', section(page, 'checks'))  # the page counts down to it
         self.assertEqual(bc._frees_html({'search': None, 'download': None}, '2026-12-02T23:50:00Z'), '; nothing counted in them')
+
+    def test_each_card_says_what_the_check_may_use_of_each_indexer_and_what_would_be_left_after(self):
+        """#508: left after = left minus what the check may use; searches of each indexer, downloads up to the check's
+        need from any one of them (they are shared), a backup indexer its own part."""
+        quick, full = self.read()['needs']
+        self.assertEqual([(u['name'], u['backup'], u['search'], u['download']) for u in quick['use']], [
+            ('ninjacentral', False, {'use': 127, 'left': 1996, 'after': 1869}, {'use': 150, 'left': 449, 'after': 299}),
+            ('drunkenslug', False, {'use': 127, 'left': 800, 'after': 673}, {'use': 100, 'left': 100, 'after': 0})])
+        self.assertEqual([(u['name'], u['search'], u['download']) for u in full['use']], [
+            ('ninjacentral', {'use': 902, 'left': 1996, 'after': 1094}, {'use': 180, 'left': 449, 'after': 269}),
+            ('drunkenslug', {'use': 902, 'left': 800, 'after': -102}, {'use': 100, 'left': 100, 'after': 0})])
+        cards = section(sb.page(s.snapshot(taken='2026-12-02T23:50:00Z', allowance=self.read())), 'checks')
+        quick_card, full_card = cards.split('data-card="quick check"')[1].split('data-card="full check"')
+        self.assertIn('Fits now', text_of(quick_card))
+        for said in ('ninjacentral searches may use 127 left after 1869', 'downloads may use up to 150 left after 299',
+                     'drunkenslug searches may use 127 left after 673', 'downloads may use up to 100 left after 0'):
+            self.assertIn(said, text_of(quick_card))
+        self.assertIn('Does not fit now', text_of(full_card))
+        self.assertIn('drunkenslug searches may use 902 left after 102 short', text_of(full_card))
+
+    def test_a_backup_indexers_card_row_is_its_own_part(self):
+        from test_settings import make_copies, put_limits
+        self.td = make_copies(self, enabled=('ninjacentral', 'drunkenslug'), backups=('drunkenslug',))
+        put_limits(os.path.join(self.td, 'indexers.json'), {'ninjacentral': (2000, 450), 'drunkenslug': (1000, 100)})
+        quick, _ = self.read()['needs']
+        self.assertEqual([(u['name'], u['backup'], u['search']['use'], u['download']['use']) for u in quick['use']],
+                         [('ninjacentral', False, 127, 150), ('drunkenslug', True, 27, 30)])
+        words = text_of(section(sb.page(s.snapshot(allowance=self.read())), 'checks'))
+        self.assertIn('drunkenslug (a backup indexer) searches may use 27 left after 773 downloads may use 30 left after 70',
+                      words)
 
     def test_a_clock_reset_says_when_it_last_reset_and_a_backup_its_part(self):
         from test_settings import make_copies, put_limits

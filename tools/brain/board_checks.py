@@ -174,6 +174,22 @@ def _frees(row):
     return {kind: _iso((t + datetime.timedelta(hours=24)).timestamp()) if t else None for kind, t in row['oldest'].items()}
 
 
+def _use(rows, want, as_backup):
+    """What a check may use of each indexer in `rows` and what would be left of it after (#508): left after = left minus
+    what it may use (below 0 when it does not fit). Searches: the check's of each indexer. Downloads are shared (the
+    preflight holds the indexers together against them), so it may use up to the check's downloads of any one, as much as
+    it has left. A backup indexer: its own part of both (brainrun.check_need)."""
+    out = []
+    for r in rows:
+        use = {}
+        for kind in allowance.KINDS:
+            have = r[kind]['left']
+            may = as_backup[kind] if r['backup'] else min(have, want[kind]) if kind == 'download' else want[kind]
+            use[kind] = {'use': may, 'left': have, 'after': have - may}
+        out.append({'slug': r['slug'], 'name': r['name'], 'backup': r['backup'], **use})
+    return out
+
+
 def read_allowance(test_dir=DEFAULT_TEST_DIR, runs=RUNS, now=None):
     """The indexer allowance as `brainrun.py usage` reads it (allowance.rows: the key file's limits and the stand-in's
     requests since each indexer's reset, from files alone: no request to any indexer), for the indexers switched on in
@@ -199,7 +215,7 @@ def read_allowance(test_dir=DEFAULT_TEST_DIR, runs=RUNS, now=None):
         want, as_backup = brainrun.check_need({'full_check': full})
         why = brainrun.allowance_problems({'full_check': full}, Left(), rep, readable)
         needs.append({'kind': kind, 'search': want['search'], 'download': want['download'], 'backup': as_backup,
-                      'fits': not why, 'why': [str(w) for w in why]})
+                      'fits': not why, 'why': [str(w) for w in why], 'use': _use(shown, want, as_backup)})
     return {'rows': shown, 'problem': problem, 'needs': needs, 'switched': on is not None}
 
 
@@ -268,6 +284,32 @@ def _frees_html(frees, taken):
     return '; ' + ', '.join(said) + ''.join(f'; {n}' for n in none)
 
 
+def _left_after(n):
+    return f'<b class="short">{-n} short</b>' if n < 0 else str(n)
+
+
+def _card_html(n, backup):
+    """A quick or a full check's card (#501, #508): whether it fits now (the preflight's sentences when not), what it may
+    use of each indexer and what would be left of each after it."""
+    name = checkkinds.NAMES[n['kind']]
+    need = (f"At most {n['search']} searches of each indexer and {n['download']} downloads between them"
+            + (f" ({n['backup']['search']} searches and {n['backup']['download']} downloads of a backup indexer)" if backup else '')
+            + '.')
+    fits = ('<p class="fits">✓ Fits now</p>' if n['fits'] else
+            '<p class="fits">✕ Does not fit now</p>' + ''.join(f'<p class="why">{_e(w)}</p>' for w in n['why']))
+    rows = []
+    for u in n.get('use') or []:
+        who = _e(u['name']) + (' <span class="hint">(a backup indexer)</span>' if u['backup'] else '')
+        for i, kind in enumerate(allowance.KINDS):
+            c = u[kind]
+            up_to = 'up to ' if kind == 'download' and not u['backup'] else ''
+            rows.append('<tr>' + (f'<th rowspan="2">{who}</th>' if i == 0 else '') + f'<td>{allowance.KIND_NAMES[kind]}</td>'
+                        f'<td class="n">may use {up_to}{c["use"]}</td><td class="n">left after {_left_after(c["after"])}</td></tr>')
+    table = f'<table class="use"><tbody>{"".join(rows)}</tbody></table>' if rows else ''
+    return (f'<div class="card" data-card="{_e(n["kind"])}" data-fits="{"yes" if n["fits"] else "no"}"><h4>{_e(name)}</h4>'
+            f'{fits}<p class="hint">{_e(need)}</p>{table}</div>')
+
+
 def _allowance_html(m):
     """Each switched-on indexer's searches and downloads, and whether a quick and a full check fit (#496)."""
     a = m.get('allowance')
@@ -289,19 +331,12 @@ def _allowance_html(m):
                         '</i></div></td></tr>')
     table = ('<table class="allow"><thead><tr><th>Indexer</th><th>What</th><th>Used</th><th>Limit</th><th>Left</th><th></th></tr>'
              f'</thead><tbody>{"".join(rows)}</tbody></table>' if rows else '<p class="quiet">No switched-on indexer has limits.</p>')
-    needs, backup = [], any(r['backup'] for r in a['rows'])
-    for n in a['needs']:
-        name = checkkinds.NAMES[n['kind']]
-        need = (f"it may need {n['search']} searches of each indexer and {n['download']} downloads between them"
-                + (f" ({n['backup']['search']} searches and {n['backup']['download']} downloads of a backup indexer)" if backup else ''))
-        needs.append(f'<li data-fits="{"yes" if n["fits"] else "no"}">' + (f'<b>A {_e(name.lower())} fits:</b> {need}.' if n['fits'] else
-                     f'<b>A {_e(name.lower())} does not fit:</b> ' + ' '.join(_e(w) for w in n['why'])
-                     + f' <span class="hint">({need[0].upper() + need[1:]}.)</span>') + '</li>')
+    cards = ''.join(_card_html(n, any(r['backup'] for r in a['rows'])) for n in a['needs'])
     which = ('The indexers switched on in KaijuFlow\'s test copy' if a['switched'] else
              "KaijuFlow's test copy could not be read, so every indexer of the key file")
     return (head + f'<p class="lede">{which}: what each has used since it last reset, as <code>brainrun.py usage</code> '
             'counts it (read from files, spending no request), and whether a check fits, as the preflight judges it.</p>'
-            + table + f'<ul class="needs">{"".join(needs)}</ul><p class="hint">{_e(allowance.COLUMNS)} {_e(allowance.CAVEAT)}</p></div>')
+            + table + f'<div class="cards">{cards}</div><p class="hint">{_e(allowance.COLUMNS)} {_e(allowance.CAVEAT)}</p></div>')
 
 
 CSS = '''
@@ -315,8 +350,12 @@ CSS = '''
 .allow th,.allow td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
 .allow td.n{text-align:right}.allow thead th{color:var(--muted)}.allow th .hint{font-weight:400}
 .allow tr[data-low] td{color:var(--red);font-weight:700}.allow .meter{margin:6px 0 0;width:140px}
-.needs{list-style:none;padding:0;margin:14px 0 6px}.needs li{padding:6px 0 6px 12px;border-left:3px solid var(--green);margin-bottom:6px}
-.needs li[data-fits=no]{border-left-color:var(--red)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin:16px 0 6px}
+.card{border:2px solid var(--rule);border-radius:12px;padding:12px 16px}.card h4{font-size:20px;margin:0}
+.card .fits{font-weight:700;margin:2px 0}.card[data-fits=no] .fits{color:var(--red)}.card .why{margin:4px 0}
+.use{border-collapse:collapse;width:100%;margin-top:8px;font-variant-numeric:tabular-nums}
+.use th,.use td{text-align:left;padding:3px 8px 3px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.use td.n{text-align:right}.use .short{color:var(--red)}
 '''
 
 
