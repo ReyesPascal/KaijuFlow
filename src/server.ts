@@ -171,6 +171,7 @@ app.use('/api/setup', createSetupRoutes({
   getSetupState: () => getSetupState(hasAnyUsers()),
   tryIt: () => tryIt({ find: findSources, check: checkSource, isHealthy }),
   finish: markSetupFinished,
+  desktopSleepsWhenPluggedIn: () => readHelperFile(HELPER_FILE).desktopSleepsWhenPluggedIn === true,
 }));
 
 app.use('/api/install', createInstallRoutes({
