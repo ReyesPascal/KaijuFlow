@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# kf-agent <name> [--tab LABEL] [--cwd DIR] [--model M] [--effort E] [--ticket N] [--report PATH] [--watch REPORT [--hours H]] "<prompt>"
+#
+# ~/.local/bin/kf-agent is a link to this file in the main checkout (tools/brain/kf-agent).
+# Start one Claude Code agent in its own herdr pane and return once its first turn has started (retro of #394, item 6:
+# the lead hand-wrote pane split, agent start, prompt and stall check four times in one session). For agents only; the
+# owner never types it.
+#   --tab LABEL    the herdr tab to put it in (default: agents), made if missing
+#   --cwd DIR      the agent's working directory (default: the current one); a KaijuFlow worktree for a builder
+#   --model M      claude's --model (default: opus);  --effort E  claude's --effort (default: high)
+#   --ticket N     the ticket it works on;  --report PATH  the report its brief gives it (default: --watch's REPORT,
+#                  else the prompt's "Report: <path>.md" and "ticket #n"). Recorded with its name in
+#                  ~/kaijuflow-notes/agents/<name>.json (kf_agent_record.py), where the status board reads its progress
+#                  (<report>-progress.md) and its DONE (#509)
+#   --watch REPORT after it starts, wait like `kf-wait-agent <name> REPORT [H]` (run kf-agent in a background Bash then)
+# Prints one line naming the pane; exit 1 with one line saying why on any failure (a pane it made is closed again).
+set -uo pipefail
+die() { echo "kf-agent: $*" >&2; exit 1; }
+[ "${HERDR_ENV:-}" = 1 ] || die "not inside herdr (HERDR_ENV unset)"
+name="${1:-}"; shift || true
+[ -n "$name" ] && [[ "$name" != -* ]] || die 'usage: kf-agent <name> [--tab LABEL] [--cwd DIR] [--model M] [--effort E] [--ticket N] [--report PATH] [--watch REPORT [--hours H]] "<prompt>"'
+tab=agents; cwd="$PWD"; model=opus; effort=high; watch=""; hours=8; prompt=""; ticket=""; report=""
+while [ $# -gt 0 ]; do case "$1" in
+  --tab) tab="$2"; shift 2;; --cwd) cwd="$2"; shift 2;; --model) model="$2"; shift 2;; --effort) effort="$2"; shift 2;;
+  --watch) watch="$2"; shift 2;; --hours) hours="$2"; shift 2;; --ticket) ticket="$2"; shift 2;; --report) report="$2"; shift 2;;
+  -*) die "unknown option $1";; *) [ -z "$prompt" ] || die "one prompt only (quote it)"; prompt="$1"; shift;; esac; done
+[ -n "$prompt" ] || die "no prompt given"
+[ -d "$cwd" ] || die "no directory $cwd"
+cwd=$(cd "$cwd" && pwd -P)
+herdr agent get "$name" >/dev/null 2>&1 && die "an agent called $name already exists (herdr agent get $name)"
+py() { python3 -I -c "import json,sys; d=json.load(sys.stdin); $1"; }
+
+ws=$(herdr pane current | py "print(d['result']['pane']['workspace_id'])") || die "herdr pane current failed"
+tab_id=$(herdr tab list | py "print(next((t['tab_id'] for t in d['result']['tabs'] if t['label']=='$tab' and t['workspace_id']=='$ws'), ''))")
+if [ -z "$tab_id" ]; then
+  pane=$(herdr tab create --workspace "$ws" --cwd "$cwd" --label "$tab" | py "print(d['result']['root_pane']['pane_id'])") \
+    || die "herdr tab create $tab failed"
+else
+  last=$(herdr pane list | py "print([p['pane_id'] for p in d['result']['panes'] if p['tab_id']=='$tab_id'][-1])") \
+    || die "no pane in tab $tab"
+  pane=$(herdr pane split --pane "$last" --direction down --cwd "$cwd" --no-focus | py "print(d['result']['pane']['pane_id'])") \
+    || die "herdr pane split failed"
+fi
+fail() { herdr pane close "$pane" >/dev/null 2>&1; die "$*"; }
+herdr agent start "$name" --kind claude --pane "$pane" -- --model "$model" --effort "$effort" --dangerously-skip-permissions \
+  >/dev/null 2>&1 || { herdr pane read "$pane" 2>/dev/null | grep -qi 'trust' \
+    && fail "claude stopped at the folder-trust question in $cwd: start agents in a folder Claude trusts (a KaijuFlow worktree under ~/code)"; \
+    fail "claude did not start in pane $pane"; }
+here=$(dirname "$(readlink -f "$0")")
+printf '%s' "$prompt" | python3 -I "$here/kf_agent_record.py" "$name" --cwd "$cwd" ${ticket:+--ticket "$ticket"} \
+  ${report:+--report "$report"} ${watch:+--watch "$watch"} \
+  || echo "kf-agent: could not write $name's record; the status board will show it without its progress" >&2
+# herdr's answer: a result or "timeout" means the turn started; "agent_prompt_stalled" means the text sits in the box.
+sent=$(herdr agent prompt "$name" "$prompt" --wait --timeout 20000 2>&1)
+if echo "$sent" | grep -q agent_prompt_stalled; then
+  herdr agent send-keys "$name" enter >/dev/null 2>&1
+  sent=$(herdr agent wait "$name" --until working --timeout 15000 2>&1)
+fi
+echo "$sent" | grep -q -e '"result"' -e '"code":"timeout"' \
+  || { echo "kf-agent: $name in pane $pane did not start its turn ($(echo "$sent" | head -c 160)); left it open" >&2; exit 1; }
+echo "kf-agent: $name is working in pane $pane (tab $tab, $cwd, $model/$effort)"
+[ -z "$watch" ] || exec kf-wait-agent "$name" "$watch" "$hours"
