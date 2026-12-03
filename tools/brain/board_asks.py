@@ -107,7 +107,8 @@ def waits(snap):
         out.append({'what': f"The lead session waits on you: {now['doing']}", 'say': now['how']})
     for a in snap.get('agents') or []:
         if a['status'] == 'asking':
-            out.append({'what': f"Agent {a['name']} is asking you: {a['doing']}", 'say': 'Its herdr pane holds the question.'})
+            out.append({'what': f"Agent {a['name']} is asking you: {a['doing']}",
+                        'say': f"Type `herdr agent focus {a['name']}` in a terminal to open its pane, and answer it there."})
     o = board_now.objective(snap)
     if o and o['needs_owner'] and not o['lead']:
         out.append({'what': f"#{o['number']} {o['title']}" if o['number'] else o['title'], 'say': o['how']})

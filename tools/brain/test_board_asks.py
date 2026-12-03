@@ -22,6 +22,13 @@ class WaitsOnYou(unittest.TestCase):
         strip = text_of(ba.strip_html(snap))
         self.assertEqual(strip, 'Waits on you: GitHub cannot be read: the login ran out. type ! gh auth login (and 3 more below)')
 
+    def test_an_asking_agent_says_what_to_type_to_answer_it(self):
+        # #512 review, Spec 6 (#501 story 32: "saying what and what to type")
+        asking = [a for a in s.AGENTS if a['status'] == 'asking']
+        strip = text_of(ba.strip_html(s.snapshot(now=None, agents=asking, quest=s.NO_MILESTONE)))
+        self.assertEqual(strip, 'Waits on you: Agent review-831 is asking you: Reviewing PR #831 a second time. Type '
+                                'herdr agent focus review-831 in a terminal to open its pane, and answer it there.')
+
     def test_nothing_waits_while_the_lead_waits_on_an_agent_and_no_agent_asks(self):
         working = [a for a in s.AGENTS if a['status'] != 'asking']  # working and finished agents wait on nobody
         snap = s.snapshot(agents=working)  # #820 needs you, but the lead is on #812 and waits on its builder
