@@ -158,7 +158,7 @@ class ReadTheMap(unittest.TestCase):
         # review-all-1 fix 2: finished prerequisites by number only; no "It holds ..." (the tooltip's "Waiting on it" says it)
         self.assertEqual(find(self.quest, 820)['story'], "On the Lantern release's map (#800).")
         self.assertEqual(find(self.quest, 870)['story'], '')  # off the map, holding #821: nothing more to say
-        self.assertEqual(bq.after([1, 2, 3]), 'after #1, #2 and #3')
+        self.assertEqual(bq.after([3, 1, 2]), 'after #1, #2 and #3')  # ascending (review-all-2)
 
     def test_each_step_not_done_says_what_to_do(self):
         q = self.quest
@@ -203,7 +203,7 @@ class ReadTheMap(unittest.TestCase):
         agents = [{'name': 'full-813', 'ticket': 813, 'status': 'idle', 'report': None}]
         q = bq.read_quest([s.MAP_NODE], s.MAP_EXTRA, agents=agents)
         self.assertEqual((find(q, 813)['state'], find(q, 813)['what_to_do']),
-                         (bs.WORKING, 'Its session full-813 is open and idle: go on in it.'))
+                         (bs.WORKING, 'Say `go` in the `full-813` session, or type `/kf #813` in a new one.'))
 
     def test_no_map_labelled_means_no_milestone(self):
         self.assertEqual(bq.read_quest([], {}), s.NO_MILESTONE)

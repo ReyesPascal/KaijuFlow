@@ -75,6 +75,30 @@ def _next(snap, number):
     return None
 
 
+def _and(words):
+    return ' and '.join([', '.join(words[:-1]), words[-1]] if len(words) > 2 else words)
+
+
+def _how(snap, number):
+    """"How you got here" from what the paths show, for a step with no story of its own (review-all-2): the done
+    steps above it on its path and what waits on it, numbers ascending."""
+    for path in (snap.get('quest') or {}).get('paths') or []:
+        steps = list(bs.steps(path['items']))
+        at = next((i for i, st in enumerate(steps) if st['number'] == number), None)
+        if at is None:
+            continue
+        done = sorted(st['number'] for st in steps[:at] if st['state'] == bs.DONE and st['number'])
+        waiting = [st for p in snap['quest']['paths'] for st in bs.steps(p['items'])
+                   if any(w['number'] == number for w in st['waits_on'])]
+        names = [f'#{n}' for n in sorted(st['number'] for st in waiting if st['number'])] + [
+            st['title'][:1].lower() + st['title'][1:] if st['title'].startswith('The ') else st['title']
+            for st in waiting if not st['number']]
+        said = ([f'{_and([f"#{n}" for n in done])} {"is" if len(done) == 1 else "are"} done'] if done else []) + (
+            [f'{_and(names)} {"waits" if len(names) == 1 else "wait"} on it'] if names else [])
+        return '; '.join(said) + '.' if said else ''
+    return ''
+
+
 def objective(snap):
     """The current objective: the lead's now-file when one leads on a ticket (a now-file naming none names no
     objective: review-all-1), else the paths' first step that needs the owner or
@@ -95,7 +119,8 @@ def objective(snap):
     doing = bs.STATES.get(st['state'], st['state']).capitalize() + '.' + (
         f" Next: #{after['number']} {after['title']}." if after and after['number'] else
         f" Next: {after['title']}." if after else '')
-    return {'number': st['number'], 'title': st['title'], 'url': st['url'], 'doing': doing, 'story': st['story'],
+    return {'number': st['number'], 'title': st['title'], 'url': st['url'], 'doing': doing,
+            'story': st['story'] or _how(snap, st['number']),
             'how': st['what_to_do'], 'needs_owner': st['state'] == bs.NEEDS_YOU, 'lead': None, 'session': now}
 
 

@@ -200,6 +200,17 @@ class Objective(unittest.TestCase):
         self.assertIn('<div class="big">Grilling an ADR: round 1 asked</div>', html)
         self.assertNotIn('<div class="big"></div>', html)
 
+    def test_with_no_story_the_box_says_how_you_got_here_from_the_paths(self):
+        # review-all-2 fix 1: the done steps above it on its path, and what waits on it, numbers ascending
+        quest = s.snapshot()['quest']
+        st = quest['paths'][0]['items'][1]['items'][0]  # #812, behind #801 (done); #813 waits on it
+        st['story'] = ''
+        box = text_of(bn.objective_html(s.snapshot(now=None, quest=dict(quest, objective=st))))
+        self.assertIn('How you got here: #801 is done; #813 waits on it.', box)
+        quest['paths'][1]['items'][0]['story'] = ''  # #820: nothing done above it; the lamp fixes wait on it
+        box = text_of(bn.objective_html(s.snapshot(now=None, quest=dict(quest, objective=quest['paths'][1]['items'][0]))))
+        self.assertIn('How you got here: the lamp fixes the release needs waits on it.', box)
+
     def test_a_lead_waiting_on_the_owner_or_a_pause_needs_the_owner(self):
         self.assertTrue(bn.objective(s.snapshot(now=s.NOW_WAITS))['needs_owner'])
         self.assertTrue(bn.objective(s.snapshot(now=s.NOW_PAUSED))['needs_owner'])

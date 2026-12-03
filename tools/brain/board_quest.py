@@ -157,7 +157,7 @@ def _what_to_do(node):
 
 def after(numbers):
     """"after #1, #2 and #3": finished prerequisites by number only (the tooltip stays short, review-all-1)."""
-    refs = [f'#{n}' for n in numbers]
+    refs = [f'#{n}' for n in sorted(numbers)]
     return 'after ' + (', '.join(refs[:-1]) + ' and ' + refs[-1] if len(refs) > 1 else refs[0])
 
 
@@ -233,7 +233,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
         own = _what_to_do(node)
         if st == bs.WORKING:
             todo = ((now.get('how') or own) if key == lead else
-                    f'Its session {on_it[key]} is open and idle: go on in it.' if key in idle else
+                    f'Say `go` in the `{on_it[key]}` session, or type `/kf #{key}` in a new one.' if key in idle else
                     f'An agent ({on_it[key]}) is on it.')
         elif st == bs.HELD:
             todo = _then(own)
