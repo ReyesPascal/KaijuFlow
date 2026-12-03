@@ -439,10 +439,12 @@ class FullWorld(CheckWorld):
         (kind, _), = kinds.items()
         return [self.replacements[kind].pop(0)]
 
-    def check_visit(self, kind, vid, pause_s, watch=None):
+    def check_visit(self, kind, vid, pause_s, watch=None, step=None):
         self.list_asked(kind, vid)
-        got = super().check_visit(kind, vid, pause_s)
+        got = super().check_visit(kind, vid, pause_s, step)
         if watch and (got.get('play') or {}).get('plays'):
+            if step:  # as RealIO.check_visit tells it (fullcheck.watched_press's `started`)
+                step(brainrun.VISIT_STEPS['watch'])
             self.calls.append(('watch', vid, watch))
             full = watch == fc.WATCHED
             self.takes(fc.WATCH_S + fc.AFTER_SKIP_S if full else fc.STOP_AFTER_S)
@@ -486,6 +488,41 @@ def run_full(cfg, world):
 
 
 FOLDER = '2026-11-25T100000Z-full-check'
+
+
+class FullCheckProgressTest(unittest.TestCase):
+    """#496: a full check writes its progress file as the quick check does, with its watches and a viewer's steps."""
+
+    def test_its_progress_file_says_each_watch_and_each_viewers_step_as_it_starts(self):
+        from test_quickcheck import progress_lines
+        cfg = full_cfg(self)
+        code, out = run_full(cfg, FullWorld())
+        self.assertEqual(code, 0, out)
+        lines = progress_lines(os.path.join(cfg['runs_root'], FOLDER))
+        self.assertEqual(lines[:14], [
+            '10:00:00 [0/?] full check started', '10:00:00 [0/?] > draw', '10:00:00 [0/25] titles: 0 of 20 done',
+            '10:00:00 [0/25] > reset',
+            '10:00:20 [0/25] > list: Show 18 S01E02', '10:00:22 [0/25] > Browse pause: Show 18 S01E02',
+            '10:00:27 [0/25] > press of Best: Show 18 S01E02', '10:00:30 [0/25] > watch: Show 18 S01E02',
+            '10:03:00 [0/25] > log wait: Show 18 S01E02',
+            '10:03:00 [1/25] Show 18 S01E02: video list 2.0 s start 3.0 s; watched 120 s, 30 s after the skip',
+            '10:03:00 [1/25] titles: 1 of 20 done',
+            '10:03:00 [1/25] > browse: Show 104 S01E02',
+            '10:03:01 [1/25] opened Show 104 S01E02 and left it: its list had 2 Sources in 1.0 s',
+            '10:03:01 [1/25] > list: Show 16 S01E02'])
+        # the titles drawn, done out of 20: a next episode and a play stopped early are plays, not titles
+        titles = [ln.split(' ', 2)[2] for ln in lines if ' titles: ' in ln]
+        self.assertEqual(titles, [f'titles: {n} of 20 done' for n in range(21)])
+        self.assertIn('10:05:41 [2/25] > next episode after: Show 16 S01E02', lines)
+        self.assertIn('10:05:41 [2/25] > list: Show 16 S01E03 (next episode)', lines)
+        self.assertIn('10:21:41 [8/25] > search by name: Film 100', lines)
+        stopped = [ln for ln in lines if ln.endswith('(stopped early)')]  # each one's list, then its line
+        self.assertEqual(len(stopped), 2 * fc.STOPPED)
+        self.assertRegex(stopped[1], r'^10:56:48 \[22/25\] Film 101: video .*; watched 15 s \(stopped early\)$')
+        self.assertEqual(sum(1 for ln in lines if ' > watch: ' in ln), 25)  # every play gave video, so each was watched
+        self.assertRegex(lines[-1], r'^\S+ \[25/25\] ended: pass, exit 0: ')
+        for line in lines:
+            self.assertIn(line + '\n', out)
 
 
 class FullCheckRunTest(unittest.TestCase):
@@ -550,6 +587,11 @@ class FullCheckRunTest(unittest.TestCase):
         self.assertEqual([s['head_start'] for s in viewer if s['id'] == browsed[1]], [fc.HEAD_LEFT_RUNNING])
         report = read(folder, 'report.md')
         self.assertIn(f'- {browsed[2]}: its Head start began and the next list did not stop it.', report)
+        from test_quickcheck import progress_lines  # #496: said as it is seen, in progress.log and on stdout
+        said = [ln for ln in progress_lines(folder) if ln.endswith(f'{browsed[2]}: its Head start began and the next list did not stop it')]
+        self.assertEqual(len(said), 1)
+        self.assertRegex(said[0], r'^\d\d:\d\d:\d\d \[\d+/25\] ')
+        self.assertIn(said[0] + '\n', out)
 
     def test_video_that_froze_fails_the_check_and_its_source_is_a_check_miss_with_a_ticket(self):
         frozen = TITLES[0]
@@ -642,6 +684,12 @@ class FullCheckRunTest(unittest.TestCase):
         report = read(folder, 'report.md')
         self.assertIn(f'- {DAILY[2]} (daily): nothing to play; replaced by {spare[2]}.', report)
         self.assertIn(f'- {DAILY[2]}: every Source KaijuFlow looked at failed its check', report)
+        from test_quickcheck import progress_lines  # #496: the replacement's draw is a step of its own
+        steps = [ln.split(' ', 2)[2] for ln in progress_lines(folder) if ' > ' in ln]
+        at = steps.index(f'> draw a replacement: {DAILY[2]}')
+        self.assertEqual(steps[at - 1:at + 2], [f'> log wait: {DAILY[2]}', f'> draw a replacement: {DAILY[2]}', f'> list: {spare[2]}'])
+        titles = [ln.split(' ', 2)[2] for ln in progress_lines(folder) if ' titles: ' in ln]
+        self.assertEqual(titles[-1], 'titles: 21 of 21 done')  # the replacement is a title drawn too
 
     def test_a_replacement_with_nothing_to_play_is_replaced_again_a_few_times_at_most(self):
         spares = [['series', f'tt000050{i}:3:120', f'Late Show {i} S03E120', 'daily', '2020-02-02'] for i in range(3)]
@@ -700,9 +748,10 @@ class RealWatchTest(unittest.TestCase):
             start, end = (int(x) for x in rng.split('-'))
             return 206, {'Content-Range': f'bytes {rng}/{size}'}, b'x' * min(end - start + 1, 65536 if limit else end - start + 1), {'ready': 0.1, 'first_byte': 0.1}
         real = brainrun.RealIO(dict(test_dir=tempdir(self), user_id='u'))
-        real.sleep = lambda s: None
+        real.sleep, steps = (lambda s: None), []
         with mock.patch.object(common, 'get', side_effect=get), mock.patch.object(brainrun.time, 'sleep'):
-            out = real.check_visit('movie', 'tt0000001', 0, fc.STOPPED_EARLY)
+            out = real.check_visit('movie', 'tt0000001', 5, fc.STOPPED_EARLY, step=steps.append)
+        self.assertEqual(steps, ['Browse pause', 'press of Best', 'watch'])  # as each starts: the progress lines (#496)
         self.assertEqual(out['play']['watch'], {'watched_s': fc.STOP_AFTER_S, 'after_skip_s': None, 'freeze': None,
                                                 'wall_s': 0.0, 'planned_s': fc.STOP_AFTER_S, 'stopped_late': False})
         self.assertTrue(all(url == best['url'] for url, _ in ranges))

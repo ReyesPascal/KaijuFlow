@@ -16,7 +16,8 @@
 A check starts the indexer stand-in in record mode on the check's own empty store, so every answer comes from the live
 indexer and the cap rule and the allowance count it, resets the test copies with testbed.py, plays each title once (its
 list, the Browse pause, one press of Best), reads KaijuFlow's [KF-STEP] lines and AltMount's imports from the test
-containers' logs, and writes a check folder, one INDEX.md row and report.md (quickcheck.py). The first "limit reached"
+containers' logs, and writes a check folder, one INDEX.md row and report.md (quickcheck.py); as it goes, every line it
+prints goes into the folder's progress.log too (#496, for the status board). The first "limit reached"
 from any indexer stops the check with no verdict. Ctrl-C or SIGTERM (what `timeout` sends) stops it too: the titles that
 finished are kept, and a second stop is ignored until the ending is written. Only test containers are touched; secrets
 never reach the check folder.
@@ -169,6 +170,10 @@ def read_list(got):
     return out, streams
 
 
+def no_step(name):
+    """The step function of a visit nobody follows (#496): told each step's name, it does nothing."""
+
+
 # --------------------------------------------------------------------------- the real world
 
 class RealIO:
@@ -319,12 +324,13 @@ class RealIO:
         self._compose('stop')
 
 
-    def check_visit(self, kind, vid, browse_pause_s, watch=None):
+    def check_visit(self, kind, vid, browse_pause_s, watch=None, step=no_step):
         """One title's list and press of Best (check_visit_answer), the press watched when `watch` (a full check's,
-        fullcheck.watched_press)."""
+        fullcheck.watched_press). `step(name)` is told the Browse pause, the press and the watch as each starts (#496)."""
         got = common.get(f'{list_base(self.cfg)}/stream/{kind}/{vid}.json', timeout=180, limit=0)
         return check_visit_answer(got, lambda s: fullcheck.watched_press(
-            common.play_stream(s, timeout=quickcheck.PLAY_TIMEOUT_S), s, kind, watch), browse_pause_s, self.sleep)
+            common.play_stream(s, timeout=quickcheck.PLAY_TIMEOUT_S), s, kind, watch,
+            started=lambda: step(VISIT_STEPS['watch'])), browse_pause_s, self.sleep, step)
 
     def browse(self, kind, vid):
         """A title's list asked for and left (a full check's viewer, run_viewer_step): read_list's answer."""
@@ -1309,10 +1315,11 @@ def backup_slugs(rep, readable):
     return out
 
 
-def allowance_problems(cfg, io, rep, readable):
-    """11. (#270) Every switched-on indexer has what the check may ask of it left in its daily allowance."""
-    problems = []
-    left, problem = io.allowance_left()
+def check_need(cfg):
+    """What the check cfg names (a full check with `full_check`, else a quick check; `check_titles` titles, a Drill-down's
+    1) may ask of the indexers at most: (want, as_backup). `want` is {'search': n of each indexer, 'download': n between
+    them}; `as_backup` is a backup indexer's part of both (#448). The preflight holds the allowance against it, and the
+    status board says it (#496)."""
     if cfg.get('full_check'):  # its titles are every title it may ask for, its downloads charged at fullcheck.DOWNLOAD_PER_TITLE each
         titles = quickcheck.need(cfg.get('check_titles') or fullcheck.ALLOWANCE_TITLES, fullcheck.DOWNLOAD_PER_TITLE)
     else:
@@ -1321,6 +1328,14 @@ def allowance_problems(cfg, io, rep, readable):
     want = {**titles, 'search': titles['search'] + extra}
     # A backup's part of the titles, rounded up (#448).
     as_backup = {'search': -(-titles['search'] // BACKUP_PART) + extra, 'download': -(-titles['download'] // BACKUP_PART)}
+    return want, as_backup
+
+
+def allowance_problems(cfg, io, rep, readable):
+    """11. (#270) Every switched-on indexer has what the check may ask of it left in its daily allowance."""
+    problems = []
+    left, problem = io.allowance_left()
+    want, as_backup = check_need(cfg)
     backups = backup_slugs(rep, readable)
     if problem:
         problems.append(problem)  # the key file's limits are missing or wrong: the sentence names the command
@@ -1410,19 +1425,84 @@ def _check_cap(io, visit=None, since=None):
 
 def line_prefix(io, done, planned, proof=False):
     """How every line starts that a run or a record prints while it plays: the UTC time and the plays done out of those
-    planned (`05:46:35 [61/160]`), so the last line of the log says how far the command is. The proof of a record counts
-    on its own and says `proof`."""
-    return f"{io.now():%H:%M:%S} [{done}/{planned}]{' proof' if proof else ''}"
+    planned (`05:46:35 [61/160]`, `?` planned before the titles are drawn), so the last line of the log says how far the
+    command is. The proof of a record counts on its own and says `proof`."""
+    return f"{io.now():%H:%M:%S} [{done}/{'?' if planned is None else planned}]{' proof' if proof else ''}"
 
 
 def progress_log(io, done, planned, proof=False):
-    """A log function for what happens between two plays (a reset): its lines start the way the play lines do."""
+    """A log function for what happens between two plays (a reset): its lines start the way the play lines do (the
+    archive's retired run and record; a check prints with check_say)."""
     return lambda msg: print(f'{line_prefix(io, done, planned, proof)} {msg}', flush=True)
 
 
 def _write(path, text):
     with open(path, 'w') as f:
         f.write(text)
+
+
+# A check's lines as it goes (#496), in its folder as well as on stdout, so the status board reads what it is doing now
+# from one known place (formats.md, "Check folder"). A line `> <step>[: <title>]` says a step starts; the first line is
+# `<kind> started`, the last `ended: <result>, exit <n>: <headline>`.
+PROGRESS = 'progress.log'
+STARTED, STEP, ENDED, TITLES = 'started', '> ', 'ended: ', 'titles: '
+DRAW, RESET = 'draw', 'reset'  # the steps before the plays (the visit's, the viewer's and the ending's are below)
+
+
+def check_say(io, check):
+    """The function a check prints its lines with (#496): each line starts as line_prefix says (the plays done so far out of
+    those planned) and goes to stdout and to the check folder's progress.log at once. A file that cannot be written never
+    stops the check."""
+    def say(text):
+        line = f"{line_prefix(io, len(check['visits']), check.get('planned'))} {text}"
+        print(line, flush=True)
+        try:
+            with open(os.path.join(check['dir'], PROGRESS), 'a') as f:
+                f.write(line + '\n')
+        except OSError:
+            pass
+    return say
+
+
+def ended_line(result, exit_code, headline):
+    """A check's last progress line: `ended: <result>, exit <n>: <headline>`."""
+    return f'{ENDED}{result}, exit {exit_code}: {headline}'
+
+
+def read_ended(text):
+    """An ending line (ended_line) read back: (result, exit, headline); ('?', None, the rest) when it cannot be read
+    whole; None for any other line. The status board reads a check's ending with it (#496)."""
+    if not text.startswith(ENDED):
+        return None
+    m = re.match(re.escape(ENDED) + r'(\S+), exit (\d+): (.*)$', text)
+    return (m.group(1), int(m.group(2)), m.group(3)) if m else ('?', None, text[len(ENDED):])
+
+
+def titles_line(check):
+    """How many of the check's drawn titles are done (#496): `titles: <done> of <drawn> done`. A drawn title is one the
+    draw gave (a quick check's 5, a full check's 20, a Drill-down's 1) or a hard case's replacement; a full check's next
+    episodes and plays stopped early are plays, not titles (the line prefix counts every play)."""
+    return f"{TITLES}{check['titles_done']} of {check['drawn']} done"
+
+
+def read_titles(text):
+    """A titles line (titles_line) read back: (done, drawn); None for any other line."""
+    m = re.match(re.escape(TITLES) + r'(\d+) of (\d+) done$', text)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def check_result(check):
+    """A check's result as its INDEX.md row and its last progress line give it: pass, FAIL, NULL (the cap rule), stopped
+    or failed."""
+    return {'pass': 'pass', 'fail': 'FAIL'}.get(check.get('verdict')) or {'null': 'NULL'}.get(check['status'], check['status'])
+
+
+def check_exit(check):
+    """A check's exit code (quick_check_command): 0 pass, 4 a play failed, 2 the cap rule stopped it, 130 stopped by Ctrl-C
+    or SIGTERM, 1 a failure."""
+    if check.get('verdict'):
+        return 0 if check['verdict'] == 'pass' else EXIT_FAILS
+    return {'null': EXIT_NO_VERDICT, 'stopped': EXIT_INTERRUPTED}.get(check['status'], 1)
 
 
 # --------------------------------------------------------------------------- the quick check (#270, spec #268, ADR 0010)
@@ -1432,17 +1512,25 @@ CHECK_STORE_DIR = 'check-answers'  # in the test folder: never in the run folder
 EXIT_FAILS, EXIT_NO_VERDICT = 4, 2  # check --quick: a play failed; the cap rule stopped it (0 pass, 1 setup problem or failure)
 
 
-def check_visit_answer(got, play, pause_s=0, sleep=time.sleep):
+# a visit's steps as its progress lines name them (#496): list, Browse pause, press of Best, watch (a full check's), then
+# the wait for its lines in the containers' logs (played_log: up to PLAYED_WAIT_S and SEARCH_WAIT_S)
+VISIT_STEPS = {'list': 'list', 'pause': 'Browse pause', 'press': 'press of Best', 'watch': 'watch', 'logs': 'log wait'}
+
+
+def check_visit_answer(got, play, pause_s=0, sleep=time.sleep, step=no_step):
     """What a check saw of one title: its list (one common.get() of the list address), then, when the list has the Best
     entry, the Browse pause and one press of Best (`play(stream)`, common.play_stream's result), nothing else played.
-    The real world and the fakes both build a visit here, so a copy that is down looks the same."""
+    The real world and the fakes both build a visit here, so a copy that is down looks the same. `step(name)` is told
+    the Browse pause and the press as each starts (#496)."""
     out, streams = read_list(got)
     best = next((s for s in streams if is_best_entry(s)), None)
     out.update(play=None, browse_pause_s=0, best=best is not None)
     if best is not None:
         if pause_s:
+            step(VISIT_STEPS['pause'])
             sleep(pause_s)
             out['browse_pause_s'] = pause_s
+        step(VISIT_STEPS['press'])
         out['play'] = play(best)
     return out
 
@@ -1486,7 +1574,7 @@ def played_log(io, vid, since, wait):
     return read_while(text, lambda text: _search_pending(text, vid, since), SEARCH_WAIT_S)
 
 
-def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None):
+def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None, step=no_step):
     """One title of a check: its list, the Browse pause, one press of Best; then KaijuFlow's play step lines for it
     (quickcheck.visit_steps), the Releases each indexer's search found (quickcheck.found_by_indexer) and each way of
     searching found (quickcheck.found_by_way, #380), how many of its step lines could not be read (`unread_steps`, #419:
@@ -1500,12 +1588,14 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     once it holds the visit's search lines, for a bounded time (#416). A full
     check's play is then watched (`watch`, fullcheck.WATCHED or STOPPED_EARLY: RealIO.check_visit).
     While it runs, AltMount's pool metrics are read (`pool`, peaks.Poller, every cfg['altmount_poll_s']) and the visit
-    keeps their peak (`altmount_pool`, #379; None with no pool)."""
+    keeps their peak (`altmount_pool`, #379; None with no pool). `step(name)` is told each step of the visit as it starts
+    (#496): `list` and the log wait here, the others by io.check_visit (check_visit_answer, RealIO.check_visit)."""
     kind, vid, label = title[:3]
     t0 = io.now()
     poller = peaks.Poller(pool, cfg.get('altmount_poll_s', peaks.POLL_S)).start() if pool else None
     try:
-        http = io.check_visit(kind, vid, cfg['browse_pause'], *([watch] if watch else []))
+        step(VISIT_STEPS['list'])
+        http = io.check_visit(kind, vid, cfg['browse_pause'], *([watch] if watch else []), step=step)
     finally:
         altmount_pool = poller.stop() if poller else None
     t1 = io.now()
@@ -1513,6 +1603,7 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     if after:
         lo = max(lo, br.parse_ts(after) + datetime.timedelta(milliseconds=1))
     since = br.iso(lo)
+    step(VISIT_STEPS['logs'])
     kf_text = played_log(io, vid, since, wait=bool((http.get('play') or {}).get('plays')))
     be_text = io.logs(ALTMOUNT_CONTAINER, since)
     for c, text in ((KF_CONTAINER, kf_text), (ALTMOUNT_CONTAINER, be_text)):
@@ -1531,6 +1622,11 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
 
 
 FULL_CHECK = fullcheck.FULL_CHECK
+# the progress line's name of a step between plays (#496), and of the ending
+VIEWER_STEPS = {'browse': 'browse', 'search': 'search by name', 'next': 'next episode after'}
+REPLACE = 'draw a replacement'  # a full check's hard case with nothing to play (replace_hard_case)
+ENDING = 'the ending: report, Diagnosis'
+PROGRESS_STEPS = (DRAW, RESET, *VISIT_STEPS.values(), *VIEWER_STEPS.values(), REPLACE, ENDING)  # every step a `> ` line names
 STEP_ROLES = {'next': fullcheck.NEXT_EPISODE, 'stop': fullcheck.STOPPED_EARLY}  # a play's role in the report, by its step
 
 
@@ -1595,6 +1691,8 @@ def play_check(cfg, io, kind, steps):
              'machine': seen.get('machine'), 'tvdb': seen.get('tvdb'), 'stage': 'the draw', 'playing': None, 'viewer': [], 'replaced': []}
     logbuf, handle, failure, restore_signals = {}, None, None, lambda: None
     check['plays'] = []  # both containers' lines per visit, for the evidence folders (never in raw.json)
+    say = check_say(io, check)
+    say(f'{kind} {STARTED}')
     try:
         try:
             secrets = io.secret_values()
@@ -1602,12 +1700,16 @@ def play_check(cfg, io, kind, steps):
             check['head'], check['dirty'] = io.git_info()
             check['commit'] = io.image_label()
             _write(os.path.join(run_dir, 'settings.json'), json.dumps(check['settings'], indent=1, sort_keys=True))
+            say(f'{STEP}{DRAW}')
             plan = steps(check)
             check['titles'] = [list(s['title']) for s in plan if s.get('title')]
             _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
             check['planned'] = sum(1 for s in plan if s['do'] in ('play', 'stop', 'next'))  # the plays, a viewer's steps left out
+            check['drawn'], check['titles_done'] = sum(1 for s in plan if s['do'] == 'play'), 0  # the titles drawn (titles_line)
+            say(titles_line(check))
             check['stage'] = 'the reset'
-            io.reset(ALL_TESTBED, progress_log(io, 0, check['planned']))
+            say(f'{STEP}{RESET}')
+            io.reset(ALL_TESTBED, say)
             check['altmount'] = io.altmount_image()  # after the reset, which starts the copy (#287: what changed)
             altmount = io.altmount_pool()  # read while each play runs (#379): one login for the check
             io.open_check_store(run_dir)
@@ -1616,18 +1718,23 @@ def play_check(cfg, io, kind, steps):
 
             def play(title, watch, role):
                 check['playing'] = {'side': 'kaijuflow', 'phase': 'cold', 'round': None, 'title': title[2]}  # stop_note's shape
+
+                def step(name):  # the visit's steps as they start (#496): its list, the Browse pause, the press, the watch
+                    say(f"{STEP}{name}: {title[2]}" + (f' ({role})' if role and name == 'list' else ''))
                 v = collect_check_visit(cfg, io, title, logbuf, check['plays'], secrets,
                                         after=check['visits'][-1]['t_end'] if check['visits'] else None, watch=watch,
-                                        pool=altmount)
+                                        pool=altmount, step=step)
                 if role:
                     v['role'] = role
                 check['visits'].append(v)
                 check['playing'] = None
                 got = v['play'] or {}
                 watched = got.get('watch')
-                print(f"{line_prefix(io, len(check['visits']), check['planned'])} {title[2]}: "
-                      f"{'video' if got.get('plays') else 'no video'} list {v['list_s']} s start {got.get('first_byte_s')} s"
-                      + (f"; {watched_line(watched)}" if watched else '') + (f' ({role})' if role else ''), flush=True)
+                say(f"{title[2]}: {'video' if got.get('plays') else 'no video'} list {v['list_s']} s start {got.get('first_byte_s')} s"
+                    + (f"; {watched_line(watched)}" if watched else '') + (f' ({role})' if role else ''))
+                if not role:  # a drawn title's play (or its replacement's), not a next episode's or one stopped early
+                    check['titles_done'] += 1
+                    say(titles_line(check))
                 _check_cap(io, {'limit': v['limit'], 'side': 'KaijuFlow', 'title': title[2], 't_end': v['t_end']}, since=started)
                 return v
 
@@ -1635,12 +1742,13 @@ def play_check(cfg, io, kind, steps):
             not_watched_on = {}  # a drawn title a viewer would not watch on from: its id -> why (nothing to play, a fail)
             for step in plan:
                 if step['do'] in ('browse', 'search'):
+                    say(f"{STEP}{VIEWER_STEPS[step['do']]}: {step['title'][2]}")
                     seen, opened = run_viewer_step(io, step)
                     if 'list_status' in seen:  # it asked for a list (a search that found nothing asked for none)
-                        head_starts_after(io, left)
+                        head_starts_after(io, left, say)
                         left = [(seen, opened)] if opened else []
                     check['viewer'].append(seen)
-                    print(f"{line_prefix(io, len(check['visits']), check['planned'])} {fullcheck.viewer_text(seen)}", flush=True)
+                    say(fullcheck.viewer_text(seen))
                     continue
                 title = step.get('title')
                 if step['do'] == 'next' and step['after'][1] in not_watched_on:  # a viewer would not pick its next episode
@@ -1649,6 +1757,7 @@ def play_check(cfg, io, kind, steps):
                     check['planned'] -= 1
                     continue
                 if step['do'] == 'next':
+                    say(f"{STEP}{VIEWER_STEPS['next']}: {step['after'][2]}")
                     try:
                         title, error = io.next_episode(step['after'], f"{kind} {check['folder']}"), None
                     except pool.TmdbError as e:  # TMDB down: the step is said not done, the check goes on
@@ -1660,11 +1769,11 @@ def play_check(cfg, io, kind, steps):
                         continue
                     check['titles'].append(list(title))
                 v = play(title, step.get('watch'), STEP_ROLES.get(step['do']))
-                head_starts_after(io, left)
+                head_starts_after(io, left, say)
                 left = []
                 if kind == FULL_CHECK and step['do'] == 'play':
                     replaced = len(check['replaced'])
-                    replace_hard_case(io, check, run_dir, v, lambda new: play(new, step.get('watch'), None))
+                    replace_hard_case(io, check, run_dir, v, lambda new: play(new, step.get('watch'), None), say)
                     judged = quickcheck.judge(v, indexers=check['indexers'])['outcome']
                     if judged != quickcheck.PLAYED:
                         not_watched_on[title[1]] = ('it failed' if judged == quickcheck.FAIL else 'it had nothing to play'
@@ -1696,10 +1805,14 @@ def play_check(cfg, io, kind, steps):
     except Exception as e:  # noqa: BLE001
         check['status'], check['error'] = 'failed', br.scrub_text(f'{type(e).__name__}: {e}')
         failure = e
+    ended = None
     try:
+        say(f'{STEP}{ENDING}')
         write_check_ending(cfg, io, check, started, logbuf)
+        ended = ended_line(check_result(check), check_exit(check), check['headline'])
     finally:
         try:
+            say(ended or ended_line('failed', 1, 'its ending could not be written'))
             io.close_check_store()  # after the ending: the evidence folders keep a failed play's answers first
         finally:
             restore_signals()
@@ -1708,14 +1821,16 @@ def play_check(cfg, io, kind, steps):
     return check
 
 
-def replace_hard_case(io, check, run_dir, v, play):
+def replace_hard_case(io, check, run_dir, v, play, say):
     """A full check's drawn title played (`v`, its visit): while it is a hard case with nothing to play, another title
     of its kind is drawn and played in its place (`play(title)` -> its visit), REPLACE_TRIES times at most
     (fullcheck.replacement). Each replacement goes into the check's titles, titles.json, its plays planned and its
-    `replaced`; a kind with no new title left keeps its nothing to play, with why."""
+    `replaced` and its titles drawn (titles_line); a kind with no new title left keeps its nothing to play, with why.
+    Each draw is said as a step (`say`, check_say, #496)."""
     tries = 0
     while instead := fullcheck.replacement(quickcheck.judge(v, indexers=check['indexers']), tries):
         tries += 1
+        say(f"{STEP}{REPLACE}: {v['label']}")
         try:
             new = [list(t) for t in io.draw_titles(f"{check['kind']} {check['folder']}", {instead: 1})][0]
         except (draw.Refused, pool.TmdbError) as e:  # no title of the kind: its nothing to play stands
@@ -1725,6 +1840,7 @@ def replace_hard_case(io, check, run_dir, v, play):
         check['titles'].append(new)
         _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
         check['planned'] += 1
+        check['drawn'] += 1
         v = play(new)
 
 
@@ -1751,14 +1867,14 @@ def run_viewer_step(io, step):
     return out, (title[0], title[1], since) if out.get('list_status') == 200 else None
 
 
-def head_starts_after(io, left):
+def head_starts_after(io, left, say=print):
     """Each list left by a viewer's step (`left`: [(what it saw, (type, id, since))]), once the next list was asked
     for: whether KaijuFlow stopped its Head start (fullcheck.head_start), written into what the step saw. A Head start
     left running is a finding in the report, never a fail of a play."""
     for seen, (kind, vid, since) in left:
         seen['head_start'] = fullcheck.head_start(io.logs(KF_CONTAINER, since), kind, vid)
         if seen['head_start'] == fullcheck.HEAD_LEFT_RUNNING:
-            print(f"{seen['label']}: its Head start began and the next list did not stop it", flush=True)
+            say(f"{seen['label']}: its Head start began and the next list did not stop it")
 
 
 def watched_line(watched):
@@ -1833,9 +1949,8 @@ def write_check_ending(cfg, io, check, started, logbuf):
     if check['kind'] == drill.KIND:  # #401: which one named the title (null: an earlier evidence folder did)
         meta['named_by'] = check.get('named_by')
     _write(os.path.join(run_dir, 'meta.json'), json.dumps(meta, indent=1, sort_keys=True))
-    result = {'pass': 'pass', 'fail': 'FAIL'}.get(check['verdict']) or {'null': 'NULL'}.get(check['status'], check['status'])
     br.append_index_row(os.path.join(cfg['runs_root'], 'INDEX.md'), {
-        'date': check['started'], 'name': cfg['name'], 'result': result, 'changed': [], 'headline': check['headline'],
+        'date': check['started'], 'name': cfg['name'], 'result': check_result(check), 'changed': [], 'headline': check['headline'],
         'folder': check['folder']})
 
 
@@ -1873,9 +1988,7 @@ def quick_check_command(cfg, io, run=quick_check_all):
         return 1
     print(check['headline'])
     print(f"Folder: {check['dir']}")
-    if check['verdict']:
-        return 0 if check['verdict'] == 'pass' else EXIT_FAILS
-    return {'null': EXIT_NO_VERDICT, 'stopped': EXIT_INTERRUPTED}.get(check['status'], 1)
+    return check_exit(check)
 
 
 def drill_command(cfg, io):

@@ -162,7 +162,7 @@ class SearchingWorld(CheckWorld):
     def search_memory(self):
         return dict(MEMORY)
 
-    def check_visit(self, kind, vid, pause_s):
+    def check_visit(self, kind, vid, pause_s, step=None):
         self.calls.append(('visit', vid))
         self.takes(0.01)
         t_list = self.clock.isoformat().replace('+00:00', 'Z')
@@ -188,7 +188,7 @@ class SearchingWorld(CheckWorld):
                                                             'ok': True, 'status': 'verified', 'ms': 900, 't': t}))
             self.log.append(f'{t} [KF-STEP] ' + json.dumps({'step': 'played', 'title': GRP, 'flow': 'sure', 'ms': 0, 't': t}))
             return {'plays': True, 'first_byte_s': 3.0, 'note': None}
-        return brainrun.check_visit_answer((200, {}, body, {'ready': 2.0, 'total': 2.0}), press, pause_s, self.sleep)
+        return brainrun.check_visit_answer((200, {}, body, {'ready': 2.0, 'total': 2.0}), press, pause_s, self.sleep, step)
 
 
 class KeptAnswersTest(unittest.TestCase):
