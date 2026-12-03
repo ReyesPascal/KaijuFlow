@@ -40,7 +40,7 @@ import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
 import { builtInAltmountError, ensureBuiltInAltmount, isAltmountBuiltIn, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
 import { getActiveBackend } from './backends/index.js';
-import { configData, saveConfigFile, changeConfig } from './config/index.js';
+import { configData, saveConfigFile, changeConfig, CONFIG_FILE, kaijuFlowProvider } from './config/index.js';
 import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
 import { createStatusRoutes } from './routes/status.js';
 import { clearReadyCache, forgetDeadSources } from './play/index.js';
@@ -54,6 +54,7 @@ import { tryIt } from './setup/tryIt.js';
 import { checkSource, isHealthy } from './play/playTimeCheck.js';
 import { createInstallRoutes } from './routes/install.js';
 import { testUsenetLogin } from './health/usenetLoginTest.js';
+import { startStartupCheck } from './setup/startupCheck.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -149,21 +150,25 @@ app.use('/api/health-check', createHealthCheckRoutes({
   onProvidersChanged: ensureBuiltInAltmount,
 }));
 
+// The Usenet page's two checks, which the start-up check runs too (#577).
+const verifyTlsCertificates = () => config.healthChecks?.verifyTlsCertificates !== false;
+const altmountState = async () => {
+  const s = await getActiveBackend().status();
+  return { builtIn: isAltmountBuiltIn(), setupError: builtInAltmountError(), ok: s.ok, httpStatus: s.httpStatus, message: s.message };
+};
+
 app.use('/api/usenet', createUsenetProviderRoutes({
   getProviders,
   addProvider,
   updateProvider,
   testLogin: testUsenetLogin,
   onProviderSaved: ensureBuiltInAltmount,
-  getVerifyTlsCertificates: () => config.healthChecks?.verifyTlsCertificates !== false,
+  getVerifyTlsCertificates: verifyTlsCertificates,
   setVerifyTlsCertificates: on => {
     configData.healthChecks = { providers: [], ...configData.healthChecks, verifyTlsCertificates: on };
     saveConfigFile(configData);
   },
-  altmount: async () => {
-    const s = await getActiveBackend().status();
-    return { builtIn: isAltmountBuiltIn(), setupError: builtInAltmountError(), ok: s.ok, httpStatus: s.httpStatus, message: s.message };
-  },
+  altmount: altmountState,
 }));
 
 app.use('/api/setup', createSetupRoutes({
@@ -259,6 +264,20 @@ process.on('SIGINT', () => {
 
 // Async startup: load anime databases, then start listening
 (async () => {
+  // The start-up check file for the helper (#577, ADR 0017): an earlier start's is removed before anything else, then
+  // AltMount and the provider are checked in the background. It searches no indexer and plays nothing.
+  void startStartupCheck({
+    configDir: path.dirname(CONFIG_FILE),
+    version: KAIJUFLOW_VERSION,
+    altmount: altmountState,
+    providerLogin: () => {
+      const p = kaijuFlowProvider(getProviders());
+      return p ? { host: p.host, port: p.port, useTLS: p.useTLS !== false, username: p.username ?? '', password: p.password ?? '',
+        verifyTlsCertificates: verifyTlsCertificates() } : null;
+    },
+    testLogin: testUsenetLogin,
+  });
+
   try {
     await initAnimeDatabase();
     startDailyRefresh();
