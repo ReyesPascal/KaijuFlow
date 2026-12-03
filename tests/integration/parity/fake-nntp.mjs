@@ -167,7 +167,7 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
   const slowed = new Map(); // id prefix -> ms (Infinity: held, see `slow`)
   let held = []; // { id, reply } of asks held until their prefix is slowed less
   const dropped = new Map(); // id prefix -> BODY asks left to drop
-  const bodies = new Map(); // id prefix -> { answer, left }: what its next `left` BODY asks are answered with instead (see `body`)
+  const bodies = new Map(); // id prefix -> { answers, left }: what its next BODY asks are answered with instead (see `body`)
   let toHold = 0; // connections left whose greeting is held back
   const sockets = new Set();
   const server = net.createServer(sock => {
@@ -216,10 +216,11 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
             ask.answered = Date.now();
             if (sock.destroyed) return;
             const [prefix, rule] = (isBody ? [...bodies].find(([p]) => id.startsWith(p)) : undefined) ?? [];
-            const instead = rule?.answer;
+            const instead = rule?.answers.length > 1 ? rule.answers.shift() : rule?.answers[0];
             if (rule && --rule.left <= 0) bodies.delete(prefix);
             if (instead === 'no data') { sock.write(`222 0 <${id}>\r\n.\r\n`); return; }
             if (instead === 'no answer') { ask.answered = null; return; }
+            if (instead === 'cut') { sock.destroy(); return; }
             if (instead !== undefined) { sock.write(`${instead}\r\n`); return; }
             const data = articles.get(id);
             if (!data) { sock.write('430 no such article\r\n'); return; }
@@ -259,11 +260,16 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
     drop(prefix, times = Infinity) { if (times > 0) dropped.set(prefix, times); else dropped.delete(prefix); },
     /**
      * Answer the next `times` BODY asks for ids starting with `prefix` (every one, by default) with `answer` instead
-     * (#403): a reply line such as '430 no such article' or '403 internal fault', 'no data' (222 and an empty body), or
-     * 'no answer' (none ever comes: a read that times out, #404); undefined serves them again. STAT still answers by whether the article is there, as a news server whose index and
-     * spool disagree does. A count is a 430 that lasts a moment (#463): the asks after it are served.
+     * (#403): a reply line such as '430 no such article' or '403 internal fault', 'no data' (222 and an empty body),
+     * 'no answer' (none ever comes: a read that times out, #404) or 'cut' (the connection is closed, #463); undefined
+     * serves them again. A list answers the asks in turn, its last answer every ask after. STAT still answers by
+     * whether the article is there, as a news server whose index and spool disagree does. A count is a 430 that lasts
+     * a moment (#463): the asks after it are served.
      */
-    body(prefix, answer, times = Infinity) { if (answer === undefined || !(times > 0)) bodies.delete(prefix); else bodies.set(prefix, { answer, left: times }); },
+    body(prefix, answer, times = Infinity) {
+      if (answer === undefined || !(times > 0)) bodies.delete(prefix);
+      else bodies.set(prefix, { answers: [answer].flat(), left: times });
+    },
     /**
      * A KaijuFlow health-check provider pointing at this server.
      * @param {string} [name]

@@ -2495,6 +2495,82 @@ export const scrambledSetScenarios = [
     },
   },
   {
+    // The extra ask keeps the reader's slot (#463; ADR 0005, #411: the prepare of the Source being played goes first).
+    // The Walk's checks of the four Sources below wait at the connection cap (their STATs are held), and part .19's
+    // first article answers 430 on its first two asks. Unscramble's reader asks it once more on another connection: it
+    // closes its own and opens the new one in the same slot, so no waiting check takes the slot and the reader does not
+    // wait behind one. Before, the closed connection's slot went to the first check in line, and the reader waited for
+    // a slot until the checks gave theirs back.
+    id: 'the-extra-ask-keeps-the-reader-s-slot-while-the-walk-s-checks-wait-at-the-cap',
+    async run(w) {
+      const { MISSING_ASK_AGAIN_PAUSE_MS: pause } = await w.load('archive/unscramble');
+      const top = offerCaptured(w, 'pans-slot');
+      const below = [10, 9, 8, 7].map((gb, i) => healthyBelow(w, `pans-slot-below${i + 1}`, gb));
+      w.indexer.offer(top.id, [top.item, ...below]);
+      const comesBack = top.firstIdOf('.19');
+      w.news.body(comesBack, '430 no such article', 2);
+      w.news.slow('pans-slot-below', Infinity);
+      const backstop = setTimeout(() => w.news.slow('pans-slot-below', 0), 30000);
+      try {
+        const { result: r, lines } = await withLogs(async lines => {
+          const played = await play((await w.list('movie', top.id))[0].url);
+          w.news.slow('pans-slot-below', 0);
+          await playEntryDone(lines, top.id);
+          return played;
+        });
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, top.item.media, 'the Scrambled RAR set plays');
+        assert.deepEqual(unscrambleResults(lines, top.item.title), ['unscrambled']);
+        const asks = w.news.state.asks.filter(a => a.kind === 'BODY' && a.id === comesBack);
+        assert.equal(asks.length, 3, `asked three times (${asks.length})`);
+        assert.notEqual(asks[2].conn, asks[1].conn, 'the third ask is on another connection');
+        const cap = w.config.healthChecks.maxTotalConnections;
+        const at = asks[1].answered;
+        const open = w.news.state.connections.filter(c => c.opened <= at && (c.closed === undefined || c.closed > at)).length;
+        assert.ok(open >= cap, `the cap was reached when .19 answered 430 the second time (${open} of ${cap} open)`);
+        const checksAfter = w.news.state.asks.filter(a => a.id.startsWith('pans-slot-below') && a.asked > at).length;
+        assert.ok(checksAfter > 0, 'the Walk\'s checks still had reads to make, waiting for slots');
+        const waited = asks[2].asked - at;
+        assert.ok(waited >= pause && waited < pause + 4000, `the third ask came after the pause and one connection's opening, not behind a check (${waited} ms)`);
+      } finally {
+        clearTimeout(backstop);
+        w.news.slow('pans-slot-below', 0);
+        w.news.body(comesBack, undefined);
+      }
+    },
+  },
+  ...['502 service unavailable', 'cut'].map(third => ({
+    // The extra ask fails another way (#463: "any other failure behaves as today"): part .19's first article answers 430
+    // twice, then the third ask is answered 502, or its connection is cut, and 430 again after. The part ends as it did before the extra ask: missing,
+    // with the two 430s' reason, so the set is dead at once and the next Healthy Source plays. Before, the third ask's
+    // failure made it a read-error, retried with the Walk's other checks stopped, and only the retry found it missing.
+    id: `a-first-article-430-twice-then-${third.split(' ')[0]}-on-the-extra-ask-is-still-missing`,
+    async run(w) {
+      const tag = `pans-third-${third.split(' ')[0]}`;
+      const top = offerCaptured(w, tag);
+      const next = healthyBelow(w, `${tag}-next`, 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      const failing = top.firstIdOf('.19');
+      w.news.body(failing, ['430 no such article', '430 no such article', third, '430 no such article']);
+      const savedDev = w.configData.devDiagnostics;
+      w.configData.devDiagnostics = true; // `why` is a diagnostic field (#280): written with the dev switch on, as on Brain
+      try {
+        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, next.media, 'the next Healthy Source plays');
+        const unscrambles = stepsOf(lines).filter(s => s.step === 'unscramble' && s.title === top.item.title);
+        assert.deepEqual(unscrambles.map(s => s.result), ['missing-article'], 'missing, as after the two 430s, with no retry');
+        assert.match(String(unscrambles[0].why), /\.19: Fake News: 430 no such article$/, 'the two 430s\' reason');
+        assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
+        const again = (await w.list('movie', top.id)).filter(s => !isPlayEntry(s)).map(entryTitle);
+        assert.ok(!again.includes(top.item.title), 'the set is dead: its title\'s next list no longer offers it');
+      } finally {
+        w.news.body(failing, undefined);
+        w.configData.devDiagnostics = savedDev;
+      }
+    },
+  })),
+  {
     // The ticket's other case: part .19's first article comes back with no data (222 and an empty body; AltMount's
     // "First segment has no data"). It cannot give its volume's header, so Unscramble counts it missing, as a 430: the
     // check passes the set, nothing is uploaded, and the next Healthy Source plays.
