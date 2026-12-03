@@ -8,6 +8,7 @@ import os from 'node:os';
 import http from 'node:http';
 import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-world.mjs';
 import { assertBytes } from './parity/bytes.mjs';
+import { filmOffers, withIndexers, parity, listFilm, listed, playEntryPlays as pressPlays } from './parity/backups.mjs';
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
 assert.match(root, /kaijuflow-a4-[^/]+\/positive\/work$/);
@@ -16,77 +17,11 @@ const report = { id: 'INT-BACKUP-INDEXERS-001', backend: 'altmount', boundaries:
 const servers = [];
 const listen = async handler => { const s = http.createServer(handler); await new Promise(r => s.listen(0, '127.0.0.1', r)); servers.push(s); return 'http://127.0.0.1:' + s.address().port; };
 
-const GB = 1024 ** 3;
-const mediaFor = tag => Buffer.from(`KaijuFlow backup indexer bytes for ${tag}: 0123456789abcdefghijklmnopqrstuvwxyz`);
-let nextImdb = 4480001;
-const isPlayEntry = s => String(s.url).includes('/play/stream/play-entry');
-const entryTitle = s => JSON.parse(Buffer.from(new URL(s.url).searchParams.get('t'), 'base64url').toString()).title;
+const offerFilm = filmOffers(4480001);
 
 /** A search refused as an indexer at its daily limit refuses it: a Newznab error reply (code 500, "Request limit
  *  reached"), as the stand-in's `limit` answers are recorded. */
 const LIMIT_REACHED = { status: 200, body: '<?xml version="1.0" encoding="UTF-8"?>\n<error code="500" description="Request limit reached"/>' };
-
-/**
- * A new film `KaijuFlow Backup <name>` (2026), its Sources on the suite's indexer (`first`) and on the second one
- * (`backup`). Each spec: { tag }; a tag ending in `-CE` makes a maybe (`CE` between the name and the year), any other a
- * sure Source. Sizes go down in the order given, the first indexer's first. Returns { id, first: [...], backup: [...] },
- * each { tag, title, media, link, size }.
- */
-function offerFilm(w, name, firstSpecs, backupSpecs) {
-  const id = `tt${nextImdb++}`;
-  w.cinemeta.add(id, { name: `KaijuFlow Backup ${name}`, year: '2026' });
-  let i = 0;
-  const make = spec => {
-    const group = spec.tag.endsWith('-CE') ? `${name}-CE` : name;
-    const title = `KaijuFlow.Backup.${group}.2026.2160p.WEB-DL.H265-${spec.tag.replace(/-/g, '')}`;
-    const media = mediaFor(spec.tag);
-    return { tag: spec.tag, title, media, link: w.backend.addMovie(spec.tag, title, media), size: (20 - i++) * GB };
-  };
-  const first = firstSpecs.map(make), backup = backupSpecs.map(make);
-  w.indexer.offer(id, first);
-  w.second.offer(id, backup);
-  return { id, first, backup };
-}
-
-/** Run fn with these indexers in the settings in place of the suite's ('Parity' first, the second one after it), then
- *  put the suite's back. Each: { entry, backup? }. */
-async function withIndexers(w, list, fn) {
-  const saved = w.configData.indexers;
-  w.configData.indexers = list.map(({ entry, backup }) => (backup === undefined ? entry : { ...entry, backup }));
-  try { return await fn(); } finally { w.configData.indexers = saved; }
-}
-const parity = w => w.configData.indexers[0];
-
-/** Ask for a film's list with the dev switch on, KaijuFlow's lines caught. Returns { streams, steps, list (its `list`
- *  step line), searched (the second indexer's searches meanwhile) }. */
-async function listFilm(w, id) {
-  const from = w.second.searches.length;
-  const lines = [], saved = { log: console.log, dev: w.configData.devDiagnostics };
-  console.log = (...a) => { lines.push(a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')); };
-  w.configData.devDiagnostics = true;
-  let streams;
-  try {
-    streams = await w.list('movie', id);
-    await new Promise(r => setImmediate(r)); // the list's own step line is written one turn after the answer
-    await new Promise(r => setImmediate(r));
-  } finally { console.log = saved.log; w.configData.devDiagnostics = saved.dev; }
-  const steps = lines.filter(l => l.includes('[KF-STEP] ')).map(l => JSON.parse(l.split('[KF-STEP] ')[1]));
-  const list = steps.filter(s => s.step === 'list' && s.ref === id);
-  assert.equal(list.length, 1, `one list line for ${id}`);
-  return { streams, steps, list: list[0], searched: w.second.searches.length - from };
-}
-
-/** The list's entries' release names, sorted. */
-const listed = streams => streams.filter(s => !isPlayEntry(s)).map(entryTitle).sort();
-
-/** Press the Play entry and check it plays this Source's video. */
-async function playEntryPlays(streams, source) {
-  assert.ok(isPlayEntry(streams[0]), 'The Play entry on top');
-  const res = await fetch(streams[0].url, { signal: AbortSignal.timeout(30000) });
-  const body = Buffer.from(await res.arrayBuffer());
-  assert.equal(res.status, 200, `The Play entry plays ${source.tag}`);
-  assertBytes(body, source.media, `The Play entry plays ${source.tag}'s video`);
-}
 
 /** The backup's sure Source is asked for, listed and played when the first indexer finds no sure one. `firstSpecs`:
  *  what the first indexer offers; `refusal`: how it answers every search instead. Returns what the list said. */
@@ -101,7 +36,7 @@ async function backupAskedAndPlays(w, name, firstSpecs, { refusal, why }) {
     assert.deepEqual([seen.list.backup, seen.list.backup_why], ['asked', why], `the list line says the backup was asked and why: ${JSON.stringify(seen.list)}`);
     const said = seen.steps.filter(s => s.step === 'search' && 'backup' in s);
     assert.deepEqual(said.map(s => [s.backup, s.backup_why, s.backups]), [['asked', why, ['Second']]], 'one search line says it too, naming the backups');
-    await playEntryPlays(seen.streams, sure);
+    await pressPlays(seen.streams, sure, assertBytes);
     return { list: seen.list };
   });
 }
@@ -119,7 +54,7 @@ const scenarios = [
         assert.ok(!('backup_why' in seen.list), 'no reason when it was not asked');
         const said = seen.steps.filter(s => s.step === 'search' && 'backup' in s);
         assert.deepEqual(said.map(s => s.backup), ['not needed'], 'one search line says it too');
-        await playEntryPlays(seen.streams, sure);
+        await pressPlays(seen.streams, sure, assertBytes);
         return { list: seen.list };
       });
     },
