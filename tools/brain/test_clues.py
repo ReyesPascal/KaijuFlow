@@ -25,7 +25,7 @@ import nntp
 import yenc
 from test_evidence import CHECK, FailedPlayWorld
 from test_quickcheck import DRAWN, CheckWorld, check_cfg, read, run_check
-from test_diagnosis import (BLOOM, CTRLHD, IVY, RENT_EXTRAS, STAR_WARS_ONE_FILE, TRASH, DEAD_PACK, GHOST, HEAVENS, HHWEB, IMPORT_STALL, IRON_GIANT, POF, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
+from test_diagnosis import (BLOOM, CTRLHD, GRAB_PAST, IVY, LOG_CUT, RENT_EXTRAS, STAR_WARS_ONE_FILE, TRASH, DEAD_PACK, GHOST, HEAVENS, HHWEB, IMPORT_STALL, IRON_GIANT, POF, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
                             WIRE_S0407, casebook_copy)
 from test_search_ping import WRONG_KEY, captured, free_port
 from test_settings import SECRET, make_copies, put_limits, tempdir
@@ -1025,6 +1025,21 @@ class LiveSearchAfterACheckTest(unittest.TestCase):
         for name in folders:
             live = json.loads(read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', evidence.DIR, name, evidence.LIVE))
             self.assertEqual(sorted(live['play']['clues']), sorted(clues.LIVE_SEARCH))
+
+
+class GrabPastStandinTest(unittest.TestCase):
+    """grab-past-standin reads only this play's grab lines (#533): on a full check's I Play Rocky its "no" quoted Moana
+    2's grab line, browsed just before. Girlfriends' capture (fixtures/287-girlfriends-log-cut, every grab to the
+    stand-in) with its grab lines given to another play key."""
+    MOANA = 'movie:tt13622970::'
+
+    def test_another_titles_grab_line_and_none_of_this_plays_cannot_tell(self):
+        ev = evidence.read(LOG_CUT)
+        ev.kf_lines = [line.replace('series:tt0247102:4:4]', self.MOANA + ']') if 'Downloading NZB from indexer' in line
+                       else line for line in ev.kf_lines]
+        got = clues.run('grab-past-standin', ev, {'release': None})
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+        self.assertFalse([f for f in got['facts'] if 'tt13622970' in f], got['facts'])
 
 
 if __name__ == '__main__':

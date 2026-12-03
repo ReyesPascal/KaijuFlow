@@ -258,6 +258,28 @@ def sources_counted_by_name(evidence, failure):
 GRAB = re.compile(r'Downloading NZB from indexer: (\S+)')
 STANDIN_LINK = re.compile(r'^https?://[^/\s]+/[A-Za-z0-9_-]+/nzb/')  # the stand-in's own link shape (indexer_standin)
 BAD_KEY = 'Incorrect user credentials'
+PLAY_KEY = re.compile(r'\[[^\]\s:]+:([a-z]+:[^\]\s]*)\]')  # [<session>:<type>:<id>:<season>:<episode>], less the session
+
+
+def play_key(meta):
+    """The play key of an evidence folder's title as KaijuFlow's lines bracket it, less the session
+    (`<type>:<id>:<season>:<episode>`, the season and episode empty for a film), or None when it names no title."""
+    kind, vid = (meta.get('title') or [None])[0], meta.get('id')
+    if not kind or not vid:
+        return None
+    parts = (vid.split(':') + ['', ''])[:3]
+    return ':'.join([kind] + parts)
+
+
+def own_lines(evidence, lines):
+    """The lines of `lines` that carry this play's key: another play's lines inside the window are left out."""
+    key = play_key(evidence.meta)
+    out = []
+    for line in lines:
+        m = PLAY_KEY.search(line)
+        if m and m.group(1) == key:
+            out.append(line)
+    return out
 
 
 @clue('grab-past-standin', 'Did KaijuFlow fetch an NZB from the real indexer, past the stand-in, and the indexer refuse '
@@ -268,9 +290,12 @@ def grab_past_standin(evidence, failure):
     scrubs the key out of every answer. A link on another host (the key file names `api.` while the answers link to the
     bare domain) goes out as the indexer wrote it with `***` as its key, so KaijuFlow fetches the real indexer and is
     refused for its credentials."""
-    grabs = [line for line in evidence.kf_lines if GRAB.search(line)]
+    key = play_key(evidence.meta)
+    if key is None:
+        return CANT, ['the evidence names no title, so no grab line can be tied to this play']
+    grabs = own_lines(evidence, [line for line in evidence.kf_lines if GRAB.search(line)])
     if not grabs:
-        return CANT, ['KaijuFlow fetched no NZB from an indexer']
+        return CANT, [f'KaijuFlow fetched no NZB from an indexer for this play ({key})']
     past = [line for line in grabs if not STANDIN_LINK.match(GRAB.search(line).group(1))]
     if not past:
         return NO, [grabs[0], f'all {len(grabs)} NZB fetches went to the stand-in']
