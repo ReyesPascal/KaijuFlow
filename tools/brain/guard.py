@@ -35,9 +35,14 @@ Also refused, naming the rule "Only the owner publishes a Version" (ADR 0018, #5
 account, so GitHub does not stop them): a push of a Version tag (`v0.1.0`, `refs/tags/v*`, `tag v*`, deleting one too) or
 of every tag (`--tags`, `--follow-tags`, `--mirror`, `push.followTags`), any push after `git tag v*` on the same line,
 `gh release create` without `--draft` (a pre-release is a Test Version, published too), `gh release edit --draft=false`
-or `--prerelease=false`, and `gh workflow run` of the publishing workflow (`Publish a Version`, `publish-version.yml`, #559). A
+or `--prerelease=false`, `gh workflow run` of the publishing workflow (`Publish a Version`, `publish-version.yml`, #559),
+and a push of KaijuFlow's image (`ghcr.io/reyespascal/kaijuflow`, any letter case; only that workflow pushes it, spec
+#554's review): `docker push`, `docker image push`, `docker manifest push`, `docker buildx imagetools create`, and a
+build that pushes it (`--push`, `--output type=registry` or `push=true`); a build kept on this machine, `kaijuflow:test`
+too, and a push of another image pass. A
 bare name in a push counts as a Version tag only as `v<digit>...` (`voice-test-next` is a branch). Its known limits: a
-GitHub release or tag made through `gh api`, `gh run rerun` of a publishing run, a workflow named by its number, a push
+GitHub release or tag made through `gh api`, `gh run rerun` of a publishing run, a workflow named by its number, an image
+pushed by `docker buildx bake` or `docker compose push` (the name is in a file), a push
 of a tag made in an earlier call (with push.followTags off, a plain push does not send it), and a branch named
 `v<digit>...`, refused as a Version tag (`git push -u origin v3`; push it as `HEAD:refs/heads/v3`).
 
@@ -286,7 +291,7 @@ def _force_push(words):
 
 REFUSE_PUBLISH = ('Only the owner publishes a Version (tools/brain/docs/rules.md, "Only the owner publishes a Version"; '
                   'ADR 0018): pushing a Version tag, publishing a GitHub release or starting the publishing workflow is the '
-                  "owner's alone. Ask the owner to do it.")
+                  "owner's alone, and only that workflow pushes KaijuFlow's image. Ask the owner to do it.")
 PUSH_ALL_TAGS = {'--tags', '--follow-tags', '--mirror'}
 PUSH_VALUE_OPTIONS = {'-o', '--push-option', '--repo', '--receive-pack', '--exec'}
 
@@ -395,6 +400,39 @@ def _runs_publishing_workflow(words):
                                or os.path.basename(workflow[0]) in PUBLISHING_WORKFLOW_FILES)
 
 
+# KaijuFlow's image (publishversion.IMAGE), by any registry spelling and in any letter case: the publishing workflow is
+# the only one that pushes it (spec #554, story 43), so a push from this machine never replaces a published number's image.
+KAIJUFLOW_IMAGE = re.compile(r'(?<![\w.-])(?:(?:ghcr\.io|(?:index\.)?docker\.io)/)?reyespascal/kaijuflow(?![\w.-]|/)', re.I)
+DOCKER_VALUE_OPTIONS = {'-c', '--context', '-H', '--host', '--config', '-l', '--log-level', '--tlscacert', '--tlscert',
+                        '--tlskey'}
+DOCKER_BUILDS = (['build'], ['image', 'build'], ['builder', 'build'], ['buildx', 'build'], ['buildx', 'b'])
+DOCKER_PUSHES = (['push'], ['image', 'push'], ['manifest', 'push'], ['buildx', 'imagetools', 'create'])
+
+
+def _names_kaijuflow_image(words):
+    """A word naming KaijuFlow's image: alone, as an option's value (`--tag=<image>`, `-t<image>`) or in an `--output`."""
+    return any(KAIJUFLOW_IMAGE.search(w[2:] if re.match(r'-t[^-]', w) else w) for w in words)
+
+
+def _pushes_kaijuflow_image(words):
+    """`docker push|image push|manifest push|buildx imagetools create` of KaijuFlow's image, or a build of it that pushes
+    (`--push`, an `--output` of `type=registry` or `push=true`)."""
+    if not words or os.path.basename(words[0]) not in ('docker', 'podman'):
+        return False
+    rest = words[1:]
+    while rest[:1] and rest[0].startswith('-'):  # docker's own options: `docker --context remote push ...`
+        rest = rest[2:] if rest[0] in DOCKER_VALUE_OPTIONS else rest[1:]
+    for command in DOCKER_PUSHES:
+        if rest[:len(command)] == command:
+            return _names_kaijuflow_image(rest[len(command):])
+    for command in DOCKER_BUILDS:
+        if rest[:len(command)] == command:
+            args = rest[len(command):]
+            pushes = '--push' in args or any(re.search(r'(?:^|,)(?:type=registry|push=true)(?:,|$)', w) for w in args)
+            return pushes and _names_kaijuflow_image(args)
+    return False
+
+
 HEREDOC = re.compile(r'(?<!<)<<(-?)\s*([\'"]?)([\w.-]+)\2')
 SHELLS = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'ssh', 'eval', 'xargs', 'source', 'exec'}  # a heredoc they read runs
 DATA = {'cat', 'tee', 'git', 'gh'}  # a heredoc they read is stored, printed or sent as text (a commit message, a PR body)
@@ -453,7 +491,7 @@ def check_command(command, cwd):
             return refused
         git = _git(words)
         if (_pushes_version_tag(words) or (tagged and git and git.command == 'push') or _publishes_github_release(words)
-                or _runs_publishing_workflow(words)):
+                or _runs_publishing_workflow(words) or _pushes_kaijuflow_image(words)):
             return REFUSE_PUBLISH  # before a force push's: a Version tag moved by force is the owner's to move
         if _force_push(words):
             return REFUSE_FORCE_PUSH
