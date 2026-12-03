@@ -143,16 +143,20 @@ def install(laptop, tag):
     not_running_already(laptop, os.path.join(owner[2], FOLDER))
     compose = download_compose(laptop, tag)
     folder = os.path.join(owner[2], FOLDER)
-    kept = kept_port(folder)
-    if kept is not None:
+    kept = None
+    if any(os.path.isdir(os.path.join(folder, d)) for d in ('config', 'altmount')):  # a put-back (#570)
         print(f'Putting KaijuFlow back with the settings kept in {folder}')
+        kept = kept_port(folder)
     port = pick_port(laptop, kept)
     folder = make_folder(laptop, owner, compose, port)
     sleep_note = desktop_sleep(laptop, owner, folder)  # written before the helper starts writing the same file
     set_up_helper(laptop, folder, port)
     start(laptop, folder, port)
     add_icon(laptop, owner, port)
-    notes = [docker_at_boot(laptop), sleep_note]
+    tv_note = None if kept in (None, port) else (
+        f"The TV's link to KaijuFlow changed with the port: add KaijuFlow on the TV again, with the link KaijuFlow's\n"
+        'Install page shows.')
+    notes = [tv_note, docker_at_boot(laptop), sleep_note]
     print(f'\nKaijuFlow is running.\n'
           f'  On this laptop: http://localhost:{port} (or the KaijuFlow icon among your apps), where first-time setup starts\n'
           f'  Port: {port}\n'
@@ -253,21 +257,21 @@ def pick_port(laptop, kept=None):
     port = PORT
     while port in taken:
         port += 1
-    print(f'Port {PORT} is taken, so KaijuFlow uses port {port}.' if port != PORT else f'KaijuFlow uses port {port}.')
+    if kept is not None:
+        print(f'Port {kept}, which KaijuFlow had, is taken now, so KaijuFlow uses port {port}.')
+    else:
+        print(f'Port {PORT} is taken, so KaijuFlow uses port {port}.' if port != PORT else f'KaijuFlow uses port {port}.')
     return port
 
 
 def kept_port(folder):
-    """The port of a removed KaijuFlow whose folder was kept with its settings (a put-back, #570), from the folder's own
-    values; None for a first install."""
-    if not any(os.path.isdir(os.path.join(folder, d)) for d in ('config', 'altmount')):
-        return None
+    """The port in a kept folder's own values (.env), or None when it holds none."""
     try:
         with open(os.path.join(folder, '.env')) as f:
             found = re.search(r'^KAIJUFLOW_PORT=(\d{1,5})\s*$', f.read(), re.M)
     except OSError:
         found = None
-    return int(found.group(1)) if found and 0 < int(found.group(1)) < 65536 else PORT
+    return int(found.group(1)) if found and 0 < int(found.group(1)) < 65536 else None
 
 
 def published_ports(laptop):

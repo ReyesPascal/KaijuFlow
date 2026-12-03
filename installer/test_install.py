@@ -790,6 +790,24 @@ class SecondInstall(DockerWorld):
         self.assertIn('KaijuFlow keeps port 1338.', out)
         self.assertIn('On this laptop: http://localhost:1338', out)
 
+    def test_with_its_port_now_taken_a_put_back_names_the_new_port_and_says_to_add_the_tvs_link_again(self):
+        kept, _ = self.removed(listening={1337})  # something took KaijuFlow's 1337 while it was removed
+        settings = self.settings()
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.settings(), settings)
+        self.assertEqual(values(self.laptop.at_start['.env'])['KAIJUFLOW_PORT'], '1338')
+        self.assertIn('Port 1337, which KaijuFlow had, is taken now, so KaijuFlow uses port 1338.', out)
+        end = out[out.index('KaijuFlow is running.'):]
+        self.assertIn("The TV's link to KaijuFlow changed with the port: add KaijuFlow on the TV again", end)
+
+    def test_a_put_back_on_its_own_port_says_nothing_of_the_tv(self):
+        self.removed()
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        self.assertIn('KaijuFlow keeps port 1337.', out)
+        self.assertNotIn("The TV's link", out)
+
 
 class Run(unittest.TestCase):
     """The helper's run command, as its service starts it: `run <folder> <port>` (#567). Its first job: the laptop's
