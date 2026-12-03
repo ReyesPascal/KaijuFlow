@@ -1,0 +1,197 @@
+// The backups asked when every sure Source fails (GLOSSARY: Backup indexer; spec #530, #537, ADR 0014's note of
+// 2026-12-03): a title whose backup indexers Kaiju Search did not need, because the others found a sure Source, asks them
+// once all the same when every sure Source of its hunt has failed, and their sure Sources are hunted before the list's
+// maybes. Tested through the stream list for a title in the play-time world (parity/play-time-world.mjs), a press of
+// Pulse Hunt on it and a clicked list entry; the fake indexers record what they were asked, and the fake news server
+// holds no article of a `dead` Source, so its Health check blocks it.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import http from 'node:http';
+import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-world.mjs';
+import { assertBytes } from './parity/bytes.mjs';
+import { filmOffers, withIndexers, parity, caught, listed, plays, playEntryPlays, isPlayEntry, entryTitle } from './parity/backups.mjs';
+const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
+assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
+assert.match(root, /kaijuflow-a4-[^/]+\/positive\/work$/);
+assert.deepEqual(Object.keys(os.networkInterfaces()), ['lo']);
+const report = { id: 'INT-BACKUP-ON-FAILURE-001', backend: 'altmount', boundaries: PLAY_TIME_BOUNDARIES };
+const servers = [];
+const listen = async handler => { const s = http.createServer(handler); await new Promise(r => s.listen(0, '127.0.0.1', r)); servers.push(s); return 'http://127.0.0.1:' + s.address().port; };
+
+const offerFilm = filmOffers(5370001);
+const WHY = 'every sure Source failed';
+
+/** The second indexer switched to a backup, with the suite's indexer first. */
+const asBackup = (w, fn) => withIndexers(w, [{ entry: parity(w) }, { entry: w.second.entry, backup: true }], fn);
+
+/** The `search` step lines that say whether the backups were asked, as [backup, backup_why, backups]. */
+const backupSaid = steps => steps.filter(s => s.step === 'search' && 'backup' in s).map(s => [s.backup, s.backup_why, s.backups]);
+
+/** How many times the second indexer was asked for this film by its IMDb id: once per ask of it. */
+const askedFor = (w, id) => w.second.searches.filter(s => s.imdbid === id.replace(/^tt/, '')).length;
+
+/** Ask for a film's list and press Pulse Hunt on it, with the dev switch on: it plays this Source. `meanwhile` runs
+ *  between the list and the press. Returns { streams, steps (the step lines of both), list (its `list` line) }. */
+async function listAndPress(w, id, source, meanwhile = async () => {}) {
+  const { result: streams, steps, lines } = await caught(w, async () => {
+    const streams = await w.list('movie', id);
+    await meanwhile();
+    await playEntryPlays(streams, source, assertBytes);
+    return streams;
+  });
+  return { streams, steps, lines, list: steps.find(s => s.step === 'list' && s.ref === id) };
+}
+
+/** Run fn with Pulse Hunt's settings patched, then put the suite's back. */
+async function withPlay(w, patch, fn) {
+  const saved = w.configData.play;
+  w.configData.play = { ...saved, ...patch };
+  try { return await fn(); } finally { w.configData.play = saved; }
+}
+
+/** Two sure Sources on the first indexer whose Health check fails (articles missing) and a healthy maybe after them. */
+const failingFirst = name => [{ tag: `${name}-1`, dead: true }, { tag: `${name}-2`, dead: true }, { tag: `${name}-CE` }];
+
+/** The search lines when Kaiju Search did not need the backup for the list and the hunt asked it later. */
+const askedLate = [['not needed', undefined, ['Second']], ['asked', WHY, ['Second']]];
+
+/** Caps as the play-time world's indexers have them saved (IMDb and name), as the backup's stand-in answers them. */
+const CAPS = '<?xml version="1.0" encoding="UTF-8"?><caps><searching><search available="yes" supportedParams="q,imdbid"/>'
+  + '<tv-search available="yes" supportedParams="q,imdbid"/><movie-search available="yes" supportedParams="q,imdbid"/></searching></caps>';
+
+const scenarios = [
+  {
+    // A check's order (rules.md "KaijuFlow is tested in a check's order"): KaijuFlow is up, its startup's caps fetch
+    // done, before the backup's stand-in answers. Then the list keeps the first indexer's two sure Sources, so the
+    // backup is not needed; both fail their Health check in the Head start's hunt, and the backup is asked once, for
+    // the sure Source a press of Pulse Hunt plays rather than the first indexer's maybe.
+    name: 'every sure Source fails its Health check: the backup is asked once, and its sure Source plays, not the maybe',
+    run: async w => {
+      const { prefetchIndexerCaps } = await import(root + '/dist/addon/searchOrchestrator.js');
+      const { id, first, backup: [sure] } = offerFilm(w, 'failed', failingFirst('failed'), [{ tag: 'failed-backup' }]);
+      return withIndexers(w, [{ entry: parity(w) }, { entry: { ...w.second.entry, caps: undefined }, backup: true }], async () => {
+        w.second.answerCaps(CAPS);
+        w.second.down(true);
+        try { await prefetchIndexerCaps(); } finally { w.second.down(false); }
+
+        const seen = await listAndPress(w, id, sure);
+        assert.equal(seen.list.backup, 'not needed', `the list line says the backup was not needed: ${JSON.stringify(seen.list)}`);
+        assert.deepEqual(listed(seen.streams), first.map(s => s.title).sort(), "the list holds the first indexer's Sources");
+        assert.deepEqual(backupSaid(seen.steps), askedLate, 'a search line says the backup was asked when every sure Source failed');
+        assert.equal(askedFor(w, id), 1, 'the backup was asked once');
+
+        const again = await listAndPress(w, id, sure);
+        assert.deepEqual(backupSaid(again.steps), [], 'a second list and press ask nothing');
+        assert.equal(askedFor(w, id), 1, 'still asked once');
+        assert.ok(listed(again.streams).includes(sure.title), "the next list holds the backup's Source");
+        return { list: seen.list, said: backupSaid(seen.steps) };
+      });
+    },
+  },
+  {
+    name: 'a sure Source plays: the backup is never asked',
+    run: w => {
+      const { id, first: [sure] } = offerFilm(w, 'plays', [{ tag: 'plays-1' }, { tag: 'plays-CE' }], [{ tag: 'plays-backup' }]);
+      return asBackup(w, async () => {
+        const seen = await listAndPress(w, id, sure);
+        assert.deepEqual(backupSaid(seen.steps), [['not needed', undefined, ['Second']]], 'only the list\'s search line says the backup');
+        assert.equal(askedFor(w, id), 0, 'the backup was never asked');
+      });
+    },
+  },
+  {
+    // Kaiju Search asked the backup for the list (only a maybe on the first indexer); the backup's sure Source fails its
+    // Health check at the press. The backups are not asked a second time: the maybe plays.
+    name: 'the backups already asked by Kaiju Search are not asked again',
+    run: w => {
+      const { id, first: [maybe] } = offerFilm(w, 'twice', [{ tag: 'twice-CE' }], [{ tag: 'twice-backup', dead: true }]);
+      return asBackup(w, async () => {
+        const seen = await listAndPress(w, id, maybe);
+        assert.deepEqual(backupSaid(seen.steps), [['asked', 'no sure Source', ['Second']]], 'Kaiju Search asked the backup, and nothing after');
+        assert.equal(askedFor(w, id), 1, 'the backup was asked once');
+      });
+    },
+  },
+  {
+    // No indexer a backup, or every one: both are asked at once for the list, and nothing new at the press.
+    name: 'no backup, or every indexer a backup: nothing new is asked, the maybe plays',
+    run: async w => {
+      for (const backup of [false, true]) {
+        const name = `nobackup${backup ? 'all' : 'none'}`;
+        const { id, first: [, , maybe] } = offerFilm(w, name, failingFirst(name), [{ tag: `${name}-other`, dead: true }]);
+        await withIndexers(w, [{ entry: parity(w), backup: backup || undefined }, { entry: w.second.entry, backup: backup || undefined }], async () => {
+          const seen = await listAndPress(w, id, maybe);
+          assert.deepEqual(backupSaid(seen.steps), [], 'no search line says the backups');
+          assert.equal(askedFor(w, id), 1, 'the second indexer was asked for the list only');
+        });
+      }
+    },
+  },
+  {
+    name: 'the backup finds nothing: the maybe plays',
+    run: w => {
+      const { id, first: [, , maybe] } = offerFilm(w, 'empty', failingFirst('empty'), []);
+      return asBackup(w, async () => {
+        const seen = await listAndPress(w, id, maybe);
+        assert.deepEqual(backupSaid(seen.steps), askedLate, 'the backup was asked');
+        assert.equal(askedFor(w, id), 1, 'once');
+      });
+    },
+  },
+  {
+    // The Head start's hunt asks the backup; a press of Pulse Hunt comes while its answer is out and joins the hunt. The
+    // backup's answer is held until the press has come, so the press meets the ask under way: one ask between them.
+    name: 'the Head start and a press ask the backup once between them',
+    run: w => {
+      const { id, backup: [sure] } = offerFilm(w, 'joined', failingFirst('joined'), [{ tag: 'joined-backup' }]);
+      return asBackup(w, async () => {
+        w.second.slow(Infinity);
+        const backstop = setTimeout(() => w.second.slow(0), 20000);
+        let seen;
+        try {
+          seen = await listAndPress(w, id, sure, async () => {
+            const deadline = Date.now() + 20000;
+            while (askedFor(w, id) === 0 && Date.now() < deadline) await new Promise(r => setTimeout(r, 25));
+            assert.equal(askedFor(w, id), 1, "the Head start's hunt asked the backup before the press");
+            setTimeout(() => w.second.slow(0), 300); // its answer comes once the press has joined the hunt
+          });
+        } finally { clearTimeout(backstop); w.second.slow(0); }
+        assert.deepEqual(backupSaid(seen.steps), askedLate, 'one search line says the backup was asked');
+        assert.equal(seen.lines.filter(l => l.includes('No sure Source left: asking the backup indexers')).length, 1, 'by one hunt');
+        assert.equal(askedFor(w, id), 1, 'the backup was asked once');
+      });
+    },
+  },
+  {
+    // A clicked list entry hunts on alone (#255; Pulse Hunt's Head start off): down the list from the entry, its two sure
+    // Sources fail, and before the maybe the backup is asked; its sure Source plays.
+    name: "a clicked entry's hunt asks the backup when every sure Source failed, and plays its sure Source",
+    run: w => {
+      const { id, first: [clicked], backup: [sure] } = offerFilm(w, 'clicked', failingFirst('clicked'), [{ tag: 'clicked-backup' }]);
+      return asBackup(w, () => withPlay(w, { whenToResolve: 'on-tile-selection' }, async () => {
+        const { steps, lines } = await caught(w, async () => {
+          const entry = (await w.list('movie', id)).find(s => !isPlayEntry(s) && entryTitle(s) === clicked.title);
+          assert.ok(entry, `${clicked.tag} is listed`);
+          await plays(entry.url, sure, assertBytes, 'the clicked entry');
+        });
+        assert.deepEqual(backupSaid(steps), askedLate, 'the backup was asked');
+        assert.ok(lines.some(l => l.includes('No sure Source left [3/3]: asking the backup indexers before the maybes')), 'by the clicked entry\'s hunt, before the maybe');
+        assert.equal(askedFor(w, id), 1, 'once');
+      }));
+    },
+  },
+];
+
+try {
+  const w = await createPlayTimeWorld({ root, listen });
+  const results = [];
+  for (const s of scenarios) {
+    try { results.push({ name: s.name, status: 'pass', seen: await s.run(w) }); } catch (e) { results.push({ name: s.name, status: 'fail', error: String(e?.stack || e) }); }
+  }
+  Object.assign(report, { status: results.every(r => r.status === 'pass') ? 'pass' : 'fail', results });
+} catch (e) { Object.assign(report, { status: 'fail', error: String(e?.stack || e) }); }
+fs.writeFileSync(output, JSON.stringify(report, null, 2));
+console.log('INTEGRATION RESULT', JSON.stringify(report));
+for (const s of servers) s.closeAllConnections();
+process.exit(report.status === 'pass' ? 0 : 1);

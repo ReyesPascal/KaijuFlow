@@ -28,7 +28,7 @@ import { startProcessTrace } from '../utils/processTrace.js';
 import { config } from '../config/index.js';
 import { SEARCH_CACHE_TTL_SECONDS } from '../config/fixedValues.js';
 import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
-import { clearRegenerationGroups, addToRegenerationGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, type RegenerationCandidate } from '../play/index.js';
+import { clearRegenerationGroups, addToRegenerationGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, offerBackups, clearBackupAsks, type RegenerationCandidate } from '../play/index.js';
 import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
 import { kaijuSearch, backupFields, type BackupFields, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
@@ -66,6 +66,7 @@ export function clearSearchCache(): number {
   clearRegenerationGroups();
   clearTimeoutEntries();
   clearResolvedSessions();
+  clearBackupAsks();
   return searches;
 }
 
@@ -493,6 +494,20 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // === STEP 4: FILTER, SORT, BUILD (user-preference-dependent; no health check, #191) ===
     const { streams, regenerationCandidates, regenerationGroupId, play } = await processFromRaw(rawResults, deprioritizedPacks, titleMeta(Date.now()));
     cacheList(rawResults, deprioritizedPacks);
+
+    // The backups were not needed (#537): a hunt of this showing whose every sure Source failed asks them then, once.
+    // Their answer is every indexer's, kept for the title's next list request and joined to the list's Regeneration group.
+    const askBackups = answer.askBackups;
+    if (askBackups) {
+      offerBackups(play.sessionKey, () => askBackups().then(whole => {
+        const raw = rawOf(whole, false);
+        cacheList(raw.rawResults, raw.deprioritizedPacks);
+        console.log(`🛟 Backup indexers' answer for ${type} ${imdbId}: ${whole.indexer.length} indexer Release(s), the list had ${answer.indexer.length}`);
+        const candidates = candidatesFromRaw(raw.rawResults, raw.deprioritizedPacks, titleMeta(Date.now()), play);
+        if (regenerationGroupId) addToRegenerationGroup(regenerationGroupId, candidates, { backups: true });
+        return candidates;
+      }));
+    }
 
     if (answer.late) {
       // Late Sources (#301): every indexer's answer, kept for the next list request of this title (cached; until then
