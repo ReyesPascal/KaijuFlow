@@ -20,8 +20,8 @@ page builder (snapshot in, page out, no I/O), and one part per section and sourc
     board_sources.py     a source that cannot be read, and fixing it                 (#511)
     board_words.py       shared words: times (12-hour, US Central), escaping, what to say
 
-This file is the shell: the Gatherer runs each part's `gather` (a part that fails keeps its last facts and adds one
-line to `errors`), one GraphQL call every two minutes made of each part's `graphql` fields, the page made of each
+This file is the shell: the Gatherer runs each part's `gather` (through board_sources.Keeper: a part that fails keeps its
+last facts and its section says since when), one GraphQL call every two minutes made of each part's `graphql` fields, the page made of each
 part's `section` and `CSS`, the in-place update and the server. Served on 127.0.0.1 only; the page holds tracker titles
 and the notes' lines, never a key or a login.
 """
