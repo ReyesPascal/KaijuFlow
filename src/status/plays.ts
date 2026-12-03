@@ -10,6 +10,9 @@
  * (GLOSSARY): the list's own time, when this title's list was asked for before the press, plus press to video; the pause
  * between them is not counted.
  *
+ * Setup's Try it is a showing too (#391): it opens its press itself (`by: 'try-it'`, from the start of its search) and
+ * ends it when its video arrives or its hunt finds nothing.
+ *
  * The plays are kept in config/plays.json (the newest MAX_KEPT), so Today survives a restart.
  */
 import fs from 'node:fs';
