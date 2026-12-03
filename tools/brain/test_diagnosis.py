@@ -244,6 +244,7 @@ RECIPE_CAPTURES = [
     ('native-name-keeps-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),
     ('provider-slow-fast-fail-stats', IMPORT_STALL, None, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
     ('misnamed-rar-parts-name-order', IRON_GIANT, POF, READ_ERROR, HHWEB),
+    ('check-passed-pack-lacking-episode', STAR_WARS_ONE_FILE, IVY, WIRE_S0407, CTRLHD),  # The Wire's is the SSEE cause
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
