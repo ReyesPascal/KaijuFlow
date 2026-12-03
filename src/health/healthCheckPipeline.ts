@@ -21,7 +21,7 @@ import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments
 import { NntpConnectionPool } from './nntpConnection.js';
 import { noteFirstArticle } from '../archive/unscramble.js';
 import { checkArticlesMultiProvider } from './articleChecker.js';
-import { whyAltMountCannotStream, whyAltMountCannotFindEpisode, altMountEpisodeNames, whyPackLacksEpisode, archiveVideoNames } from './altmountPassRule.js';
+import { whyAltMountCannotStream, whyAltMountCannotFindEpisode, altMountEpisodeNames, whyReleaseLacksEpisode, archiveVideoNames } from './altmountPassRule.js';
 import { seasonEpisodeOf } from '../backends/altmount.js';
 
 /**
@@ -136,7 +136,7 @@ async function checkNzb(
       const original = videoFiles.map(f => extractFilename(f.subject));
       const names = asked ? altMountEpisodeNames(original, asked.season, asked.episode) : original;
       // Nor a pack whose files name other episodes of the season and not the asked one (#346).
-      const notFound = asked && (whyAltMountCannotFindEpisode(names, asked.season, asked.episode) ?? whyPackLacksEpisode(names, asked.season, asked.episode));
+      const notFound = asked && (whyAltMountCannotFindEpisode(names, asked.season, asked.episode) ?? whyReleaseLacksEpisode(names, asked.season, asked.episode)?.reason);
       if (notFound) {
         log(`→ Blocked: ${notFound}`);
         return { status: 'blocked', message: notFound, playable: false, password, containerType, episodeOnly: true };
@@ -302,7 +302,7 @@ async function checkNzb(
       // (#461): blocked for that episode only, before a segment is sampled. Only when the NZB holds this one archive
       // set: the header read is one archive's, not the release's when it holds several (one per episode, an Extras.7z).
       const asked = seasonEpisodeOf(options.episodePattern);
-      const lacks = asked && archiveSetCount(archiveFiles) === 1 && whyPackLacksEpisode(archiveVideoNames(archiveInfo), asked.season, asked.episode);
+      const lacks = asked && archiveSetCount(archiveFiles) === 1 && whyReleaseLacksEpisode(archiveVideoNames(archiveInfo), asked.season, asked.episode)?.reason;
       if (lacks) {
         log(`→ Blocked: ${lacks}`);
         return { status: 'blocked', message: lacks, playable: false, password, containerType, episodeOnly: true };

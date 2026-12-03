@@ -160,9 +160,8 @@ const EXTRAS_FOLDER = /^(?:extras?|bonus|featurettes?|trailers?|deleted[ ._-]sce
 const EXTRA_MARK = /(?:^|[^a-z0-9])(?:nc[ ._-]?(?:op|ed)\d*|creditless)(?![a-z])/i;
 
 /** True when the video file (its path in the release) is named as an extra (#461): marked NCOP / NCED / Creditless, or
- *  in an extras folder, and naming no episode AltMount's matcher reads. Also run by the brain tools' Clue
- *  check-passed-episode-not-in-pack, to tell #461's escapes from #346's pack of other episodes. */
-export function isExtra(path: string): boolean {
+ *  in an extras folder, and naming no episode AltMount's matcher reads. */
+function isExtra(path: string): boolean {
   if (episodesAltMountReads(path).length > 0) return false;
   const parts = path.split(/[\\/]/);
   const name = parts.pop()!;
@@ -170,9 +169,16 @@ export function isExtra(path: string): boolean {
 }
 
 /**
- * Why the asked episode is not in this release (`names`: its video files, loose in the NZB or inside its archive), or
- * null: AltMount would import it and its matcher find no file for the episode. Refused only on clear evidence (#346,
- * owner's decision of 2026-11-30; tightened by #461, "Tighten both", 2026-12-02):
+ * Which rule refused a release for an episode: #346's pack of two or more videos naming other episodes of the season,
+ * or #461's single video naming other episodes, or videos that are all extras. The brain tools' Clue
+ * check-passed-episode-not-in-pack tells #346's refusals from the releases the pass rule let through before #461 by it.
+ */
+export type LackedBy = 'pack-of-other-episodes' | 'file-of-other-episodes' | 'extras';
+
+/**
+ * Why the asked episode is not in this release (`names`: its video files, loose in the NZB or inside its one archive
+ * set), and which rule says so, or null: AltMount would import it and its matcher find no file for the episode.
+ * Refused only on clear evidence (#346, owner's decision of 2026-11-30; tightened by #461, "Tighten both", 2026-12-02):
  * - its files, even a single one, name episodes of the asked season in a form AltMount reads (SxxEyy, NxNN) and none
  *   is the asked one: the 2026 Soul Mate's BLOOM pack, S01E01 to S01E08, for the 2005 telenovela's S01E71; iVy's
  *   Star Wars Clone Wars S01, one file `S01E01-E10` (AltMount reads E01 and E10), for S01E04;
@@ -180,20 +186,24 @@ export function isExtra(path: string): boolean {
  *   for S01E41.
  * Files with no episode marker that are not extras (obfuscated names), or naming only other seasons, pass as before.
  */
-export function whyPackLacksEpisode(names: string[], season: number, episode: number): string | null {
+export function whyReleaseLacksEpisode(names: string[], season: number, episode: number): { reason: string; by: LackedBy } | null {
   if (names.length === 0 || names.some(n => altMountReadsEpisode(n, season, episode))) return null;
-  const asked = `S${two(season)}E${two(episode)}`;
+  const one = names.length === 1;
+  const lacks = `No file of the pack is S${two(season)}E${two(episode)}`;
   if (names.every(isExtra)) {
-    return `No file of the pack is ${asked}: ${names.length === 1 ? 'its one video is an extra' : `its ${names.length} videos are all extras`} (${names.join(', ')})`;
+    const all = one ? 'its one video is an extra' : `its ${names.length} videos are all extras`;
+    return { reason: `${lacks}: ${all} (${names.join(', ')})`, by: 'extras' };
   }
   const named = names.flatMap(episodesAltMountReads).filter(([s]) => s === season).map(([, e]) => e);
   if (named.length === 0) return null;
   const sorted = [...new Set(named)].sort((a, b) => a - b);
   const span = sorted.length === 1 ? `S${two(season)}E${two(sorted[0])}` : `S${two(season)}E${two(sorted[0])} to S${two(season)}E${two(sorted.at(-1)!)}`;
-  return `No file of the pack is ${asked}: ${names.length === 1 ? 'its file names' : 'its files name'} ${span}`;
+  return one
+    ? { reason: `${lacks}: its file names ${span}`, by: 'file-of-other-episodes' }
+    : { reason: `${lacks}: its files name ${span}`, by: 'pack-of-other-episodes' };
 }
 
-/** The video files inside an archive (paths as the archive lists them), for `whyPackLacksEpisode`. */
+/** The video files inside an archive (paths as the archive lists them), for `whyReleaseLacksEpisode`. */
 export function archiveVideoNames(info: ArchiveInfo | null): string[] {
   return (info?.files ?? []).map(f => f.name).filter(n => VIDEO_EXTENSIONS.some(ext => n.toLowerCase().endsWith(ext)));
 }
