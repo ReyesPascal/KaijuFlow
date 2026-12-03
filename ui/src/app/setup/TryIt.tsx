@@ -20,7 +20,7 @@ interface TryResult {
   ok: boolean;
   /** Past the Slow showing's 60 s with no video yet: the page asks again for the end. */
   waiting?: boolean;
-  played?: { title: string; indexer?: string; place: number };
+  played?: { title: string; indexer?: string; place?: number };
   skipped?: number;
   seconds?: number;
   slow?: boolean;

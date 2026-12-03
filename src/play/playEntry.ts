@@ -58,9 +58,9 @@ interface DeferredStream {
   hunt?: HuntOutcome;          // Set on resolve: where the played Source sat and what the hunt skipped above it
 }
 
-/** Where a showing's played Source sat in its hunt's list (1 = the top) and how many Sources above it the hunt skipped:
- *  their grab failed, their Health check did not pass, or the Backend refused them (#391: Try it says so). */
-export interface HuntOutcome { place: number; skipped: number }
+/** A showing's played Source, as its hunt played it (the indexer its grab fetched), and how many Sources above it the
+ *  hunt skipped (Walk.skippedAbove: failed, or passed by): #391, Try it says so. */
+export interface HuntOutcome { source: RegenerationCandidate; skipped: number }
 const sessionPromises = new Map<string, DeferredStream>();
 const cleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -156,7 +156,7 @@ export function getSessionBackups(sessionKey: string): { backupUrls: Set<string>
   };
 }
 
-/** Where the played Source of a session's hunt sat and what it skipped (HuntOutcome), once its video arrived. */
+/** The played Source of a session's hunt and what it skipped (HuntOutcome), once its video arrived. */
 export function getSessionHunt(sessionKey: string): HuntOutcome | undefined {
   return sessionPromises.get(sessionKey)?.hunt;
 }
@@ -523,9 +523,7 @@ export async function playEntryFromCandidates(
           return;
         case 'settle': {
           const c = list[d.index];
-          const passed = (m: { grab: string; check: string; prepare: string }) =>
-            m.grab === 'failed' || m.check === 'blocked' || m.check === 'error' || m.prepare === 'failed';
-          deferred.hunt = { place: d.index + 1, skipped: walk.snapshot().filter(m => m.index < d.index && passed(m)).length };
+          deferred.hunt = { source: played(d.index), skipped: walk.skippedAbove(d.index) };
           if (d.via === 'library') {
             const data = hits.get(d.index)!;
             console.log(`${tag} 📚 Library hit — ${c.title} [${c.indexerName}]`);

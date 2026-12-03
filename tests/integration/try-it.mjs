@@ -123,6 +123,10 @@ const scenarios = [
         assert.equal(r.json.ok, true, JSON.stringify(r.json));
         assert.equal(r.json.played?.title, backups.title, JSON.stringify(r.json));
         assert.equal(r.json.skipped, 1, JSON.stringify(r.json));
+        // The Player's list does not hold the backups' Source: no place in it.
+        assert.equal(r.json.played?.place, undefined, JSON.stringify(r.json));
+        assert.match(r.json.message, /, from a backup indexer's Source; 1 was skipped\.$/, r.json.message);
+        assert.equal(r.json.played?.indexer, 'Second', JSON.stringify(r.json));
         assert.equal(w.backend.submitsFor(failing.tag), 0);
       });
     },

@@ -37,9 +37,12 @@ export interface TryResult {
   ok: boolean;
   /** Past the Slow showing's 60 s with no video yet: ask again (GET) for the answer. */
   waiting?: boolean;
-  /** The Source whose video arrived: its release name, indexer, and place in the list (1 = the top). */
-  played?: { title: string; indexer?: string; place: number };
-  /** Sources above it the hunt skipped (their grab failed, their Health check did not pass, or AltMount refused them). */
+  /** The Source whose video arrived: its release name, indexer, and place in the list the Player gets (1 = the top); no
+   *  place for a backup indexer's Source, asked once every sure Source failed (#537), which that list does not hold. */
+  played?: { title: string; indexer?: string; place?: number };
+  /** Sources above it the hunt skipped: their grab failed, their Health check did not pass, AltMount refused them, or
+   *  the hunt passed them by (their indexer refused a grab). A maybe it played after, or an opted-out indexer's Source,
+   *  is not skipped. */
   skipped?: number;
   /** Title to video, for a showing that played. */
   seconds?: number;
@@ -90,16 +93,19 @@ async function showing(): Promise<TryResult> {
   claimSession(play.sessionKey);
   try {
     const video = await getSessionPromise(play.sessionKey)!;
-    const source = list.find(c => c.title === video.sourceTitle) ?? { title: video.sourceTitle ?? '', indexerName: undefined };
+    const hunt = getSessionHunt(play.sessionKey);
+    const source = hunt?.source ?? list.find(c => c.title === video.sourceTitle) ?? { title: video.sourceTitle ?? '', indexerName: undefined };
     const recorded = press.played(source.title, source.indexerName);
     playedFrom(play, source);
     logPlayed(source.title, source.indexerName, { video: video.videoPath?.split('/').pop() });
-    const { place, skipped } = getSessionHunt(play.sessionKey) ?? { place: 1, skipped: 0 };
+    const at = list.findIndex(c => c.title === source.title);
+    const place = at >= 0 ? at + 1 : undefined;
+    const skipped = hunt?.skipped ?? 0;
     const seconds = recorded?.seconds ?? Math.round((Date.now() - startedAt) / 100) / 10;
     const slow = seconds * 1000 > SLOW_SHOWING_MS;
     return {
       title, found: n, ok: true, played: { title: source.title, indexer: source.indexerName, place }, skipped, seconds, slow,
-      message: `KaijuFlow played ${title}: video in ${Math.round(seconds)} s${slow ? ', a slow showing' : ''}, from the ${ordinal(place)} Source`
+      message: `KaijuFlow played ${title}: video in ${Math.round(seconds)} s${slow ? ', a slow showing' : ''}, from ${place ? `the ${ordinal(place)} Source` : 'a backup indexer\'s Source'}`
         + `${skipped > 0 ? `; ${skipped} ${skipped === 1 ? 'was' : 'were'} skipped` : ''}.`,
     };
   } catch {
