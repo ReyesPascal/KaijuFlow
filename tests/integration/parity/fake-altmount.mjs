@@ -2,7 +2,7 @@
 // POST /api/nzb/streams (multipart, nzb_url) + GET/HEAD /api/files/stream. Synthetic NZBs and media only.
 // Contract: { name, requests[], addMovie(tag,title,media)->nzbUrl, submitsFor(tag), configure(configData) }.
 import crypto from 'node:crypto';
-import { serveBytes } from './serve-bytes.mjs';
+import { serveBytes, serveHalfThenDrop } from './serve-bytes.mjs';
 import { fault } from './first-byte-fault.mjs';
 import { nzbTag, rarVolumeCheck } from './fake-rar-rules.mjs';
 import { scrambledRarSet } from './fake-nntp.mjs';
@@ -227,6 +227,12 @@ export async function createFakeAltmount(listen) {
       const owner = done.find(s => s.files.some(f => f.path === asked));
       const file = owner?.files.find(f => f.path === asked);
       if (file && owner.fault) { fault(owner.fault, res, req); return; }
+      // A stream that breaks mid-play (addMidStreamDrops): not the first-byte probe (bytes=0-0), which it answers.
+      if (file && owner.midStreamDrops > 0 && req.method === 'GET' && req.headers.range !== 'bytes=0-0') {
+        owner.midStreamDrops--;
+        serveHalfThenDrop(req, res, file.media);
+        return;
+      }
       if (file) { serveBytes(req, res, file.media); return; }
     }
     res.writeHead(404); res.end();
@@ -372,6 +378,13 @@ export async function createFakeAltmount(listen) {
       return nzb;
     },
     setFirstByteFault(tag, mode) { sources.get(tag).fault = mode; },
+    /** Register a movie Source whose stream breaks halfway through each of its first `drops` reads (a player's read
+     *  or KaijuFlow's reconnect), then serves the rest. */
+    addMidStreamDrops(tag, title, media, drops) {
+      const nzb = this.addMovie(tag, title, media);
+      sources.get(tag).midStreamDrops = drops;
+      return nzb;
+    },
     /** The NZB link of a Source the indexer says is gone: every grab of it answers 404. */
     addGone(tag) { return `${base}/${tag}.nzb`; },
     /** Every NZB link fetched, in order: { tag, asked, answered, closed } (ms; answered null while it waits; closed
@@ -400,7 +413,7 @@ export async function createFakeAltmount(listen) {
       Object.assign(configData, {
         altmountUrl: base, altmountApiKey: API_KEY, altmountCategory: 'kaijuflow',
       });
-      // The prepare cap is env only (#332).
+      // The prepare cap is env only (#332), a tuning number: it works only where the dev switch is on (#556).
       process.env.ALTMOUNT_PREPARE_TIMEOUT = '20';
     },
   };

@@ -9,6 +9,7 @@ Checks run today on an image built on `brain`, and upstream's `release.sh` build
 ## Consequences
 
 - `release.sh` is deleted; the publishing workflow replaces it, and the check tools learn to run a check on a Version's candidate image instead of a local build.
+- A Version starts as a hidden draft Release, made by the publishing workflow (`.github/workflows/publish-version.yml`) on the owner's tag and replaced when the owner tags the same number again: a number is spent only once it is published. For the Beta its image is built for `linux/amd64` only (#559, spec #554's points a to c).
 - A Test Version (a GitHub pre-release) proves the Installer and the Updater on the blank Ubuntu test machine; the Updater never offers one to an everyday KaijuFlow.
 - For now the everyday KaijuFlow is the owner's real install on `brain`, beside development (owner: "I don't have access to the other laptop right now, So I guess I could install it for real on this laptop"); a check refuses to start while it runs and starts it again afterwards, since both share the Usenet provider's connections and the indexers' allowance, and the development compose file takes another name than `kaijuflow`. The other laptop comes later.
 - In a Version the owner's tuning numbers work only with the dev switch on, and are explained on `DEVELOPING.md`, not in `.env.example`.
