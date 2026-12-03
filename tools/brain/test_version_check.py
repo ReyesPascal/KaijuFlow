@@ -1,0 +1,126 @@
+"""Tests for a check on a Version's image (#558, spec #554, ADR 0018): `brainrun.py --version <number>`.
+
+Through brainrun's preflight and check commands, with stand-ins for GitHub (`gh release view|download`) and Docker
+(`docker pull|tag|image inspect|inspect`), at the commands RealIO sends: the Version file is read from the number's
+Release, KaijuFlow's image is downloaded by its fingerprint and made the test image, and AltMount's test copy is judged
+by its fingerprint. The sample fingerprints are made up.
+    python3 -I -m unittest discover -s tools/brain -p 'test_version_check.py'
+"""
+import json
+import subprocess
+import unittest
+
+import brainrun
+from test_preflight import PLENTY, FakeWorld, make_cfg, run_command
+from test_settings import make_copies
+
+NUMBER = '0.1.0-test.1'
+TAG = 'v' + NUMBER
+KF = 'ghcr.io/reyespascal/kaijuflow@sha256:' + '1' * 64
+OTHER_KF = 'ghcr.io/reyespascal/kaijuflow@sha256:' + '3' * 64
+AM = 'ghcr.io/kipsilabs/altmount@sha256:' + '2' * 64
+OTHER_AM = 'ghcr.io/kipsilabs/altmount@sha256:' + '4' * 64
+VERSION_COMMIT = 'c' * 40
+
+
+def version_file(**kw):
+    """The Version file's JSON (#558 and #559): number, commit and both fingerprints."""
+    return json.dumps({'version': NUMBER, 'commit': VERSION_COMMIT, 'kaijuflow': KF, 'altmount': AM, **kw})
+
+
+def done(code=0, out='', err=''):
+    return subprocess.CompletedProcess([], code, out, err)
+
+
+class FakeGitHub:
+    """`gh release view <tag> --json ...` and `gh release download <tag> --pattern <name> --output -`, as gh answers them.
+
+    `releases`: {tag: {'draft': bool, 'assets': {name: text}}}. A tag with no Release answers as gh does: "release not
+    found", exit 1 (gh finds a draft by its tag too)."""
+
+    def __init__(self, releases):
+        self.releases = releases
+
+    def __call__(self, argv):
+        verb, tag = argv[2], argv[3]
+        rel = self.releases.get(tag)
+        if rel is None:
+            return done(1, err='release not found\n')
+        if verb == 'view':
+            return done(out=json.dumps({'tagName': tag, 'isDraft': rel.get('draft', False),
+                                        'assets': [{'name': n} for n in rel['assets']]}))
+        pattern = argv[argv.index('--pattern') + 1]
+        if pattern not in rel['assets']:
+            return done(1, err='no assets match the file pattern\n')
+        return done(out=rel['assets'][pattern])
+
+
+class FakeDocker:
+    """Docker's images and AltMount's test container, as `docker pull`, `docker tag`, `docker image inspect` and
+    `docker inspect` answer them.
+
+    `images`: {local name or id: [RepoDigests]}; `registry`: {reference: [RepoDigests the pulled image gets]};
+    `altmount`: (the image the container was made from, its image id), or None for no container."""
+
+    def __init__(self, images=None, registry=None, altmount=('ghcr.io/kipsilabs/altmount:v0.4.0', 'sha256:5e1f'),
+                 altmount_digests=(AM,)):
+        self.images = {k: list(v) for k, v in (images or {}).items()}
+        self.registry = {k: list(v) for k, v in (registry or {}).items()}
+        self.altmount = altmount
+        if altmount:
+            self.images[altmount[1]] = list(altmount_digests)
+
+    def __call__(self, argv):
+        if argv[1] == 'pull':
+            if argv[2] not in self.registry:
+                return done(1, err=f'Error response from daemon: manifest unknown: {argv[2]}\n')
+            self.images[argv[2]] = self.registry[argv[2]]
+            return done(out='Status: Downloaded newer image\n')
+        if argv[1] == 'tag':
+            if argv[2] not in self.images:
+                return done(1, err=f'Error response from daemon: No such image: {argv[2]}\n')
+            self.images[argv[3]] = list(self.images[argv[2]])
+            return done()
+        if argv[1:3] == ['image', 'inspect']:
+            if argv[3] not in self.images:
+                return done(1, err=f'Error: No such image: {argv[3]}\n')
+            return done(out=json.dumps(self.images[argv[3]]) + '\n')
+        if argv[1] == 'inspect' and argv[-1] == brainrun.ALTMOUNT_CONTAINER:
+            if not self.altmount:
+                return done(1, err=f'Error: No such object: {argv[-1]}\n')
+            return done(out=' '.join(self.altmount) + '\n')
+        raise AssertionError(f'a docker command the stand-in does not know: {argv}')
+
+
+class VersionWorld(FakeWorld):
+    """FakeWorld (the fixture test copies) whose GitHub and Docker commands go to the stand-ins; every command is kept."""
+
+    def __init__(self, cfg, github=None, docker=None, **kw):
+        super().__init__(cfg, **{'allowance': PLENTY, **kw})
+        self.github = github or FakeGitHub({TAG: {'draft': True, 'assets': {'kaijuflow-version.json': version_file()}}})
+        self.docker = docker or FakeDocker(registry={KF: [KF]})
+        self.commands = []
+
+    def command(self, argv, timeout=60):
+        self.commands.append(list(argv))
+        return {'gh': self.github, 'docker': self.docker}[argv[0]](argv)
+
+
+class VersionPreflightTest(unittest.TestCase):
+    def setUp(self):
+        self.td = make_copies(self)
+        self.cfg = make_cfg(self.td, version=NUMBER)
+
+    def test_the_versions_image_is_downloaded_by_its_fingerprint_and_made_the_test_image(self):
+        world = VersionWorld(self.cfg)
+        code, text = run_command(self.cfg, world)
+        self.assertEqual(code, 0, text)
+        self.assertIn(['docker', 'pull', KF], world.commands)
+        self.assertIn(['docker', 'tag', KF, 'kaijuflow:test'], world.commands)
+        self.assertEqual(world.docker.images['kaijuflow:test'], [KF])
+        self.assertEqual(world.rebuilt, [])  # never built on brain
+        self.assertIn(f'The test image is Version {NUMBER}', text)
+
+
+if __name__ == '__main__':
+    unittest.main()

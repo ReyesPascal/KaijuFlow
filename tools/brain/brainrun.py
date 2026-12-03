@@ -232,6 +232,27 @@ class RealIO:
     def rebuild_image(self, commit):
         build_image(commit, self.repo)
 
+    def command(self, argv, timeout=60):
+        """One `gh` or `docker` command (a check on a Version, #558), run in this repo so gh knows which one; its
+        CompletedProcess, output as text."""
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=self.repo, check=False)
+
+    def version_file(self, number):
+        """(state, the Version file or what is wrong) of Version `number`'s Release (read_version_file)."""
+        return read_version_file(number, self.command)
+
+    def test_image_fingerprints(self):
+        """The fingerprints (RepoDigests) of the test image, [] for an image built here, None when there is none."""
+        return image_fingerprints(IMAGE, self.command)
+
+    def download_image(self, ref):
+        """KaijuFlow's image downloaded by its fingerprint `ref` and made the test image: None, or Docker's error."""
+        return download_image(ref, self.command)
+
+    def altmount_fingerprints(self):
+        """The fingerprints of the image AltMount's test container was made from, None when it has no container."""
+        return container_fingerprints(ALTMOUNT_CONTAINER, self.command)
+
 
     def load_average(self):
         return os.getloadavg()[0]
@@ -469,6 +490,81 @@ def build_image(commit, repo, popen=subprocess.Popen, run=subprocess.run):
     finally:
         archive.stdout.close()
         archive.wait()
+
+
+# --------------------------------------------------------------------------- a check on a Version (#558, ADR 0018)
+
+# The Version file (#558, #559): a JSON asset of the Version's GitHub Release, draft or published, naming the Version's
+# number, its commit and the fingerprints of KaijuFlow's and AltMount's images.
+VERSION_FILE = 'kaijuflow-version.json'
+VERSION_NUMBER = re.compile(r'^\d+\.\d+\.\d+(?:-test\.\d+)?$')  # 0.1.0, or a Test Version's 0.1.0-test.1
+# An image named by its fingerprint: repository, an optional tag, and the digest (`ghcr.io/x/y:v1@sha256:<64 hex>`)
+FINGERPRINT = re.compile(r'^([a-z0-9][a-z0-9._/-]*?)(?::[\w.-]+)?@(sha256:[0-9a-f]{64})$')
+
+
+def version_tag(number):
+    """The Git tag of Version `number` (spec #554, point b): v0.1.0, v0.1.0-test.1."""
+    return 'v' + number
+
+
+def _first_line(text):
+    return next((line.strip() for line in (text or '').splitlines() if line.strip()), 'no answer')
+
+
+def read_version_file(number, command):
+    """(state, value) of Version `number`'s Version file, read only through `gh` from its Release, draft or published.
+
+    'ok' and the file's dict; 'no-release'; 'no-file' and whether the Release is a draft; 'unreadable' and why;
+    'gh' and gh's own first line, when gh could not be asked."""
+    tag = version_tag(number)
+    r = command(['gh', 'release', 'view', tag, '--json', 'tagName,isDraft,assets'])
+    if r.returncode != 0:
+        return ('no-release', None) if 'release not found' in (r.stderr or '') else ('gh', _first_line(r.stderr))
+    release = json.loads(r.stdout)
+    if VERSION_FILE not in [a.get('name') for a in release.get('assets') or []]:
+        return 'no-file', bool(release.get('isDraft'))
+    r = command(['gh', 'release', 'download', tag, '--pattern', VERSION_FILE, '--output', '-'])
+    if r.returncode != 0:
+        return 'gh', _first_line(r.stderr)
+    return 'ok', json.loads(r.stdout)
+
+
+def fingerprint_of(ref):
+    """(repository, digest) of an image named by its fingerprint, or None when `ref` names none."""
+    m = FINGERPRINT.match(ref or '')
+    return (m.group(1), m.group(2)) if m else None
+
+
+def holds_fingerprint(ref, fingerprints):
+    """Whether an image whose fingerprints (RepoDigests) are `fingerprints` is the image `ref` names."""
+    want = fingerprint_of(ref)
+    return want is not None and any(fingerprint_of(f) == want for f in fingerprints or ())
+
+
+def image_fingerprints(image, command):
+    """The RepoDigests of a local image: [] for one built here, None when there is no such image."""
+    r = command(['docker', 'image', 'inspect', image, '--format', '{{json .RepoDigests}}'])
+    if r.returncode != 0:
+        return None
+    return json.loads(r.stdout or 'null') or []
+
+
+def container_fingerprints(container, command):
+    """The RepoDigests of the image a container (running or stopped) was made from, None when there is no container."""
+    r = command(['docker', 'inspect', '-f', '{{.Config.Image}} {{.Image}}', container])
+    parts = r.stdout.split() if r.returncode == 0 else []
+    if len(parts) != 2:
+        return None
+    return image_fingerprints(parts[1], command) or []
+
+
+def download_image(ref, command):
+    """`docker pull` of the image `ref` names by its fingerprint, then tagged as the test image: None, or Docker's error."""
+    for argv, timeout in ((['docker', 'pull', ref], 1800), (['docker', 'tag', ref, IMAGE], 60)):
+        r = command(argv, timeout=timeout)
+        if r.returncode != 0:
+            return _first_line(r.stderr)
+    return None
 
 
 def build_inputs_changed(repo, since, run=subprocess.run):
@@ -1095,7 +1191,7 @@ def preflight(cfg, io, seen=None):
     policy and the CPU probe taken after the load check ({'power', 'governor', 'energy_preference', 'cpu_probe_ms'}, #262),
     so the check keeps what was judged. Its steps are the functions below it, which the archive's retired preflights
     (archive/retired_run.py) put together their own way."""
-    problems, rebuilt = image_problems(cfg, io)
+    problems, rebuilt = image_problems(cfg, io, seen)
     rep, readable, more = setup_problems(cfg, io)
     problems += more + key_file_problems(cfg, io, rep, readable) + copies_problems(cfg, io, rep, readable)
     load, probe, more = load_problems(cfg, io, rebuilt, waits_for_idle(cfg))
@@ -1120,8 +1216,11 @@ def preflight(cfg, io, seen=None):
     return problems
 
 
-def image_problems(cfg, io):
-    """1. The test image holds the code of the commit being tested: (problems, whether this preflight rebuilt it)."""
+def image_problems(cfg, io, seen=None):
+    """1. The test image holds the code of the commit being tested: (problems, whether this preflight rebuilt it). With a
+    Version named (`version`, #558) it is that Version's image instead (version_problems), never built here."""
+    if cfg.get('version'):
+        return version_problems(cfg['version'], io, seen), False
     problems, rebuilt = [], False
     commit, dirty = io.git_info()
     label = io.image_label()
@@ -1146,6 +1245,18 @@ def image_problems(cfg, io):
                                     f'nothing says whether it holds the code at {commit[:7]}: build it again with --rebuild-image{FIX}.',
                                     Rebuild()))
     return problems, rebuilt
+
+
+def version_problems(number, io, seen=None):
+    """1. (a check on a Version, #558) The test image is Version `number`'s, judged by its fingerprint: the Version file read
+    from its Release, KaijuFlow's image downloaded by its fingerprint and made the test image when it is not that already,
+    and AltMount's test copy made from the AltMount the Version names. `seen` gets the Version file as 'version'."""
+    state, v = io.version_file(number)
+    if not holds_fingerprint(v['kaijuflow'], io.test_image_fingerprints()):
+        io.download_image(v['kaijuflow'])
+    if seen is not None:
+        seen['version'] = v
+    return []
 
 
 def setup_problems(cfg, io):
@@ -1399,7 +1510,15 @@ def preflight_command(cfg, io):
         print(f'Setup is right for a check: image, indexers, addresses, connection caps, sort and filter settings and port all check out{machine}.')
         if 'machine' in seen:
             print(f"CPU probe: {br.probe_text(seen['machine'])}.")
+        if seen.get('version'):
+            print(version_line(seen['version']))
     return 1 if problems else 0
+
+
+def version_line(v):
+    """The preflight's line naming the Version a check runs on (#558): its number, commit and both fingerprints."""
+    return (f"The test image is Version {v['version']}'s (commit {v['commit'][:7]}): KaijuFlow {v['kaijuflow']}, "
+            f"with AltMount {v['altmount']} in the test copy.")
 
 
 # --------------------------------------------------------------------------- what every check shares
