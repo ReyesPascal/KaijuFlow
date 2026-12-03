@@ -56,6 +56,12 @@ class GuardCase(unittest.TestCase):
     def bash(self, command):
         return guard.refusal('Bash', {'command': command})
 
+    def hook(self, command):
+        """The hook on the captured Bash call with `command` in it: (exit code, stderr)."""
+        payload = copy.deepcopy(captured('Bash'))
+        payload['tool_input']['command'] = command
+        return run_hook(payload)
+
 
 class CapturedPayloadTest(GuardCase):
     """The hook on the JSON Claude Code really sends, not on invented calls."""
@@ -172,11 +178,6 @@ class HeredocTest(GuardCase):
     brief that mentions a refused command into a file was refused, with `python3 -` and with `cat >` alike."""
 
     BRIEF = 'Read the ticket: gh issue view 480\ngit push --force origin b is refused.\nNever cat ~/kaijuflow-test/indexers.json\n'
-
-    def hook(self, command):
-        payload = copy.deepcopy(captured('Bash'))
-        payload['tool_input']['command'] = command
-        return run_hook(payload)
 
     def test_a_brief_written_or_printed_from_a_heredoc_passes(self):
         for cmd in (f"cat > brief.md <<'EOF'\n{self.BRIEF}EOF", f'cat <<EOF > brief.md\n{self.BRIEF}EOF\necho done',
@@ -295,17 +296,13 @@ class CiStateTest(GuardCase):
     """CI state is read with prwatch.py (retro of #394, pick 10): on 2026-12-02, in a GitHub outage, the Actions runs for
     a commit showed 0 runs while the PR's check runs had passed, and PR #394 was closed and reopened for nothing."""
 
-    def hook(self, command):
-        payload = copy.deepcopy(captured('Bash'))
-        payload['tool_input']['command'] = command
-        return run_hook(payload)
-
     def test_runs_by_commit_are_refused_with_prwatch_named(self):
         for cmd in ('gh api "repos/{owner}/{repo}/actions/runs?head_sha=72693e2"',
                     "gh api 'repos/ReyesPascal/KaijuFlow/actions/runs?branch=x&head_sha=72693e2' --jq '.total_count'",
                     'gh api repos/{owner}/{repo}/actions/runs -f head_sha=72693e2 -X GET', 'gh api -X GET repos/o/r/actions/runs -F head_sha=abc',
                     'gh run list --commit 72693e2', 'gh run list -c 72693e2 --json status,conclusion', 'gh run list --commit=72693e2',
-                    'n=$(gh run list -c abc --json databaseId -q length)'):
+                    'n=$(gh run list -c abc --json databaseId -q length)', 'GH_REPO=o/r gh run list --commit 72693e2',
+                    'env GH_PAGER= gh run list -c abc'):
             code, err = self.hook(cmd)
             self.assertEqual(code, 2, cmd)
             self.assertIn('python3 -I tools/brain/prwatch.py <n> [--sha <commit>]', err, cmd)
@@ -323,13 +320,107 @@ class ForcePushTest(GuardCase):
     def test_refuses_every_force_push(self):
         for cmd in ('git push --force', 'git push -f origin ui323-fixup', 'git push --force-with-lease origin b',
                     'git push origin +ui323-fixup', 'cd x && git push -fu origin b', 'git -C ../wt push --force origin b',
+                    'GIT_TRACE=1 git push -f origin b', 'env git push --force', 'sudo git push -f', 'bash -c "git push --force"',
                     'git push --force-if-includes --force-with-lease=b origin b'):
             self.assertIn('git merge', self.bash(cmd) or '', cmd)
 
     def test_allows_plain_pushes(self):
         for cmd in ('git push', 'git push -u origin retro-323', 'git push origin HEAD:refs/heads/x', 'git commit -m "no --force here"',
-                    'git push --tags', 'git push --dry-run origin b'):
+                    'git push --dry-run origin b', 'git commit -m "x; git push --force"', "echo 'a | git push -f'"):
             self.assertIsNone(self.bash(cmd), cmd)
+
+
+class PublishVersionTest(GuardCase):
+    """Only the owner publishes a Version (rules.md; ADR 0018, #525): agents push with the owner's GitHub account, so
+    GitHub's own permissions do not stop an agent publishing; the guard refuses each way to publish one."""
+
+    RULE = 'Only the owner publishes a Version'
+
+    def assert_refused(self, commands):
+        for cmd in commands:
+            code, err = self.hook(cmd)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn(self.RULE, err, cmd)
+
+    def assert_allowed(self, commands):
+        for cmd in commands:
+            self.assertEqual(self.hook(cmd), (0, ''), cmd)
+
+    def test_pushing_a_version_tag_is_refused(self):
+        self.assert_refused(('git push origin v0.1.0', 'git push --tags', 'git push origin --tags', 'git push --follow-tags',
+                             'git push --mirror', 'git push origin refs/tags/v0.1.0', 'git push origin tag v0.1.0',
+                             'git push origin HEAD:refs/tags/v0.1.0', 'git push origin v1.0.0-rc1:v1.0.0',
+                             'git push origin "refs/tags/*:refs/tags/*"', 'git push origin --delete v0.1.0',
+                             'git push origin :refs/tags/v0.1.0', 'cd x && git -C ../wt push -u origin v0.1.0',
+                             'git -c push.followTags=true push', 'git push origin refs/tags/vnext'))
+
+    def test_tagging_a_version_then_pushing_is_refused(self):
+        self.assert_refused(('git tag v0.1.0 && git push', 'git tag -a v0.1.0 -m "Beta" && git push origin main',
+                             'git tag -am "the Beta" v0.1.0; git push -u origin b', 'git -C ../wt tag -s v1.0.0 HEAD\ngit push',
+                             'git tag -f vnext && git push origin b'))
+
+    def test_tags_that_look_alike_pass(self):
+        self.assert_allowed(('git tag --list "v*"', 'git tag -l', 'git tag', 'git tag v0.1.0', 'git tag -a v0.1.0 -m x',
+                             'git tag -d v0.1.0 && git push', 'git tag --contains HEAD && git push', 'git tag -n v0.1.0; git push',
+                             'git tag -v v0.1.0 && git push', 'git tag snapshot-525 && git push', 'git tag -m v0.1.0 snap && git push',
+                             'git push && git tag v0.1.0', 'git commit -m "git tag v0.1.0 && git push"'))
+
+    def test_publishing_a_github_release_is_refused(self):
+        """A GitHub release made or edited into a published one; a published pre-release is a Test Version, a Version too."""
+        self.assert_refused(('gh release create v0.1.0', 'gh release create v0.1.0 --title Beta --notes-file notes.md',
+                             'gh release create v0.1.0-test.1 --prerelease', 'gh release create v0.1.0 -p', 'gh release create v0.1.0 --draft=false',
+                             'gh release create v0.1.0 -d=false', 'gh release create v0.1.0 --draft --draft=False', 'cd x && gh release create v0.1.0 -R o/r',
+                             'gh release edit v0.1.0 --draft=false', 'gh release edit v0.1.0 --prerelease=false',
+                             'gh release edit v0.1.0 --draft=0 --prerelease', 'gh release edit v0.1.0 --prerelease=F'))
+
+    def test_github_release_calls_that_look_alike_pass(self):
+        self.assert_allowed(('gh release create v0.1.0 --draft --notes-file notes.md', 'gh release create v0.1.0 -d',
+                             'gh release create v0.1.0 --draft=true --prerelease', 'gh release create v0.1.0 -d=t',
+                             'gh release edit v0.1.0 --notes-file notes.md', 'gh release edit v0.1.0 --draft',
+                             'gh release edit v0.1.0 --prerelease', 'gh release edit v0.1.0 --draft=true --title Beta',
+                             'gh release view v0.1.0', 'gh release list', 'gh release download v0.1.0 -p "*.yaml"',
+                             'gh issue comment 525 --body "gh release create v0.1.0 then gh release edit v0.1.0 --draft=false"'))
+
+    def test_starting_the_publishing_workflow_is_refused(self):
+        """ADR 0018 names no workflow yet: one whose name or file says publish, release or version is taken for it."""
+        self.assert_refused(('gh workflow run publish.yml', 'gh workflow run release.yml --ref v0.1.0', 'gh workflow run "Publish a Version"',
+                             'gh workflow run -R o/r version.yml', 'gh workflow run --ref main .github/workflows/publish-version.yml -f tag=v0.1.0',
+                             'cd x && gh workflow run Release'))
+
+    def test_workflow_calls_that_look_alike_pass(self):
+        self.assert_allowed(('gh workflow run ci.yml', 'gh workflow run "KaijuFlow CI" --ref fix-525 -f note=release',
+                             'gh workflow run a4-isolated.yml -F why=version --repo o/r', 'gh workflow view release.yml',
+                             'gh workflow list', 'gh run list --workflow release.yml', 'gh workflow disable publish.yml'))
+
+    def test_pushes_that_look_alike_pass(self):
+        self.assert_allowed(('git push', 'git push -u origin fix-525', 'git push origin voice-test-next',
+                             'git push origin HEAD:refs/heads/v2-board', 'git push --no-tags origin b', 'git push --no-follow-tags',
+                             'git commit -m "never git push --tags or git push origin v0.1.0"', 'git fetch --tags',
+                             'git log v0.1.0..HEAD', 'git push --dry-run origin fix-525', 'GIT_TRACE=1 git push origin fix-525',
+                             'env X=1 git push', 'sudo -u brain git push -u origin fix-525', 'command -v git', 'time npm run check',
+                             'bash -c "echo git push --tags"', "sh -c 'git push origin fix-525'"))
+
+    def test_a_prefix_does_not_let_a_form_through(self):
+        """Env assignments and the plain wrappers (`env`, `command`, `time`, `nohup`, `sudo`) run the command after them."""
+        self.assert_refused(('GIT_TRACE=1 git push --tags', 'env X=1 git push origin v0.1.0', 'env -i PATH=/usr/bin git push --tags',
+                             'sudo git push --tags', 'sudo -u brain git push origin v0.1.0', 'command git push --tags',
+                             'time git push --tags', 'nohup gh release create v0.1.0', 'GH_REPO=o/r gh release create v0.1.0',
+                             'A=1 B=2 nohup time gh workflow run publish.yml', 'env GIT_TRACE=1 git tag v0.1.0 && git push',
+                             'bash -c "git push --tags"', "sh -c 'gh release create v0.1.0'", 'sudo bash -c "git push origin v0.1.0"'))
+
+    def test_text_that_only_quotes_a_refused_form_passes(self):
+        """ADR 0018's PRs, tickets and handoffs quote these forms: quoted text is not cut into commands."""
+        self.assert_allowed(('git commit -m "x; git push origin v0.1.0"',
+                             "gh pr create --body 'refuses `git push --tags` && more'",
+                             'gh issue comment 1 --body "\\`git tag v0.1.0 && git push origin v0.1.0\\`"',
+                             "git commit -F - <<'EOF'\nGuard: refuses `git push --tags`\nEOF",
+                             "gh pr create --body-file - <<'EOF'\nrefuses `gh release create v0.1.0`; and $(git push --tags)\nEOF"))
+
+    def test_a_substitution_inside_double_quotes_still_runs(self):
+        """Unescaped backticks and `$( )` run inside double quotes: a refused form inside them stays refused."""
+        self.assert_refused(('gh issue comment 1 --body "`git push origin v0.1.0`"',
+                             'gh issue comment 1 --body "done: $(git push --tags)"', 'echo "$(gh release create v0.1.0)"',
+                             'git push "$(git remote | head -1)" --tags'))
 
 
 class HookTest(GuardCase):
