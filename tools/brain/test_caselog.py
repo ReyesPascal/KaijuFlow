@@ -721,6 +721,9 @@ class OpenAgainTest(CausesUnderOneFingerprint):
         log = self.log()
         self.assertEqual((log['status'], [c['occurrences'] for c in log['conclusions']]), ('open', [[1]]))
         self.assertEqual(summary['cases'], [{'id': self.id, 'status': 'open', 'occurrences': 2, 'new': False}])
+        shown = caselog.show(self.cases, self.id)  # one cause no longer over every occurrence: named, the rest said
+        self.assertIn('Cause 1, occurrence 1: **probable**', shown)
+        self.assertIn('Under no cause yet: occurrence 2.', shown)
 
 
 class OneConclusionBefore471Test(CausesUnderOneFingerprint):

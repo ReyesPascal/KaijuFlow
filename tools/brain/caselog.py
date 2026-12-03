@@ -340,7 +340,8 @@ def _join(log, case_dir, folder, ev, failure, rules, library=None, diagnosed=Non
             c['occurrences'].append(n)
             c['passed_on'] = _recipe_passes(log, case_dir, c['recipe'], library, c['occurrences'])[0]
             c['result'] = _result(log, c['passed_on'])
-            line += (f"; under cause {c['n']}," if len(log['conclusions']) > 1 else ';') + f" now {c['result']}"
+            name = _cause_name(log, c)
+            line += (f'; under {name},' if name else ';') + f" now {c['result']}"
         log['status'] = _status(log)
     return line
 
@@ -677,8 +678,20 @@ def _and(items):
     return ' and '.join(filter(None, [', '.join(items[:-1]), items[-1]]))
 
 
-def _words(ns):
+def _occurrences_text(ns):
+    """`occurrence 2`, `occurrences 2, 3`."""
     return f"occurrence{'s' if len(ns) > 1 else ''} {', '.join(map(str, ns))}"
+
+
+def _under_no_cause_text(ns):
+    """`occurrence 2 is under no cause`, `occurrences 2, 3 are under no cause`."""
+    return f"{_occurrences_text(ns)} {'are' if len(ns) > 1 else 'is'} under no cause"
+
+
+def _cause_name(log, c):
+    """`cause n`, how a cause is named wherever the log speaks of it; empty when it is the log's only cause and every
+    occurrence is under it, the shape of a log before #471, which speaks as it did then."""
+    return '' if len(log['conclusions']) == 1 and not _left(log) else f"cause {c['n']}"
 
 
 def _covers(log, write):
@@ -740,9 +753,10 @@ def conclude(log, case_dir, write, library=None):
     if not passed:
         raise Refused("the recipe passed on no occurrence (a Clue could not tell): it proves nothing yet")
     under = _under(log)
-    also = _recipe_passes(log, case_dir, recipe, library, [o['n'] for o in log['occurrences'] if o['n'] not in covers])[0]
-    if also:  # a new occurrence goes under the cause whose recipe passes on it: each recipe tells its own cause
-        k = also[0]
+    elsewhere = _recipe_passes(log, case_dir, recipe, library,
+                               [o['n'] for o in log['occurrences'] if o['n'] not in covers])[0]
+    if elsewhere:  # a new occurrence goes under the cause whose recipe passes on it: each recipe tells its own cause
+        k = elsewhere[0]
         raise Refused(f'the recipe passes on occurrence {k} too, which cause {under[k]} covers: a recipe tells its cause '
                       'from the others' if k in under else
                       f'the recipe passes on occurrence {k} too: name it among the occurrences this cause covers')
@@ -752,13 +766,12 @@ def conclude(log, case_dir, write, library=None):
              t=_now(), by='agent')
     log['conclusions'].append(c)
     log['status'] = _status(log)
-    said = f"{result} (the recipe passed on {_words(passed)}" + ('' if result == 'proved' else '; not repeated at will') + ')'
-    if c['n'] == 1 and not _left(log):  # one cause, every occurrence: as before #471
+    said = f"{result} (the recipe passed on {_occurrences_text(passed)}" + ('' if result == 'proved' else '; not repeated at will') + ')'
+    name, left = _cause_name(log, c), _left(log)
+    if not name:
         return f'concluded: {said}'
-    left = _left(log)
-    return f"concluded cause {c['n']}: {said}; " + \
-        (f"{_words(left)} {'are' if len(left) > 1 else 'is'} under no cause yet: still open" if left else
-         'every occurrence is under a cause')
+    return f'concluded {name}: {said}; ' + \
+        (f'{_under_no_cause_text(left)} yet: still open' if left else 'every occurrence is under a cause')
 
 
 def repeat(cases, cid, folder, library=None):
@@ -835,27 +848,28 @@ def entry_text(log, entry_id, c=None):
     others = [o for o in log['conclusions'] if o['n'] != c['n']]
     siblings = [] if not others else [
         f"Its Case log holds {br.plural(len(others), 'other cause')} under the same fingerprint, each told apart by its "
-        'own recipe: ' + '; '.join(f"{o['title'].rstrip('.')} ({_words(o['occurrences'])}" +
+        'own recipe: ' + '; '.join(f"{o['title'].rstrip('.')} ({_occurrences_text(o['occurrences'])}" +
                                    (f", Casebook entry `{o['entry']}`" if o.get('entry') else '') + ')' for o in others) + '.']
     proof = (f"Proved: it was repeated at will ({', '.join(occs[n]['check'] for n in c['passed_on'] if occs[n]['how'] == 'repeat')})."
              if c['result'] == 'proved' else
              'Probable, not proved: it was not repeated at will (no Drill-down or replay has played it again).')
-    mine = set(c['occurrences'])  # with several causes, what was ruled out about another cause's occurrences is not this one's
+    own = set(c['occurrences'])  # with several causes, what was ruled out on another cause's occurrences is not this one's
 
-    def about(quotes):
+    def on_own(quotes):  # quotes naming no occurrence, or one of this cause's
         named = {q.get('occurrence') for q in quotes} - {None}
-        return not named or bool(named & mine)
+        return not named or bool(named & own)
     ruled = [f"- {h['says']}: refuted ({h['result']['says']}; Case log `{log['id']}`, hypothesis {h['n']})."
-             for h in log['hypotheses'] if h['status'] == 'refuted' and about(h['quotes'] + h['result']['quotes'])]
+             for h in log['hypotheses'] if h['status'] == 'refuted' and on_own(h['quotes'] + h['result']['quotes'])]
     ruled += [f"- {o['says']} (Case log `{log['id']}`)." for o in log['observations']
-              if o['by'] == 'code' and ': ruled out:' in o['says'] and o['occurrence'] in mine | {None}]
+              if o['by'] == 'code' and ': ruled out:' in o['says'] and o['occurrence'] in own | {None}]
+    name = _cause_name(log, c)
     body = [
         '', '## What the viewer saw', '', c['saw'], '',
         '## Signs', '', f"The fingerprint: `{log['fingerprint']}`", ''] + quotes + [
         '', '## Cause', '', c['cause'], '',
         '## How it was proved', '', f'The confirming test is a recipe of Clues: {recipe}. It passed on {checks}. {proof}',
         f"Written up from Case log `{log['id']}` (the notes repo, `diagnosis/cases/{log['id']}/`)" +
-        (f", cause {c['n']}." if others else '.')] + siblings + ['',
+        (f', {name}.' if name else '.')] + siblings + ['',
         '## Ruled out', ''] + (ruled or ['Nothing tested and rejected yet.']) + [
         '', '## Fix', '', 'None yet.' if c['whose'] == 'KaijuFlow' else
         f"None yet. A cause that is {c['whose']}'s gets a workaround, no ticket.", '',
@@ -883,9 +897,9 @@ def _cause_to_write(log, cid, cause):
             raise Refused(f'{cid} has no cause {cause}' + (f" (its causes: {', '.join(str(c['n']) for c in cs)})" if cs else ''))
     elif not cs:
         raise Refused(f"{cid} is not concluded yet ({log['status']})")
-    elif _left(log):
-        raise Refused(f"{cid} is not concluded yet ({log['status']}): {_words(_left(log))} "
-                      f"{'are' if len(_left(log)) > 1 else 'is'} under no cause (--cause <n> writes up one cause alone)")
+    elif left := _left(log):
+        raise Refused(f"{cid} is not concluded yet ({log['status']}): {_under_no_cause_text(left)} "
+                      '(--cause <n> writes up one cause alone)')
     elif len(cs) > 1:
         names = [str(c['n']) for c in cs]
         raise Refused(f"{cid} has {len(cs)} causes: name the one to write up (--cause {', '.join(names[:-1])} or {names[-1]})")
@@ -915,7 +929,8 @@ def _write_entry(d, cid, entry_id, folder, cause=None):
     casebook.write_index(folder)
     c['entry'] = entry_id
     save(d, log)
-    return f"{cid}: Casebook entry {entry_id} written" + (f" for cause {c['n']}" if len(log['conclusions']) > 1 else '') + \
+    name = _cause_name(log, c)
+    return f'{cid}: Casebook entry {entry_id} written' + (f' for {name}' if name else '') + \
         ', index written again: commit both through review'
 
 
@@ -1087,10 +1102,11 @@ def render(log):
     if cs:
         lines += ['', '## Conclusions' if len(cs) > 1 else '## Conclusion']
         for c in cs:
-            lines += ['', (f"Cause {c['n']}, {_words(c['occurrences'])}: " if len(cs) > 1 else '') +
+            name = _cause_name(log, c)
+            lines += ['', (f"{name.capitalize()}, {_occurrences_text(c['occurrences'])}: " if name else '') +
                       f"**{c['result']}**: {c['title']} ({c['whose']}, step {c['step']}). {c['cause']}", '',
                       'Recipe: ' + ', '.join(f"{r['clue']} = {r['answer']}" for r in c['recipe']) +
                       (f". Casebook entry `{c['entry']}`." if c.get('entry') else '')]
-        if _left(log):
-            lines += ['', f"Under no cause yet: {_words(_left(log))}."]
+        if left := _left(log):
+            lines += ['', f'Under no cause yet: {_occurrences_text(left)}.']
     return '\n'.join(lines) + '\n'
