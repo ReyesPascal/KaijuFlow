@@ -197,8 +197,12 @@ def install(laptop, tag):
         "The TV's link to KaijuFlow changed with the port: add KaijuFlow on the TV again, with the link KaijuFlow's\n"
         'Install page shows.')
     notes = [tv_note, docker_at_boot(laptop), sleep_note]
+    address = laptop_address(laptop)  # as the helper finds it and tells KaijuFlow (#567)
+    tv = (f'http://{address}:{port} (KaijuFlow\'s Install page gives the link to add on the TV)' if address else
+          'no address yet: this laptop is on no home network now. Once it is, KaijuFlow\'s Install page shows the link')
     print(f'\nKaijuFlow is running.\n'
           f'  On this laptop: http://localhost:{port} (or the KaijuFlow icon among your apps), where first-time setup starts\n'
+          f'  For the TV: {tv}\n'
           f'  Port: {port}\n'
           f'  Settings: {folder}\n'
           'To remove KaijuFlow, copy the second line on its Release page: it keeps this folder and your settings.')

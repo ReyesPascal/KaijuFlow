@@ -624,6 +624,16 @@ class TheEnd(Install):
         self.assertIn('Port: 1338', end)
         self.assertIn(f"Settings: {os.path.join(self.home, 'kaijuflow')}", end)
         self.assertIn('To remove KaijuFlow, copy the second line on its Release page', end)
+        # the address the TV will use (spec, install step 9; story 16): the laptop's own on a real card, with the port
+        self.assertIn('For the TV: http://192.168.1.20:1338', end)
+
+    def test_with_no_address_on_a_home_network_the_closing_words_say_so_plainly(self):
+        self.laptop.cards = {'lo': (False, '127.0.0.1'), 'docker0': (False, '172.17.0.1'), 'wlp2s0': (True, None)}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        end = out[out.index('KaijuFlow is running.'):]
+        self.assertIn('For the TV: no address yet', end)
+        self.assertNotIn('http://172.17.0.1', end)
 
 
 ALTMOUNT_IMAGE = 'ghcr.io/kipsilabs/altmount@sha256:2cf1660dcd19a453608a5111edb9dcbe3f7071c4f2d8b018bc3c685f9e89bcf3'
