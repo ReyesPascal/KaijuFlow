@@ -19,7 +19,7 @@ One numbered KaijuFlow published on GitHub, which the Installer installs and the
 _Avoid_: release (a Release is one upload of a title), build, drop
 
 **Installer**:
-What puts a Version of KaijuFlow, with its AltMount, on a Linux computer without the owner typing a terminal command (from #484).
+What puts a Version of KaijuFlow, with its AltMount, on a Linux computer from one command copied from the Version's Release page, once, using the Docker already there (from #484; ADR 0016).
 _Avoid_: auto-installer (upstream's scripts), setup (that is first-time setup inside KaijuFlow)
 
 **Updater**:
