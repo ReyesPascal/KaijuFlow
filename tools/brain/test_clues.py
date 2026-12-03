@@ -1051,6 +1051,21 @@ class GrabPastStandinTest(unittest.TestCase):
         self.assertEqual(got['answer'], "can't tell", got['facts'])
         self.assertFalse([f for f in got['facts'] if 'tt13622970' in f], got['facts'])
 
+    def test_a_grab_line_with_no_session_key_is_the_play_of_the_user_pick_line_before_it(self):
+        """The Twilight Zone S02E06's capture: its only grab, from the user-pick path, carries no session key; the
+        `🎯 User-pick attempt: … sk=…:series:tt0052520:2:6` line before it names the play. It went to the stand-in."""
+        got = clues.run('grab-past-standin', evidence.read(DEAD_PACK), {'release': None})
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn('Downloading NZB from indexer', got['facts'][0])
+
+    def test_a_grab_line_with_no_session_key_after_another_titles_user_pick_line_is_not_this_plays(self):
+        """The same capture with its user-pick line naming another title (Moana 2)."""
+        ev = evidence.read(DEAD_PACK)
+        ev.kf_lines = [line.replace(':series:tt0052520:2:6', ':' + self.MOANA) if 'User-pick attempt' in line else line
+                       for line in ev.kf_lines]
+        got = clues.run('grab-past-standin', ev, {'release': None})
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+
 
 if __name__ == '__main__':
     unittest.main()

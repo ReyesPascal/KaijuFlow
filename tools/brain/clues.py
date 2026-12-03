@@ -20,6 +20,7 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it off sys.path
 import brainreport as br  # noqa: E402
+import common  # noqa: E402
 import kaijuflow_code  # noqa: E402
 
 YES, NO, CANT = 'yes', 'no', "can't tell"
@@ -258,27 +259,33 @@ def sources_counted_by_name(evidence, failure):
 GRAB = re.compile(r'Downloading NZB from indexer: (\S+)')
 STANDIN_LINK = re.compile(r'^https?://[^/\s]+/[A-Za-z0-9_-]+/nzb/')  # the stand-in's own link shape (indexer_standin)
 BAD_KEY = 'Incorrect user credentials'
-PLAY_KEY = re.compile(r'\[[^\]\s:]+:([a-z]+:[^\]\s]*)\]')  # [<session>:<type>:<id>:<season>:<episode>], less the session
+# A line of one play: the Play entry's paths bracket its session key (`▶️ Play entry [<session key>] …`,
+# src/play/playEntry.ts); the user-pick path writes none on its lines, and its request's line before them names it
+# (`🎯 User-pick attempt: sk=<session key>, …`, src/play/streamHandler.ts; older builds `userPickFallback=…, sk=…`).
+SESSION_KEY = re.compile(r'\[([^\]\s:]+:[a-z]+:[^\]\s]*)\]')
+USER_PICK_KEY = re.compile(r'User-pick attempt: .*?\bsk=([^,\s]+)')
 
 
-def play_key(meta):
-    """The play key of an evidence folder's title as KaijuFlow's lines bracket it, less the session
-    (`<type>:<id>:<season>:<episode>`, the season and episode empty for a film), or None when it names no title."""
-    kind, vid = (meta.get('title') or [None])[0], meta.get('id')
-    if not kind or not vid:
-        return None
-    parts = (vid.split(':') + ['', ''])[:3]
-    return ':'.join([kind] + parts)
+def session_key_title_part(evidence):
+    """The title's part of the session key of an evidence folder's play (common.session_key_title_part), or None when
+    evidence.json names no title."""
+    title_type, vid = evidence.title_type, evidence.meta.get('id')
+    return common.session_key_title_part(title_type, vid) if title_type and vid else None
 
 
-def own_lines(evidence, lines):
-    """The lines of `lines` that carry this play's key (play_key): another play's lines inside the window, and lines
-    with no play key, are left out."""
-    key = play_key(evidence.meta)
-    out = []
+def own_lines(lines, title_part):
+    """The lines of KaijuFlow's log (`lines`, in order) of the title whose session key ends `title_part` (#533): a line
+    by its bracketed session key, a line with none by the session key of the latest user-pick line before it, and a line
+    with neither belongs to no play. Another title's lines, browsed just before, can fall inside the window."""
+    out, picked = [], None
     for line in lines:
-        m = PLAY_KEY.search(line)
-        if m and m.group(1) == key:
+        pick = USER_PICK_KEY.search(line)
+        if pick:
+            picked = pick.group(1)
+            continue
+        m = SESSION_KEY.search(line)
+        key = m.group(1) if m else picked
+        if key and key.endswith(title_part):
             out.append(line)
     return out
 
@@ -290,22 +297,23 @@ def grab_past_standin(evidence, failure):
     (`http://<host>:<port>/<indexer>/nzb/<token>`) only when the link is on its key file's host for that indexer, and it
     scrubs the key out of every answer. A link on another host (the key file names `api.` while the answers link to the
     bare domain) goes out as the indexer wrote it with `***` as its key, so KaijuFlow fetches the real indexer and is
-    refused for its credentials. Only this play's grab and refusal lines are read, by their play key (#533): another
-    title's, browsed just before, can fall inside the window."""
-    key = play_key(evidence.meta)
-    if key is None:
+    refused for its credentials. Only this title's grab and refusal lines are read, by their session key (own_lines,
+    #533): another title's, browsed just before, can fall inside the window."""
+    title_part = session_key_title_part(evidence)
+    if title_part is None:
         return CANT, ['the evidence names no title, so no grab line can be tied to this play']
-    grabs = own_lines(evidence, [line for line in evidence.kf_lines if GRAB.search(line)])
+    mine = own_lines(evidence.kf_lines, title_part)
+    grabs = [line for line in mine if GRAB.search(line)]
     if not grabs:
-        return CANT, [f'KaijuFlow fetched no NZB from an indexer for this play ({key})']
+        return CANT, [f'KaijuFlow fetched no NZB from an indexer for this title (session key …{title_part})']
     past = [line for line in grabs if not STANDIN_LINK.match(GRAB.search(line).group(1))]
     if not past:
         return NO, [grabs[0], f'all {len(grabs)} NZB fetches went to the stand-in']
-    refused = own_lines(evidence, [line for line in evidence.kf_lines if BAD_KEY in line])
+    refused = [line for line in mine if BAD_KEY in line]
     facts = [past[0], f'{len(past)} of {len(grabs)} NZB fetches went past the stand-in']
     if refused:
         return YES, facts + [refused[0]]
-    return CANT, facts + [f'no line of this play says {BAD_KEY}']
+    return CANT, facts + [f'no line of this title says {BAD_KEY}']
 
 
 ABS_TAG = re.compile(r'\bE\d{1,3}\b', re.I | re.A)  # what an absolute retry strips from a name (usenetSearcher matchTitle)
@@ -1164,8 +1172,8 @@ def search_missed_yearless_release(evidence, failure, search):
     if failure.get('release') or failure.get('kind') != NOTHING:
         return CANT, [f"the failure is a {failure.get('kind')}, not a play with nothing to play"]
     meta = evidence.meta
-    kind, title = (meta.get('title') or [None])[0], meta.get('label') or ''
-    if kind != 'movie':
+    title_type, title = evidence.title_type, meta.get('label') or ''
+    if title_type != 'movie':
         return CANT, [f'{title} is not a film: only a film is asked about']
     own = play_searches(evidence)
     slugs = list(dict.fromkeys(slug for slug, _, _ in own))
@@ -1291,8 +1299,8 @@ def posted_under_native_name(evidence, failure, search):
     if failure.get('release') or failure.get('kind') != NOTHING:
         return CANT, [f"the failure is a {failure.get('kind')}, not a play with nothing to play"]
     meta = evidence.meta
-    kind, label = (meta.get('title') or [None, None, None])[0], (meta.get('title') or [None, None, ''])[2]
-    if kind != 'series':
+    title_type, label = evidence.title_type, (meta.get('title') or [None, None, ''])[2]
+    if title_type != 'series':
         return CANT, [f'{label} is not an episode: only an episode is asked about']
     natives = native_names(evidence)
     if natives is None:

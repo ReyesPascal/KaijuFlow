@@ -260,6 +260,11 @@ class Saved:
         except (OSError, ValueError):
             self.live = {}
 
+    @property
+    def title_type(self):
+        """The title's type (`movie` or `series`), or None when evidence.json names no title."""
+        return (self.meta.get('title') or [None])[0]
+
     def _lines(self, name):
         try:
             with open(os.path.join(self.folder, 'logs', name), errors='replace') as f:
