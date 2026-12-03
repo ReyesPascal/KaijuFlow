@@ -191,6 +191,17 @@ CHECK_STEPS = {'preflight': 'the preflight: the setup check before anything is d
                'image build': f"building the {brainrun.IMAGE} image (the preflight's --rebuild-image)"}
 
 
+# a check's ending (#501): passed a gold coin, failed a red ✕, any other end without a verdict didn't finish, a magenta ⚠
+# (a check the owner stopped on purpose is not shown at all, read_check)
+ENDINGS = {'pass': ('coin', 'passed'), 'FAIL': ('cross', 'failed')}
+ICONS = {'coin': '★', 'cross': '✕', 'broke': '⚠'}
+CUT_OFF = 'Its command is gone and it wrote no ending: no report, no verdict (killed, or the machine stopped).'
+
+
+def _icon(kind):
+    return f'<span class="ico {kind}" aria-hidden="true">{ICONS[kind]}</span>'
+
+
 def _check_html(m):
     """The check running now, or the one that ended lately (#496), from read_check."""
     c = m.get('check')
@@ -205,16 +216,18 @@ def _check_html(m):
         took = ''
         if when(c.get('started')) and when(c.get('ended_at')):
             took = f' after {duration((when(c["ended_at"]) - when(c["started"])).total_seconds())}'
-        return (f'<div class="check" data-state="ended" data-result="{_e(c["result"])}"><h3>{_e(name)} ended: {_e(c["result"])}, '
-                f'exit {_e(c["exit"])}: {_e(c["ended"])}</h3><span class="hint">At {_e(clock(c["ended_at"]))}{_e(took)}; '
-                f'its report is in its folder.</span>{folder}{lines}</div>')
+        icon, said = ENDINGS.get(c['result'], ('broke', "didn't finish"))
+        return (f'<div class="check" data-state="ended" data-result="{_e(c["result"])}" data-end="{icon}"><h3>{_icon(icon)}'
+                f'{_e(name)} {said}</h3><p class="why">{_e(c["ended"])}</p><span class="hint">At {_e(clock(c["ended_at"]))}'
+                f'{_e(took)}, exit {_e(c["exit"])}; its report is in its folder.</span>{folder}{lines}</div>')
     planned, done = c.get('planned'), c.get('done') or 0
     if c['state'] == 'starting':
-        head = f'{_e(name)} <small>starting</small>'
+        head, why = f'{_e(name)} <small>starting</small>', ''
         far = ''
         step = f'<p class="step-now"><b>Now:</b> {_e(CHECK_STEPS.get(c["step"], c["step"]))}</p>'
     else:
-        head = f'{_e(name)} <small>{"running" if c["state"] == "running" else "stopped without writing its ending"}</small>'
+        head = f'{_e(name)} <small>running</small>' if c['state'] == 'running' else f'{_icon("broke")}{_e(name)} didn\'t finish'
+        why = '' if c['state'] == 'running' else f'<p class="why">{_e(CUT_OFF)}</p>'
         drawn, titles = c.get('titles_drawn'), c.get('titles_done') or 0
         if drawn:  # titles done out of those drawn (#496), the plays beside (a next episode, a play stopped early)
             said, pct = f'{titles} of {drawn} titles done', round(100 * titles / drawn)
@@ -228,12 +241,9 @@ def _check_html(m):
         at = f' <span class="hint">for {_since(c["step_at"], m["taken"])}</span>' if c.get('step_at') and c['state'] == 'running' else ''
         what = ' · '.join(_e(x) for x in (c.get('step'), c.get('title')) if x)
         step = f'<p class="step-now"><b>{"Now" if c["state"] == "running" else "Last step"}:</b> {what or "starting"}{at}</p>'
-        if c['state'] == 'cut off':
-            step += ('<p class="hint">Its command is gone and it stopped without writing its ending: no report, no verdict '
-                     '(killed, or the machine stopped).</p>')
     since = (f'<span class="hint">Running for {_since(c["started"], m["taken"])}, since {_e(clock(c["started"]))}</span>'
              if c.get('started') and c['state'] != 'cut off' else '')
-    return (f'<div class="check" data-state="{_e(c["state"])}"><h3>{head}</h3>{since}{folder}{far}{step}{lines}</div>')
+    return (f'<div class="check" data-state="{_e(c["state"])}"><h3>{head}</h3>{why}{since}{folder}{far}{step}{lines}</div>')
 
 
 def _frees_html(frees, taken):
@@ -305,7 +315,11 @@ def _allowance_html(m):
 
 CSS = '''
 .check{margin:0 0 22px;padding:14px 16px;background:var(--panel);border-radius:12px;border-left:4px solid var(--blue)}
-.check[data-state=ended]{border-left-color:var(--gold)}.check[data-result=FAIL],.check[data-state="cut off"]{border-left-color:var(--red)}
+.check[data-end=coin]{border-left-color:var(--gold)}.check[data-end=cross]{border-left-color:var(--red)}
+.check[data-end=broke],.check[data-state="cut off"]{border-left-color:var(--magenta);background:var(--magenta-bg)}
+.ico{display:inline-grid;place-items:center;width:1.4em;height:1.4em;margin-right:.35em;border-radius:50%;font-size:.9em;vertical-align:-.1em}
+.ico.coin{color:#fff;background:var(--gold)}.ico.cross{color:var(--red);font-weight:900}
+.ico.broke{color:var(--magenta);font-weight:900}.check .why{margin:4px 0}
 .check h3{margin-bottom:4px}.meter{height:10px;background:var(--rule);border-radius:99px;overflow:hidden;margin:10px 0 2px;max-width:520px}
 .meter i{display:block;height:100%;background:var(--blue)}.step-now{margin:10px 0 6px}
 .lines{list-style:none;padding:0;margin:8px 0 0;max-height:22em;overflow-y:auto;font:15px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}

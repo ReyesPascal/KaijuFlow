@@ -158,7 +158,7 @@ class RunningCheck(unittest.TestCase):
             shutil.rmtree(os.path.join(proc, '4242'))  # killed: no ending was written
             gone = bc.read_check(runs, proc, now=epoch('2026-12-03T00:11:00Z'))
             self.assertEqual((gone['state'], gone['title']), ('cut off', 'Film 3'))
-            self.assertIn('stopped without writing its ending', text_of(section(sb.page(s.snapshot(check=gone)), 'checks')))
+            self.assertIn("didn't finish", text_of(section(sb.page(s.snapshot(check=gone)), 'checks')))
 
     def test_an_ended_check_says_its_result_and_exit_and_links_the_checks(self):
         ended = {'state': 'ended', 'kind': 'drill-down', 'folder': '2026-12-02T120000Z-drill-down', 'started': '2026-12-02T12:00:00Z',
@@ -166,7 +166,8 @@ class RunningCheck(unittest.TestCase):
                  'ended': 'Fail: 1 of 1 title failed (The Witcher S01E01).', 'ended_at': '2026-12-02T12:04:00Z',
                  'lines': ['12:03:00 [1/1] The Witcher S01E01: no video list 3.1 s start 9.0 s']}
         now = section(sb.page(s.snapshot(check=ended)), 'checks')
-        self.assertIn('Drill-down ended: FAIL, exit 4: Fail: 1 of 1 title failed (The Witcher S01E01).', text_of(now))
+        self.assertIn('Drill-down failed Fail: 1 of 1 title failed (The Witcher S01E01).', text_of(now))
+        self.assertIn('exit 4', text_of(now))
         self.assertIn('its report is in its folder', text_of(now))
         self.assertNotIn('class="check"', section(sb.page(s.snapshot(check=None)), 'checks'))  # no check folder: nothing said
 
@@ -228,6 +229,48 @@ class StoppedByOwner(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
             brainrun.main(['stop'])
         self.assertIn('--by-owner', err.getvalue())
+
+
+class DidNotFinish(unittest.TestCase):
+    """#508: a check that ended without a verdict and was not stopped by the owner (the cap rule, a failure, a stop by
+    Ctrl-C or `timeout`, or killed before its ending) shows as didn't finish, with a magenta ⚠ and why; a pass a gold
+    coin, a fail a red ✕."""
+
+    def ended(self, result, code, headline):
+        with tempfile.TemporaryDirectory() as d:
+            runs = os.path.join(d, 'runs')
+            write_progress(runs, '2026-12-02T234100Z-full-check', [
+                '23:41:00 [0/?] full check started', '23:41:10 [0/25] > list: Film 1',
+                '23:50:02 [1/25] ' + brainrun.ended_line(result, code, headline)])
+            got = bc.read_check(runs, fake_proc(d, {}), now=epoch('2026-12-02T23:55:00Z'))
+            return section(sb.page(s.snapshot(taken='2026-12-02T23:55:00Z', check=got)), 'checks')
+
+    def test_an_end_without_a_verdict_did_not_finish_and_says_why(self):
+        for result, code, headline in (('NULL', 2, 'No verdict: drunkenslug: limit reached at 23:50.'),
+                                       ('stopped', 130, 'Stopped by SIGTERM in the plays after 1 of 25 plays.'),
+                                       ('failed', 1, 'The check failed: the stand-in did not start.')):
+            page = self.ended(result, code, headline)
+            self.assertIn('<span class="ico broke" aria-hidden="true">⚠</span>', page)
+            self.assertIn(f"Full check didn't finish {headline}", text_of(page))
+            self.assertNotIn('class="ico coin"', page)
+
+    def test_a_check_cut_off_did_not_finish_and_says_why(self):
+        cut = dict(s.CHECK, state='cut off')
+        page = section(sb.page(s.snapshot(check=cut)), 'checks')
+        self.assertIn('class="ico broke"', page)
+        self.assertIn("Full check didn't finish Its command is gone and it wrote no ending: no report, no verdict "
+                      '(killed, or the machine stopped).', text_of(page))
+
+    def test_a_pass_is_a_gold_coin_and_a_fail_a_red_cross(self):
+        passed = self.ended('pass', 0, 'Pass: 0 fails in 20 titles.')
+        self.assertIn('class="ico coin"', passed)
+        self.assertIn('Full check passed Pass: 0 fails in 20 titles.', text_of(passed))
+        failed = self.ended('FAIL', 4, 'Fail: 1 of 20 titles failed (Film 1).')
+        self.assertIn('class="ico cross"', failed)
+        self.assertIn('Full check failed Fail: 1 of 20 titles failed (Film 1).', text_of(failed))
+        css = sb.page(s.snapshot())
+        self.assertIn('.ico.broke{color:var(--magenta)', css)
+        self.assertIn('.ico.cross{color:var(--red)', css)
 
 
 def standin_log(runs, folder, lines):
