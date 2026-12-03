@@ -15,6 +15,7 @@ import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 import { createUiWorld, UI_WORLD_BOUNDARIES, TMDB_KEY } from './ui-world/world.mjs';
 import { createFakeCinemeta } from './parity/fake-cinemeta.mjs';
+import { createReleaseIndexer } from './ui-world/release-indexer.mjs';
 
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
@@ -47,29 +48,6 @@ const listen = async (handler) => {
   return 'http://127.0.0.1:' + s.address().port;
 };
 
-/** A Newznab indexer that answers caps, and every search with the releases offered (`offer`, read back as `offered`);
- *  `searches` lists each. */
-async function createReleaseIndexer() {
-  let items = [];
-  const searches = [];
-  const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const url = await listen((req, res) => {
-    const u = new URL(req.url, 'http://127.0.0.1');
-    const t = u.searchParams.get('t');
-    res.writeHead(200, { 'Content-Type': 'application/xml' });
-    if (t === 'caps') {
-      return res.end('<?xml version="1.0" encoding="UTF-8"?><caps><searching><search available="yes" supportedParams="q"/>'
-        + '<movie-search available="yes" supportedParams="q,imdbid"/><tv-search available="yes" supportedParams="q,imdbid,season,ep"/></searching></caps>');
-    }
-    searches.push({ t, q: u.searchParams.get('q'), imdbid: u.searchParams.get('imdbid') });
-    res.end(`<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><newznab:response total="${items.length}" offset="0"/>`
-      + items.map((i) => `<item><title>${xml(i.title)}</title><link>${xml(i.link)}</link><pubDate>Sat, 07 Nov 2026 00:00:00 GMT</pubDate>`
-        + `<newznab:attr name="size" value="${i.size}"/><newznab:attr name="category" value="2040"/></item>`).join('')
-      + '</channel></rss>');
-  });
-  return { url: url + '/api', searches, offer(list) { items = list; }, get offered() { return items; } };
-}
-
 /** GET a path with a chosen Host header, as a browser that reached KaijuFlow at that address sends. */
 const getWithHost = (base, path, host, token) => new Promise((resolve, reject) => {
   const u = new URL(base + path);
@@ -85,7 +63,7 @@ const getWithHost = (base, path, host, token) => new Promise((resolve, reject) =
 const GB = 1024 ** 3;
 let world, baseUrlWorld, browser;
 try {
-  const indexer = await createReleaseIndexer();
+  const indexer = await createReleaseIndexer(listen);
   const cinemeta = await createFakeCinemeta(listen, JSON.parse(fs.readFileSync(`${root}/fixtures/cinemeta/movie-tt7286456.json`, 'utf8')));
   cinemeta.add('tt6718170', { name: 'The Super Mario Bros. Movie', year: '2023' });
   // A fresh install with nothing connected: no provider, no TMDB key, no indexer.
@@ -239,7 +217,7 @@ try {
     hidden.link = backend.addMovie('kfhid', hidden.title, Buffer.from('synthetic try-it bytes kfhid'));
     const dead = indexer.offered.find((i) => i.title.endsWith('-KFDEAD'));
     indexer.offer([dead, hidden]);
-    const backupIndexer = await createReleaseIndexer();
+    const backupIndexer = await createReleaseIndexer(listen);
     backupIndexer.offer([top]);
     const added = await post('/api/indexers/add', { name: 'Backup indexer', url: backupIndexer.url, apiKey: 'synthetic-backup-key' });
     assert.equal(added.status, 200, JSON.stringify(added.json));
