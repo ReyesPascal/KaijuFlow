@@ -65,8 +65,8 @@ try {
   assert.ok(streams.some(s => JSON.stringify(s).includes('OWN438') || JSON.stringify(s).includes('Own.Indexers') || JSON.stringify(s).includes('Own Indexers')),
     `the own indexer's Source is listed: ${JSON.stringify(streams).slice(0, 2000)}`);
   assert.deepEqual(outside, [], 'nothing but the loopback fakes is asked');
-  const found = lines.filter(l => l.includes('total results'));
-  assert.deepEqual(found, ['📊 Found 1 total results (indexer: 1)'], 'the search log line names the indexers only');
+  const found = lines.filter(l => l.startsWith('📊 Found'));
+  assert.deepEqual(found, ['📊 Found 1 Release(s) on the indexers'], 'the search log line names the indexers only, its count once');
 
   // A later save writes none of them back, even when an old page still sends them.
   const { updateSettings } = await import(root + '/dist/config/index.js');

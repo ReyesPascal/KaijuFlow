@@ -29,17 +29,14 @@ import { config } from '../config/index.js';
 import { SEARCH_CACHE_TTL_SECONDS } from '../config/fixedValues.js';
 import { SEARCH_SWITCHES } from '../config/searchSwitches.js';
 import { clearRegenerationGroups, addToRegenerationGroup, clearTimeoutEntries, headStart, listAsked, isPlayEntryActive, clearResolvedSessions, offerBackups, clearBackupAsks, type RegenerationCandidate } from '../play/index.js';
-import { sessionKeyOf, makePlayContext, type PlayContext } from '../play/playContext.js';
+import { sessionKeyOf, type PlayContext } from '../play/playContext.js';
 import { resolveTitle, type ResolvedTitleInfo } from './titleResolver.js';
-import { kaijuSearch, backupFields, type BackupFields, type SearchContext, type KaijuAnswer } from './searchOrchestrator.js';
-import { deduplicateAndPreFilter, applyUserFilters } from './resultProcessor.js';
-import { flowTitleOf, markSources, type FlowTitle } from '../parsers/searchFlow.js';
-import { waysOf, releaseSourcesOf } from './kaijuSearch.js';
-import { buildStreams, candidatesOf } from './streamBuilder.js';
-import { recall } from '../play/sourceMemory.js';
+import { kaijuSearch, backupFields, type BackupFields, type SearchContext } from './searchOrchestrator.js';
+import { listRuleForTitle, titleFactsOf, type ListRule, type TitleFacts, type TitleRule } from './listRule.js';
+import { waysOf } from './kaijuSearch.js';
+import { buildStreams } from './streamBuilder.js';
 import { showOf, rememberedWay } from '../play/searchMemory.js';
 import { noOtherNames, withRemembered } from '../anime/otherNames.js';
-import type { ReleaseSource } from '../play/types.js';
 import { requestContext } from '../requestContext.js';
 import { parseAnimeId, resolveAnimeId } from '../anime/animeIdResolver.js';
 import { isDatabaseLoaded, lookupByImdbId } from '../anime/animeDatabase.js';
@@ -53,10 +50,16 @@ const cache = new NodeCache({ stdTTL: 0 });
 /**
  * A slower indexer's answer still out (#301), by search cache key: the list cache holds the fast answer alone until
  * it comes, so a list served from the cache meanwhile takes the late Sources from here (spec #298's review, Codex 2).
- * Resolves to the whole answer's raw results (undefined when it failed); gone once it is cached.
+ * Resolves to every indexer's Releases (undefined when it failed); gone once it is cached.
  */
-type LateRaw = { rawResults: any[]; deprioritizedPacks: any[] };
-const pendingLate = new Map<string, Promise<LateRaw | undefined>>();
+const pendingLate = new Map<string, Promise<Releases | undefined>>();
+
+/** Releases as Kaiju Search answers them (#299, `mergeReleases`): each with its Source on every indexer that has it. */
+type Releases = any[];
+
+/** A saved search (#449, answer 4): what Kaiju Search found and the title's facts; a hit runs the list's whole order
+ *  again (`listRuleForTitle`), with the dead marks and the viewer's settings of its time. */
+interface SavedSearch { found: Releases; facts: TitleFacts }
 
 /** Forget every saved search (and what hangs on them); returns how many searches were saved. */
 export function clearSearchCache(): number {
@@ -316,24 +319,6 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
     // The Play entry's session for this title. Another title's unfinished Walk ends here, before this list's search (#244).
     listAsked(sessionKeyOf(requestManifestKey, type, imdbId, season, episode));
 
-    // === SHARED: Filter dead NZBs from raw results ===
-    const filterDeadFromRaw = (results: any[], play: PlayContext, quiet = false) => {
-      const isDead = (nzbUrl: string, title: string, sources?: ReleaseSource[]) => recall({ nzbUrl, title, sources }, play).dead !== undefined;
-      const before = results.length;
-      const removed: { title: string; indexer: string }[] = [];
-      const filtered = results.filter(r => {
-        // A Release is dead when one of its Sources carries the Release's mark (#300).
-        const dead = isDead(r.link, r.title, releaseSourcesOf(r));
-        if (dead) removed.push({ title: r.title, indexer: r.indexerName || r.origin });
-        return !dead;
-      });
-      if (filtered.length < before && !quiet) {
-        console.log(`🚫 Filtered ${before - filtered.length} dead NZB(s) from results (${filtered.length} remaining)`);
-        for (const { title, indexer } of removed) console.log(`   ✂️  "${title}" [${indexer}]`);
-      }
-      return filtered;
-    };
-
     // === SHARED: the Head start (#206): the Play entry's check and prepare begin when the list is asked for ===
     // On-tile-selection turns it off: the Play entry's Walk waits for its press (the lobby in streamHandler.ts).
     const headStartOn = () => isPlayEntryActive() && !!config.play && config.play.whenToResolve !== 'on-tile-selection';
@@ -343,80 +328,53 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       if (headStartOn()) timeStepSync({ step: 'head_start' }, () => headStart(play, regenerationCandidates ?? [], config.play!, more));
     };
 
-    // === SHARED: Process from raw results → streams (filter, sort, build) ===
-    type TitleMeta = { episodesInSeason?: number; episodeAired?: string; now: number; runtime?: number; flow?: FlowTitle };
-    // The play context (#246): made here, stored with the list's Regeneration group, read by every play of it.
-    const playOf = (titleMeta: TitleMeta) => makePlayContext({
+    // === SHARED: what the list keeps (#449: one rule, `listRuleForTitle`), and the list built from it ===
+    // The list's rule for this title, with its play context (#246): made here, stored with the list's Regeneration
+    // group, read by every play of it.
+    const ruleFor = (facts: TitleFacts): TitleRule => listRuleForTitle({
       manifestKey: requestManifestKey, type, imdbId, season, episode,
-      aired: titleMeta.episodeAired, episodesInSeason: titleMeta.episodesInSeason, flow: titleMeta.flow,
       show: type === 'series' ? showOf(imdbId, showTvdbIdOf(imdbId, tvdbIdFromRequest, animeResolved)) : undefined,
-    });
-    // A list's raw results as the list holds them, dead marks and the user's filters and sort applied, without the
-    // list's step lines or logs.
-    const keptOf = (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta, play: PlayContext): any[] =>
-      applyUserFilters(filterDeadFromRaw(rawResults, play, true), filterDeadFromRaw(deprioritizedPacks, play, true), { quiet: true });
-    // The Walk's candidates of a list's raw results, with no Regeneration group made (#301: the late Sources).
-    const candidatesFromRaw = (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta, play: PlayContext): RegenerationCandidate[] =>
-      candidatesOf(keptOf(rawResults, deprioritizedPacks, titleMeta, play));
+    }, facts);
     // A list's late Sources (#301): the whole answer's candidates, given to the list's Regeneration group (its entries keep
     // their places) and returned for the running Walk. The list's own candidates when the answer failed.
-    const lateCandidates = (late: Promise<LateRaw | undefined>, titleMeta: (now: number) => TitleMeta, play: PlayContext,
+    const lateCandidates = (late: Promise<Releases | undefined>, rule: ListRule,
       regenerationGroupId: string | undefined, regenerationCandidates: RegenerationCandidate[] | undefined): Promise<RegenerationCandidate[]> =>
-      late.then(raw => {
-        if (!raw) return regenerationCandidates ?? [];
-        const candidates = candidatesFromRaw(raw.rawResults, raw.deprioritizedPacks, titleMeta(Date.now()), play);
+      late.then(found => {
+        if (!found) return regenerationCandidates ?? [];
+        const candidates = rule.candidates(found);
         if (regenerationGroupId) addToRegenerationGroup(regenerationGroupId, candidates);
         return candidates;
       });
 
-    const processFromRaw = async (rawResults: any[], deprioritizedPacks: any[], titleMeta: TitleMeta) => {
-      const play = playOf(titleMeta);
-
-      // Filter dead NZBs from both main results AND deprioritized packs — yearless
-      // season packs of remade shows take the deprioritized path (applyRemakeFilter)
-      // and would otherwise bypass the dead-NZB DB.
-      // Step lines (#249): the filters (dead marks and the user's filters) and the sort, apart.
-      const filterStart = performance.now();
-      const timings = { sortMs: 0 };
-      let allResults = filterDeadFromRaw(rawResults, play);
-      const filteredDeprioritizedPacks = filterDeadFromRaw(deprioritizedPacks, play);
-
-      // Apply current user filter/sort preferences (deprioritized packs appended after sort)
-      allResults = applyUserFilters(allResults, filteredDeprioritizedPacks, { timings });
-      logStep({ step: 'list_filter', ms: performance.now() - filterStart - timings.sortMs, results: rawResults.length + deprioritizedPacks.length, kept: allResults.length });
-      logStep({ step: 'list_sort', ms: timings.sortMs });
-
-      // No health check here (#191): the list goes out at once, unchecked; each
-      // Source is checked when it is about to be played (Play-time check, #190).
-
-      // Build streams
+    // The list's Streams of what Kaiju Search found: what the list keeps (its step lines and logs), built.
+    // No health check here (#191): the list goes out at once, unchecked; each Source is checked when it is about to be
+    // played (Play-time check, #190).
+    const listFrom = (found: Releases, { facts, play, rule }: TitleRule) => {
+      const allResults = rule.keeps(found, { logged: true });
       // Build streams (and the list's Regeneration group, written once)
       const { streams, regenerationCandidates, regenerationGroupId } = timeStepSync({ step: 'list_build' }, () => buildStreams({
         allResults,
         play,
-        now: titleMeta.now,
-        runtime: titleMeta.runtime,
+        now: Date.now(),
+        runtime: facts.runtime,
       }), out => ({ streams: out.streams.length }));
-
-      return { streams, regenerationCandidates, regenerationGroupId, play };
+      return { streams, regenerationCandidates, regenerationGroupId };
     };
 
     // Check cache first (always on, a fixed time: #334)
     {
-      const cached = cache.get<{ rawResults: any[]; deprioritizedPacks: any[]; _meta: { type: string; season?: number; episode?: number; episodesInSeason?: number; episodeAired?: string; runtime?: number; flow?: FlowTitle } }>(cacheKey);
+      const cached = cache.get<SavedSearch>(cacheKey);
       if (cached) {
         console.log(`💾 Cache hit for ${type} ${imdbId}`);
 
-        const now = Date.now();
-
-        // Re-apply filters and sort, and build streams with current settings
-        const cachedMeta = (at: number): TitleMeta => ({ episodesInSeason: cached._meta.episodesInSeason, episodeAired: cached._meta.episodeAired, now: at, runtime: cached._meta.runtime, flow: cached._meta.flow });
-        const { streams, regenerationCandidates, regenerationGroupId, play } = await processFromRaw(cached.rawResults, cached.deprioritizedPacks || [], cachedMeta(now));
+        // The list's whole order again, with the current dead marks and settings, and streams built (#449, answer 4)
+        const titleRule = ruleFor(cached.facts);
+        const { streams, regenerationCandidates, regenerationGroupId } = listFrom(cached.found, titleRule);
 
         // The cache holds only the fast indexer's answer while a slower one is still out (#301): its Sources join this
         // list's Regeneration group and its Walk when they come.
         const late = pendingLate.get(cacheKey);
-        startHeadStart(regenerationCandidates, play, late && lateCandidates(late, cachedMeta, play, regenerationGroupId, regenerationCandidates));
+        startHeadStart(regenerationCandidates, titleRule.play, late && lateCandidates(late, titleRule.rule, regenerationGroupId, regenerationCandidates));
         Object.assign(listLine, { cache: 'hit', streams: streams.length });
         return { streams };
       }
@@ -438,8 +396,7 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       type, imdbId, season, episode, animeId, animeResolved, tvdbIdFromRequest,
     });
 
-    const flowTitle = flowTitleOf(searchCtx);
-    const titleMeta = (now: number): TitleMeta => ({ episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, now, runtime: titleInfo.runtime, flow: flowTitle });
+    const facts = titleFactsOf(titleInfo, searchCtx);
     // A source of the title lookup that missed its limit is kept for the title's next request (#382), a replay of this
     // episode too (story 15, r2-5): once its facts are in, this list, asked without them, leaves the cache and is not
     // cached again (an empty one would stay 2.5 h).
@@ -450,60 +407,39 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       cache.del(cacheKey);
       console.log(`⏱️  Title lookup: a late answer came for ${type} ${id}; its list is searched again when asked`);
     });
-    // An answer of Kaiju Search as the list holds it (and caches it): every Source tagged with its origin, deduped,
-    // pre-filtered (content-dependent) and marked by Search Flow (#282: The Play entry's Walk tries the sure ones first).
-    const rawOf = (answer: KaijuAnswer, logged: boolean) => {
-      // Tag results with their origin (searchers don't emit it natively; we tag at orchestrator level).
-      const allRawResults: any[] = answer.indexer.map(r => (r.origin ? r : { ...r, origin: 'indexer' }));
-      if (logged) {
-        console.log('');
-        console.log('═══ Results Processing ' + '═'.repeat(40));
-        console.log(`📊 Found ${allRawResults.length} total results (indexer: ${answer.indexer.length})`);
-      }
-      const deduped = deduplicateAndPreFilter(allRawResults, titleInfo.hasRemake, titleInfo.episodeName, titleInfo.year, titleInfo.titleYear);
-      return { rawResults: markSources(deduped.results, flowTitle), deprioritizedPacks: markSources(deduped.deprioritizedPacks, flowTitle) };
-    };
-    // Cache raw results + deprioritized packs (filters, sorts and marks reapply on cache hits).
-    const cacheList = (rawResults: any[], deprioritizedPacks: any[]) => {
+    // Save what Kaiju Search found with the title's facts (#449: a hit runs the list's whole order again).
+    const cacheList = (found: Releases) => {
       if (lateFactsIn) return;
-      const skipEmptyCache = !SEARCH_SWITCHES.cacheEmptyResults && rawResults.length === 0;
+      const skipEmptyCache = !SEARCH_SWITCHES.cacheEmptyResults && found.length === 0;
       if (!skipEmptyCache) {
-        cache.set(cacheKey, {
-          rawResults,
-          deprioritizedPacks,
-          _meta: { type, season, episode, episodesInSeason: titleInfo.episodesInSeason, episodeAired: titleInfo.episodeAired, runtime: titleInfo.runtime, flow: flowTitle },
-        }, SEARCH_CACHE_TTL_SECONDS);
+        cache.set<SavedSearch>(cacheKey, { found, facts }, SEARCH_CACHE_TTL_SECONDS);
       } else {
         console.log(`⏭️  Skipping cache write — 0 results for ${type} ${imdbId}`);
       }
     };
 
-    // Kaiju Search (#285): every indexer by ID and by name at once. The list goes out as soon as an
-    // indexer's answer holds a sure Source the list keeps (#301; its dedup, dead marks and the user's filters applied,
-    // spec #298's review P7); a slower indexer's Sources come later (`late`).
-    const listed = (releases: any[]) => {
-      const meta = titleMeta(Date.now());
-      const raw = rawOf({ indexer: releases }, false);
-      return keptOf(raw.rawResults, raw.deprioritizedPacks, meta, playOf(meta));
-    };
-    const answer = await kaijuSearch(searchCtx, { listed });
+    // Kaiju Search (#285): every indexer by ID and by name at once. The list goes out as soon as an indexer's answer
+    // holds a sure Source the list keeps (#301, spec #298's review P7), and the backup indexers are asked only when the
+    // others' answers hold none (#448): both ask the list's rule (#449); a slower indexer's Sources come later (`late`).
+    const titleRule = ruleFor(facts);
+    const { play, rule } = titleRule;
+    const answer = await kaijuSearch(searchCtx, rule);
 
-    // === STEP 3: DEDUP + CONTENT-DEPENDENT PRE-FILTERING (cacheable) ===
-    const { rawResults, deprioritizedPacks } = rawOf(answer, true);
-
-    // === STEP 4: FILTER, SORT, BUILD (user-preference-dependent; no health check, #191) ===
-    const { streams, regenerationCandidates, regenerationGroupId, play } = await processFromRaw(rawResults, deprioritizedPacks, titleMeta(Date.now()));
-    cacheList(rawResults, deprioritizedPacks);
+    // === STEP 3: WHAT THE LIST KEEPS, BUILT (no health check, #191) ===
+    console.log('');
+    console.log('═══ Results Processing ' + '═'.repeat(40));
+    console.log(`📊 Found ${answer.indexer.length} Release(s) on the indexers`);
+    const { streams, regenerationCandidates, regenerationGroupId } = listFrom(answer.indexer, titleRule);
+    cacheList(answer.indexer);
 
     // The backups were not needed (#537): a hunt of this showing whose every sure Source failed asks them then, once.
     // Their answer is every indexer's, kept for the title's next list request and joined to the list's Regeneration group.
     const askBackups = answer.askBackups;
     if (askBackups) {
       offerBackups(play.sessionKey, () => askBackups().then(whole => {
-        const raw = rawOf(whole, false);
-        cacheList(raw.rawResults, raw.deprioritizedPacks);
+        cacheList(whole.indexer);
         console.log(`🛟 Backup indexers' answer for ${type} ${imdbId}: ${whole.indexer.length} indexer Release(s), the list had ${answer.indexer.length}`);
-        const candidates = candidatesFromRaw(raw.rawResults, raw.deprioritizedPacks, titleMeta(Date.now()), play);
+        const candidates = rule.candidates(whole.indexer);
         if (regenerationGroupId) addToRegenerationGroup(regenerationGroupId, candidates, { backups: true });
         return candidates;
       }));
@@ -513,17 +449,16 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
       // Late Sources (#301): every indexer's answer, kept for the next list request of this title (cached; until then
       // pendingLate, for a list served from the cache meanwhile), given to the running Walk and to the list's Regeneration
       // group (the list's entries keep their places).
-      const pending: Promise<LateRaw | undefined> = answer.late.then(late => {
-        const raw = rawOf(late, false);
-        cacheList(raw.rawResults, raw.deprioritizedPacks);
+      const pending: Promise<Releases | undefined> = answer.late.then(late => {
+        cacheList(late.indexer);
         console.log(`⏩ Late answer for ${type} ${imdbId}: ${late.indexer.length} indexer Release(s), the list had ${answer.indexer.length}`);
-        return raw;
+        return late.indexer;
       }).catch(err => {
         console.error('❌ Late indexer answer failed:', err);
         return undefined;
       }).finally(() => { if (pendingLate.get(cacheKey) === pending) pendingLate.delete(cacheKey); });
       pendingLate.set(cacheKey, pending);
-      startHeadStart(regenerationCandidates, play, lateCandidates(pending, titleMeta, play, regenerationGroupId, regenerationCandidates));
+      startHeadStart(regenerationCandidates, play, lateCandidates(pending, rule, regenerationGroupId, regenerationCandidates));
     } else {
       startHeadStart(regenerationCandidates, play);
     }
@@ -543,21 +478,19 @@ async function streamList(type: string, id: string, listLine: ListLine): Promise
 }
 
 /**
- * A title's Sources as its list ranks them, top first (setup's Try it, #328): the list's own search, dedup and pre-filter,
- * Search Flow marks and the viewer's Results filters and sort, waiting for every indexer. It builds no list, keeps
- * nothing in the search cache and starts no Head start: only the top Source's Play-time check follows, by the caller.
+ * A title's Sources as its list ranks them, top first (setup's Try it, #328): the list's own search and the list's rule
+ * (#449: dedup and pre-filter, Search Flow's marks, dead marks, the viewer's Results filters and sort), waiting for
+ * every indexer. It builds no list, keeps nothing in the search cache and starts no Head start: only the top Source's
+ * Play-time check follows, by the caller.
  */
 export async function findSources(type: 'movie' | 'series', imdbId: string): Promise<{ title?: string; year?: string; sources: RegenerationCandidate[] }> {
   const { titleInfo, searchCtx } = await resolveTitleAndBuildSearchCtx({
     type, imdbId, season: undefined, episode: undefined, animeId: null, animeResolved: null,
   });
-  const flowTitle = flowTitleOf(searchCtx);
-  const first = await kaijuSearch(searchCtx);
+  const { rule } = listRuleForTitle({ manifestKey: requestContext.getStore()?.manifestKey || '', type, imdbId }, titleFactsOf(titleInfo, searchCtx));
+  const first = await kaijuSearch(searchCtx, rule);
   const answer = first.late ? await first.late : first;
-  const all = answer.indexer.map(r => (r.origin ? r : { ...r, origin: 'indexer' }));
-  const deduped = deduplicateAndPreFilter(all, titleInfo.hasRemake, titleInfo.episodeName, titleInfo.year, titleInfo.titleYear);
-  const kept = applyUserFilters(markSources(deduped.results, flowTitle), markSources(deduped.deprioritizedPacks, flowTitle), { quiet: true });
-  return { title: titleInfo.title, year: titleInfo.year, sources: candidatesOf(kept) };
+  return { title: titleInfo.title, year: titleInfo.year, sources: rule.candidates(answer.indexer) };
 }
 
 export { manifest as addonManifest };
