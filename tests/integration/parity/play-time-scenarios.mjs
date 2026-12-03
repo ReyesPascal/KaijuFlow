@@ -2939,11 +2939,16 @@ async function episodePrepareWait(w, tag) {
   return lastPrepareWait(w);
 }
 
-/** Play a new show's S01E02 through the Play entry, a season pack on top, and return the prepare wait. */
-async function seasonPackPrepareWait(w, tag) {
-  const { id, pack } = offerPackThenEpisode(w, tag, []);
-  const r = await play((await w.list('series', id))[0].url);
-  assertBytes(r.body, pack.media, 'The Play entry plays the episode from the season pack');
+/** Play a new show's S01E02 through the Play entry from a season pack, found as a season pack (by the show's Cinemeta
+ *  name and season: `<name> S01`), and return the prepare wait. `word` names the show. */
+async function seasonPackPrepareWait(w, tag, word) {
+  const show = `tt${nextImdb++}`, name = `KaijuFlow Tune ${word}`;
+  w.cinemeta.addShow(show, { name, year: '2026', episodes: [1, 2, 3].map(episode => ({ season: 1, episode })) });
+  const episodes = [1, 2, 3].map(episode => ({ season: 1, episode, media: mediaFor(`${tag}-e${episode}`) }));
+  const title = `KaijuFlow.Tune.${word}.S01.2160p.WEB-DL.H265-GRP`;
+  w.indexer.offerByName(`${name} S01`, [{ title, link: w.backend.addSeries(tag, title, episodes), size: 30 * GB }]);
+  const r = await play((await w.list('series', `${show}:1:2`))[0].url);
+  assertBytes(r.body, episodes[1].media, 'The Play entry plays the episode from the season pack');
   return lastPrepareWait(w);
 }
 
@@ -2975,9 +2980,9 @@ export const tuningScenarios = [
   {
     id: 'the-season-pack-prepare-wait-follows-the-dev-switch',
     async run(w) {
-      const off = await withEnv({ PLAY_SEASON_PACK_TIMEOUT: 7 }, () => seasonPackPrepareWait(w, 'tune-pack-off'));
+      const off = await withEnv({ PLAY_SEASON_PACK_TIMEOUT: 7 }, () => seasonPackPrepareWait(w, 'tune-pack-off', 'Off'));
       assert.equal(off, '30', 'switch off: the season pack wait is its default, 30 s');
-      const on = await withTuning(w, { PLAY_SEASON_PACK_TIMEOUT: 7 }, () => seasonPackPrepareWait(w, 'tune-pack-on'));
+      const on = await withTuning(w, { PLAY_SEASON_PACK_TIMEOUT: 7 }, () => seasonPackPrepareWait(w, 'tune-pack-on', 'On'));
       assert.equal(on, '7', 'switch on: the season pack wait the env sets');
     },
   },
