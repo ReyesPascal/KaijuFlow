@@ -74,6 +74,10 @@ def read(notes, session):
 def write(notes, session, now):
     """Write the now-file whole (a temporary file renamed over it, so the board never reads half of one)."""
     os.makedirs(folder(notes), exist_ok=True)
+    ignore = os.path.join(folder(notes), '.gitignore')
+    if not os.path.exists(ignore):  # live state, not notes: never committed to the notes repo
+        with open(ignore, 'w') as f:
+            f.write('*\n')
     path = path_of(notes, session)
     tmp = f'{path}.tmp{os.getpid()}'
     with open(tmp, 'w') as f:

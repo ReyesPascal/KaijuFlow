@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import tempfile
 import unittest
 
@@ -76,7 +77,12 @@ class NowFiles(unittest.TestCase):
         self.assertIsNone(self.snap()['now']['paused'])
         self.kf_now('clear')
         self.assertIsNone(self.snap()['now'])
-        self.assertEqual(os.listdir(kf_now.folder(self.notes)), [])
+        self.assertEqual(os.listdir(kf_now.folder(self.notes)), ['.gitignore'])
+
+    def test_now_files_stay_out_of_the_notes_git(self):
+        self.kf_now('A step')
+        with open(os.path.join(kf_now.folder(self.notes), '.gitignore')) as f:
+            self.assertEqual(f.read(), '*\n')
 
     def test_the_newest_now_file_from_a_live_session_leads(self):
         self.listing = agents('lead-7', 'lead-8')
@@ -117,6 +123,19 @@ class NowFiles(unittest.TestCase):
         self.assertEqual(self.kf_now('Doing', '--ticket', '#505', '--waits-on', '#274'), 0)
         now = self.snap()['now']
         self.assertEqual((now['ticket'], now['waits_on']), (505, 274))
+
+    def test_the_kf_now_command_writes_in_the_owners_notes(self):
+        cmd = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kf-now')
+        env = dict(os.environ, HOME=self.notes)
+        env.pop('HERDR_PANE_ID', None)
+        done = subprocess.run([cmd, 'Building #505', '--ticket', '505', '--session', 'lead-7'], env=env,
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual((done.returncode, done.stdout), (0, 'kf-now: lead-7: Building #505\n'), done.stderr)
+        self.notes = os.path.join(self.notes, 'kaijuflow-notes')
+        self.assertEqual(self.snap()['now']['ticket'], 505)
+        done = subprocess.run([cmd, 'Building #505'], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 2)  # outside herdr with no --session: says so
+        self.assertIn('no session name', done.stderr)
 
 
 class Objective(unittest.TestCase):
