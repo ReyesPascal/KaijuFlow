@@ -17,46 +17,10 @@ export function groupArchiveParts(archiveFiles: NzbFile[]): NzbFile[][] {
   const groups = new Map<string, { file: NzbFile; order: number }[]>();
 
   for (const file of archiveFiles) {
-    const filename = extractFilename(file.subject).toLowerCase();
-    let baseName: string | null = null;
-    let partNum = 0;
-
-    // .part001.rar, .part002.rar, etc.
-    const partRar = filename.match(/^(.+)\.part(\d+)\.rar$/);
-    if (partRar) { baseName = partRar[1]; partNum = parseInt(partRar[2]); }
-
-    // .rar + .r00, .r01, .r02, etc. (old-style)
-    if (!baseName) {
-      const rNN = filename.match(/^(.+)\.r(\d{2,3})$/);
-      if (rNN) { baseName = rNN[1]; partNum = parseInt(rNN[2]) + 1; } // +1 so .rar is part 0
-      else if (filename.endsWith('.rar')) {
-        baseName = filename.replace(/\.rar$/, '');
-        partNum = 0;
-      }
-    }
-
-    // .7z.001, .7z.002, etc.
-    if (!baseName) {
-      const sevenZ = filename.match(/^(.+)\.7z\.(\d{3})$/);
-      if (sevenZ) { baseName = sevenZ[1]; partNum = parseInt(sevenZ[2]); }
-    }
-
-    // .zip.001, .zip.002, etc.
-    if (!baseName) {
-      const zipSplit = filename.match(/^(.+)\.zip\.(\d{3})$/);
-      if (zipSplit) { baseName = zipSplit[1]; partNum = parseInt(zipSplit[2]); }
-    }
-
-    // Generic split: .001, .002, etc. (including obfuscated hex names), and a Scrambled RAR set's two- and three-digit
-    // names (.10 to .148) as one set: with three digits only, its .10 to .99 made no group (#403)
-    if (!baseName) {
-      const generic = filename.match(/^(.+)\.(\d{2,3})$/);
-      if (generic) { baseName = generic[1]; partNum = parseInt(generic[2]); }
-    }
-
-    if (baseName) {
-      if (!groups.has(baseName)) groups.set(baseName, []);
-      groups.get(baseName)!.push({ file, order: partNum });
+    const part = archivePartOf(extractFilename(file.subject).toLowerCase());
+    if (part) {
+      if (!groups.has(part.set)) groups.set(part.set, []);
+      groups.get(part.set)!.push({ file, order: part.order });
     }
   }
 
@@ -65,6 +29,44 @@ export function groupArchiveParts(archiveFiles: NzbFile[]): NzbFile[][] {
     .filter(g => g.length > 1) // only multi-part groups
     .sort((a, b) => b.length - a.length)
     .map(g => g.sort((a, b) => a.order - b.order).map(e => e.file));
+}
+
+/**
+ * The set a (lower-cased) archive file name is a part of, and its place in it, or null for a name with no part suffix
+ * (a single `.7z`, `.zip`).
+ */
+function archivePartOf(filename: string): { set: string; order: number } | null {
+  // .part001.rar, .part002.rar, etc.
+  const partRar = filename.match(/^(.+)\.part(\d+)\.rar$/);
+  if (partRar) return { set: partRar[1], order: parseInt(partRar[2]) };
+
+  // .rar + .r00, .r01, .r02, etc. (old-style)
+  const rNN = filename.match(/^(.+)\.r(\d{2,3})$/);
+  if (rNN) return { set: rNN[1], order: parseInt(rNN[2]) + 1 }; // +1 so .rar is part 0
+  if (filename.endsWith('.rar')) return { set: filename.replace(/\.rar$/, ''), order: 0 };
+
+  // .7z.001, .7z.002, etc.
+  const sevenZ = filename.match(/^(.+)\.7z\.(\d{3})$/);
+  if (sevenZ) return { set: sevenZ[1], order: parseInt(sevenZ[2]) };
+
+  // .zip.001, .zip.002, etc.
+  const zipSplit = filename.match(/^(.+)\.zip\.(\d{3})$/);
+  if (zipSplit) return { set: zipSplit[1], order: parseInt(zipSplit[2]) };
+
+  // Generic split: .001, .002, etc. (including obfuscated hex names), and a Scrambled RAR set's two- and three-digit
+  // names (.10 to .148) as one set: with three digits only, its .10 to .99 made no group (#403)
+  const generic = filename.match(/^(.+)\.(\d{2,3})$/);
+  if (generic) return { set: generic[1], order: parseInt(generic[2]) };
+
+  return null;
+}
+
+/** How many archive sets the NZB's archive files make: a split set counts once, each single archive once. */
+export function archiveSetCount(archiveFiles: NzbFile[]): number {
+  return new Set(archiveFiles.map(f => {
+    const name = extractFilename(f.subject).toLowerCase();
+    return archivePartOf(name)?.set ?? name;
+  })).size;
 }
 
 /**
