@@ -7,11 +7,15 @@ Gatherer's tests (test_statusboard.py) run this through the real readers.
 """
 import json
 import os
+import stat
 import tempfile
 import unittest
 
+import kf_agent_record
+
 import board_samples as s
 import board_sources as bsrc
+from test_board_agents import FAKE_HERDR, HERE
 
 T0 = 1796264040.0  # 2026-12-03T02:14:00Z, 8:14 PM US Central
 
@@ -123,7 +127,8 @@ class Keeping(unittest.TestCase):
         self.assertEqual((p['source'], p['error'], p['since']), ('the milestone', "KeyError: 'nodes'", '2026-12-03T02:14:00Z'))
         self.assertEqual(p['agent'], 'board-fix-the-milestone-1202')  # its US Central day
         self.assertEqual(self.keep.fact()['the milestone']['agent'],
-                         {'name': 'board-fix-the-milestone-1202', 'at': '2026-12-03T02:19:00Z', 'said': 'started it'})
+                         {'name': 'board-fix-the-milestone-1202', 'at': '2026-12-03T02:19:00Z', 'said': 'started it',
+                          'started': True})
 
     def test_at_most_one_agent_per_problem_per_day_even_across_restarts(self):
         src = Fake()
@@ -167,8 +172,8 @@ class Keeping(unittest.TestCase):
             except bsrc.Unread:
                 pass
             self.now[0] += 300
-        self.assertEqual(keep.fact()['the PRs']['agent']['said'],
-                         "could not start it: kf-agent: not inside herdr (HERDR_ENV unset)")
+        got = keep.fact()['the PRs']['agent']
+        self.assertEqual((got['said'], got['started']), ('OSError: kf-agent: not inside herdr (HERDR_ENV unset)', False))
         with open(self.state) as f:
             self.assertEqual(len(json.load(f)), 1)
 
@@ -183,23 +188,73 @@ class Keeping(unittest.TestCase):
         self.assertIsNone(keep.fact()['the PRs']['agent'])
 
 
-class TheFixingAgent(unittest.TestCase):
-    def test_kf_agent_starts_one_sonnet_agent_on_the_boards_reading_only(self):
-        ran = []
-        with tempfile.TemporaryDirectory() as d:
-            said = bsrc.kf_agent({'source': 'the PRs', 'error': "KeyError: 'nodes'", 'since': '2026-12-03T02:14:00Z',
-                                  'agent': 'board-fix-the-prs-1202'},
-                                 run=lambda cmd, **kw: ran.append((cmd, kw)), logs=d, repo='/repo', notes='/notes')
-        cmd, kw = ran[0]
-        self.assertEqual(cmd[:8], ['kf-agent', 'board-fix-the-prs-1202', '--cwd', '/repo', '--model', 'sonnet',
-                                   '--effort', 'medium'])
-        brief = cmd[8]
+class FromTheService(unittest.TestCase):
+    """The board runs as a systemd user service, outside herdr (no HERDR_ENV): kf_agent runs the real `kf-agent`
+    against a made-up herdr, waits for its answer, and says plainly when it could not start one (#512, Spec 1)."""
+
+    PROBLEM = {'source': 'the PRs', 'error': "KeyError: 'nodes'", 'since': '2026-12-03T02:14:00Z',
+               'agent': 'board-fix-the-prs-1202'}
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.home = self.dir.name
+        bin_ = os.path.join(self.home, 'bin')
+        os.makedirs(bin_)
+        herdr = os.path.join(bin_, 'herdr')
+        with open(herdr, 'w') as f:
+            f.write(FAKE_HERDR)
+        os.chmod(herdr, os.stat(herdr).st_mode | stat.S_IXUSR)
+        self.repo = os.path.join(self.home, 'code', 'board')
+        os.makedirs(self.repo)
+        self.notes = os.path.join(self.home, 'kaijuflow-notes')
+        self.log = os.path.join(self.home, 'herdr.log')
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('HERDR_')}
+        self.env.update(HOME=self.home, PATH=f'{bin_}:{os.environ["PATH"]}', FAKE_HERDR_LOG=self.log)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def start(self):
+        return bsrc.kf_agent(self.PROBLEM, logs=os.path.join(self.home, 'logs'), repo=self.repo, notes=self.notes,
+                             kf_agent=os.path.join(HERE, 'kf-agent'), env=self.env)
+
+    def herdr_calls(self):
+        with open(self.log) as f:
+            return [json.loads(line) for line in f]
+
+    def test_it_starts_one_in_the_owners_workspace_and_says_so(self):
+        said = self.start()
+        report = os.path.join(self.notes, 'board-fixes', 'board-fix-the-prs-1202.md')
+        self.assertEqual(said, f'started it in herdr pane p3; its report: {report}')
+        split = next(c for c in self.herdr_calls() if c[:2] == ['pane', 'split'])
+        self.assertEqual(split[split.index('--pane') + 1], 'p2')  # the KaijuFlow workspace's agents tab, not the focused one
+        got = kf_agent_record.read(self.notes, 'board-fix-the-prs-1202')
+        self.assertEqual(got['report'], report)  # so the board shows its progress and its DONE
+        start = next(c for c in self.herdr_calls() if c[:2] == ['agent', 'start'])
+        self.assertEqual(start[start.index('--model') + 1:start.index('--effort') + 2], ['sonnet', '--effort', 'medium'])
+        brief = next(c for c in self.herdr_calls() if c[:2] == ['agent', 'prompt'])[3]
         for words in ("cannot read the PRs since 8:14 PM: KeyError: 'nodes'", 'tools/brain/statusboard.py',
                       'tools/brain/board_*.py', 'journalctl --user -u kf-statusboard', 'touch nothing else',
-                      'never restart, stop or move', '/notes/board-fixes/board-fix-the-prs-1202.md', 'a red test first'):
+                      'never restart, stop or move', 'a red test first'):
             self.assertIn(words, brief)
-        self.assertTrue(kw['start_new_session'])
-        self.assertEqual(said, 'asked kf-agent to start it; its report: /notes/board-fixes/board-fix-the-prs-1202.md')
+
+    def test_when_it_cannot_start_one_the_board_says_so_plainly(self):
+        self.env['FAKE_HERDR_NO_KAIJUFLOW'] = '1'
+        with self.assertRaises(bsrc.NotStarted) as got:
+            self.start()
+        self.assertEqual(str(got.exception), 'kf-agent: no herdr workspace called KaijuFlow')
+        now = [T0]
+        keep = bsrc.Keeper(clock=lambda: now[0], start_agent=lambda p: self.start())
+        src = Fake()
+        src.fail = KeyError('nodes')
+        for _ in range(2):
+            with self.assertRaises(bsrc.Unread):
+                keep.read('the PRs', src)
+            now[0] += 600
+        html = bsrc.said(s.snapshot(sources=keep.fact()), ('the PRs',), '<div></div>')
+        self.assertIn('The board could not start a fixing agent at 8:24 PM: kf-agent: no herdr workspace called '
+                      'KaijuFlow.', html)
+        self.assertNotIn('started', html)
 
 
 class SaidInItsSection(unittest.TestCase):
@@ -222,12 +277,13 @@ class SaidInItsSection(unittest.TestCase):
                          'owner_fix': None, 'fixed': 'read herdr again at 8:14 PM', 'agent': None},
                'the PRs': {'name': 'the PRs', 'ok': False, 'read_at': '2026-12-03T02:00:00Z', 'since': '2026-12-03T02:02:00Z',
                            'error': 'KeyError', 'owner_fix': None, 'fixed': None,
-                           'agent': {'name': 'board-fix-the-prs-1202', 'at': '2026-12-03T02:07:00Z', 'said': 'started it'}}}
+                           'agent': {'name': 'board-fix-the-prs-1202', 'at': '2026-12-03T02:07:00Z', 'said': 'started it',
+                                     'started': True}}}
         html = bsrc.said(s.snapshot(sources=src), ('GitHub', 'herdr', 'the PRs', 'nobody'), '<div></div>')
         self.assertIn("Couldn't read GitHub since 8:14 PM: HTTP 401 &lt;Bad credentials&gt;. Nothing read yet. "
                       'Type <code>! gh auth login</code> in a session.</p>', html)
         self.assertIn('<p class="fixed" data-source="herdr">Fixed by the board: read herdr again at 8:14 PM.</p>', html)
-        self.assertIn('Its cause is not one the board knows: a fixing agent, board-fix-the-prs-1202, was asked for at '
+        self.assertIn('Its cause is not one the board knows: a fixing agent, board-fix-the-prs-1202, was started at '
                       '8:07 PM (started it).', html)
         self.assertNotIn('nobody', html)
 

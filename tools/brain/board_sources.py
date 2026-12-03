@@ -124,14 +124,15 @@ class Keeper:
             s['agent'] = rec
             return
         day = datetime.datetime.fromtimestamp(now, CENTRAL).strftime('%m%d')
-        rec = {'name': f'board-fix-{_slug(s["name"])}-{day}', 'at': iso(now), 'said': ''}
+        rec = {'name': f'board-fix-{_slug(s["name"])}-{day}', 'at': iso(now), 'said': '', 'started': False}
         state[key] = rec
         self._save(state, now)  # recorded before it starts, so a starter that dies half-way is not run again
         try:
             rec['said'] = self.start_agent({'source': s['name'], 'error': s['error'], 'since': s['since'],
-                                            'agent': rec['name']}) or 'started'
+                                            'agent': rec['name']}) or 'started it'
+            rec['started'] = True
         except Exception as ex:  # noqa: BLE001  (a starter that fails is said, and not run again that day)
-            rec['said'] = f'could not start it: {ex}'
+            rec['said'] = str(ex) if isinstance(ex, NotStarted) else f'{type(ex).__name__}: {ex}'
         self._save(state, now)
         s['agent'] = dict(rec)
 
@@ -181,18 +182,38 @@ BRIEF = (
     "`DONE <branch>` or `BLOCKED: <why>`.")
 
 
-def kf_agent(problem, run=subprocess.Popen, logs=LOGS, repo=REPO_DIR, notes=NOTES):
+class NotStarted(Exception):
+    """kf-agent could not start the fixing agent; its words say why."""
+
+
+WORKSPACE = 'KaijuFlow'  # the owner's herdr workspace, where kf-agent puts the fixing agent (the service is outside herdr)
+START_WAIT = 120  # seconds kf_agent waits for kf-agent's answer (kf-agent itself waits about 35 s for the first turn)
+
+
+def kf_agent(problem, run=subprocess.run, logs=LOGS, repo=REPO_DIR, notes=NOTES, kf_agent='kf-agent', env=None):
     """Start one Sonnet agent through `kf-agent` on a problem (Keeper's start_agent): its brief limited to the board's
-    reading code and logs. Runs it detached (kf-agent waits for the agent's first turn) with its output in `logs`."""
+    reading code and logs, put in the owner's herdr workspace (WORKSPACE) from outside herdr. Waits for kf-agent's
+    answer (its words go to `logs`) and returns one line saying where it started; NotStarted says why it did not."""
     name = problem['agent']
     report = os.path.join(notes, 'board-fixes', f'{name}.md')
     brief = BRIEF.format(source=problem['source'], since=clock(problem['since']), error=problem['error'], repo=repo,
                          report=report)
     os.makedirs(logs, exist_ok=True)
+    cmd = [kf_agent, name, '--workspace', WORKSPACE, '--cwd', repo, '--model', 'sonnet', '--effort', 'medium',
+           '--report', report, brief]
+    try:
+        done = run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=START_WAIT, env=env)
+    except subprocess.TimeoutExpired:
+        raise NotStarted(f'kf-agent did not answer in {START_WAIT} s') from None
+    except OSError as ex:
+        raise NotStarted(f'could not run kf-agent: {ex}') from None
     with open(os.path.join(logs, f'{name}.log'), 'w') as log:
-        run(['kf-agent', name, '--cwd', repo, '--model', 'sonnet', '--effort', 'medium', brief], stdin=subprocess.DEVNULL,
-            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-    return f'asked kf-agent to start it; its report: {report}'
+        log.write((done.stdout or '') + (done.stderr or ''))
+    words = (done.stderr or done.stdout or '').strip().splitlines()
+    if done.returncode != 0:
+        raise NotStarted(words[-1] if words else f'kf-agent stopped with {done.returncode}')
+    pane = re.search(r'in pane (\S+)', done.stdout or '')
+    return f'started it in herdr pane {pane.group(1) if pane else "?"}; its report: {report}'
 
 
 # ---------------------------------------------------------------------------------------------------------- the page
@@ -204,8 +225,10 @@ def _line(s):
         if s.get('owner_fix'):
             words += ' ' + say(s['owner_fix'])
         a = s.get('agent')
-        if a:
-            words += (f' Its cause is not one the board knows: a fixing agent, {e(a["name"])}, was asked for at '
+        if a and a.get('started') is False:
+            words += f' The board could not start a fixing agent at {e(clock(a["at"]))}: {e(a["said"])}.'
+        elif a:
+            words += (f' Its cause is not one the board knows: a fixing agent, {e(a["name"])}, was started at '
                       f'{e(clock(a["at"]))} ({e(a["said"])}).')
         return f'<p class="stale" data-source="{e(s["name"])}">{words}</p>'
     if s.get('fixed'):

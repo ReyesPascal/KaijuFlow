@@ -27,12 +27,16 @@ FAKE_HERDR = textwrap.dedent('''\
     say = lambda d: print(json.dumps({'result': d}))
     if args[:2] == ['agent', 'get']:
         sys.exit(1)  # no agent by that name yet
-    elif args[:2] == ['pane', 'current']:
-        say({'pane': {'pane_id': 'p1', 'workspace_id': 'w1'}})
+    elif args[:2] == ['pane', 'current']:  # outside herdr: the focused pane, here in another workspace
+        say({'pane': {'pane_id': 'p1', 'workspace_id': 'w1' if os.environ.get('HERDR_ENV') == '1' else 'w9'}})
+    elif args[:2] == ['workspace', 'list']:
+        say({'workspaces': [{'workspace_id': 'w9', 'label': 'Notes', 'focused': True}]
+             + ([] if os.environ.get('FAKE_HERDR_NO_KAIJUFLOW') else [{'workspace_id': 'w1', 'label': 'KaijuFlow'}])})
     elif args[:2] == ['tab', 'list']:
-        say({'tabs': [{'tab_id': 't1', 'label': 'agents', 'workspace_id': 'w1'}]})
+        say({'tabs': [{'tab_id': 't9', 'label': 'agents', 'workspace_id': 'w9'},
+                      {'tab_id': 't1', 'label': 'agents', 'workspace_id': 'w1'}]})
     elif args[:2] == ['pane', 'list']:
-        say({'panes': [{'pane_id': 'p2', 'tab_id': 't1'}]})
+        say({'panes': [{'pane_id': 'p8', 'tab_id': 't9'}, {'pane_id': 'p2', 'tab_id': 't1'}]})
     elif args[:2] == ['pane', 'split']:
         say({'pane': {'pane_id': 'p3'}})
     elif args[:2] in (['agent', 'start'], ['agent', 'prompt']):
