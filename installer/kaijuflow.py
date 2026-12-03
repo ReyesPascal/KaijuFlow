@@ -108,7 +108,10 @@ def install(laptop, tag):
     folder = make_folder(laptop, owner, compose, port)
     start(laptop, folder, port)
     add_icon(laptop, owner, port)
+    notes = [docker_at_boot(laptop), desktop_sleep(laptop, owner, folder)]
     print('\nKaijuFlow is running.')
+    for note in filter(None, notes):
+        print(f'\n{note}')
 
 
 # --- 1. Docker checks: worded as upstream's auto-installers worded them, for Linux. Docker is never installed or changed.
@@ -248,6 +251,55 @@ def add_icon(laptop, owner, port):
     make_dirs(laptop, owner, os.path.dirname(entry))
     write(laptop, owner, entry, ('\n'.join(lines) + '\n').encode())
     print('Added a KaijuFlow icon to your apps')
+
+
+# --- 8. Two checks that change nothing (ADR 0016): each says what to do, and neither is changed.
+def docker_at_boot(laptop):
+    if laptop.run(['systemctl', 'is-enabled', 'docker.service'])[1].strip() == 'enabled':
+        return None
+    return ('Docker does not start when the laptop starts, so KaijuFlow will not come back by itself after a restart.\n'
+            'To turn it on, run:\n  sudo systemctl enable docker.service containerd.service')
+
+
+SLEEP_SCHEMA = 'org.gnome.settings-daemon.plugins.power'
+HELPER_FILE = 'helper.json'  # in KaijuFlow's settings folder: the laptop's facts KaijuFlow reads (#567, #569)
+
+
+def desktop_sleep(laptop, owner, folder):
+    """Whether the user's desktop sleeps by itself when plugged in, asked as the user; the fact goes in the helper's file,
+    where KaijuFlow's first-time setup reads it (#569)."""
+    sleeps = desktop_sleeps(laptop, owner)
+    if sleeps is None:
+        return ('Could not tell whether this laptop sleeps by itself when plugged in. If it does, the TV loses KaijuFlow\n'
+                'while it sleeps: look in Settings → Power, under Automatic Suspend.')
+    path = os.path.join(folder, 'config', HELPER_FILE)
+    try:
+        with open(path) as f:
+            facts = json.load(f)
+    except (OSError, ValueError):
+        facts = {}
+    facts['desktopSleepsWhenPluggedIn'] = sleeps
+    write(laptop, owner, path, (json.dumps(facts, indent=2) + '\n').encode())
+    if not sleeps:
+        return None
+    return ('This laptop goes to sleep by itself when plugged in, and the TV loses KaijuFlow while it sleeps.\n'
+            'To turn it off: Settings → Power → Automatic Suspend, and turn off "When Plugged In".')
+
+
+def desktop_sleeps(laptop, owner):
+    uid, _, home = owner
+    name = laptop.sudo_user_name()
+    as_user = ['runuser', '-u', name, '--', 'env', f'HOME={home}', f'XDG_RUNTIME_DIR=/run/user/{uid}',
+               f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus', 'gsettings', 'get', SLEEP_SCHEMA]
+    kind = laptop.run([*as_user, 'sleep-inactive-ac-type'])
+    timeout = laptop.run([*as_user, 'sleep-inactive-ac-timeout'])
+    if kind[0] != 0 or timeout[0] != 0:
+        return None
+    try:
+        seconds = int(timeout[1].split()[-1])  # '1200', or 'uint32 1200'
+    except (ValueError, IndexError):
+        return None
+    return kind[1].strip() != "'nothing'" and seconds > 0
 
 
 def main(argv=None, laptop=None):

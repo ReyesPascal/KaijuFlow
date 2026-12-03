@@ -9,6 +9,7 @@ throwaway home; only the change of owner is recorded rather than made, since the
 import configparser
 import contextlib
 import io
+import json
 import os
 import re
 import shutil
@@ -143,6 +144,8 @@ class FakeLaptop(kaijuflow.Laptop):
         if argv[:2] == ['systemctl', 'is-enabled']:
             return (0 if self.at_boot == 'enabled' else 1), self.at_boot + '\n', ''
         if 'gsettings' in argv:
+            if self.sleep_type is None:
+                return 1, '', 'No such schema “org.gnome.settings-daemon.plugins.power”\n'
             key = argv[-1]
             return 0, (self.sleep_type if key.endswith('-type') else self.sleep_timeout) + '\n', ''
         raise AssertionError(f'no stand-in for {argv}')
@@ -375,6 +378,58 @@ class Icon(Install):
                 os.path.relpath(os.path.dirname(app['Icon']), self.home), os.path.relpath(app['Icon'], self.home)]
         self.assertEqual({p: self.laptop.owners.get(p) for p in made}, {p: (UID, GID) for p in made})
         self.assertNotIn('.local', self.laptop.owners)
+
+
+class ChecksThatChangeNothing(Install):
+    """Whether Docker starts with the laptop, and whether the user's desktop sleeps by itself when plugged in: each said,
+    neither changed (ADR 0016)."""
+
+    def install_ok(self):
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        changed = [a for a in self.laptop.ran if ('systemctl' in a and 'is-enabled' not in a) or
+                   ('gsettings' in a and 'get' not in a)]
+        self.assertEqual(changed, [])
+        return out
+
+    def fact(self):
+        with open(os.path.join(self.home, 'kaijuflow', 'config', 'helper.json')) as f:
+            return json.load(f)
+
+    def test_docker_not_starting_at_boot_is_said_with_the_command_that_turns_it_on(self):
+        self.laptop.at_boot = 'disabled'
+        out = self.install_ok()
+        self.assertIn('Docker does not start when the laptop starts', out)
+        self.assertIn('sudo systemctl enable docker.service containerd.service', out)
+        self.assertIn(['systemctl', 'is-enabled', 'docker.service'], self.laptop.ran)
+
+    def test_docker_starting_at_boot_says_nothing_of_it(self):
+        self.assertNotIn('Docker does not start', self.install_ok())
+
+    def test_a_desktop_that_sleeps_when_plugged_in_is_said_and_the_fact_written_for_kaijuflow(self):
+        self.laptop.sleep_type, self.laptop.sleep_timeout = "'suspend'", '1200'
+        out = self.install_ok()
+        self.assertIn('This laptop goes to sleep by itself when plugged in', out)
+        self.assertIn('Settings → Power', out)
+        self.assertEqual(self.fact(), {'desktopSleepsWhenPluggedIn': True})
+        self.assertEqual(self.laptop.owners['kaijuflow/config/helper.json'], (UID, GID))
+        asked = [a for a in self.laptop.ran if 'gsettings' in a]
+        self.assertTrue(asked and all(a[:4] == ['runuser', '-u', USER, '--'] for a in asked), asked)
+
+    def test_a_desktop_that_never_sleeps_when_plugged_in_is_not_said(self):
+        for kind, timeout in (("'nothing'", '1200'), ("'suspend'", '0')):
+            with self.subTest(kind=kind, timeout=timeout):
+                self.setUp()
+                self.laptop.sleep_type, self.laptop.sleep_timeout = kind, timeout
+                out = self.install_ok()
+                self.assertNotIn('goes to sleep', out)
+                self.assertEqual(self.fact(), {'desktopSleepsWhenPluggedIn': False})
+
+    def test_a_desktop_whose_setting_cannot_be_read_is_said_and_no_fact_is_written(self):
+        self.laptop.sleep_type = None
+        out = self.install_ok()
+        self.assertIn('Could not tell whether this laptop sleeps by itself when plugged in', out)
+        self.assertFalse(os.path.exists(os.path.join(self.home, 'kaijuflow', 'config', 'helper.json')))
 
 
 if __name__ == '__main__':
