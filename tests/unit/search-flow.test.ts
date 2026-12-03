@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import { strictMatch, looseMatch, searchFlow, markSources, sureFirst, flowTitleOf, videoProof, type FlowTitle } from '../../src/parsers/searchFlow.ts';
+import { strictMatch, looseMatch, searchFlow, markSources, sureFirst, flowTitleOf, videoProof, withFlowTitle, nameKeeps, type FlowTitle } from '../../src/parsers/searchFlow.ts';
 import { UsenetSearcher } from '../../src/parsers/usenetSearcher.ts';
 import { deduplicateAndPreFilter, applyUserFilters } from '../../src/addon/resultProcessor.ts';
 
@@ -188,4 +188,76 @@ test('a maybe whose NZB holds a video file that fits the title is sure; a file t
   assert.equal(videoProof(maybe, undefined, titleOf(joker)), undefined, 'no video file named (an archive)');
   const sure = markSources([{ title: 'Joker 2019 1080p BluRay x264-GeneMige' }], titleOf(joker))[0];
   assert.equal(videoProof(sure, 'Joker.2019.1080p.WEB-DL.DD5.1.H264.mkv', titleOf(joker)), undefined, 'a sure Source needs no proof');
+});
+
+// --------------------------------------------------------------------------- a number after a subtitle name (#535)
+
+/** Ah! My Goddess (the 2005 series) S01E18 as Kaiju Search's search context holds it: TVDB holds the sequel (2006) as
+ *  the show's season 2, so it gives the sequel's names, "Ah! My Goddess: Flights of Fancy" and "Aa! Megami-sama!
+ *  Sorezore no Tsubasa", as the show's own other names, tagged as the title lookup tags them (spec #530). */
+const goddess = {
+  type: 'series', title: 'Ah! My Goddess', season: 1, episode: 18, absoluteEpisodeNumber: 18,
+  otherNames: {
+    list: [
+      { name: 'Aa! Megami-sama!', from: 'manami' as const, ask: 'asked' as const },
+      { name: 'Oh My Goddess!', from: 'tvdb' as const, ask: 'asked' as const },
+      { name: 'Aa! Megami-sama! Sorezore no Tsubasa', from: 'tvdb' as const, ask: 'asked' as const },
+      { name: 'Ah! My Goddess: Flights of Fancy', from: 'tvdb' as const, ask: 'proof' as const },
+    ],
+    atOnce: true,
+  },
+  animeNumbers: { absolute: 18 },
+};
+/** The second series' episode 18, the wrong-season release of the full check of 2026-12-03 (spec #530). */
+const darkflix = 'Ah.My.Goddess.Flights.Of.Fancy.E18.iNTERNAL.DVDRip.x264-DARKFLiX';
+
+test('a release whose number follows only a subtitle name of the title is kept, as a maybe whose why names that name (#535)', () => {
+  const title = flowTitleOf(goddess);
+  assert.ok(withFlowTitle(title, () => nameKeeps(goddess.title, darkflix)), 'the searchers keep what a subtitle name and the number find');
+  const [m] = markSources([{ title: darkflix, size: 203_427_316, foundBy: ['name:tvdb:absolute "Aa! Megami-sama! Sorezore no Tsubasa"'] }], title);
+  assert.deepEqual([m.flow, m.proof], ['maybe', undefined], m.flowWhy);
+  assert.match(m.flowWhy, /"Ah! My Goddess: Flights of Fancy", a subtitle name/);
+  const tsubasa = '[Group] Aa! Megami-sama! Sorezore no Tsubasa - 18 (DVD 480p)';
+  const [t] = markSources([{ title: tsubasa }], title);
+  assert.deepEqual([t.flow, t.proof], ['maybe', undefined], t.flowWhy);
+  assert.match(t.flowWhy, /"Aa! Megami-sama! Sorezore no Tsubasa", a subtitle name/);
+});
+
+test('a number after a plain other name proves as before: a fansub name under it is sure (#535)', () => {
+  const [plain] = markSources([{ title: '[Group] Aa! Megami-sama! - 18 (DVD 480p)' }], flowTitleOf(goddess));
+  assert.deepEqual([plain.flow, plain.proof], ['sure', 'episode number'], plain.flowWhy);
+  // A main name with a subtitle is no other name: the plain romaji under it proves, and so does the main name, though it
+  // begins with another of the title's names.
+  const frieren = {
+    type: 'series', title: 'Frieren: Beyond Journey\'s End', season: 1, episode: 5, absoluteEpisodeNumber: 5,
+    otherNames: { list: [
+      { name: 'Sousou no Frieren', from: 'manami' as const, ask: 'asked' as const },
+      { name: 'Frieren', from: 'tvdb' as const, ask: 'short' as const }, // the main name begins with it
+    ], atOnce: true },
+    animeNumbers: { absolute: 5 },
+  };
+  const [romaji, main] = markSources([
+    { title: '[SubsPlease] Sousou no Frieren - 05 (1080p) [ABCD1234].mkv' },
+    { title: '[SubsPlease] Frieren - Beyond Journey\'s End - 05 (1080p)' },
+  ], flowTitleOf(frieren));
+  assert.deepEqual([romaji.flow, romaji.proof], ['sure', 'episode number'], romaji.flowWhy);
+  assert.deepEqual([main.flow, main.proof], ['sure', 'episode number'], main.flowWhy);
+});
+
+test('Search memory\'s number proof under a subtitle name proves nothing; under a plain name it proves (#535)', () => {
+  const remembered = (name: string, from: 'tvdb' | 'manami') =>
+    flowTitleOf({ ...goddess, remembered: { way: { name, from, numbering: 'absolute' as const } } });
+  const bySubtitle = remembered('Ah! My Goddess: Flights of Fancy', 'tvdb');
+  const [m] = markSources([{ title: darkflix, foundBy: ['memory:tvdb:absolute "Ah! My Goddess: Flights of Fancy"'] }], bySubtitle);
+  assert.deepEqual([m.flow, m.proof], ['maybe', undefined], m.flowWhy);
+  assert.match(m.flowWhy, /"Ah! My Goddess: Flights of Fancy", a subtitle name/);
+  // A remembered name the title lookup no longer gives is still known for a subtitle name by the names it begins with.
+  const unlisted = flowTitleOf({ ...goddess, otherNames: { ...goddess.otherNames, list: goddess.otherNames.list.filter(n => n.ask === 'asked') },
+    remembered: { way: { name: 'Ah! My Goddess: Flights of Fancy', from: 'tvdb' as const, numbering: 'absolute' as const } } });
+  const [u] = markSources([{ title: darkflix, foundBy: ['memory:tvdb:absolute "Ah! My Goddess: Flights of Fancy"'] }], unlisted);
+  assert.deepEqual([u.flow, u.proof], ['maybe', undefined], u.flowWhy);
+  assert.match(u.flowWhy, /"Ah! My Goddess: Flights of Fancy", a subtitle name/);
+  const byPlain = remembered('Aa! Megami-sama!', 'manami');
+  const [p] = markSources([{ title: '[Group] Aa! Megami-sama! - 18 (DVD 480p)', foundBy: ['memory:manami:absolute "Aa! Megami-sama!"'] }], byPlain);
+  assert.deepEqual([p.flow, p.proof], ['sure', 'search memory'], p.flowWhy);
 });
