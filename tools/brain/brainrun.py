@@ -14,8 +14,9 @@
     any of the three with --version 0.1.0 (or 0.1.0-test.1) in place of --rebuild-image: on that Version's image, downloaded
            by its fingerprint from its GitHub Release's Version file, never built here (#558, ADR 0018)
     any of the three with --stop-everyday-kaijuflow, only on the owner's word: while the everyday KaijuFlow (compose
-           project kaijuflow) runs, the preflight refuses; with it, the check stops it and starts it again when the check
-           ends, however it ends (#560, ADR 0018); --fix never stops it
+           project kaijuflow) runs, the preflight refuses; with it, the check's preflight stops it before its load
+           reading and its searches, and the check starts it again when it ends, however it ends (#560, ADR 0018); --fix
+           never stops it
     python3 -I tools/brain/brainrun.py usage   (the indexer allowance: used, limit and left per indexer)
     python3 -I tools/brain/brainrun.py stop --by-owner   (the owner stops the running check on purpose: its folder is marked
            "stopped by the owner", and the status board leaves it out, #508)
@@ -303,8 +304,8 @@ class RealIO:
         return True
 
 
-    def preflight(self, seen=None):
-        return checked(self.cfg, self, seen)
+    def preflight(self, seen=None, stop_everyday=None):
+        return checked(self.cfg, self, seen, stop_everyday)
 
     def tvdb_state(self):
         return testbed.tvdb_state(self.cfg['test_dir'])
@@ -883,10 +884,6 @@ class VersionRefused(Exception):
     """A check on a Version (#558) that cannot go on: its one sentence says why and what to do."""
 
 
-class EverydayRefused(Exception):
-    """A check that cannot stop the everyday KaijuFlow it was told to stop (#560): its one sentence says why."""
-
-
 class PreflightFailed(Exception):
     def __init__(self, problems):
         super().__init__(' '.join(problems))
@@ -1223,16 +1220,16 @@ def switch_problem(start, key_on, key_all, rep, sides, port, ours):
     return Problem(f"{start}: make them the same ({'; '.join(commands)}{runs}).", *fixes)
 
 
-def checked(cfg, io, seen=None):
+def checked(cfg, io, seen=None, stop_everyday=None):
     """The preflight, and with `fix` in cfg (--fix, #303) its safe fixes too: the image rebuilt when it is not current (as
     --rebuild-image does), then the fixes the refusals carry (the expected settings written, the key file made private, an
     indexer switched on or off to match the key file), then the preflight again, whose sentences are the answer. Power, the
     machine's addresses, DNS and the allowance are never touched: their sentences say what to do. The preflight command and
     every check use it."""
     if not cfg.get('fix'):
-        return preflight(cfg, io, seen)
+        return preflight(cfg, io, seen, stop_everyday)
     cfg, done = dict(cfg, rebuild_image=True), []
-    problems = preflight(cfg, io, seen)
+    problems = preflight(cfg, io, seen, stop_everyday)
     for _ in range(FIX_ROUNDS):  # a fix can show the next problem (an open key file hides which indexers it switches on)
         fixes = [f for f in dict.fromkeys(f for p in problems for f in getattr(p, 'fixes', ())) if not isinstance(f, Rebuild) and f not in done]
         if not fixes:
@@ -1242,7 +1239,7 @@ def checked(cfg, io, seen=None):
             print(f'Fixing: {line}', flush=True)
         if seen is not None:
             seen.clear()
-        problems = preflight(cfg, io, seen)
+        problems = preflight(cfg, io, seen, stop_everyday)
     return problems
 
 
@@ -1267,15 +1264,19 @@ def waits_for_idle(cfg):
     return bool(cfg.get('full_check')) and not cfg.get('standing_go')
 
 
-def preflight(cfg, io, seen=None):
+def preflight(cfg, io, seen=None, stop_everyday=None):
     """Checks the setup before a real-use check (#270; a Drill-down too). Returns plain sentences, one per problem; []
     means go. `seen`, when given, gets the readings the checks judged: 'load', and 'machine', the power state, the CPU
     policy and the CPU probe taken after the load check ({'power', 'governor', 'energy_preference', 'cpu_probe_ms'}, #262),
     so the check keeps what was judged. Its steps are the functions below it, which the archive's retired preflights
-    (archive/retired_run.py) put together their own way."""
+    (archive/retired_run.py) put together their own way. `stop_everyday`, given by a check told to stop the everyday
+    KaijuFlow (play_check), stops it in everyday_problems, before the load is read and the indexers are searched."""
     problems, rebuilt = image_problems(cfg, io, seen)
     rep, readable, more = setup_problems(cfg, io)
     problems += more + key_file_problems(cfg, io, rep, readable) + copies_problems(cfg, io, rep, readable)
+    # (#560) before the load and the searches, which the everyday KaijuFlow would share; stopped only when nothing above
+    # refused, so a check that cannot start never stops it (#554 review)
+    problems += everyday_problems(cfg, io, seen, None if problems else stop_everyday)
     load, probe, more = load_problems(cfg, io, rebuilt, waits_for_idle(cfg))
     power, machine = machine_problems(cfg, io)
     problems += more + machine
@@ -1290,7 +1291,6 @@ def preflight(cfg, io, seen=None):
         problems.append(Problem(note))
     elif note and seen is not None:
         seen['altmount_peaks'] = note
-    problems += everyday_problems(cfg, io, seen)
     problems += allowance_problems(cfg, io, rep, readable)
     # 12. (#303) every switched-on indexer answers one one-result search through the stand-in; sent last, and only when
     # nothing else refused, so a refused check spends no request
@@ -1386,11 +1386,13 @@ def altmount_version_problem(number, v, io):
             'with this AltMount.')
 
 
-def everyday_problems(cfg, io, seen=None):
+def everyday_problems(cfg, io, seen=None, stop=None):
     """(#560, ADR 0018) No check runs beside the everyday KaijuFlow (compose project kaijuflow): both share the Usenet
     provider's connections and the indexers' allowance. While any of its containers runs the preflight refuses, unless
     the check was told to stop it (`stop_everyday`, the flag, only on the owner's word; never one of --fix's fixes): then
-    `seen` gets its containers as 'everyday', and the check stops them (play_check). Nothing of it running: nothing to do."""
+    `seen` gets its containers as 'everyday', and a check's preflight stops them here (`stop(names)` -> Docker's error or
+    None, play_check's), before the load is read and the indexers searched; a stop that fails refuses the check. The
+    preflight command stops nothing. Nothing of it running: nothing to do."""
     try:
         names = io.everyday_containers()
     except EverydayUnknown as e:
@@ -1401,6 +1403,10 @@ def everyday_problems(cfg, io, seen=None):
     if cfg.get('stop_everyday'):
         if seen is not None:
             seen['everyday'] = names
+        error = stop(names) if stop else None
+        if error:
+            return [f'The everyday KaijuFlow could not be stopped (docker: {error}), so the check played nothing: stop it '
+                    f"yourself (docker stop {' '.join(names)}) and run the check again."]
         return []
     return [f"{everyday_text(names)} is running, and a check beside it would share the Usenet provider's connections and "
             f"the indexers' allowance with it: stop it yourself, or, only on the owner's word, run the check with "
@@ -1945,17 +1951,27 @@ def play_check(cfg, io, kind, steps):
     hard-case title with nothing to play is replaced by another of its kind (fullcheck.replacement).
     The first "limit reached" stops the check with no verdict. Ctrl-C or SIGTERM stops it as it stops a run. The ending is
     written however it ends (write_check_ending)."""
-    seen = {}
-    problems = io.preflight(seen)
-    if problems:
-        raise PreflightFailed(problems)
-    if seen.get('tvdb') == 'off':
-        print(testbed.TVDB_OFF_SENTENCE, flush=True)
-    if seen.get('altmount_peaks'):
-        print(seen['altmount_peaks'], flush=True)
-    started = io.now()
-    run_dir = br.create_run_dir(cfg['runs_root'], cfg['name'], started)
-    os.makedirs(os.path.join(run_dir, 'logs'))
+    seen, stopped = {}, {}
+
+    def stop(names):  # the preflight's everyday step (#560), on the owner's word: before its load reading and searches
+        stopped['names'] = names  # set before the stop, so a stop cut short still starts them again
+        error = io.stop_everyday(names)
+        stopped['at'] = br.iso(io.now())
+        return error
+    try:  # until the check's folder is made, a refusal or an error starts again what the preflight stopped
+        problems = io.preflight(seen, stop if cfg.get('stop_everyday') else None)
+        if problems:
+            raise PreflightFailed(problems)
+        if seen.get('tvdb') == 'off':
+            print(testbed.TVDB_OFF_SENTENCE, flush=True)
+        if seen.get('altmount_peaks'):
+            print(seen['altmount_peaks'], flush=True)
+        started = io.now()
+        run_dir = br.create_run_dir(cfg['runs_root'], cfg['name'], started)
+        os.makedirs(os.path.join(run_dir, 'logs'))
+    except BaseException:
+        start_everyday_after_check(io, {'everyday_stopped': stopped.get('names'), 'folder': None, 'dir': None}, print)
+        raise
     check = {'kind': kind, 'name': cfg['name'], 'status': 'ok', 'started': br.iso(started), 'dir': run_dir,
              'folder': os.path.basename(run_dir), 'titles': [], 'visits': [], 'null': None, 'stopped': None, 'error': None,
              'indexers': list(cfg['indexers']), 'browse_pause_s': cfg['browse_pause'], 'settings': {}, 'commit': None,
@@ -1968,10 +1984,8 @@ def play_check(cfg, io, kind, steps):
     say(f'{kind} {STARTED}')
     try:
         try:
-            if cfg.get('stop_everyday'):  # the owner's word (#560): stopped before anything plays, started again at the end
-                check['stage'] = 'stopping the everyday KaijuFlow'
-                stop_everyday_for_check(io, check, say)
-                check['stage'] = 'the draw'
+            if stopped.get('names'):  # stopped by the preflight, started again however the check ends (the last finally)
+                everyday_stopped_for_check(check, stopped, say)
             secrets = io.secret_values()
             check['settings'] = io.snapshot()
             check['head'], check['dirty'] = io.git_info()
@@ -2081,8 +2095,8 @@ def play_check(cfg, io, kind, steps):
                                          'where': 'indexer stand-in LIMIT_REACHED.json, after the last title'}
             finally:
                 io.stop_all()
-    except (draw.Refused, pool.TmdbError, VersionRefused, EverydayRefused) as e:  # the draw could not be made, the
-        # Version's AltMount did not start, or the everyday KaijuFlow could not be stopped: its one sentence, no traceback
+    except (draw.Refused, pool.TmdbError, VersionRefused) as e:  # the draw could not be made or the Version's AltMount
+        # did not start: its one sentence, no traceback
         check['status'], check['error'] = 'failed', str(e)
     except Exception as e:  # noqa: BLE001
         check['status'], check['error'] = 'failed', br.scrub_text(f'{type(e).__name__}: {e}')
@@ -2111,35 +2125,20 @@ def _append(path, text):
         f.write(text)
 
 
-def stop_everyday_for_check(io, check, say):
-    """(#560) A check told to stop the everyday KaijuFlow (EVERYDAY_FLAG): its running containers, read again now, are
-    stopped and named in the folder's EVERYDAY_NOTE and in meta.json (`everyday_stopped`), set before the stop so a stop
-    cut short still starts them again. Nothing running: nothing is stopped, and so nothing is started after. A stop that
-    fails ends the check before anything plays (EverydayRefused)."""
-    try:
-        names = io.everyday_containers()
-    except EverydayUnknown as e:
-        raise EverydayRefused(f'Docker could not be asked whether the everyday KaijuFlow runs (docker: {e}), so the check '
-                              'did not start: check that Docker is up (docker ps) and run the check again.') from None
-    if not names:
-        return
-    check['everyday_stopped'] = names
-    note = os.path.join(check['dir'], EVERYDAY_NOTE)
-    error = io.stop_everyday(names)
-    at = br.iso(io.now())
-    if error:
-        line = (f'The everyday KaijuFlow could not be stopped (docker: {error}), so the check played nothing: stop it '
-                f"yourself (docker stop {' '.join(names)}) and run the check again.")
-        _append(note, f'{line} ({at})\n')
-        raise EverydayRefused(line)
-    _append(note, f"{everyday_text(names, 'the')} stopped by the check ({EVERYDAY_FLAG}) at {at}\n")
+def everyday_stopped_for_check(check, stopped, say):
+    """(#560) The everyday KaijuFlow's containers the check's preflight stopped (`stopped`: names, at) named in the
+    check's folder (EVERYDAY_NOTE), in meta.json (`everyday_stopped`) and in its progress, once the folder is made."""
+    names = check['everyday_stopped'] = stopped['names']
+    _append(os.path.join(check['dir'], EVERYDAY_NOTE),
+            f"{everyday_text(names, 'the')} stopped by the check ({EVERYDAY_FLAG}) at {stopped['at']}\n")
     say(f'{everyday_text(names)} stopped for the check ({EVERYDAY_FLAG}); it is started again when the check ends.')
 
 
 def start_everyday_after_check(io, check, say):
     """(#560) The containers of the everyday KaijuFlow this check stopped (`everyday_stopped`) started again, however it
-    ended; one it did not stop is never started. Said, and written in the folder's EVERYDAY_NOTE; one that does not start
-    again is said with its command and the owner alerted, and the check's own result stands."""
+    ended, its preflight refusing too; one it did not stop is never started. Said, and written in the folder's
+    EVERYDAY_NOTE when the check has a folder (`dir`; a refused preflight made none); one that does not start again is
+    said with its command and the owner alerted, and the check's own result stands."""
     names = check.get('everyday_stopped')
     if not names:
         return
@@ -2149,12 +2148,13 @@ def start_everyday_after_check(io, check, say):
         line = (f'The everyday KaijuFlow could not be started again (docker: {error}): start it with docker start '
                 f"{' '.join(names)}.")
         try:
-            io.alert(f'{line} The check {check["folder"]} stopped it.')
+            io.alert(f"{line} The check {check['folder'] or 'refused by its preflight'} stopped it.")
         except Exception:  # noqa: BLE001  (the line below says it anyway)
             pass
     else:
         line = f"The everyday KaijuFlow was started again ({', '.join(names)})."
-    _append(os.path.join(check['dir'], EVERYDAY_NOTE), f'{line} ({at})\n')
+    if check.get('dir'):
+        _append(os.path.join(check['dir'], EVERYDAY_NOTE), f'{line} ({at})\n')
     say(line)
 
 

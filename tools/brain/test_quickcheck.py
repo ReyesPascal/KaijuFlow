@@ -1025,7 +1025,7 @@ class CheckWorld:
         self.calls.append(('sleep', s))
         self.takes(s)
 
-    def preflight(self, seen=None):
+    def preflight(self, seen=None, stop_everyday=None):
         self.calls.append(('preflight',))
         if seen is not None:
             seen.update(load=0.2, machine={'power': 'ac', 'cpu_probe_ms': 900})
