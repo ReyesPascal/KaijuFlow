@@ -45,6 +45,11 @@ export interface ConfigData {
    * in a container with no BASE_URL; owner, 2026-12-01). It counts as BASE_URL does; BASE_URL wins when both are set.
    */
   baseUrl?: string;
+  /**
+   * The address a player last reached KaijuFlow's add-on at (#568: the manifest, the stream lists, the plays), such as
+   * "http://192.168.1.20:1337"; never localhost. The address warning compares it with the Install page's link.
+   */
+  playerAddress?: string;
   proxyMode?: 'disabled' | 'http';
   proxyUrl?: string;
   proxyIndexers?: Record<string, boolean>;
