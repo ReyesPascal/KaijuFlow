@@ -3,7 +3,7 @@ rules.md "The lead session says what it is doing") and the current objective box
 
 Snapshot fact: `now`, a NowFile or None (board_snapshot.py): the newest now-file (`kf-now`, kf_now.py, one per
 session in `<notes>/now/`) whose session herdr still lists. With none, the objective falls back to the paths' (the
-quest's `objective`) and the box says no session is leading.
+quest's `objective`); the box does not say whether a session leads (review-owner-2-1).
 """
 import json
 import os

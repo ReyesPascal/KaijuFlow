@@ -1,8 +1,11 @@
 """The status board (#479, rebuilt by #501): a page on this laptop, open in a browser tab, that is a quest log for the
 current Milestone: the main quest (the current objective and the milestone's paths and barriers), then one row of
-Waits on you, Side quests and When you have a minute, then Agent activity and Checks. It keeps itself up to date with
-no AI usage: a plain script reads herdr, the processes and the notes folder every 10 s and the tracker every two
-minutes; the open tab swaps in new contents in place, keeping its scroll.
+Waits on you, Side quests and When you have a minute, then Agent activity and Checks. A plain script keeps it up to
+date: it reads herdr, the processes and the notes folder every 10 s and the tracker every two minutes (one GraphQL call,
+and a second small one when the map's pieces wait on tickets on no path, board_quest._extra); the open tab swaps in new
+contents in place, keeping its scroll. Its only AI use: when a source fails for a cause it does not know, it starts one
+Sonnet fixing agent (`kf-agent`, a herdr pane) at most once a problem a day, recorded in
+~/.local/state/kf-statusboard/fixes.json (board_sources.py).
 
     python3 -I tools/brain/statusboard.py serve [--port 8479] [--open]   # serve on http://127.0.0.1:8479/
     python3 -I tools/brain/statusboard.py once [--out FILE]              # gather once and write the page (default: print)
@@ -21,7 +24,7 @@ page builder (snapshot in, page out, no I/O), and one part per section and sourc
     board_words.py       shared words: times (12-hour, US Central), escaping, what to say
 
 This file is the shell: the Gatherer runs each part's `gather` (through board_sources.Keeper: a part that fails keeps its
-last facts and its section says since when), one GraphQL call every two minutes made of each part's `graphql` fields, the page made of each
+last facts and its section says since when), the GraphQL call every two minutes made of each part's `graphql` fields, the page made of each
 part's `section` and `CSS`, the in-place update and the server. Served on 127.0.0.1 only; the page holds tracker titles
 and the notes' lines, never a key or a login.
 """
@@ -259,7 +262,9 @@ def board_html(snap):
             + said(snap, ('GitHub', 'the PRs'), board_asks.section(snap)) + '</div>'
             + said(snap, ('herdr',), board_agents.section(snap)) + said(snap, ('the checks', *board_checks.SOURCES), board_checks.section(snap))
             + f'<p class="facts">Facts as of {e(clock(snap["taken"]))}: GitHub every 2 minutes; sessions, agents and checks '
-            'every 10 s. Drawn by tools/brain/statusboard.py with no AI usage. Served on this laptop only.</p></main>')
+            'every 10 s. Drawn by tools/brain/statusboard.py, a plain script. Its only AI use: one Sonnet fixing agent at '
+            'most once a problem a day, when a source fails for a cause it does not know. Served on this laptop only.'
+            '</p></main>')
 
 
 def page(snap, stamp=''):

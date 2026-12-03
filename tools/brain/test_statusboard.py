@@ -247,6 +247,10 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.assertNotIn('(spec #800)', quest)
         self.assertIn('Reviewing PR #831', text_of(section(page, 'agents')))
         self.assertIn('Facts as of 8:14 PM', text_of(page))
+        # #512 review, Standards 3: the footer says what AI the board may use, never "no AI usage"
+        self.assertIn('Its only AI use: one Sonnet fixing agent at most once a problem a day, when a source fails for a '
+                      'cause it does not know.', text_of(page))
+        self.assertNotIn('no AI usage', page)
         self.assertEqual(snap['side_quests'], s.SIDE_QUESTS)
         self.assertEqual(snap['chores'], s.CHORES)
         self.assertIn("Fix PR #831 : it conflicts with main and its checks failed, so it can't merge. An agent does it. Say: fix PR #831 #850 Tidy the lamp test "

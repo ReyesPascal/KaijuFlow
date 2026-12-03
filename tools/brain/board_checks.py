@@ -24,7 +24,7 @@ IMAGE_BUILD = re.compile(rf'^\S*docker build .*-t {re.escape(brainrun.IMAGE)}(?!
 LINE = re.compile(r'^(\d\d):(\d\d):(\d\d) \[(\d+)/(\d+|\?)\] (.*)$')  # brainrun.line_prefix and the text
 STEPS = sorted(brainrun.PROGRESS_STEPS, key=len, reverse=True)  # longest first: a `> ` line names one
 FOLDER_START = brainrun.FOLDER_START
-ENDED_SHOWN = 12 * 3600  # how long the board shows a check that ended (or was cut off) in Right now
+ENDED_SHOWN = 12 * 3600  # how long the board shows a check that ended (or was cut off) in Checks
 processes, started_at, _folder_start = brainrun.processes, brainrun.started_at, brainrun.folder_start
 
 
@@ -91,7 +91,7 @@ def used_by(folder):
 
 
 def read_check(runs=RUNS, proc='/proc', now=None):
-    """The check running now, or the last one if it ended lately (#496), for Right now: its `state`
+    """The check running now, or the last one if it ended lately (#496), for Checks: its `state`
     (`starting`: its command runs and its folder is not made yet, in its `preflight` or its `image build`; `running`;
     `ended`; `cut off`: its command is gone and no ending was written), `kind`, `folder`, `started` (the command's start,
     else the folder's), what read_progress_log reads. None when no check runs and none ended in the last ENDED_SHOWN, and
