@@ -286,5 +286,39 @@ class Port(Install):
         self.assertIn('Port 1337 is taken, so KaijuFlow uses port 1341.', out)
 
 
+def interpolate(text, env):
+    """Compose's interpolation of a compose file (${VAR}, ${VAR:-default}, $$), as `docker compose config` does it."""
+    def one(m):
+        if m.group(0) == '$$':
+            return '$'
+        name, default = m.group(1), m.group(3)
+        return env[name] if env.get(name) else (default if default is not None else '')
+    return re.sub(r'\$\$|\$\{(\w+)(:-([^}]*))?\}', one, text)
+
+
+def service(text, name):
+    """One service's block of a compose file."""
+    return re.search(rf'^  {name}:\n((?:    .*\n|\s*\n|  #.*\n)+)', text, re.M).group(1)
+
+
+class ComposeReadsTheFolder(Install):
+    def test_the_installed_compose_file_takes_the_port_and_the_users_numbers_from_the_folders_values(self):
+        self.laptop.listening = {1337}
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        folder = self.laptop.at_start
+        text = interpolate(folder['docker-compose.yml'], values(folder['.env']))
+        self.assertIn('ports: ["1338:1337"]', service(text, 'kaijuflow'))
+        self.assertIn(f'PUID: "{UID}"', service(text, 'altmount'))
+        self.assertIn(f'PGID: "{GID}"', service(text, 'altmount'))
+
+    def test_the_development_compose_file_with_no_such_values_starts_as_before(self):
+        with open(os.path.join(REPO, 'docker-compose.yml')) as f:
+            text = interpolate(f.read(), {})
+        self.assertIn('ports: ["1337:1337"]', service(text, 'kaijuflow'))
+        self.assertIn('PUID: "1000"', service(text, 'altmount'))
+        self.assertIn('PGID: "1000"', service(text, 'altmount'))
+
+
 if __name__ == '__main__':
     unittest.main()
