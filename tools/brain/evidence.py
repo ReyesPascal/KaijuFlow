@@ -68,18 +68,35 @@ def play_steps(kf_text, vid, since):
 
 
 def failed_sources(steps):
-    """The Sources that failed in a play, each once, in the order they first failed: a Play-time check that did not pass
-    ('check', its status), a Source AltMount refused or that failed after its check ('play' from `play_failed`, or
-    'import' from a failed `import_wait` in builds without it)."""
-    out, seen = [], set()
+    """The Sources that failed in a showing, each name once, in the order they first failed: a Health check that did
+    not pass ('check', its status), a Source AltMount refused or that failed after its check ('play' from `play_failed`,
+    or 'import' from a failed `import_wait` in builds without it). Several Sources can share a name, so a name first
+    blocked by its check that later failed after a check (another post of it) says the later failure: that one is a
+    failure, the block is the check working (Case log check-miss-import-wait-ba6c483f)."""
+    out, first = [], {}
     for s in steps:
         if s.get('ok') or not s.get('title'):
             continue
         how = {'play_check': 'check', 'play_failed': 'play', 'import_wait': 'import'}.get(s.get('step'))
-        if how and s['title'] not in seen:
-            seen.add(s['title'])
+        if not how:
+            continue
+        n = first.get(s['title'])
+        if n is None:
+            first[s['title']] = len(out)
             out.append({'release': s['title'], 'failed': how, 'status': s.get('status') if how == 'check' else None})
+        elif out[n]['failed'] == 'check' and how != 'check':
+            out[n].update(failed=how, status=None)
     return out
+
+
+def _failed_sources_now(saved, steps):
+    """The saved `failed_sources` told again by today's rule: an entry saved as blocked by its check takes what
+    failed_sources says for its name over the folder's steps, so a folder saved before that rule says a later failure
+    of the name (another post of it) too. Other entries stay as saved. Each entry keeps the NZB the saver kept for its
+    name, which until #467 may be another Source's of the same name (the blocked one's)."""
+    told = {f['release']: f for f in failed_sources(steps)}
+    return [dict(told[f['release']], nzb=f.get('nzb')) if f.get('failed') == 'check' and f.get('release') in told
+            else f for f in saved]
 
 
 def altmount_failed_nzbs(be_text):
@@ -237,7 +254,8 @@ class FormatUnknown(Exception):
 class Saved:
     """One evidence folder as Diagnosis and the Clues read it: `meta` (evidence.json), `steps` (steps.jsonl), `kf_lines`
     and `am_lines` (both containers' log lines), `settings`, `live` (live.json: the live Clues' answers, {} when none ran),
-    and `nzb(release)` (the bytes of a failed Source's NZB, or None)."""
+    and `nzb(release)` (the bytes of a failed Source's NZB, or None). Reading rewrites `meta['failed_sources']` in memory
+    by today's rule (_failed_sources_now), so `meta` can differ from evidence.json on disk, which is never written."""
 
     def __init__(self, folder):
         self.folder = folder
@@ -247,6 +265,8 @@ class Saved:
             raise FormatUnknown(f"{folder}: evidence format {self.meta.get('format')!r}, this reader knows {FORMAT}")
         with open(os.path.join(folder, 'steps.jsonl')) as f:
             self.steps = [json.loads(line) for line in f if line.strip()]
+        if self.meta.get('failed_sources'):
+            self.meta['failed_sources'] = _failed_sources_now(self.meta['failed_sources'], self.steps)
         self.kf_lines = self._lines('kaijuflow-test.log')
         self.am_lines = self._lines('altmount-kf-test.log')
         try:
