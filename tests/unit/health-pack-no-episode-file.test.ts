@@ -1,12 +1,12 @@
-// #461 (owner's decision of 2026-12-02, "Tighten both"): the Play-time check blocks, for the asked episode only, a
+// #461 (owner's decision of 2026-12-02, "Tighten both"): the Health check blocks, for the asked episode only, a
 // release in which AltMount v0.4.0's matcher finds no file for it (Casebook check-passed-pack-lacking-episode):
 // - one video file whose name gives other episodes of the season (#346's test without its "a single file is not a
 //   pack" exemption): iVy's Star Wars Clone Wars S01, a RAR5 set holding one file named S01E01-E10, which AltMount
 //   reads as E01 and E10, offered for S01E04;
 // - only extras: TrashEnthusiast's Rent-a-Girlfriend S01, a 7z holding only Extras/... NCED and NCOP, offered for
 //   S01E41.
-// The fixtures hold those files' real names (as the Play-time check and AltMount listed them in full check
-// 2026-12-02T135955Z-full-check) over made-up bytes (tests/fixtures/archives/make.sh). Goes through the Play-time
+// The fixtures hold those files' real names (as the Health check and AltMount listed them in full check
+// 2026-12-02T135955Z-full-check) over made-up bytes (tests/fixtures/archives/make.sh). Goes through the Health
 // check's call (checkSource), the archive inspection and the fake news server.
 // The marks of an extra: NCOP / NCED (NC OP, NCED2 ...), Creditless, or a folder named Extras, Extra, Bonus,
 // Featurettes, Trailers, Deleted Scenes or Behind the Scenes; a file whose name gives an episode AltMount reads is
@@ -31,7 +31,7 @@ const ragSevenZip = (): F[] => [{ name: `${RAG}.7z`, segs: 3, data: archiveFixtu
 /** Loose video files, one article each. */
 const loose = (names: string[]): F[] => names.map(name => ({ name, segs: 3 }));
 
-/** The Play-time check of an NZB of these files (and a par2), for SxxEyy or, with no episode, as a film. */
+/** The Health check of an NZB of these files (and a par2), for SxxEyy or, with no episode, as a film. */
 async function check(title: string, files: F[], season?: number, episode?: number) {
   const { url, provider } = await nzbWithNews([...files, { name: `${title}.par2` }]);
   configData.healthChecks = { ...savedHealthChecks, providers: [provider] } as typeof savedHealthChecks;

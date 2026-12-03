@@ -1680,7 +1680,7 @@ export const playTimeScenarios = [
   },
   ...[['ivy', 'one file AltMount reads as other episodes (S01E01-E10)'], ['extras', 'only extras (an NCED and an NCOP)']].map(([release, what]) => ({
     // #461: a release in which AltMount v0.4.0's matcher finds no file for the asked episode, here one holding {what},
-    // is blocked by the check for that episode: it never reaches AltMount, and the Play entry plays the next Source.
+    // is blocked by the check for that episode: it never reaches AltMount, and Pulse Hunt plays the next Source.
     id: `play-entry-skips-a-release-with-no-file-for-the-episode-${release}`,
     async run(w) {
       const { id, pack, single } = offerReleaseWithNoEpisodeFile(w, `noep${release}`, release);
@@ -1690,7 +1690,7 @@ export const playTimeScenarios = [
         return play(streams[0].url);
       });
       assert.equal(r.status, 200);
-      assertBytes(r.body, single.media, 'The Play entry plays the episode from the next Source');
+      assertBytes(r.body, single.media, 'Pulse Hunt plays the episode from the next Source');
       const checks = stepsOf(lines).filter(s => s.step === 'play_check' && s.title === pack.title).map(s => s.status);
       assert.ok(checks.length > 0 && checks.every(s => s === 'blocked'), `the check blocks it: ${checks}`);
       assert.equal(w.backend.submitsFor(pack.tag), 0, 'it never reaches AltMount');

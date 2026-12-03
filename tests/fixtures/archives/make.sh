@@ -5,7 +5,7 @@
 # ~/.local/share/rarlab, or set RAR / RAR4) and Info-ZIP, holding a small
 # made-up "Movie.mkv", and the BLOOM Soul Mate S01 pack's 8 episode names in its folder (#346, made-up bytes; the
 # names as AltMount listed them in tools/brain/fixtures/2026-12-01-episode-match/05-soul-mate-s01e71), and two
-# releases with no file for the asked episode (#461, made-up bytes; the names as the Play-time check and AltMount
+# releases with no file for the asked episode (#461, made-up bytes; the names as the Health check and AltMount
 # listed them in brain-runs/2026-12-02T135955Z-full-check): iVy's Star Wars Clone Wars S01 RAR5 set, one file
 # S01E01-E10 in its folder, and TrashEnthusiast's Rent-a-Girlfriend S01 7z, only the NCED and NCOP under Extras; and
 # a made-up episode, Show.S01E01, as a 7z and a RAR5 set, the first archive of a season pack of one per episode.
