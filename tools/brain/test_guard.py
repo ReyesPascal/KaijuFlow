@@ -382,15 +382,37 @@ class PublishVersionTest(GuardCase):
                              'gh issue comment 525 --body "gh release create v0.1.0 then gh release edit v0.1.0 --draft=false"'))
 
     def test_starting_the_publishing_workflow_is_refused(self):
-        """ADR 0018 names no workflow yet: one whose name or file says publish, release or version is taken for it."""
-        self.assert_refused(('gh workflow run publish.yml', 'gh workflow run release.yml --ref v0.1.0', 'gh workflow run "Publish a Version"',
-                             'gh workflow run -R o/r version.yml', 'gh workflow run --ref main .github/workflows/publish-version.yml -f tag=v0.1.0',
-                             'cd x && gh workflow run Release'))
+        """The publishing workflow, by its name or its file (#559): `gh workflow run` takes either."""
+        self.assert_refused(('gh workflow run publish-version.yml', 'gh workflow run publish-version.yml --ref v0.1.0',
+                             'gh workflow run "Publish a Version"', "gh workflow run 'publish a version' -R o/r",
+                             'gh workflow run -R o/r publish-version.yml', 'gh workflow run --ref main .github/workflows/publish-version.yml',
+                             'gh workflow run ./.github/workflows/publish-version.yml', 'cd x && gh workflow run publish-version.yaml'))
 
     def test_workflow_calls_that_look_alike_pass(self):
+        """The stand-in pattern (publish, release or version in the name) is gone: only the real workflow is refused."""
         self.assert_allowed(('gh workflow run ci.yml', 'gh workflow run "KaijuFlow CI" --ref fix-525 -f note=release',
-                             'gh workflow run a4-isolated.yml -F why=version --repo o/r', 'gh workflow view release.yml',
-                             'gh workflow list', 'gh run list --workflow release.yml', 'gh workflow disable publish.yml'))
+                             'gh workflow run a4-isolated.yml -F why=version --repo o/r', 'gh workflow view publish-version.yml',
+                             'gh workflow run release-notes-check.yml', 'gh workflow run "release notes check"',
+                             'gh workflow run publish.yml', 'gh workflow run version.yml', 'gh workflow run Release',
+                             'gh workflow list', 'gh run list --workflow publish-version.yml', 'gh workflow disable publish.yml'))
+
+    def test_the_guard_knows_the_workflow_by_its_real_name_and_file(self):
+        with open(os.path.join(HERE, '..', '..', '.github', 'workflows', 'publish-version.yml')) as f:
+            self.assertIn(f'\nname: {guard.PUBLISHING_WORKFLOW_NAME}\n', f.read())
+        self.assertIn('publish-version.yml', guard.PUBLISHING_WORKFLOW_FILES)
+
+    def test_moving_a_version_tag_is_refused(self):
+        """A tag moved to the fixed commit is the owner's line (spec #554, point a): an agent's is refused, forced or not."""
+        self.assert_refused(('git tag -f v0.1.0 && git push origin v0.1.0', 'git tag -f v0.1.0 main; git push -f origin v0.1.0',
+                             'git push --force origin v0.1.0', 'git push origin +refs/tags/v0.1.0',
+                             'git push origin --delete v0.1.0 && git push origin v0.1.0',
+                             'git push --force-with-lease origin refs/tags/v0.1.0-test.1'))
+
+    def test_editing_a_drafts_notes_is_allowed(self):
+        """The lead rewrites the draft's notes in plain words before the owner reads them (ADR 0018)."""
+        self.assert_allowed(('gh release edit v0.1.0 --notes-file notes.md', 'gh release edit v0.1.0-test.1 --notes "Plain words"',
+                             'gh release edit v0.1.0 --notes-file - <<\'EOF\'\n## KaijuFlow 0.1.0\nEOF',
+                             'gh release view v0.1.0 --json body', 'gh release download v0.1.0 -p kaijuflow-version.json'))
 
     def test_pushes_that_look_alike_pass(self):
         self.assert_allowed(('git push', 'git push -u origin fix-525', 'git push origin voice-test-next',
@@ -405,7 +427,7 @@ class PublishVersionTest(GuardCase):
         self.assert_refused(('GIT_TRACE=1 git push --tags', 'env X=1 git push origin v0.1.0', 'env -i PATH=/usr/bin git push --tags',
                              'sudo git push --tags', 'sudo -u brain git push origin v0.1.0', 'command git push --tags',
                              'time git push --tags', 'nohup gh release create v0.1.0', 'GH_REPO=o/r gh release create v0.1.0',
-                             'A=1 B=2 nohup time gh workflow run publish.yml', 'env GIT_TRACE=1 git tag v0.1.0 && git push',
+                             'A=1 B=2 nohup time gh workflow run publish-version.yml', 'env GIT_TRACE=1 git tag v0.1.0 && git push',
                              'bash -c "git push --tags"', "sh -c 'gh release create v0.1.0'", 'sudo bash -c "git push origin v0.1.0"'))
 
     def test_text_that_only_quotes_a_refused_form_passes(self):
