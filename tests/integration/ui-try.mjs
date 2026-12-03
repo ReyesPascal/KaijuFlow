@@ -167,6 +167,29 @@ try {
     await page.getByRole('button', { name: 'Finish setup' }).waitFor();
   });
 
+  await check('Try it skips a Source KaijuFlow knows is dead, as the list does (#449)', async () => {
+    // A third Release the list would rank first, whose NZB KaijuFlow remembers dead: a mark it saved, read again at its
+    // restart. Its articles are all there, so only the dead mark keeps it out.
+    const dead = { title: 'The.Matrix.1999.2160p.UHD.BluRay.REMUX.x265-KFDEAD', size: 60 * GB };
+    dead.link = backend.addMovie('kfdead', dead.title, Buffer.from('synthetic try-it bytes kfdead'));
+    indexer.offer([dead, top, second]);
+    const marks = root + '/config/dead-nzbs.json';
+    const saved = fs.existsSync(marks) ? JSON.parse(fs.readFileSync(marks, 'utf8')) : {};
+    saved[dead.link] = { title: dead.title, indexerName: 'Release indexer', createdAt: Date.now(), expiresAt: 0,
+      error: { message: 'Health check: articles missing', isBadSource: true, isTimeout: false, isEpisodeSpecific: false } };
+    fs.writeFileSync(marks, JSON.stringify(saved));
+    await world.restart();
+    const searched = indexer.searches.length;
+    const readsBefore = news.state.reads.length + news.state.stats.length;
+    const r = await post('/api/setup/try', {});
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.ok(indexer.searches.length > searched, 'Try it searched again');
+    assert.equal(r.json.found, 2, 'the dead Source is not counted: ' + JSON.stringify(r.json));
+    assert.equal(r.json.top?.title, top.title, 'the top Source the list keeps is checked, not the dead one');
+    const asked = [...news.state.reads, ...news.state.stats].slice(readsBefore);
+    assert.ok(!asked.some((id) => id.startsWith('kfdead')), 'the dead Source is never checked: ' + JSON.stringify(asked));
+  });
+
   await check('seam 2: the manifest link uses the address the viewer reached, never localhost', async () => {
     const lan = await getWithHost(base, '/api/install/link', '192.168.1.20:1337', token);
     assert.deepEqual(lan.json, { url: `http://192.168.1.20:1337/stremio/${manifestKey}/manifest.json`, address: 'http://192.168.1.20:1337', from: 'browser' });
