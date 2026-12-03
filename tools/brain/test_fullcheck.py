@@ -581,6 +581,11 @@ class FullCheckRunTest(unittest.TestCase):
         self.assertEqual([s['head_start'] for s in viewer if s['id'] == browsed[1]], [fc.HEAD_LEFT_RUNNING])
         report = read(folder, 'report.md')
         self.assertIn(f'- {browsed[2]}: its Head start began and the next list did not stop it.', report)
+        from test_quickcheck import progress_lines  # #496: said as it is seen, in progress.log and on stdout
+        said = [ln for ln in progress_lines(folder) if ln.endswith(f'{browsed[2]}: its Head start began and the next list did not stop it')]
+        self.assertEqual(len(said), 1)
+        self.assertRegex(said[0], r'^\d\d:\d\d:\d\d \[\d+/25\] ')
+        self.assertIn(said[0] + '\n', out)
 
     def test_video_that_froze_fails_the_check_and_its_source_is_a_check_miss_with_a_ticket(self):
         frozen = TITLES[0]
