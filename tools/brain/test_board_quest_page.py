@@ -106,6 +106,66 @@ class Drawing(unittest.TestCase):
         self.assertIn('style="--n:2"', two)
 
 
+
+def step_words(html, number):
+    """What a step shows on its path (its tooltip left out)."""
+    m = re.search(rf'<li class="step"[^>]*data-number="{number}"[^>]*>(.*?)</li>', html, re.S)
+    return seen(m.group(1)) if m else None
+
+
+class TheLook(unittest.TestCase):
+    """#512: the main quest as the prototype the owner chose: one framed card, a few words a step."""
+
+    def setUp(self):
+        self.html = bqp.section(s.snapshot())
+        self.css = ' '.join(bqp.CSS.split())
+
+    def test_the_main_quest_is_one_framed_card_ending_at_a_framed_chest(self):
+        self.assertRegex(self.css, r'(^|\})\.quest\{[^}]*border:2px solid var\(--ink\)[^}]*border-radius:16px')
+        chest = re.search(r'<div class="chest">(.*?)</div><!--chest-->', self.html, re.S)
+        self.assertEqual(text_of(chest.group(1)), 'The Lantern release Every path ends here.')
+        self.assertRegex(self.css, r'\.chest\{[^}]*border:[^}]*var\(--gold-mid\)')
+        self.assertLess(self.html.index('<div class="chest">'), self.html.index('</section><!--quest-->'))
+
+    def test_a_done_step_is_its_title_alone(self):
+        self.assertEqual(step_words(self.html, 801), '#801 A cache for the lookups')
+
+    def test_a_held_step_is_its_title_and_then(self):
+        self.assertEqual(step_words(self.html, 813), '#813 Retry on a busy answer Then: an agent does it.')
+
+    def test_a_piece_is_its_name_and_one_short_line(self):
+        self.assertEqual(step_words(self.html, 'none'), 'The lamp fixes the release needs not a ticket yet')
+        quest = s.snapshot()['quest']
+        quest['paths'][1]['items'][2]['items'][0]['purpose'] = 'Its fails are what get fixed.'
+        self.assertEqual(step_words(bqp.section(s.snapshot(quest=quest)), 'none'),
+                         'The lamp fixes the release needs Its fails are what get fixed.')
+
+    def test_a_step_waiting_on_another_path_too_says_so_in_one_line(self):
+        quest = s.snapshot()['quest']
+        held = quest['paths'][0]['items'][1]['items'][1]['items'][0]  # #813, behind #812 on Path 1
+        held['waits_on'].append({'number': 820, 'title': 'Which lamps the release needs'})
+        self.assertEqual(step_words(bqp.section(s.snapshot(quest=quest)), 813),
+                         '#813 Retry on a busy answer Then: an agent does it. Also waits on #820 (Path 2).')
+
+    def test_the_tooltip_is_small_and_by_its_step(self):
+        tip = re.search(r'\.tip\{([^}]*)\}', self.css).group(1)
+        self.assertIn('max-width:380px', tip)
+        self.assertNotIn('right:0', tip)
+
+    def test_the_barrier_fits_its_path_column(self):
+        chain = re.search(r'\.chain\{([^}]*)\}', self.css).group(1)
+        self.assertIn('width:100%', chain)
+        self.assertIn('max-width:260px', chain)
+
+    def test_held_back_is_a_skull_and_crossbones_the_padlock_only_on_barriers(self):
+        held = bqp.ICON['held']
+        self.assertIn('class="skull"', held)
+        self.assertIn('class="bones"', held)
+        self.assertIn('var(--slate)', held)
+        self.assertNotIn('var(--red)', held)  # not stuck's colour
+        self.assertIn('viewBox="0 0 24 24"', held)  # same size as the others
+        self.assertNotIn('<rect', held)  # no padlock body
+
 def tip_of(html, number):
     m = re.search(rf'<li class="step"[^>]*data-number="{number}"[^>]*>.*?<div class="tip" role="tooltip">(.*?)</div>', html, re.S)
     return text_of(m.group(1)) if m else None
