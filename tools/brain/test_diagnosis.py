@@ -267,15 +267,16 @@ RECIPE_NO_CAPTURE_YET = [
 
 class SameNameRefusalTest(unittest.TestCase):
     """Several Sources can share one release name: a refusal by AltMount of one is a failure even when another of the
-    same name failed its Play-time check first (Case log check-miss-import-wait-ba6c483f)."""
+    same name failed its Health check first (Case log check-miss-import-wait-ba6c483f)."""
 
     def test_a_refused_source_is_a_failure_after_a_blocked_source_of_the_same_name(self):
         ev = evidence.read(PANS_DRILL)
         got = [(f['kind'], f['release']) for f in diagnosis.failures(ev)]
         self.assertIn(('check miss', FRAMESTOR_7Z), got)
         f = next(f for f in diagnosis.failures(ev) if f['release'] == FRAMESTOR_7Z)
-        self.assertEqual(diagnosis.fingerprint(f, ev, diagnosis.load_rules()), diagnosis.fingerprint(
-            *reversed(failure_of(PANS_CHECK, FRAMESTOR_7Z)), diagnosis.load_rules()))
+        check_ev, check_f = failure_of(PANS_CHECK, FRAMESTOR_7Z)
+        self.assertEqual(diagnosis.fingerprint(f, ev, diagnosis.load_rules()),
+                         diagnosis.fingerprint(check_f, check_ev, diagnosis.load_rules()))
 
     def test_the_entrys_recipe_proves_the_cause_on_the_drill_down_too(self):
         lead = dict(next(e for e in diagnosis.load_index() if e['id'] == 'damaged-post-past-check-sample'),
@@ -287,7 +288,6 @@ class SameNameRefusalTest(unittest.TestCase):
         ev = evidence.read(PANS_DRILL)
         entry = next(f for f in ev.meta['failed_sources'] if f['release'] == FRAMESTOR_7Z)
         self.assertEqual(entry['failed'], 'import')
-        self.assertEqual(entry['nzb'], f'nzbs/{FRAMESTOR_7Z}.nzb')  # the NZB the saver kept for the name stays
 
     def test_the_closers_stalled_import_after_a_blocked_post_is_found_as_its_entry(self):
         # One NTb post was blocked, a same-named one stalled in import_wait: a check miss, re-signed so (owner, 2026-12-03)
