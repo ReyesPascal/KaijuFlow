@@ -26,8 +26,9 @@ list, the Browse pause, one press of Best), reads KaijuFlow's [KF-STEP] lines an
 containers' logs, and writes a check folder, one INDEX.md row and report.md (quickcheck.py); as it goes, every line it
 prints goes into the folder's progress.log too (#496, for the status board). The first "limit reached"
 from any indexer stops the check with no verdict. Ctrl-C or SIGTERM (what `timeout` sends) stops it too: the titles that
-finished are kept, and a second stop is ignored until the ending is written. Only test containers are touched; secrets
-never reach the check folder.
+finished are kept, and a second stop is ignored until the ending is written. Only test containers are touched, but for
+the everyday KaijuFlow a check told to stop it stops and starts again (--stop-everyday-kaijuflow, #560); secrets never
+reach the check folder.
 
 The replayed Recording's commands (run, record and its top-ups, smoke, preflight --for run|record, check --run) are
 retired by ADR 0010 and archived (retired.py, archive/README.md): they stop unless run with --revive.
