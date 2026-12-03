@@ -126,7 +126,7 @@ PRS = [
 ]
 SIDE_QUESTS = [
     {'kind': 'pr', 'number': 831, 'title': 'Wicks: merge the two lists', 'url': PRS[0]['url'],
-     'why': 'it conflicts with main', 'say': 'fix PR #831', 'done': False},
+     'why': 'it conflicts with main and its checks failed', 'say': 'fix PR #831', 'done': False},
     {'kind': 'issue', 'number': 850, 'title': 'Tidy the lamp test names', 'url': url(850), 'why': '',
      'say': 'start side quest #850', 'done': False},
     {'kind': 'issue', 'number': 851, 'title': 'Spell the wick sizes one way', 'url': url(851), 'why': '', 'say': '',
@@ -135,6 +135,23 @@ SIDE_QUESTS = [
 CHORES = [
     {'number': 860, 'title': 'Delete the merged branches', 'url': url(860), 'say': 'delete the 37 merged branches'},
     {'number': 861, 'title': 'Answer the lamp shop check-in', 'url': url(861), 'say': 'the lamp shop check-in is fine'},
+]
+
+
+def issue_answer(number, title, body, state='OPEN'):
+    """A `chore` or `side-quest` issue as the tracker's GraphQL answer gives it (board_asks reads it back)."""
+    return {'number': number, 'title': title, 'url': url(number), 'body': body, 'state': state}
+
+
+CHORE_NODES = [
+    issue_answer(860, 'Delete the merged branches', 'There are 37 remote branches already merged.\n\n'
+                 'Say: `delete the 37 merged branches`\n'),
+    issue_answer(861, 'Answer the lamp shop check-in', 'The lamp shop asks whether its check-in is meant.\n\n'
+                 'Say (example): `the lamp shop has it wrong`. Say: `the lamp shop check-in is fine`'),
+]
+SIDE_QUEST_NODES = [
+    issue_answer(850, 'Tidy the lamp test names', 'Free work.\n\nSay: `start side quest #850`'),
+    issue_answer(851, 'Spell the wick sizes one way', 'Done already.', state='CLOSED'),
 ]
 
 
@@ -148,7 +165,8 @@ def pr_node(p):
 
 # ------------------------------------------------------------------ the tracker's answer, each part's alias
 
-GRAPHQL = {'data': {'asks': {'pullRequests': {'nodes': [pr_node(p) for p in PRS]}},
+GRAPHQL = {'data': {'asks': {'pullRequests': {'nodes': [pr_node(p) for p in PRS]},
+                             'chores': {'nodes': CHORE_NODES}, 'sideQuests': {'nodes': SIDE_QUEST_NODES}},
                     'quest': {'issues': {'nodes': [MAP_NODE]}},
                     'rateLimit': {'cost': 1, 'remaining': 4999}}}
 
