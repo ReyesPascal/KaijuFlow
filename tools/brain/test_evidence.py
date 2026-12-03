@@ -319,5 +319,156 @@ class FailedSourcesOfOneNameTest(unittest.TestCase):
         self.assertEqual(evidence.failed_sources(steps), [{'release': self.NAME, 'failed': 'import', 'status': None}])
 
 
+SAME_NAME = os.path.join(HERE, 'fixtures', '2026-12-03-same-name-nzbs')
+ROCCAT = 'An.Officer.and.a.Spy.2019.2160p.WEB-DL.x265-ROCCaT'
+BLURANIUM = 'An.Officer.And.A.Spy.AKA.Jaccuse.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-BLURANiUM'
+NTB = 'The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb'
+SCRAMBLED, PLAYED = b'46aed1c5829a3f4d26a5886f87cfe193', b'66a8ac9a93d97f399813e0ce2b8ec22d'  # ROCCaT's two Sources
+STALLED, BLOCKED = b'7f1833fb4616e9f767272896e71b4277', b'X6Je8uRhcmGPatsLEItye7ma'  # NTb's two Sources
+SCRAMBLED_KEY = '8c309b5d01b514b270d44039c4c60b4e69c26b035f31b6c385b0e06187086238'  # the stored answer of 46aed1c5…'s NZB
+
+
+class SavedFolderIO:
+    """The io `evidence.save` reads, over a captured evidence folder: its kept answers stand for the check's store, and
+    its stand-in log for the stand-in's lines."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def check_answers(self):
+        return os.path.join(self.folder, evidence.ANSWERS)
+
+    def standin_lines(self):
+        return captured_lines(self.folder, 'standin.log')
+
+    def altmount_file(self, path):
+        return None
+
+    def secret_values(self):
+        return []
+
+
+def captured_lines(folder, name):
+    with open(os.path.join(folder, 'logs', name)) as f:
+        return f.read().splitlines()
+
+
+def save_again(case, name, src=None):
+    """The captured folder `name` (or the folder `src` made from it) saved again by today's evidence.save, from what it
+    kept (its step lines as KaijuFlow's log writes them, AltMount's log, the stand-in's lines and kept answers): the new
+    folder's path."""
+    src = src or os.path.join(SAME_NAME, name)
+    with open(os.path.join(src, 'evidence.json')) as f:
+        meta = json.load(f)
+    with open(os.path.join(src, 'steps.jsonl')) as f:
+        kf_text = ''.join(f"{json.loads(line)['t']} [KF-STEP] {line.strip()}\n" for line in f if line.strip())
+    play = {'check': meta['check'], 'kind': meta['kind'], 'outcome': meta['outcome'], 'kf_text': kf_text,
+            'be_text': '\n'.join(captured_lines(src, 'altmount-kf-test.log')), 'settings': {}, 'commit': meta['commit'],
+            'head': meta['head'], 'dirty': meta['dirty'], 'altmount': meta.get('altmount'),
+            'visit': {k: meta[k] for k in ('label', 'id', 'title', 't_start', 't_end')},
+            'until': br.iso(br.parse_ts(meta['t_end']) + datetime.timedelta(seconds=30))}
+    run_dir = tempdir(case)
+    return os.path.join(run_dir, evidence.save(run_dir, int(name[:2]), play, SavedFolderIO(src)))
+
+
+def folder_without_why(case):
+    """A copy of 07 whose step lines lose Unscramble's `why`: nothing in them names a file of either ROCCaT NZB, and
+    AltMount's log names none (its import of the name went fine)."""
+    folder = os.path.join(tempdir(case), '07')
+    shutil.copytree(os.path.join(SAME_NAME, '07-an-officer-and-a-spy'), folder)
+    with open(os.path.join(folder, 'steps.jsonl')) as f:
+        steps = [json.loads(line) for line in f if line.strip()]
+    with open(os.path.join(folder, 'steps.jsonl'), 'w') as f:
+        f.writelines(json.dumps({k: v for k, v in s.items() if k != 'why'}) + '\n' for s in steps)
+    return folder
+
+
+class SameNameNzbsTest(unittest.TestCase):
+    """Two Sources of one play share a release name (#467): a Clue reads the failed one's NZB, never the other's. Captures
+    from the full check 2026-12-02T135955Z (fixtures/2026-12-03-same-name-nzbs/): An Officer and a Spy's ROCCaT, a
+    Scrambled set Unscramble gave up on (46aed1c5…) and an unscrambled Source that played (66a8ac9a…); The Closer S04E04's
+    NTb, a Source blocked by its check (X6Je8u…) and one whose import stalled (7f1833fb…)."""
+
+    def sources(self, body):
+        """Which of the four Sources an NZB's bytes are, by the obfuscated name of their files."""
+        return {mark.decode() for mark in (SCRAMBLED, PLAYED, STALLED, BLOCKED) if mark in (body or b'')}
+
+    def nzb(self, folder, release):
+        return self.sources(evidence.read(folder).nzb(release))
+
+    def test_a_folder_saved_before_467_gives_the_scrambled_set_unscramble_gave_up_on(self):
+        self.assertEqual(self.nzb(os.path.join(SAME_NAME, '07-an-officer-and-a-spy'), ROCCAT), {SCRAMBLED.decode()})
+
+    def test_a_folder_saved_before_467_gives_the_source_whose_import_stalled(self):
+        self.assertEqual(self.nzb(os.path.join(SAME_NAME, '06-the-closer-s04e04'), NTB), {STALLED.decode()})
+
+    def test_a_name_only_one_source_has_gives_its_kept_nzb_as_before(self):
+        folder = os.path.join(SAME_NAME, '07-an-officer-and-a-spy')
+        with open(os.path.join(folder, 'nzbs', BLURANIUM + '.nzb'), 'rb') as f:
+            self.assertEqual(evidence.read(folder).nzb(BLURANIUM), f.read())
+
+    def test_the_saver_keeps_the_scrambled_set_unscramble_gave_up_on(self):
+        out = save_again(self, '07-an-officer-and-a-spy')
+        with open(os.path.join(out, 'nzbs', ROCCAT + '.nzb'), 'rb') as f:
+            self.assertEqual(self.sources(f.read()), {SCRAMBLED.decode()})
+        self.assertEqual(self.nzb(out, ROCCAT), {SCRAMBLED.decode()})
+
+    def test_the_saver_keeps_the_source_whose_import_stalled(self):
+        out = save_again(self, '06-the-closer-s04e04')
+        with open(os.path.join(out, 'nzbs', NTB + '.nzb'), 'rb') as f:
+            self.assertEqual(self.sources(f.read()), {STALLED.decode()})
+        self.assertEqual(self.nzb(out, NTB), {STALLED.decode()})
+
+    def test_a_shared_name_whose_failed_source_nothing_names_gives_no_nzb(self):
+        """Nothing in the step lines or AltMount's log tells which Source of the name failed: a Clue gets no NZB (it says
+        it can't tell) rather than maybe the one that played."""
+        folder = folder_without_why(self)
+        self.assertTrue(evidence.read(folder).nzb(ROCCAT) is None)
+
+    def test_a_shared_name_nothing_tells_apart_gives_altmounts_copy_of_its_failed_import(self):
+        """AltMount's copy of a failed import named after the release is the Source that failed, when the step lines and
+        AltMount's log tell none of the name's NZBs apart."""
+        folder = folder_without_why(self)
+        with open(os.path.join(folder, 'evidence.json')) as f:
+            meta = json.load(f)
+        meta['altmount_nzbs'] = [{'from': f'/config/.nzbs/failed/kaijuflow/{ROCCAT}.nzb', 'nzb': f'nzbs/altmount/{ROCCAT}.nzb'}]
+        with open(os.path.join(folder, 'evidence.json'), 'w') as f:
+            json.dump(meta, f)
+        os.makedirs(os.path.join(folder, 'nzbs', 'altmount'))
+        with open(os.path.join(folder, 'nzbs', 'altmount', ROCCAT + '.nzb'), 'wb') as f:
+            f.write(b'<nzb>AltMount copy of ' + SCRAMBLED + b'</nzb>')
+        self.assertEqual(self.nzb(folder, ROCCAT), {SCRAMBLED.decode()})
+
+
+    def test_the_saver_keeps_no_nzb_of_a_shared_name_nothing_tells_apart(self):
+        """When nothing tells which NZB of a shared name failed, the saved folder's nzbs/ holds none of the name (and
+        its failed_sources entry says so), so nzbs/ and what a Clue reads agree."""
+        out = save_again(self, '07-an-officer-and-a-spy', folder_without_why(self))
+        self.assertFalse(os.path.exists(os.path.join(out, 'nzbs', ROCCAT + '.nzb')))
+        saved = evidence.read(out)
+        self.assertEqual([f['nzb'] for f in saved.meta['failed_sources'] if f['release'] == ROCCAT], [None])
+        self.assertTrue(saved.nzb(ROCCAT) is None)
+
+    def test_one_kept_nzb_of_a_name_checked_twice_is_not_taken_for_the_failed_one(self):
+        """The play checked two Sources of ROCCaT but the folder kept one NZB of it (the played one's), and nothing
+        names a file: that NZB may be the Source that played, so a Clue gets none (rule: the name's only NZB counts only
+        when the play checked one Source of the name)."""
+        folder = folder_without_why(self)
+        os.remove(os.path.join(folder, evidence.ANSWERS, 'ninjacentral', SCRAMBLED_KEY + '.body'))
+        self.assertTrue(evidence.read(folder).nzb(ROCCAT) is None)
+
+    def test_one_kept_nzb_of_a_name_every_check_blocked_is_the_failed_one(self):
+        """Every check of the name blocked its Source: whichever NZB was kept is one that failed (the rule's second
+        case), even with two checks."""
+        folder = folder_without_why(self)
+        os.remove(os.path.join(folder, evidence.ANSWERS, 'ninjacentral', SCRAMBLED_KEY + '.body'))
+        with open(os.path.join(folder, 'steps.jsonl')) as f:
+            steps = [json.loads(line) for line in f if line.strip()]
+        blocked = [dict(s, ok=False, status='blocked') if s.get('step') == 'play_check' and s.get('title') == ROCCAT
+                   else s for s in steps if not (s.get('title') == ROCCAT and s.get('step') != 'play_check')]
+        with open(os.path.join(folder, 'steps.jsonl'), 'w') as f:
+            f.writelines(json.dumps(s) + '\n' for s in blocked)
+        self.assertEqual(self.nzb(folder, ROCCAT), {PLAYED.decode()})
+
 if __name__ == '__main__':
     unittest.main()
