@@ -29,7 +29,7 @@ try {
     cacheEnabled: false, cacheTTL: 60, filterDeadNzbs: false,
     healthyNzbDbMode: 'storage', healthyNzbDbTTL: 60, healthyNzbDbMaxSizeMB: 1, deadNzbDbMode: 'time', deadNzbDbTTL: 60, deadNzbDbMaxSizeMB: 1 };
   fs.mkdirSync(root + '/config', { recursive: true });
-  fs.writeFileSync(root + '/config/config.json', JSON.stringify({ indexManager: 'newznab', indexers: [], ...OLD }));
+  fs.writeFileSync(root + '/config/config.json', JSON.stringify({ indexers: [], ...OLD }));
   process.env.PLAY_DELIVERY_METHOD = 'direct';
   const backend = await createFakeAltmount(listen);
   const { config, configData } = await load('config/index');

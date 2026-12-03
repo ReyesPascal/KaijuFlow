@@ -3,7 +3,7 @@
 A quick check (`brainrun.py check --quick`) plays 5 new titles, live, one cold press of Best each, after the Browse pause,
 and stops at the first video. This module holds what it decides from what it saw, with no I/O of its own, so the tests
 can feed it any visit: whether a play is a fail (no video, or the wrong title or episode), a slow play, nothing to play,
-which Sources were check misses and fallbacks, the verdict (pass on zero fails) and report.md with a ready-to-file
+which Sources were check misses and Regenerations, the verdict (pass on zero fails) and report.md with a ready-to-file
 ticket text for each fail and check miss. The rules: tools/brain/docs/rules.md, "Checks and verdicts".
 """
 import os
@@ -23,14 +23,31 @@ import fixing  # noqa: E402
 import fullcheck  # noqa: E402  (it imports this module too; each uses the other only in its functions)
 import peaks  # noqa: E402
 import pool  # noqa: E402
+import searches  # noqa: E402
+import searchrecord  # noqa: E402
 import testbed  # noqa: E402
 
 QUICK_KINDS = {'popular-film': 2, 'rare-film': 1, 'popular-episode': 1, 'rare-episode': 1}  # the 5 titles' kinds (draw.KINDS)
 SLOW_PLAY_S = 60  # video later than this after the press is a slow play (GLOSSARY "Slow play")
 PLAY_TIMEOUT_S = 300  # how long the press is waited on: a slow play still shows, a play that never starts ends as a fail
-# What one title can ask of an indexer at most, for the allowance check: a few searches (pages, title variants) and the
-# Walk's 30 grabs (#228).
-NEED_PER_TITLE = {'search': 12, 'download': 30}
+# The searches one title can ask of each indexer (#388): the owner's 25 ("rise to match"), one more than the titles that
+# ask most, 24, one request per query. An anime episode past its first season with 3 other names and a cour of its own
+# that nothing is found for (KaijuFlow's searchOrchestrator; the integration world counts its 20 name queries,
+# tests/integration/title-lookup.mjs): its Search memory way is one of its 3 other names or its numbers, never a query
+# of its own (r2-11). A foreign show asks 24 too (4 IDs, 4 names, 2 packs, Search memory's way counted straight through,
+# the absolute fallback, its 3 other names again with their 2 packs and absolute fallback each), a film 11 (3 IDs, 4
+# names, the 3 other names again, the yearless search).
+SEARCHES_OF_A_TITLE = {
+    'by ID': 4,  # IMDb, TMDB, TVDB and TVmaze, as many as the indexer's caps list (Kaiju Search, #285)
+    'by name in its season': 4,  # its main name and its 3 other names (#383, #386)
+    'by number counted straight through': 4,  # one per name (#384)
+    "by its own cour's name": 1,  # name:anilist:own or name:manami:own (#384, #385)
+    'packs': 2,  # its season pack and the series pack from season 1
+    'its other names again': 9,  # the alt-title retry when nothing was found: each of the 3 with its 2 packs (#386)
+    'one more than any title asks': 1,  # the owner's 25 (#388); no title asks it today
+}
+# What one title can ask of an indexer at most, for the allowance check: its searches and the Walk's 30 grabs (#228).
+NEED_PER_TITLE = {'search': sum(SEARCHES_OF_A_TITLE.values()), 'download': 30}
 # the step lines a check keeps per visit (KaijuFlow's [KF-STEP]): each indexer page's answer, the search's filter count, the
 # list going out, the Play-time check's, the play's
 KEPT_STEPS = ('indexer_page', 'list_filter', 'list', 'play_check', 'played', 'play_failed')
@@ -46,12 +63,25 @@ def need(titles, download_per_title=NEED_PER_TITLE['download']):
 
 # --------------------------------------------------------------------------- the right title
 
+def _plain(text):
+    """A name as lower-case ASCII, accents and apostrophes gone, `&` read as `and`: what `words` splits."""
+    text = unicodedata.normalize('NFKD', str(text or '')).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r"['’`]", '', text).replace('&', ' and ')
+
+
 def words(text):
     """A name as lower-case words, accents, apostrophes and punctuation gone, `&` read as `and`:
     "Amélie's.Café.&.Bar.2001" -> ['amelies', 'cafe', 'and', 'bar', '2001']."""
-    text = unicodedata.normalize('NFKD', str(text or '')).encode('ascii', 'ignore').decode().lower()
-    text = re.sub(r"['’`]", '', text).replace('&', ' and ')
-    return re.findall(r'[a-z0-9]+', text)
+    return re.findall(r'[a-z0-9]+', _plain(text))
+
+
+def _gaps(text):
+    """What stands before each of `words(text)`: the punctuation and spaces since the word before it."""
+    s, end, out = _plain(text), 0, []
+    for m in re.finditer(r'[a-z0-9]+', s):
+        out.append(s[end:m.start()])
+        end = m.end()
+    return out
 
 
 def _holds(hay, needle):
@@ -116,6 +146,29 @@ def _after(rel, name):
     return [i + n for i in range(len(rel) - n + 1) if n and rel[i:i + n] == name]
 
 
+AKAS = ([], ['aka'], ['a', 'k', 'a'])  # what may join two of a title's names
+
+
+def _holds_at(hay, needle, i):
+    """Whether the words `needle` stand in `hay` from word i."""
+    return bool(needle) and i >= 0 and hay[i:i + len(needle)] == needle
+
+
+def _starts_own(rel, gap, i, names):
+    """Whether a name that starts at release word i starts a name of its own, not the end of a longer one (#417:
+    `Call.Me.by.Your.Name.2017` is not Your Name, `Taxi.Whats.Your.Name.2016` neither). It does when it is the first
+    word, comes after a bracket or quote (`[pcela] Your Name.`, `}Akira`), after a dash with a space beside it (`req 96401
+    - Pushing.Daisies`), after a one-word group tag joined by a dash (`MegaMTBB-Kimi no Na wa`, `4kdvs-the.hitcher`), or
+    after another of the title's names, with or without `aka` (`Kimi.no.na.wa.aka.Your.Name`, `A.K.A`,
+    `Thief.Der.Einzelgaenger`), that name starting its own."""
+    if i == 0 or re.search(r'[\[\](){}"]|\s-|-\s', gap[i]) or (i == 1 and '-' in gap[i]):
+        return True
+    return any((not aka or _holds_at(rel, aka, i - len(aka)))
+               and any(_holds_at(rel, n, i - len(aka) - len(n)) and _starts_own(rel, gap, i - len(aka) - len(n), names)
+                       for n in names)
+               for aka in AKAS)
+
+
 def _year(word):
     return int(word) if re.fullmatch(r'(19|20)\d\d', word or '') else None
 
@@ -150,7 +203,8 @@ def right_title(release, title, names=()):
     [type, id, label, kind, date]; `names` are other names of it (TMDB's original and alternative titles), tried when the
     label's name does not fit.
 
-    A film's name is followed by a year within one of its release year (releases are dated by their own release), past
+    The name starts a name of its own, not the end of a longer one (`_starts_own`, #417: `Call.Me.by.Your.Name.2017`
+    is not Your Name). A film's name is followed by a year within one of its release year (releases are dated by their own release), past
     only edition, language and video tags (FILM_TAGS), so a sequel or a longer film around it does not count. An episode's
     show name is followed by its marker, past only show tags, years and TVDB numbers (SHOW_TAGS); the marker
     is its episode (S01E02, 1x02, in a range S01E01-E03), or its season when the release is a season pack (KaijuFlow picks
@@ -162,9 +216,14 @@ def right_title(release, title, names=()):
     name = m.group(1) if m else label
     tried = [name, *names]
     tried += [n.translate(UMLAUTS) for n in tried if n.translate(UMLAUTS) != n]  # Einzelgänger as released: Einzelgaenger
-    spots = [j for n in tried for j in _after(rel, words(n))]
-    if not spots:
+    names = [words(n) for n in tried]
+    found = [(j, n) for n in names for j in _after(rel, n)]
+    if not found:
         return False, f'the name "{name}" is not in it'
+    gap = _gaps(release)
+    spots = [j for j, n in found if _starts_own(rel, gap, j - len(n), names)]
+    if not spots:
+        return False, f'the name "{name}" is part of a longer name'
     if title_type == 'movie':
         year = int(date[:4]) if re.match(r'\d{4}', date or '') else None
         years = [y for y in (_film_year(rel, j) for j in spots) if y]
@@ -191,6 +250,60 @@ def right_title(release, title, names=()):
     if seasons:
         return False, f'it is a pack of season {min(seasons)}, not season {season}'
     return False, f'it names no season or episode (S{season:02d}E{episode:02d} wanted)'
+
+
+def way_names(ways, label_name):
+    """The names these ways of searching asked by (`name "Kanojo, Okarishimasu"`, `name:anilist:absolute "…"`), the
+    main name's (`name:main:season`, a bare `name`) as `label_name`; ID ways ask by none. A way Search memory holds asks
+    by its name as the `name…` way it remembers (`memory:anilist:absolute "…"`, `memory:main:absolute`; `nameWay`)."""
+    out = []
+    for way in ways:
+        quoted = re.match(r'(?:name(?::\S*)?|memory:\S+)\s+"(.*)"$', way)
+        main = re.match(r'name(:main(:\S*)?)?$', way) or re.match(r'memory:main:\S+$', way)
+        name = quoted.group(1) if quoted else label_name if main else None
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
+NUMBER_WORDS = {'e', 'ep', 'episode'}  # what a fansub name may put between a name and its number (`One Piece - Episode 1179`)
+
+
+def right_number(release, title, numbers=(), searched=()):
+    """Whether the release played is the drawn episode by its number, as fansubs name anime (spec #369, #384, #385):
+    one of the episode's numbers KaijuFlow asked by (its played line's `numbers`, dev switch on: counted straight through
+    or in its own cour, each with the names a release puts before it) is the next word after one of its names, past
+    `ep` or `episode` (`One Piece - 1179`, `One.Piece.E1179`, `Sousou no Frieren 2nd Season - 05`; a version `v2` may
+    follow), not followed by another number; and no episode marker in the name says another episode (`- 14 [S02E02]`).
+    A number KaijuFlow counted from the seasons before is no proof (`counted`: a count misses what TVDB files in season
+    0, One Piece S23E24 counts 1178 where TVDB says 1179), unless no season came before: a first season's episode
+    counted as itself (Rent-a-Girlfriend S01E41, TMDB's one season of 60, named `Kanojo, Okarishimasu - 41`, #464);
+    then only after a name KaijuFlow searched under that found the release (`searched`, way_names), not after any of
+    its names (some are kept only for Search Flow's proof: `Kanojo`). KaijuFlow's copy: Search Flow's number proof (`fitsNumber`, `saysAnother`)."""
+    m = EPISODE_LABEL.match(title[2]) if title[0] == 'series' else None
+    if not m:
+        return False
+    season, episode = int(m.group(2)), int(m.group(3))
+    rel = words(release)
+    episodes, _ = _markers(rel)
+    if episodes and (season, episode) not in episodes:
+        return False
+    for number in numbers or ():
+        if not isinstance(number.get('episode'), int):
+            continue
+        names = number.get('names') or ()
+        if number.get('counted'):
+            if (season, episode) != (1, number['episode']):
+                continue
+            names = [n for n in names if words(n) in [words(x) for x in searched]]
+        for name in names:
+            for j in _after(rel, words(name)):
+                while j < len(rel) and rel[j] in NUMBER_WORDS:
+                    j += 1
+                hit = re.fullmatch(r'(?:e|ep)?(\d{1,4})(?:v\d)?', rel[j]) if j < len(rel) else None
+                if hit and int(hit.group(1)) == number['episode'] and not (j + 1 < len(rel) and rel[j + 1].isdigit()):
+                    return True
+    return False
 
 
 def odd_word(release, title, names=()):
@@ -295,7 +408,7 @@ def _empty_list(steps, indexers=()):
 
 def judge(visit, names=lambda: (), indexers=()):
     """One visit's outcome: {'outcome': played | fail | nothing to play, 'why', 'release' (the release played, or None),
-    'title_to_video', 'start_s', 'slow', 'fallbacks', 'video', 'check_misses': [{'release', 'reason'}],
+    'title_to_video', 'start_s', 'slow', 'regenerations', 'video', 'check_misses': [{'release', 'reason'}],
     'checked': [{'release', 'ok', 'status'}]}.
 
     `visit` is what the check saw: 'title' (the draw's five fields), 'list_status', 'list_s', 'sources' (Sources in the
@@ -317,7 +430,7 @@ def judge(visit, names=lambda: (), indexers=()):
     title = visit['title']
     out = {'label': title[2], 'id': title[1], 'kind': title[3], 'sources': visit.get('sources') or 0,
            'release': played.get('title') if played else None, 'video': video, 'checked': checked,
-           'fallbacks': len(failed),
+           'regenerations': len(failed),
            'check_misses': [{'release': f.get('title'), 'reason': f.get('reason') or ''} for f in failed if f.get('title') in passed],
            'start_s': play.get('first_byte_s') if video else None, 'title_to_video': None, 'slow': False,
            'allowed_word': None, 'role': visit.get('role')}
@@ -357,6 +470,11 @@ def judge(visit, names=lambda: (), indexers=()):
         # yearlessFilmMatch in Search Flow), as anime groups name a film. A sure Source is never judged by it.
         if not ok and title[0] == 'movie' and played.get('flow') == 'maybe' and clues.release_of(
                 played['title'], title[2], [title[2], *other], (title[4] or '')[:4])[0]:
+            ok = True
+        # An anime episode named by its number (spec #369): one of the numbers KaijuFlow asked it by follows its name.
+        label = EPISODE_LABEL.match(title[2]) if title[0] == 'series' else None
+        searched = way_names(ways_with(visit, played['title']), label.group(1) if label else title[2])
+        if not ok and why.startswith('the name') and right_number(played['title'], title, played.get('numbers'), searched):
             ok = True
         if not ok:
             return end(FAIL, f"the wrong title played: {played['title']} ({why})")
@@ -443,7 +561,7 @@ def found_by_way(steps, vid, since):
     """{way: [[release name, size, indexer]]} each way of searching found for one visit (#380), from KaijuFlow's `search`
     lines (the dev switch's, one per indexer and way: `id:imdb`, `name:main:season` and so on, KaijuFlow's FoundBy in
     src/addon/kaijuSearch.ts; `id` and `name` on a line from before #380), from `since` on. Only what Search Flow kept: a
-    dropped result was not found for the list. {} when there are no search lines (the dev switch off)."""
+    dropped result was not found for the list. {} when there are no search lines (no_search_lines says why)."""
     lo, out = br.parse_ts(since), {}
     for s in steps:
         if s.get('step') != 'search' or s.get('ref') != vid or not s.get('way'):
@@ -499,13 +617,29 @@ def way_rows(check, outcomes):
 WAY_HEADS = ('Way', 'Plays it found', 'Plays only it found')
 
 
+def no_search_lines(visits):
+    """Why a check's visits hold no search line (#416): each visit's own reason (searches.why_no_search_lines), once
+    each, those of the visits that searched first; a cached list's only when every list was."""
+    whys = [searches.why_no_search_lines(v) for v in visits] or [searches.why_no_search_lines({})]
+    searched = [w for w in whys if w != searches.CACHED_LIST] or whys
+    return 'no search lines: ' + '; '.join(dict.fromkeys(w.removeprefix('no search lines: ') for w in searched))
+
+
 def way_lines(check, outcomes):
-    """The report's table of way_rows, or why it is not known."""
+    """The report's table of way_rows, or why it is not known (no_search_lines), and unread_line."""
     rows = way_rows(check, outcomes)
     if not rows:
-        return ['Not known (no search lines: the dev switch was off).']
+        return [f'Not known ({no_search_lines(judged(check))}).'] + unread_line(check)
     out = ['| ' + ' | '.join(WAY_HEADS) + ' |', '|' + '---|' * len(WAY_HEADS)]
-    return out + [f"| {r['way']} | {r['found']} | {r['only_it']} |" for r in rows]
+    return out + [f"| {r['way']} | {r['found']} | {r['only_it']} |" for r in rows] + unread_line(check)
+
+
+def unread_line(check):
+    """The report's warning that found-by misses what some step lines said (#419): KaijuFlow's step lines in the judged
+    visits that could not be read (`unread_steps`, brainreport.read_step_lines), as a paragraph of its own; [] when
+    every one was read (or a check from before #419, which did not count them)."""
+    n = sum(v.get('unread_steps') or 0 for v in judged(check))
+    return ['', f"found-by incomplete: {br.plural(n, 'step line')} could not be read."] if n else []
 
 
 def requests_by_indexer(requests):
@@ -531,13 +665,14 @@ def indexer_rows(check, outcomes):
     `list` line names it in `not_waited_for`; for a check from before #301, those sent before this indexer's last page
     came, or with no page of it at all), and `only_it`: the plays from a Release
     only this indexer's search found (indexers_with: the Release rule, name and size), None when the check has no
-    search lines. `outcomes` are judge's, in judged(check)'s order."""
+    search lines, `unknown_why` then saying why (no_search_lines). `outcomes` are judge's, in judged(check)'s order."""
     visits = judged(check)
     steps = [s for v in visits for s in v.get('steps') or []]
     names = _indexer_names(steps)
     slugs = [allowance.norm(i) for i in check.get('indexers') or []] or list(names)
     requests = check.get('requests') or {}
     known = any(v.get('found') for v in visits)
+    unknown_why = None if known else no_search_lines(visits)
     only = {}
     for v, o in zip(visits, outcomes):
         if o['outcome'] != PLAYED or not o.get('release'):
@@ -566,7 +701,8 @@ def indexer_rows(check, outcomes):
                      'downloads': (requests.get(slug) or {}).get('download', 0),
                      'typical_s': round(statistics.median(ms) / 1000, 2) if ms else None,
                      'slowest_s': round(max(ms) / 1000, 2) if ms else None, 'not_answered': len(pages) - len(ms),
-                     'lists': lists, 'without': without, 'only_it': only.get(slug, 0) if known else None})
+                     'lists': lists, 'without': without, 'only_it': only.get(slug, 0) if known else None,
+                     'unknown_why': unknown_why})
     return rows
 
 
@@ -578,14 +714,32 @@ def indexer_cells(row):
     missed = f", {row['not_answered']} not answered" if row['not_answered'] else ''
     answer = (f"{row['typical_s']:.2f} s typical, {row['slowest_s']:.2f} s slowest" if row['typical_s'] is not None
               else 'none answered') + missed
-    only = 'not known (no search lines: the dev switch was off)' if row['only_it'] is None else str(row['only_it'])
+    why = row.get('unknown_why') or searches.why_no_search_lines({})  # a row saved before #416 says no why
+    only = f'not known ({why})' if row['only_it'] is None else str(row['only_it'])
     return [row['indexer'], str(row['searches']), str(row['downloads']), answer, f"{row['without']} of {row['lists']}", only]
 
 
+BACKUP_WHYS = ('no sure Source', 'nothing found', 'no answer')  # why KaijuFlow asked the backups (its list line, #448)
+
+
+def backup_line(visits):
+    """How many titles asked the backup indexers (#448), from the searched lists' `list` lines (`backup`: `asked` with its
+    `backup_why`, or `not needed`), as a sentence; None when no list line says (no indexer was a backup, or all were)."""
+    said = [line for v in visits for line in [_list_line(v.get('steps') or [])]
+            if line and line.get('cache') != 'hit' and line.get('backup')]
+    if not said:
+        return None
+    asked = [line for line in said if line['backup'] == 'asked']
+    whys = [f'{why} {n}' for why in BACKUP_WHYS for n in [sum(line.get('backup_why') == why for line in asked)] if n]
+    return f"The backup indexers were asked for {len(asked)} of {br.plural(len(said), 'title')}" + (f" ({', '.join(whys)})." if whys else '.')
+
+
 def indexer_lines(check, outcomes):
-    """The report's table of indexer_rows."""
+    """The report's table of indexer_rows, how many titles asked the backup indexers (backup_line), and unread_line."""
     out = ['| ' + ' | '.join(INDEXER_HEADS) + ' |', '|' + '---|' * len(INDEXER_HEADS)]
-    return out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)]
+    backups = backup_line(judged(check))
+    return (out + ['| ' + ' | '.join(indexer_cells(r)) + ' |' for r in indexer_rows(check, outcomes)]
+            + (['', backups] if backups else []) + unread_line(check))
 
 
 def requests_of(run_dir):
@@ -678,8 +832,8 @@ def ticket_texts(check, outcomes):
                 continue
             out.append((f"Check miss: {m['release']}",
                         f"{where}: the health check passed **{m['release']}** for {o['label']} (`{tid}`), and AltMount then "
-                        f"refused it: {m['reason'] or 'no reason given'}. The play {'still came, after a fallback' if o['video'] else 'gave no video'}.\n\n"
-                        'A check miss counts even when a fallback saved the play (tools/brain/docs/rules.md, "What is reported but is not a fail"). '
+                        f"refused it: {m['reason'] or 'no reason given'}. The play {'still came, after a Regeneration' if o['video'] else 'gave no video'}.\n\n"
+                        'A check miss counts even when a Regeneration saved the play (tools/brain/docs/rules.md, "What is reported but is not a fail"). '
                         'The fix is proven by a drill-down on this title.'))
     return out
 
@@ -710,12 +864,13 @@ def allowed_word_lines(outcomes):
     return out
 
 
-def fallbacks_line(outcomes):
-    """The fallbacks of a check in one line: how many, in how many titles, how many ended in video; or that none happened."""
-    fell = [o for o in outcomes if o['fallbacks']]
+def regenerations_line(outcomes):
+    """The Regenerations of a check in one line: how many, in how many titles, how many ended in video; or that none
+    happened. A check from before #443 counts them as `fallbacks` (brainreport.judged_regenerations)."""
+    fell = [o for o in outcomes if br.judged_regenerations(o)]
     if not fell:
-        return 'Fallbacks not tested this time: no play fell back.'
-    return (f"{br.plural(sum(o['fallbacks'] for o in fell), 'fallback')} in {br.plural(len(fell), 'title')}; "
+        return 'Regenerations not tested this time: no play regenerated.'
+    return (f"{br.plural(sum(br.judged_regenerations(o) for o in fell), 'Regeneration')} in {br.plural(len(fell), 'title')}; "
             f"{sum(1 for o in fell if o['video'])} of them ended in video.")
 
 
@@ -731,7 +886,7 @@ def typical_line(outcomes):
 
 
 def render_report(check, outcomes):
-    """report.md of a quick check: pass or fail and the fails first, then slow plays, check misses, fallbacks, nothing to
+    """report.md of a quick check: pass or fail and the fails first, then slow plays, check misses, Regenerations, nothing to
     play, the typical title to video, the allowed words offered (#286), and a ticket text for each fail and check miss.
     Totals only: no title by title, no comparison with an earlier check."""
     lines = [f"# {check_name(check)} {check['started']}", '', headline(check, outcomes), '']
@@ -743,7 +898,8 @@ def render_report(check, outcomes):
                   'numbers it.', '']
     if verdict(check, outcomes) is None and not outcomes:
         if check.get('kind') == drill.KIND:
-            lines += drill.report_lines(check.get('drill'), check.get('drill_error'))
+            lines += drill.report_lines(check.get('drill'), check.get('drill_error')) + ['']
+        lines += searchrecord.report_lines(check)
         return '\n'.join(lines) + '\n'
     fails = [o for o in outcomes if o['outcome'] == FAIL]
     if fails:
@@ -756,9 +912,9 @@ def render_report(check, outcomes):
     lines += ['', '## Check misses (a Source the health check passed that AltMount refused'
               + (' or that froze' if watched else '') + ')', '']
     lines += [f"- {o['label']}: {m['release']}: {m['reason'] or 'no reason given'}." for o, m in misses] or ['None.']
-    fell = [o for o in outcomes if o['fallbacks']]
-    lines += ['', '## Fallbacks', '', fallbacks_line(outcomes)]
-    lines += [f"- {o['label']}: {br.plural(o['fallbacks'], 'fallback')}, {'ended in video' if o['video'] else 'no video'}." for o in fell]
+    fell = [o for o in outcomes if br.judged_regenerations(o)]
+    lines += ['', '## Regenerations', '', regenerations_line(outcomes)]
+    lines += [f"- {o['label']}: {br.plural(br.judged_regenerations(o), 'Regeneration')}, {'ended in video' if o['video'] else 'no video'}." for o in fell]
     nothing = [o for o in outcomes if o['outcome'] == NOTHING]
     lines += ['', '## Nothing to play', '']
     for o in nothing:
@@ -773,10 +929,12 @@ def render_report(check, outcomes):
     lines += ['', '## Indexers', ''] + indexer_lines(check, outcomes)
     lines += ['', '## Found by', ''] + way_lines(check, outcomes)
     lines += [''] + peaks.report_lines(peaks.check_peaks(check))
+    lines += [''] + searchrecord.report_lines(check)
     lines += ['', '## Allowed words offered', ''] + (allowed_word_lines(outcomes) or ['None.'])
     lines += [''] + diagnosis.report_section(check.get('diagnosis'), check.get('diagnosis_error'))
     if check.get('kind') == drill.KIND:
         lines += [''] + drill.report_lines(check.get('drill'), check.get('drill_error'))
+    lines += [''] + searches.report_lines(check)  # each title's sure Sources and queries (#420)
     tickets = ticket_texts(check, outcomes)
     if tickets:
         lines += ['', '## Tickets to file', '']

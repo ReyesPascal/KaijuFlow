@@ -330,7 +330,7 @@
         },
         {
           "rules": 1,
-          "sign": "fallback | import_wait not ok | *"
+          "sign": "regeneration | import_wait not ok | *"
         }
       ],
       "confirm": [
@@ -382,7 +382,7 @@
         },
         {
           "rules": 1,
-          "sign": "fallback | nzb_fetch not ok | *limit reached*"
+          "sign": "regeneration | nzb_fetch not ok | *limit reached*"
         }
       ],
       "confirm": "none (no evidence kept)",
@@ -462,6 +462,38 @@
       "last_seen": "2026-11-09"
     },
     {
+      "id": "misnamed-rar-parts-name-order",
+      "file": "misnamed-rar-parts-name-order.md",
+      "title": "A RAR5 set named .partNN.rar with some parts' names rotated against their volume numbers was refused by AltMount, which orders volumes by name.",
+      "kind": "check miss",
+      "step": "import_wait",
+      "whose": "AltMount",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "check miss | import_wait not ok | AltMount could not process the Source: {\"error\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"details\":\"\",\"message\":\"failed to iterate RAR archive \\\"<release>."
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "rar-part-names-out-of-posting-order",
+          "answer": "yes"
+        },
+        {
+          "clue": "articles-missing",
+          "answer": "no"
+        },
+        {
+          "clue": "segment-crc-bad",
+          "answer": "no"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-03",
+      "last_seen": "2026-12-03"
+    },
+    {
       "id": "mkv-name-folder-first-byte",
       "file": "mkv-name-folder-first-byte.md",
       "title": "A release name ending in .mkv made AltMount store a folder, and the first byte was refused.",
@@ -487,7 +519,7 @@
       "kind": "fail",
       "step": "search",
       "whose": "KaijuFlow",
-      "status": "fix in progress",
+      "status": "reopened",
       "match": [
         {
           "rules": 2,
@@ -519,7 +551,7 @@
         },
         {
           "rules": 1,
-          "sign": "fallback | import_wait not ok | *does not match allowed extensions*"
+          "sign": "regeneration | import_wait not ok | *does not match allowed extensions*"
         }
       ],
       "confirm": [
@@ -539,6 +571,54 @@
       "occurrences": 1,
       "first_seen": "2026-11-23",
       "last_seen": "2026-11-23"
+    },
+    {
+      "id": "posted-under-native-name",
+      "file": "posted-under-native-name.md",
+      "title": "A title is posted under its native-script name, which KaijuFlow never asks by",
+      "kind": "nothing to play",
+      "step": "search",
+      "whose": "KaijuFlow",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "nothing to play | * | *"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "posted-under-native-name",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 0,
+      "first_seen": null,
+      "last_seen": null
+    },
+    {
+      "id": "provider-slow-fast-fail-stats",
+      "file": "provider-slow-fast-fail-stats.md",
+      "title": "The provider answered AltMount's fast-fail STATs slowly for a moment, so a good Source's import outran KaijuFlow's 15 s budget",
+      "kind": "check miss",
+      "step": "import_wait",
+      "whose": "Usenet",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "check miss | import_wait not ok | AltMount did not finish preparing within <timing>"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "altmount-import-stalled-on-stats",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 1,
+      "first_seen": "2026-12-02",
+      "last_seen": "2026-12-02"
     },
     {
       "id": "recording-missing-requests",
@@ -714,7 +794,7 @@
       "id": "unscramble-read-cause-unknown",
       "file": "unscramble-read-cause-unknown.md",
       "title": "Why Unscramble's first-article reads fail is not known.",
-      "kind": "fallback",
+      "kind": "regeneration",
       "step": "unscramble",
       "whose": "unknown",
       "status": "open",
@@ -725,7 +805,7 @@
         },
         {
           "rules": 1,
-          "sign": "fallback | import_wait not ok | *all files failed validation*"
+          "sign": "regeneration | import_wait not ok | *all files failed validation*"
         }
       ],
       "confirm": [
@@ -746,7 +826,7 @@
       "id": "unscramble-read-error",
       "file": "unscramble-read-error.md",
       "title": "Unscramble could not read a Scrambled RAR set, so the scrambled original went up and AltMount refused it.",
-      "kind": "fallback",
+      "kind": "regeneration",
       "step": "unscramble",
       "whose": "KaijuFlow",
       "status": "fixed awaiting proof",
@@ -757,7 +837,7 @@
         },
         {
           "rules": 1,
-          "sign": "fallback | import_wait not ok | *all files failed validation*"
+          "sign": "regeneration | import_wait not ok | *all files failed validation*"
         },
         {
           "rules": 1,
@@ -833,7 +913,7 @@
         },
         {
           "rules": 1,
-          "sign": "fallback | nzb_fetch not ok | *"
+          "sign": "regeneration | nzb_fetch not ok | *"
         }
       ],
       "confirm": [

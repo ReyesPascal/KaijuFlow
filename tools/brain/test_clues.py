@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import threading
+import unicodedata
 import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
@@ -24,7 +25,7 @@ import nntp
 import yenc
 from test_evidence import CHECK, FailedPlayWorld
 from test_quickcheck import DRAWN, CheckWorld, check_cfg, read, run_check
-from test_diagnosis import (BLOOM, CTRLHD, DEAD_PACK, GHOST, HEAVENS, HHWEB, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
+from test_diagnosis import (BLOOM, CTRLHD, IVY, RENT_EXTRAS, STAR_WARS_ONE_FILE, TRASH, DEAD_PACK, GHOST, HEAVENS, HHWEB, IMPORT_STALL, IRON_GIANT, POF, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
                             WIRE_S0407, casebook_copy)
 from test_search_ping import WRONG_KEY, captured, free_port
 from test_settings import SECRET, make_copies, put_limits, tempdir
@@ -260,6 +261,98 @@ class EpisodeNameUnreadTest(unittest.TestCase):
         self.assertTrue(got['facts'][1].startswith('Show "Pilot" \xff S0407.mkv names'), got['facts'])
 
 
+class ImportStalledOnStatsTest(unittest.TestCase):
+    """altmount-import-stalled-on-stats on The Closer's capture (fixtures/2026-12-02-import-stall/): the play regenerated
+    because KaijuFlow gave up on the 4.96 GB NTb import at 15 s while AltMount's fast-fail STATs waited on the provider;
+    AltMount finished it 2.3 s later. Its lines changed to the edge cases the captures do not hold."""
+    NTB = 'The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb'
+    STALL = ('Retrying inconclusive fast-fail STATs', 'Fast-fail release probe proceeding with unverified stragglers')
+
+    def ask(self, release=None, drop=()):
+        ev = evidence.read(IMPORT_STALL)
+        ev.am_lines = [line for line in ev.am_lines if not any(d in line for d in drop)]
+        return clues.run('altmount-import-stalled-on-stats', ev, {'release': release, 'kind': 'regeneration'})
+
+    def test_the_regenerations_timed_out_source_is_found_and_its_stall_and_late_end_given(self):
+        got = self.ask()
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        text = '\n'.join(got['facts'])
+        self.assertIn(self.NTB, text)
+        self.assertIn('context deadline exceeded', text)
+        self.assertIn('unverified stragglers', text)
+        self.assertIn('2.3 s after KaijuFlow gave up', text)
+        self.assertIn('queued 17.3 s', text)
+
+    def test_a_failure_naming_the_source_is_asked_about_it(self):
+        self.assertEqual(self.ask(release=self.NTB)['answer'], 'yes')
+
+    def test_a_slow_import_with_no_stat_stall_answers_no(self):
+        got = self.ask(drop=self.STALL)
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertIn('no fast-fail STAT', '\n'.join(got['facts']))
+
+    def test_an_import_with_no_end_in_the_log_cannot_tell(self):
+        got = self.ask(drop=('msg="Successfully processed queue item" component=importer-service queue_id=6',))
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+
+    def test_a_source_whose_import_did_not_time_out_cannot_tell(self):
+        got = self.ask(release='The.Closer.2005.S04E04.1080p.AMZN.Webrip.DDP5.1.x265.Vialle')
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+
+
+class RarPartNamesOutOfPostingOrderTest(unittest.TestCase):
+    """rar-part-names-out-of-posting-order on The Iron Giant's capture (fixtures/2026-12-03-rar-part-names/): AltMount
+    stopped the PoF set at 'rardecode: bad volume number', and its NZB posts part054 52nd, before part051 to part053 (read
+    live, part054 holds the 51st volume, RAR5 volume number 50). The NZB and the log changed to the edge cases the
+    capture does not hold."""
+    NZB = os.path.join(IRON_GIANT, 'nzbs', POF + '.nzb')
+    KEPT = object()  # ask(): the capture's own NZB
+    POSTED = {'part054': '052', 'part051': '053', 'part052': '054', 'part053': '055'}  # as the poster posted them
+
+    def ask(self, nzb=KEPT, drop=(), release=POF):
+        ev = evidence.read(IRON_GIANT)
+        ev.am_lines = [line for line in ev.am_lines if not any(d in line for d in drop)]
+        if nzb is not self.KEPT:
+            ev.nzb = lambda r: nzb
+        return clues.run('rar-part-names-out-of-posting-order', ev, {'release': release})
+
+    def nzb_in_name_order(self):
+        """The capture's NZB with each moved part's posting number put back in its name's place."""
+        with open(self.NZB, 'rb') as f:
+            body = f.read().decode()
+        for name, posted in self.POSTED.items():
+            right = f'{int(name[4:]) + 1:03d}'
+            body = body.replace(f'[{posted}/148] - &quot;{POF}.{name}.rar', f'[{right}/148] - &quot;{POF}.{name}.rar')
+        return body.encode()
+
+    def test_the_misnamed_parts_and_altmounts_stop_are_given(self):
+        got = self.ask()
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        text = '\n'.join(got['facts'])
+        self.assertIn('rardecode: bad volume number', text)
+        self.assertIn(f'{POF}.part054.rar posted 52nd of 148', text)
+        self.assertIn('4 of the 129 .partN.rar parts', text)
+        self.assertIn(f'AltMount read 50 segments of the set before it stopped; by name, 50 parts come before the first '
+                      f'one out of place ({POF}.part051.rar)', text)
+
+    def test_parts_posted_in_name_order_cannot_tell(self):
+        got = self.ask(nzb=self.nzb_in_name_order())
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+        self.assertIn('posted in the order of their names', '\n'.join(got['facts']))
+
+    def test_no_bad_volume_number_answers_no(self):
+        got = self.ask(drop=('bad volume number',))
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_no_kept_nzb_cannot_tell(self):
+        got = self.ask(nzb=None)
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+        self.assertIn('no NZB of', '\n'.join(got['facts']))
+
+    def test_a_failure_with_no_source_cannot_tell(self):
+        self.assertEqual(self.ask(release=None)['answer'], "can't tell")
+
+
 class PackLacksEpisodeTest(unittest.TestCase):
     """pack-lacks-episode on the Soul Mate capture (fixtures/2026-12-01-episode-match/) with its AltMount line's
     available_files changed: names in other namings, and names with spaces of their own (Go's %v joins them with one
@@ -361,6 +454,56 @@ class PackLacksEpisodeTest(unittest.TestCase):
         self.assertEqual(got['answer'], 'no', got['facts'])
         self.assertIn('says no media file matched the requested episode', got['facts'][0])
         self.assertEqual(clues.run('pack-lacks-episode', evidence.read(SOUL_MATE), {'release': None})['answer'], "can't tell")
+
+
+class CheckPassedEpisodeNotInPackTest(unittest.TestCase):
+    """check-passed-episode-not-in-pack on the two pass-rule escapes (fixtures/2026-12-02-pass-rule-escapes/) and on the
+    two other causes of AltMount's no-match (fixtures/2026-12-01-episode-match/), and the matcher's port on names."""
+
+    def ask(self, folder, release):
+        return clues.run('check-passed-episode-not-in-pack', evidence.read(folder), {'release': release})
+
+    def test_one_file_of_ten_episodes_answers_yes(self):
+        got = self.ask(STAR_WARS_ONE_FILE, IVY)
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][0].startswith('[KF-STEP] step=play_check'), got['facts'])
+        self.assertEqual(got['facts'][-1], 'none of the 1 video AltMount listed is read by its matcher as S01E04: '
+                         'Star.Wars.Clone.Wars.S01E01-E10.Chapter.I.-Chapter.X.1080p.WEBRip.10bit.EAC3.2.0.x265-iVy.mkv')
+
+    def test_only_extras_answers_yes(self):
+        got = self.ask(RENT_EXTRAS, TRASH)
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertTrue(got['facts'][-1].startswith('none of the 2 videos AltMount listed is read by its matcher as S01E41: '
+                                                    'Extras/[TrashEnthusiast] Rent-a-Girlfriend - NCED'), got['facts'])
+
+    def test_the_ssee_cause_answers_no(self):
+        got = self.ask(WIRE_S0407, CTRLHD)
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertEqual(got['facts'][-1], "The.Wire.S0407.1080p.BluRay.DD5.1.x264-CtrlHD.mkv names S04E07 with no E: "
+                                           "the SSEE cause, AltMount's")
+
+    def test_a_pack_of_other_episodes_answers_no(self):  # the case #346's pass rule refuses
+        got = self.ask(SOUL_MATE, BLOOM)
+        self.assertEqual(got['answer'], 'no', got['facts'])
+        self.assertTrue(got['facts'][-1].startswith('8 files: No file of the pack is S01E71: its files name S01E01 to S01E08; '
+                                                    'a pack of other episodes'), got['facts'])
+
+    def test_a_source_the_check_did_not_pass_answers_no(self):
+        got = self.ask(STAR_WARS_ONE_FILE, 'Not.A.Source.Of.This.Play')
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_the_answer_is_kaijuflows_own_pass_rule_run_not_a_copy(self):  # ADR 0015
+        import kaijuflow_code
+        ran, real = [], kaijuflow_code.call
+
+        def recorded(module, function, calls):
+            ran.append((module, function))
+            return real(module, function, calls)
+        with mock.patch.object(kaijuflow_code, 'call', recorded):
+            self.assertEqual(self.ask(SOUL_MATE, BLOOM)['answer'], 'no')
+        self.assertEqual(sorted(set(ran)), [('health/altmountPassRule', 'altMountReadsEpisode'),
+                                            ('health/altmountPassRule', 'whyPackLacksEpisode')])
+        self.assertFalse(hasattr(clues, 'altmount_reads_episode') or hasattr(clues, 'altmount_episodes'))
 
 
 class YencTest(unittest.TestCase):
@@ -752,6 +895,83 @@ class YearlessMatchTest(unittest.TestCase):
         ev, f = made_play(self, 'Film Name', lines, [('nc', 'api ' + q, rss())])  # DrunkenSlug's answer not kept
         got = asked(ev, f, {'nc': rss('Film.Name.1080p.WEB-DL-GRP'), 'ds': rss()})
         self.assertEqual(got['answer'], 'yes', got['facts'])
+
+
+def made_episode_play(case, label, imdb, other_names, lines, kept=()):
+    """An evidence folder of an episode's play that had nothing to play: KaijuFlow's search line naming the title's
+    other names (`other_names`, as the title lookup tagged them), its stand-in `lines` and `kept` answers."""
+    ev, failure = made_play(case, label, lines, kept)
+    m = re.match(r'^(.*) S(\d+)E(\d+)$', label)
+    meta = dict(ev.meta, title=['series', f'{imdb}:{int(m.group(2))}:{int(m.group(3))}', label, 'popular-episode', None])
+    with open(os.path.join(ev.folder, 'evidence.json'), 'w') as f:
+        json.dump(meta, f)
+    with open(os.path.join(ev.folder, 'steps.jsonl'), 'w') as f:
+        f.write(json.dumps({'step': 'search', 'ms': 0, 'ok': True, 'ref': f'{imdb}:1:2', 'title': m.group(1),
+                            'other_names': other_names, 'at_once': False}) + '\n')
+    ev = evidence.read(ev.folder)
+    return ev, diagnosis.failures(ev)[0]
+
+
+NATIVE = '주간 합창'  # TVDB's native name of a show KaijuFlow asks by its English one (rules.md, Latin only)
+CHORUS = [{'name': NATIVE, 'from': 'native', 'ask': 'proof'}]
+
+
+def asked_native(ev, failure, answers, seen=None):
+    """The Clue posted-under-native-name on a made play, each indexer answering from `answers` {slug: body}."""
+    def search(slug, params):
+        if seen is not None:
+            seen.append((slug, params))
+        return (200, answers[slug]) if slug in answers else None
+    return clues.run_live_search('posted-under-native-name', ev, failure, search)
+
+
+class PostedUnderNativeNameTest(unittest.TestCase):
+    """#477: a title KaijuFlow never asks by its native name (rules.md "Names are searched in Latin letters only") is
+    searched live by it, composed, on the indexers its play asked; yes when that finds a release of the right title and
+    episode the play's own searches did not, no when it finds nothing or only wrong ones."""
+    Q = 'cat=5000&extended=1&q=KaijuFlow Weekly Chorus S01E02&t=search'
+
+    def play(self, other_names=CHORUS):
+        return made_episode_play(self, 'KaijuFlow Weekly Chorus S01E02', 'tt0412001', other_names,
+                                 [record('nc', self.Q)], [('nc', 'api ' + self.Q, rss())])
+
+    def test_a_release_of_the_episode_posted_under_the_native_name_is_yes(self):
+        ev, f = self.play()
+        seen = []
+        got = asked_native(ev, f, {'nc': rss(f'{NATIVE}.S01E02.1080p.WEB-DL.AAC2.0.H.264-KFKR', category='5040')}, seen)
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        self.assertEqual(seen, [('nc', {'t': 'search', 'q': NATIVE, 'extended': '1', 'limit': '100'})])
+        self.assertIn(f'nc: {NATIVE}.S01E02.1080p.WEB-DL.AAC2.0.H.264-KFKR (category Movies, 5040; 1.0 GB)', got['facts'])
+
+    def test_the_native_name_is_sent_composed(self):
+        ev, f = self.play([{'name': unicodedata.normalize('NFD', NATIVE), 'from': 'native', 'ask': 'proof'}])
+        seen = []
+        asked_native(ev, f, {'nc': rss()}, seen)
+        self.assertEqual(seen[0][1]['q'], NATIVE)
+
+    def test_only_other_episodes_or_other_shows_is_no(self):
+        ev, f = self.play()
+        junk = rss(f'{NATIVE}.S01E03.1080p.WEB-DL-KFKR', f'{NATIVE} 2.S01E02.1080p.WEB-DL-KFKR', 'E02', 'Other.Show.S01E02-X')
+        got = asked_native(ev, f, {'nc': junk})
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_an_empty_answer_is_no(self):
+        ev, f = self.play()
+        got = asked_native(ev, f, {'nc': rss()})
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_a_release_the_plays_own_search_found_is_not_counted(self):
+        right = f'{NATIVE}.S01E02.1080p.WEB-DL-KFKR'
+        ev, f = made_episode_play(self, 'KaijuFlow Weekly Chorus S01E02', 'tt0412001', CHORUS,
+                                  [record('nc', self.Q)], [('nc', 'api ' + self.Q, rss(right))])
+        got = asked_native(ev, f, {'nc': rss(right)})
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_a_title_with_no_native_name_is_not_searched(self):
+        ev, f = self.play([{'name': 'Chorus Weekly', 'from': 'tvdb', 'ask': 'proof'}])
+        seen = []
+        got = asked_native(ev, f, {'nc': rss()}, seen)
+        self.assertEqual((got['answer'], seen), ('no', []), got['facts'])
 
 
 class LiveSearchAfterACheckTest(unittest.TestCase):

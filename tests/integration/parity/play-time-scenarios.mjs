@@ -286,6 +286,31 @@ const entryTitle = s => JSON.parse(Buffer.from(new URL(s.url).searchParams.get('
 /** How long the slow indexer takes to answer a search in the list deadline's scenarios (#301). */
 const SLOW_INDEXER_MS = 1500;
 
+/** The searches an indexer was asked since `from` (its `searches.length` before), and whether any was answered: the
+ *  order of the list and the slow indexer's answer, not their times (#354). */
+function answeredSince(indexer, from) {
+  const asked = indexer.searches.slice(from);
+  assert.ok(asked.length > 0, 'the slow indexer was asked');
+  return asked.some(s => s.answered !== undefined);
+}
+
+/** Hold `indexer`'s searches until the test lets them go, or for 20 s at most (the file's `until`): a list that waits
+ *  for it then fails its assert instead of hanging the suite (#354). Returns what lets them go. */
+function hold(indexer) {
+  indexer.slow(Infinity);
+  const backstop = setTimeout(() => indexer.slow(0), 20000);
+  return () => { clearTimeout(backstop); indexer.slow(0); };
+}
+
+/** Let a slow (or held) indexer answer, and wait until KaijuFlow has taken its late answer for title `id` (its "Late
+ *  answer" line), which the list's Regeneration group holds from then on: an event, not a wait past its time (#354). */
+async function lateAnswerTaken(slow, id) {
+  await withLogs(async lines => {
+    slow.slow(0);
+    await until(() => lines.some(l => l.includes(`Late answer for movie ${id}:`)), `KaijuFlow's late answer for ${id}`);
+  });
+}
+
 /**
  * Offer movie Sources for a new title named `KaijuFlow PlayTime <name>` (2026) on the suite's indexer (fast) and on the
  * second one, which answers SLOW_INDEXER_MS late (#301). Each spec: { tag, kind?: 'healthy' | 'dead', file? (the NZB's
@@ -563,16 +588,17 @@ export const playTimeScenarios = [
     id: 'a-late-source-joins-a-walk-whose-fast-sources-failed',
     async run(w) {
       const { id, fast: [dead], slow: [late] } = offerFastAndSlow(w, 'late', [{ tag: 'late-fast', kind: 'dead' }], [{ tag: 'late-slow' }]);
+      const letGo = hold(w.second); // held until the list is out (#354)
       try {
         await withIndexer(w, w.second.entry, async () => {
-          const t0 = Date.now();
+          const from = w.second.searches.length;
           const { result: streams, lines } = await withLogs(async () => {
             const out = await w.list('movie', id);
             await new Promise(r => setImmediate(r)); // the list's own step line is written one turn after the answer
             return out;
           });
-          const listed = Date.now() - t0;
-          assert.ok(listed < SLOW_INDEXER_MS - 300, `the list went out at the fast indexer's time (${listed} ms)`);
+          assert.equal(answeredSince(w.second, from), false, 'the list went out at the fast indexer\'s time: the slow one had not answered');
+          letGo(); // its answer goes out now, after the list
           assert.deepEqual(stepsOf(lines).filter(x => x.step === 'list' && x.ref === id).map(x => x.not_waited_for), [['Second']], 'its list line names the indexer it did not wait for');
           assert.deepEqual(streams.filter(s => !isPlayEntry(s)).map(entryTitle), [dead.title], 'the fast indexer\'s Source alone');
           const r = await play(streams[0].url);
@@ -581,33 +607,34 @@ export const playTimeScenarios = [
           assert.ok((await w.list('movie', id)).filter(s => !isPlayEntry(s)).map(entryTitle).includes(late.title), 'the next list shows the late Source');
         });
       } finally {
-        w.second.slow(0);
+        letGo();
       }
     },
   },
   {
     // The list deadline (#301) with the list cache on (spec #298's review, Codex 2): a second list request while the
-    // slow indexer is still out is served from the cache, which holds the fast indexer's answer alone. Its fallback
+    // slow indexer is still out is served from the cache, which holds the fast indexer's answer alone. Its Regeneration
     // group takes the late Sources too: its entry (On Click) is dead, and the walk-on plays the slow indexer's Source.
     id: 'a-list-served-from-the-cache-while-a-slow-indexer-is-out-takes-its-late-sources',
     run: w => withSettings(w, { whenToResolve: 'on-tile-selection' }, async () => {
       const { id, fast: [dead], slow: [late] } = offerFastAndSlow(w, 'latecache', [{ tag: 'latecache-fast', kind: 'dead' }], [{ tag: 'latecache-slow' }]);
+      const letGo = hold(w.second); // held until both lists are out (#354)
       try {
         await withIndexer(w, w.second.entry, async () => {
-          const t0 = Date.now();
+          const from = w.second.searches.length;
           await w.list('movie', id);
           const { result: streams, lines } = await withLogs(() => w.list('movie', id));
-          assert.ok(Date.now() - t0 < SLOW_INDEXER_MS - 300, 'both lists went out before the slow indexer answered');
+          assert.equal(answeredSince(w.second, from), false, 'both lists went out before the slow indexer answered');
           assert.ok(lines.some(l => l.includes('Cache hit')), 'the second list came from the cache');
           const entry = streams.find(s => !isPlayEntry(s) && entryTitle(s) === dead.title);
           assert.deepEqual(streams.filter(s => !isPlayEntry(s)).map(entryTitle), [dead.title], 'the fast indexer\'s Source alone');
-          await new Promise(r => setTimeout(r, SLOW_INDEXER_MS + 500)); // the slow indexer has answered
+          await lateAnswerTaken(w.second, id);
           const r = await play(entry.url);
           assert.equal(r.status, 200, 'the list entry plays');
           assertBytes(r.body, late.media, 'the cached list\'s entry walks on to the slow indexer\'s Source');
         });
       } finally {
-        w.second.slow(0);
+        letGo();
       }
     }),
   },
@@ -619,15 +646,14 @@ export const playTimeScenarios = [
       const { id, fast: [maybe], slow: [sure] } = offerFastAndSlow(w, 'wait', [{ tag: 'wait-CE' }], [{ tag: 'wait-sure' }]);
       try {
         await withIndexer(w, w.second.entry, async () => {
-          const t0 = Date.now();
+          const from = w.second.searches.length;
           const { result: streams, lines } = await withLogs(async () => {
             const out = await w.list('movie', id);
             await new Promise(r => setImmediate(r)); // the list's own step line is written one turn after the answer
             return out;
           });
-          const listedAt = Date.now();
+          assert.ok(answeredSince(w.second, from), 'the list waited for the slow indexer: it had answered when the list went out');
           assert.deepEqual(stepsOf(lines).filter(x => x.step === 'list' && x.ref === id).map(x => 'not_waited_for' in x), [false], 'its list line names no indexer it did not wait for');
-          assert.ok(listedAt - t0 >= SLOW_INDEXER_MS, `the list waited for the slow indexer (${listedAt - t0} ms)`);
           assert.deepEqual(streams.filter(s => !isPlayEntry(s)).map(entryTitle).sort(), [maybe.title, sure.title].sort(), 'both indexers\' Sources');
           const r = await play(streams[0].url);
           assert.equal(r.status, 200, 'The Play entry plays');
@@ -649,15 +675,14 @@ export const playTimeScenarios = [
       try {
         w.configData.filters = { ...w.config.filters, enabledPriorities: { resolution: { '720p': false } } };
         await withIndexer(w, w.second.entry, async () => {
-          const t0 = Date.now();
+          const from = w.second.searches.length;
           const { result: streams, lines } = await withLogs(async () => {
             const out = await w.list('movie', id);
             await new Promise(r => setImmediate(r)); // the list's own step line is written one turn after the answer
             return out;
           });
-          const listedAt = Date.now();
+          assert.ok(answeredSince(w.second, from), 'the list waited for the slow indexer: it had answered when the list went out');
           assert.deepEqual(stepsOf(lines).filter(x => x.step === 'list' && x.ref === id).map(x => 'not_waited_for' in x), [false], 'its list line names no indexer it did not wait for');
-          assert.ok(listedAt - t0 >= SLOW_INDEXER_MS, `the list waited for the slow indexer (${listedAt - t0} ms)`);
           assert.deepEqual(streams.filter(s => !isPlayEntry(s)).map(entryTitle), [sure.title], 'the slow indexer\'s sure Source; the hidden one is filtered out');
         });
       } finally {
@@ -736,7 +761,7 @@ export const playTimeScenarios = [
     }),
   },
   {
-    // #301 with #300: the late copy joins the Release in the list's fallback group too, so a clicked list entry with no
+    // #301 with #300: the late copy joins the Release in the list's Regeneration group too, so a clicked list entry with no
     // Head start (On Click) fetches its NZB from the slow indexer once the fast one refuses.
     id: 'a-late-copy-of-a-release-joins-its-sources-for-a-clicked-entry',
     run: w => withSettings(w, { whenToResolve: 'on-tile-selection' }, () => withIndexer(w, w.second.entry, async () => {
@@ -745,7 +770,7 @@ export const playTimeScenarios = [
         const streams = await w.list('movie', id);
         const entry = streams.find(s => !isPlayEntry(s) && entryTitle(s) === rel.title);
         assert.ok(entry, 'the Release is listed');
-        await new Promise(r => setTimeout(r, SLOW_INDEXER_MS + 500)); // the slow indexer has answered
+        await lateAnswerTaken(w.indexer, id);
         const r = await play(entry.url);
         assert.equal(r.status, 200, 'the list entry plays');
         assertBytes(r.body, rel.media, 'the list entry plays the Release, from the slow indexer\'s late copy');
@@ -836,7 +861,7 @@ export const playTimeScenarios = [
     },
   },
   {
-    // The list's step lines (#249): each list request writes its parts (filters, sort, build, fallback group,
+    // The list's step lines (#249): each list request writes its parts (filters, sort, build, Regeneration group,
     // Head start) and one `list` line for the whole request with a trace of the process meanwhile; the first list of
     // a title searched, the second came from the search cache. The brain tools read a warm list's time from them.
     id: 'a-list-writes-its-step-lines-and-process-trace',
@@ -855,11 +880,11 @@ export const playTimeScenarios = [
         for (const f of ['ms', 'cpu_ms', 'gc_ms', 'gc_n', 'loop_max_ms', 'loop_p99_ms', 'heap_mb']) assert.ok(Number.isInteger(s[f]) && s[f] >= 0, `list ${s.cache}: ${f} ${s[f]}`);
         assert.ok(s.elu >= 0 && s.elu <= 1, `list ${s.cache}: elu ${s.elu}`);
       }
-      const parts = ['list_filter', 'list_sort', 'fallback_group', 'list_build', 'head_start'];
+      const parts = ['list_filter', 'list_sort', 'regeneration_group', 'list_build', 'head_start'];
       for (const name of parts) assert.equal(steps.filter(s => s.step === name).length, 2, `one ${name} line per list`);
       const filter = steps.find(s => s.step === 'list_filter');
       assert.deepEqual([filter.results, filter.kept], [2, 2], 'the filters saw both Sources and kept both');
-      const group = steps.find(s => s.step === 'fallback_group');
+      const group = steps.find(s => s.step === 'regeneration_group');
       assert.equal(group.candidates, 2);
       assert.ok(group.groups >= 1, 'the group write says how many groups it saved');
     },
@@ -1136,18 +1161,18 @@ export const playTimeScenarios = [
     }),
   },
   {
-    // #246: a list request writes its fallback group, with its play context, to disk once (config/fallback-groups.json).
-    id: 'a-list-request-writes-its-fallback-group-once',
+    // #246: a list request writes its Regeneration group, with its play context, to disk once (config/regeneration-groups.json).
+    id: 'a-list-request-writes-its-regeneration-group-once',
     async run(w) {
       const { id } = offerMovie(w, [{ tag: 'fbgonce-a' }, { tag: 'fbgonce-b' }]);
       const writes = await groupFileWrites(() => w.list('movie', id));
-      assert.equal(writes, 1, 'one write of the fallback groups file');
+      assert.equal(writes, 1, 'one write of the Regeneration groups file');
     },
   },
   {
     // A refusal during a Head start (#206): AltMount refuses the first healthy Source before the press, so the
     // Head start prepares the next one, and the press plays it with no new import. The Head start writes a play_failed
-    // line for the refused Source, so the brain tools name it the top pick and count a fallback, as for a press-started
+    // line for the refused Source, so the brain tools name it the top pick and count a Regeneration, as for a press-started
     // The Play entry. Scrubbed, the lines are tools/brain/fixtures/2026-11-23-step-lines/kaijuflow-head-start-refused-first.txt.
     id: 'head-start-refusal-log-lines-the-brain-tools-read',
     async run(w) {
@@ -1424,7 +1449,7 @@ export const playTimeScenarios = [
             'one line per way, the Source on both: by its IMDb id and by the main name in its season');
           const second = await ways(other, 'KaijuFlow Ways Telly');
           assert.ok(second.streams.slice(1).some(s => entryTitle(s) === byOther.title), 'the Source the other name found is listed');
-          assert.deepEqual(second.found, [['id:imdb', []], ['name:cinemeta:season', [byOther.title]]],
+          assert.deepEqual(second.found, [['id:imdb', []], ['name:cinemeta:season "KaijuFlow Ways Show"', [byOther.title]]],
             'found only by the Cinemeta name, in its season');
         });
       } finally {
@@ -1498,7 +1523,7 @@ export const playTimeScenarios = [
   },
   {
     // An AltMount refusal of a checked Source marks it dead and moves on to the next Source that passes the
-    // check, from the Play entry and from a list entry (the fallback-to-next path on AltMount, owner 2026-11-20).
+    // check, from the Play entry and from a list entry (Regeneration on AltMount, owner 2026-11-20).
     id: 'altmount-refusal-marks-dead-and-moves-on',
     async run(w) {
       const { id, sources } = offerMovie(w, [{ tag: 'refuse-top', kind: 'rejected' }, { tag: 'refuse-dead', kind: 'dead' }, { tag: 'refuse-ok' }]);
@@ -1609,7 +1634,7 @@ export const playTimeScenarios = [
   {
     // #315: a pack naming the asked episode only as S0407 (no E), which AltMount v0.4.0's matcher reads as season 40,
     // passes the check and goes up with its loose video files renamed S04E06 ... in their subjects, the rest of the
-    // NZB byte for byte. AltMount then finds S04E07 in it: The Play entry plays the pack, with no fallback.
+    // NZB byte for byte. AltMount then finds S04E07 in it: The Play entry plays the pack, with no Regeneration.
     id: 'play-entry-plays-a-pack-naming-its-episodes-without-e-renamed',
     async run(w) {
       const { id, ssee } = offerSseePackThenNamedPack(w, 'ssee');
@@ -1639,7 +1664,7 @@ export const playTimeScenarios = [
       assertBytes(r.body, ssee.media, 'the click plays S04E07 from the S0407 pack');
       // The list's Head start may upload the pack too: every upload is the pack's, none the next Source's.
       const sent = w.backend.submitted.slice(before);
-      assert.ok(sent.length > 0 && sent.every(t => t === ssee.tag), `only the pack reaches AltMount, no fallback: ${sent}`);
+      assert.ok(sent.length > 0 && sent.every(t => t === ssee.tag), `only the pack reaches AltMount, no Regeneration: ${sent}`);
     },
   },
   {
@@ -1899,7 +1924,8 @@ export const playTimeScenarios = [
     // #245: the retry gets a read-error too. Nothing is uploaded for the Scrambled RAR set (AltMount always rejects
     // the original) and the Walk moves on: the next Healthy Source plays. The set is not dead (ADR 0004), so its
     // title's next list still offers it. The retry runs with the Walk's other checks stopped: the next Source's check,
-    // slowed so it is under way, asks nothing while the retry reads and is run again after it, not grabbed again.
+    // held unanswered so it is under way, asks nothing while the retry reads and is run again after it, not grabbed again.
+    // #354: its answers are held until the retry has failed, not slowed 1500 ms, which a loaded machine outran.
     id: 'an-unscramble-that-fails-its-retry-is-not-uploaded-and-the-next-source-plays',
     async run(w) {
       const top = offerScrambled(w, 'retrybad');
@@ -1907,21 +1933,36 @@ export const playTimeScenarios = [
       const next = healthyBelow(w, 'retrybad-next', 10);
       w.indexer.offer(id, [top.item, next]);
       w.news.drop(top.dropAt);
-      w.news.slow('retrybad-next-', 1500);
+      w.news.slow('retrybad-next-', Infinity);
+      const dropsOf = () => w.news.state.drops.filter(d => d.id.startsWith(top.dropAt));
       try {
-        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', id))[0].url));
+        const { result: r, lines } = await withLogs(async () => {
+          const pressed = play((await w.list('movie', id))[0].url);
+          pressed.catch(() => {}); // awaited below
+          await until(() => dropsOf().length >= 2, 'the retry\'s read-error');
+          w.news.slow('retrybad-next-', 0); // the check's held answers, and its run after the retry, go out now
+          return pressed;
+        });
         assert.equal(r.status, 200, 'The Play entry plays');
         assertBytes(r.body, next.media, 'the next Healthy Source plays');
         assert.deepEqual(unscrambleResults(lines, top.item.title), ['read-error', 'read-error'], 'a read-error, retried once');
         assert.deepEqual(w.backend.uploadedNzbs(top.tag), [], 'nothing is uploaded for the set');
-        const drops = w.news.state.drops.filter(d => d.id.startsWith(top.dropAt));
+        const drops = dropsOf();
         assert.equal(drops.length, 2, 'the first read and the retry each lost a connection');
-        // The retry reads from the first drop to the second.
-        const [from, to] = drops.map(d => d.at);
+        // The order of events, as the news server saw them: the stop closed the check's connection under its held
+        // asks, the retry read until its own drop, and only then did the check ask again.
+        const to = drops[1].at;
         const nextAsks = w.news.state.asks.filter(a => a.id.startsWith('retrybad-next-'));
-        assert.ok(nextAsks.some(a => a.asked < from && (a.answered ?? Infinity) > from), 'the next Source\'s check was under way when the retry began');
-        assert.deepEqual(nextAsks.filter(a => a.asked >= from && a.asked <= to).map(a => a.id), [], 'its check asks nothing while the retry reads');
-        assert.ok(nextAsks.some(a => a.asked > to), 'its check runs again after the retry');
+        const order = `(news server, ms after the first drop: ${JSON.stringify({ retryDrop: to - drops[0].at, asks: nextAsks.map(a => [a.kind, a.asked - drops[0].at, a.closed === undefined ? 'answered' : `cut ${a.closed - drops[0].at}`]) })})`;
+        const cut = nextAsks.filter(a => a.closed !== undefined);
+        assert.ok(cut.length > 0, `the next Source's check was under way when the retry began: the stop closed its connection under its asks ${order}`);
+        // By the news server's own order of events (`seq`), not its clock: the retry's drop and the check's next asks can
+        // fall in the same millisecond (#354).
+        const stopped = Math.min(...cut.map(a => a.closedSeq));
+        const retryDropped = drops[1].seq;
+        assert.ok(stopped < retryDropped, `the checks stopped before the retry read ${order}`);
+        assert.deepEqual(nextAsks.filter(a => a.seq > stopped && a.seq < retryDropped).map(a => a.id), [], `its check asks nothing while the retry reads ${order}`);
+        assert.ok(nextAsks.some(a => a.seq > retryDropped), 'its check runs again after the retry');
         assert.equal(w.backend.grabs.filter(g => g.tag === 'retrybad-next').length, 1, 'its check runs again, the Source is not grabbed again');
         // The tools read KaijuFlow only through step lines (#239): the stopped check writes no verdict, only its run
         // after the retry does.
@@ -2600,14 +2641,14 @@ function assertRefusingIndexerSkipped(w, refuser, prefix, candidateCount = 1, { 
 }
 
 /**
- * How many times KaijuFlow writes its fallback groups file (config/fallback-groups.json) while fn runs: fs.writeFileSync
+ * How many times KaijuFlow writes its Regeneration groups file (config/regeneration-groups.json) while fn runs: fs.writeFileSync
  * is counted for the time (synced into KaijuFlow's `import * as fs` with syncBuiltinESMExports), then put back.
  */
 async function groupFileWrites(fn) {
   const real = fs.writeFileSync;
   let writes = 0;
   fs.writeFileSync = (file, ...rest) => {
-    if (String(file).endsWith('/config/fallback-groups.json')) writes++;
+    if (String(file).endsWith('/config/regeneration-groups.json')) writes++;
     return real(file, ...rest);
   };
   syncBuiltinESMExports();

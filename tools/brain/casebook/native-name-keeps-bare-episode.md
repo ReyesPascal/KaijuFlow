@@ -4,7 +4,7 @@ title: KaijuFlow's absolute-numbering name search keeps a release named only the
 kind: fail
 step: search
 whose: KaijuFlow
-status: fix in progress
+status: reopened
 match:
   - rules: 2
     sign: "* | import_wait not ok | *does not match allowed extensions*"
@@ -61,3 +61,4 @@ None yet.
 - 2026-12-01: written up from Case log `fail-import-wait-e5a40e99` (probable) by the diagnosing agent (#287).
 - 2026-12-01: the Drill-down 2026-12-01T151700Z-drill-down did not mark it reopened: its cause was proved again on E118 by Clues empty-name-kept-bare-episode (evidence/01-weekly-idol-s01e118); it has no fix to prove (fix: none yet). (Drill-down, #272)
 - 2026-12-01: fix ticket #409 filed by Diagnosis, proved in 2026-12-01T151700Z-drill-down, Weekly Idol S01E118 (evidence/01-weekly-idol-s01e118). (Diagnosis, #288)
+- 2026-12-02: reopened by the Drill-down 2026-12-02T135445Z-drill-down: a new failure appeared: the play: suspected: recording-missing-requests (no confirming test) (evidence/01-weekly-idol-s01e118). (Drill-down, #272)

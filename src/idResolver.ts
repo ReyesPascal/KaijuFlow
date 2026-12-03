@@ -59,6 +59,14 @@ export async function resolveExternalId(
   }
 }
 
+/** A title's original title on TMDB and the language it is in (ISO 639-1, as TMDB gives it: `es`, `ko`). */
+export interface TmdbOriginal { title: string; language?: string }
+
+const originalOf = (title: unknown, language: unknown): TmdbOriginal | undefined =>
+  typeof title === 'string' && title.trim() !== ''
+    ? { title, ...(typeof language === 'string' && language ? { language } : {}) }
+    : undefined;
+
 /**
  * Shared TMDB /find lookup — returns both the numeric ID and the canonical title.
  * Used by resolveTmdbId() (for ID resolution) and resolveTitleFromTmdb() (for title resolution).
@@ -66,7 +74,7 @@ export async function resolveExternalId(
 async function findOnTmdb(
   imdbId: string,
   type: 'movie' | 'series'
-): Promise<{ id: number; title: string; year?: string } | null> {
+): Promise<{ id: number; title: string; year?: string; original?: TmdbOriginal } | null> {
   const apiKey = config.searchConfig?.tmdbApiKey;
   if (!apiKey) {
     console.warn('⚠️  TMDB API key not configured');
@@ -90,11 +98,11 @@ async function findOnTmdb(
   if (type === 'movie' && data.movie_results?.length > 0) {
     const movie = data.movie_results[0];
     const year = movie.release_date?.match(/^\d{4}/)?.[0];
-    return { id: movie.id, title: movie.title, year };
+    return { id: movie.id, title: movie.title, year, original: originalOf(movie.original_title, movie.original_language) };
   } else if (type === 'series' && data.tv_results?.length > 0) {
     const show = data.tv_results[0];
     const year = show.first_air_date?.match(/^\d{4}/)?.[0];
-    return { id: show.id, title: show.name, year };
+    return { id: show.id, title: show.name, year, original: originalOf(show.original_name, show.original_language) };
   }
 
   console.warn(`⚠️  No TMDB ${type} result found for ${imdbId}`);
@@ -120,6 +128,7 @@ async function resolveTmdbId(
   if (result.year) {
     idCache.set(`year:tmdb:${imdbId}`, result.year);
   }
+  if (result.original) idCache.set(`original:tmdb:${imdbId}`, result.original);
 
   return { idParam: 'tmdbid', idValue: result.id.toString() };
 }
@@ -185,13 +194,13 @@ export async function resolveTmdbExternalIds(
 export async function resolveTitleFromTmdb(
   imdbId: string,
   type: 'movie' | 'series'
-): Promise<{ title: string; year?: string } | null> {
+): Promise<{ title: string; year?: string; original?: TmdbOriginal } | null> {
   const titleCacheKey = `title:tmdb:${imdbId}`;
   const cachedTitle = idCache.get<string>(titleCacheKey);
   if (cachedTitle) {
     const cachedYear = idCache.get<string>(`year:tmdb:${imdbId}`);
     console.log(`🎯 TMDB title cache hit: ${imdbId} → "${cachedTitle}"`);
-    return { title: cachedTitle, year: cachedYear };
+    return { title: cachedTitle, year: cachedYear, original: idCache.get<TmdbOriginal>(`original:tmdb:${imdbId}`) };
   }
 
   try {
@@ -202,6 +211,7 @@ export async function resolveTitleFromTmdb(
     if (result.year) {
       idCache.set(`year:tmdb:${imdbId}`, result.year);
     }
+    if (result.original) idCache.set(`original:tmdb:${imdbId}`, result.original);
 
     // Also cache the ID as a bonus (avoids a duplicate API call if ID resolution happens later)
     const idCacheKey = `id:${imdbId}:tmdb`;
@@ -210,7 +220,7 @@ export async function resolveTitleFromTmdb(
     }
 
     console.log(`🎯 TMDB title resolved: ${imdbId} → "${result.title}"`);
-    return { title: result.title, year: result.year };
+    return { title: result.title, year: result.year, original: result.original };
   } catch (error) {
     console.warn(`⚠️  Failed to resolve TMDB title for ${imdbId}:`, (error as Error).message);
     return null;
@@ -271,7 +281,7 @@ export async function resolveRuntimeFromTmdb(imdbId: string): Promise<number | u
 
     const alternatives = response.data?.alternative_titles?.titles;
     if (Array.isArray(alternatives)) {
-      const names = [...new Set(alternatives.map((a: { title?: unknown }) => a?.title).filter((t): t is string => typeof t === 'string' && t.trim() !== ''))];
+      const names = alternatives.map((a: { title?: unknown }) => a?.title).filter((t): t is string => typeof t === 'string' && t.trim() !== '');
       idCache.set(`altTitles:tmdb:${imdbId}`, names);
     }
 
@@ -288,7 +298,39 @@ export async function resolveRuntimeFromTmdb(imdbId: string): Promise<number | u
   return undefined;
 }
 
-/** A film's alternative titles on TMDB, recorded by resolveRuntimeFromTmdb; [] when it has none or was not asked. */
+/**
+ * A show's alternative titles on TMDB (`/tv/{id}/alternative_titles`), every one TMDB lists (a country may give a name
+ * twice: as often as given, the most common counted so). Asked for a foreign show the title lookup may name by them
+ * (#386); the show's TMDB id is the one its /find recorded. [] when TMDB has none, has no key or fails.
+ */
+export async function resolveTvAlternativeTitlesFromTmdb(imdbId: string): Promise<string[]> {
+  const cacheKey = `tvAltTitles:tmdb:${imdbId}`;
+  const cached = idCache.get<string[]>(cacheKey);
+  if (cached !== undefined) return cached;
+  const apiKey = config.searchConfig?.tmdbApiKey;
+  const id = idCache.get<{ idValue: string }>(`id:${imdbId}:tmdb`)?.idValue;
+  if (!apiKey || !id) return [];
+  const isReadAccessToken = apiKey.length > 40 || apiKey.startsWith('eyJ');
+  try {
+    const response = await axios.get(`https://api.themoviedb.org/3/tv/${id}/alternative_titles`, {
+      params: isReadAccessToken ? {} : { api_key: apiKey },
+      headers: isReadAccessToken ? { Authorization: `Bearer ${apiKey}` } : {},
+      timeout: 5000,
+    });
+    const results = response.data?.results;
+    const names = Array.isArray(results)
+      ? results.map((a: { title?: unknown }) => a?.title).filter((t): t is string => typeof t === 'string' && t.trim() !== '')
+      : [];
+    idCache.set(cacheKey, names);
+    return names;
+  } catch (error) {
+    console.warn(`⚠️  Failed to resolve TMDB alternative titles for ${imdbId}:`, (error as Error).message);
+    return [];
+  }
+}
+
+/** A film's alternative titles on TMDB, recorded by resolveRuntimeFromTmdb, each as often as TMDB lists it (#386: the
+ *  most given first); [] when it has none or was not asked. */
 export function getCachedAlternativeTitles(imdbId: string): string[] {
   return idCache.get<string[]>(`altTitles:tmdb:${imdbId}`) ?? [];
 }

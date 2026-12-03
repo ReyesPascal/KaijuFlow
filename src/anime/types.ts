@@ -31,25 +31,45 @@ export interface ResolvedAnimeIds {
   episode?: number;     // Mapped episode (adjusted by offset)
 }
 
-// Fribb anime-list-full.json entry
-export interface FribbEntry {
+/**
+ * Fribb's anime-list-full.json entry as published, in either layout: the old one (`imdb_id` a string, `thetvdb_id`,
+ * `themoviedb_id` a film's id) or the one since 2026 (`imdb_id` a list, `tvdb_id`, `themoviedb_id` `{ tv }` or
+ * `{ movie: [...] }`). `readFribbEntry` (animeDatabase.ts) reads both into a FribbEntry.
+ */
+export interface FribbRawEntry {
   anidb_id?: number;
   anilist_id?: number;
-  anime_planet_id?: string;
-  anisearch_id?: number;
-  imdb_id?: string;
+  imdb_id?: string | string[] | null;
   kitsu_id?: number;
-  livechart_id?: number;
   mal_id?: number;
-  notify_moe_id?: string;
-  simkl_id?: number;
-  themoviedb_id?: number;
+  themoviedb_id?: number | { tv?: number | number[]; movie?: number | number[] } | null;
   thetvdb_id?: number;
+  tvdb_id?: number;
   type?: string;
   season?: {
     tvdb?: number;
     tmdb?: number;
   };
+}
+
+/** A Fribb entry as KaijuFlow keeps it, whichever layout the list came in. */
+export interface FribbEntry {
+  anidb_id?: number;
+  anilist_id?: number;
+  kitsu_id?: number;
+  mal_id?: number;
+  type?: string;
+  season?: {
+    tvdb?: number;
+    tmdb?: number;
+  };
+  /** Every IMDb id of the entry (Fribb gives a list now, one string before). */
+  imdbIds: string[];
+  tvdbId?: number;
+  /** A film's TMDB id. */
+  tmdbMovieId?: number;
+  /** A show's TV TMDB id. */
+  tmdbTvId?: number;
 }
 
 // Kitsu-IMDB mapping entry (from stremio-kitsu-anime)

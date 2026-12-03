@@ -120,6 +120,12 @@ class WatchedDrillTest(unittest.TestCase):
         self.assertIn('- The Witcher S01E01: the video froze 30 s into the watch: no bytes in 10 s.', report)
         self.assertIn('unscramble-read-error: reopened', report)
         self.assertIn('## Check misses (a Source the health check passed that AltMount refused or that froze)', report)
+        # #496: its progress file, as a check's
+        from test_quickcheck import progress_lines
+        lines = progress_lines(os.path.join(root, '2026-11-25T100000Z-drill-down'))
+        self.assertEqual(lines[0], '10:00:00 [0/?] drill-down started')
+        self.assertIn('> watch: The Witcher S01E01', '\n'.join(lines))
+        self.assertRegex(lines[-1], r'^\S+ \[1/1\] ended: FAIL, exit 4: ')
 
 
 class FrozenBeforeTest(unittest.TestCase):
@@ -159,7 +165,7 @@ class ReopenedTest(unittest.TestCase):
         self.cfg = drill_cfg(self, self.root, self.book)
 
     def test_the_cause_proved_again_on_the_drills_own_evidence_reopens_the_entry(self):
-        world = FailedPlayWorld()  # the Witcher's captured play: HHWEB's read-error again, a fallback to playWEB
+        world = FailedPlayWorld()  # the Witcher's captured play: HHWEB's read-error again, a Regeneration on playWEB
         world.case, world.cases = self, self.cfg['cases']
         code, out = run_drill(self.cfg, world)
         folder = os.path.join(self.root, '2026-11-23T191000Z-drill-down')
@@ -203,8 +209,9 @@ class ReopenedTest(unittest.TestCase):
         [mark] = json.loads(read(folder, diagnosis.STORED))['drill']['marks']
         self.assertEqual(mark['result'], 'reopened')
         self.assertEqual([r['result'] for r in mark['recipe']], ["can't tell"])  # not this cause, and not a clean play
-        self.assertTrue(mark['why'].startswith('a new failure appeared: the play: new: no Casebook entry matches'),
-                        mark['why'])
+        # the play, as no proved entry: a new one, or suspected (posted-under-native-name, #477, matches any nothing to play
+        # and cannot tell on a capture that predates the other names' step line)
+        self.assertRegex(mark['why'], r'^a new failure appeared: the play: (new: no Casebook entry matches|suspected: )')
         diagnosis.record(folder, self.book)
         self.assertEqual(entry(self.book, 'unscramble-read-error')[0]['status'], 'reopened')
 
@@ -248,7 +255,7 @@ class AcceptsNothingToPlayTest(unittest.TestCase):
         self.assertEqual((marks['unscramble-read-error']['result'], marks['unscramble-read-error']['why']),
                          ('proved fixed', why))
         self.assertEqual(marks[self.OTHER]['result'], 'reopened')  # today's behaviour, for an entry without the field
-        self.assertTrue(marks[self.OTHER]['why'].startswith('a new failure appeared: the play: new: no Casebook entry matches'))
+        self.assertRegex(marks[self.OTHER]['why'], r'^a new failure appeared: the play: (new: no Casebook entry matches|suspected: )')
         self.assertIn(f'- unscramble-read-error: proved fixed: {why}.', read(self.folder, 'report.md'))
 
         diagnosis.record(self.folder, self.book)
@@ -267,7 +274,9 @@ class AcceptsNothingToPlayTest(unittest.TestCase):
         import_failed = {'release': 'A', 'failed': 'import', 'status': 'verified', 'nzb': None}
         others = {
             'a failed AltMount import': lambda ev: ev['failed_sources'].append(import_failed),
-            'a fallback': lambda ev: ev['outcome'].update(fallbacks=1),
+            'a Regeneration': lambda ev: ev['outcome'].update(regenerations=1),
+            'a fallback, as judged before #443': lambda ev: ev.update(outcome={
+                **{k: v for k, v in ev['outcome'].items() if k != 'regenerations'}, 'fallbacks': 1}),
             'a check miss': lambda ev: ev['outcome'].update(check_misses=[{'release': 'A', 'reason': 'refused'}]),
             'a slow play': lambda ev: ev['outcome'].update(slow=True),
             'indexers down, nothing searched': lambda ev: ev['outcome'].update(

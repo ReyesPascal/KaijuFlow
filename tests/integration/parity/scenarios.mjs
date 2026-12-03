@@ -162,9 +162,9 @@ function assertFailureVideo(r, media) {
 const failureScenarios = [
   {
     // #191: the list-time check is gone, so a clicked Source is checked before it is
-    // played whatever the fallback setting (these harnesses run with it off). A dead
+    // played whatever the Regeneration setting (these harnesses run with it off). A dead
     // Source never reaches the Backend; the player gets the failure video.
-    id: 'clicked-source-checked-with-fallback-off',
+    id: 'clicked-source-checked-with-regeneration-off',
     async run({ kaijuflow, backend, news }) {
       assert.ok(news, 'harness must start the fake news server (useFakeNews)');
       const title = 'KaijuFlow.Parity.DeadClick.2026.1080p.WEB-DL.H264';

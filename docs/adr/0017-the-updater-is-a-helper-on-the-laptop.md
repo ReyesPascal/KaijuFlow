@@ -1,0 +1,17 @@
+# The Updater is a helper on the laptop; KaijuFlow never holds Docker's keys
+
+A new Version reaches the owner as a notice on KaijuFlow's settings page (the Version, what changed in plain words, an **Update now** button), and KaijuFlow updates only when the owner clicks. The click leaves a request in `~/kaijuflow`; a small helper service the Installer sets up on the laptop, outside Docker, does the work: it copies both settings folders (keeping the last 3), downloads the two exact images the new Version names by fingerprint (KaijuFlow and its AltMount), restarts, checks that KaijuFlow answers, reaches AltMount and logs in to the Usenet provider, and on any failure puts back the old Version and the copied settings by itself and says what failed. The settings page also offers one click back to the Version before, with the settings copied before that update. Decided by the owner on 2026-12-03 in the grilling of #491 (round 1: the notice and button; round 2, of the two ways to do the work: "Q7, your recommendation"). Record: `grill-updater-491.md` in the notes repo.
+
+## Why
+
+The research for #486 found that apps which update safely copy the settings first, install only exact images, check the new Version works and go back by themselves. Doing the work from inside KaijuFlow would need Docker's keys (the Docker socket) in KaijuFlow's container, which Docker's own docs call root on the host; the other way considered, a helper container KaijuFlow starts with those keys (Nextcloud AIO, Portainer, Manifexus), leaves KaijuFlow holding them at all times. KaijuFlow downloads and unpacks files from strangers, so a flaw in it must not become control of the laptop. Updating by itself was turned down for the Beta: an update that lands on its own and breaks the evening's viewing is the worst failure, and the owner wants to see what changed.
+
+## Consequences
+
+- The Installer (ADR 0016) puts one thing on the laptop outside `~/kaijuflow`: the helper's service. It still never installs or changes Docker, and the removal line removes the helper too.
+- The update starts at once on the click, for the Beta (owner: "No, just do it immediately. for the beta at least."); only when a video is playing does KaijuFlow ask first ("A video is playing; it will stop for about a minute. Update anyway?"). KaijuFlow is down about a minute while it updates.
+- The check after an update does not play a title (that would spend indexer searches), so a Version that passes it can still play worse: the one click back covers that, losing settings changed since the update.
+- AltMount is never updated on its own: each Version names the exact AltMount it was checked with, a new AltMount arrives as a pull request moving the pin, and it ships only in a KaijuFlow Version after a full check passes (ADR 0011). AltMount's database moves only forward, which is why going back restores the copied `./altmount`, not just the old image.
+- Publishing a Version (#492) must give each Version a compose file naming both images by fingerprint.
+- After the Beta: automatic updates, waiting for a quiet moment before updating, and signed-build checks.
+- Done when, on the blank Ubuntu test machine, Version A updates to B and a forced failed update goes back by itself with the settings intact; and when, on the owner's other laptop, one update by the button leaves titles playing on the laptop and the TV with nothing touched.

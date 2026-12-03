@@ -25,7 +25,7 @@ export function entryStylePreviews(): Record<EntryStyle, EntryPreview[]> {
       resolutionDisplay: resolutionToDisplay(parseQuality(s.title)), quality: parseSource(s.title),
       cleanTitle: year ? `${parseCleanTitle(s.title)} (${year})` : parseCleanTitle(s.title), rawTitle: s.title,
       encode: parseCodec(s.title), displaySize: formatBytes(s.size), visualTag: parseVisualTag(s.title), audioTag: parseAudioTag(s.title),
-      releaseGroup: parseReleaseGroup(s.title), indexer: s.indexer, statusBadge: s.badge, providersLine: '',
+      releaseGroup: parseReleaseGroup(s.title), indexer: s.indexer, statusBadge: s.badge,
       edition: parseEdition(s.title), language: parseLanguage(s.title), age: s.age, bitrate: '', isSeasonPack: false,
     };
   });

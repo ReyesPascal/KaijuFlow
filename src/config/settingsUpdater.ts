@@ -5,52 +5,13 @@
  * from the UI settings panel.
  */
 
-import type { UsenetProvider, SearchConfig, AutoPlayConfig, SyncedIndexer } from '../types.js';
-import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
+import type { UsenetProvider, SearchConfig, AutoPlayConfig } from '../types.js';
 import { changeConfig, configData, saveConfigFile } from './schema.js';
 import { dropDeletedSettings } from './deletedSettingsMigration.js';
 import { foldResultsSettings, validateResultsSettings } from './resultsSettings.js';
 import { foldEntryStyle, validateEntryStyle, type EntryStyle } from './entryStyle.js';
 
-// Clamp a timeout value to the integer-seconds domain. Rejects non-finite/non-number input.
-function coerceTimeoutSeconds(raw: unknown): number | undefined {
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
-  return Math.max(1, Math.min(45, Math.round(raw)));
-}
-
-// Emit a one-line audit log when a top-level searcher's timeout changed.
-function logTimeoutChange(
-  label: string,
-  prevEnabled: boolean | undefined,
-  prevSeconds: number | undefined,
-  nextEnabled: boolean | undefined,
-  nextSeconds: number | undefined,
-): void {
-  const effPrevEnabled = prevEnabled ?? true;
-  const effNextEnabled = nextEnabled ?? effPrevEnabled;
-  const effPrevSeconds = prevSeconds ?? DEFAULT_INDEXER_TIMEOUT_SECONDS;
-  const effNextSeconds = nextSeconds ?? effPrevSeconds;
-  if (effPrevEnabled === effNextEnabled && effPrevSeconds === effNextSeconds) return;
-
-  if (effNextEnabled === false) {
-    console.log(`⏱️  ${label} timeout disabled`);
-  } else {
-    console.log(`⏱️  ${label} timeout updated: enabled=true, timeout=${effNextSeconds}s`);
-  }
-}
-
 function applySettings(settings: {
-  indexManager?: 'newznab' | 'prowlarr' | 'nzbhydra';
-  prowlarrUrl?: string;
-  prowlarrApiKey?: string;
-  prowlarrTimeoutEnabled?: boolean;
-  prowlarrTimeout?: number;
-  nzbhydraUrl?: string;
-  nzbhydraApiKey?: string;
-  nzbhydraUsername?: string;
-  nzbhydraPassword?: string;
-  nzbhydraTimeoutEnabled?: boolean;
-  nzbhydraTimeout?: number;
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory?: string;
@@ -60,16 +21,6 @@ function applySettings(settings: {
   searchConfig?: SearchConfig;
   useTextSearch?: boolean;
   filters?: any;
-  syncedIndexers?: SyncedIndexer[];
-  easynewsEnabled?: boolean;
-  easynewsUsername?: string;
-  easynewsPassword?: string;
-  easynewsPagination?: boolean;
-  easynewsMaxPages?: number;
-  easynewsTimeoutEnabled?: boolean;
-  easynewsTimeout?: number;
-  easynewsMode?: 'ddl' | 'nzb';
-  easynewsHealthCheck?: boolean;
   autoPlay?: AutoPlayConfig;
   entryStyle?: unknown;
   /** An old page's drag-to-build layout (before #337): saved as its nearest entry style. */
@@ -96,52 +47,6 @@ function applySettings(settings: {
   if (settings.streamDisplayConfig === undefined) delete display.streamDisplayConfig;
   foldEntryStyle(display);
   if (display.entryStyle !== undefined) validateEntryStyle(display.entryStyle);
-  if (settings.indexManager !== undefined) {
-    configData.indexManager = settings.indexManager;
-  }
-  if (settings.prowlarrUrl !== undefined) {
-    configData.prowlarrUrl = settings.prowlarrUrl;
-  }
-  if (settings.prowlarrApiKey !== undefined) {
-    configData.prowlarrApiKey = settings.prowlarrApiKey;
-  }
-  if (settings.prowlarrTimeoutEnabled !== undefined || settings.prowlarrTimeout !== undefined) {
-    const prevEnabled = configData.prowlarrTimeoutEnabled;
-    const prevSeconds = configData.prowlarrTimeout;
-    let nextSeconds: number | undefined;
-    if (settings.prowlarrTimeoutEnabled !== undefined && typeof settings.prowlarrTimeoutEnabled === 'boolean') {
-      configData.prowlarrTimeoutEnabled = settings.prowlarrTimeoutEnabled;
-    }
-    if (settings.prowlarrTimeout !== undefined) {
-      nextSeconds = coerceTimeoutSeconds(settings.prowlarrTimeout);
-      if (nextSeconds !== undefined) configData.prowlarrTimeout = nextSeconds;
-    }
-    logTimeoutChange('Prowlarr', prevEnabled, prevSeconds, configData.prowlarrTimeoutEnabled, configData.prowlarrTimeout);
-  }
-  if (settings.nzbhydraUrl !== undefined) {
-    configData.nzbhydraUrl = settings.nzbhydraUrl;
-  }
-  if (settings.nzbhydraApiKey !== undefined) {
-    configData.nzbhydraApiKey = settings.nzbhydraApiKey;
-  }
-  if (settings.nzbhydraUsername !== undefined) {
-    configData.nzbhydraUsername = settings.nzbhydraUsername;
-  }
-  if (settings.nzbhydraPassword !== undefined) {
-    configData.nzbhydraPassword = settings.nzbhydraPassword;
-  }
-  if (settings.nzbhydraTimeoutEnabled !== undefined || settings.nzbhydraTimeout !== undefined) {
-    const prevEnabled = configData.nzbhydraTimeoutEnabled;
-    const prevSeconds = configData.nzbhydraTimeout;
-    if (settings.nzbhydraTimeoutEnabled !== undefined && typeof settings.nzbhydraTimeoutEnabled === 'boolean') {
-      configData.nzbhydraTimeoutEnabled = settings.nzbhydraTimeoutEnabled;
-    }
-    if (settings.nzbhydraTimeout !== undefined) {
-      const nextSeconds = coerceTimeoutSeconds(settings.nzbhydraTimeout);
-      if (nextSeconds !== undefined) configData.nzbhydraTimeout = nextSeconds;
-    }
-    logTimeoutChange('NZBHydra', prevEnabled, prevSeconds, configData.nzbhydraTimeoutEnabled, configData.nzbhydraTimeout);
-  }
   if (settings.altmountUrl !== undefined) {
     configData.altmountUrl = settings.altmountUrl;
   }
@@ -173,10 +78,10 @@ function applySettings(settings: {
   }
 
   if (proxyConfigChanged) {
-    console.log(`🔒 proxy configuration changed; clearing proxy cache, search cache, fallback groups, and in-flight Play entry sessions`);
+    console.log(`🔒 proxy configuration changed; clearing proxy cache, search cache, Regeneration groups, and in-flight Play entry sessions`);
     import('../proxy.js').then(m => m.clearProxyCache()).catch(() => {});
     import('../addon/index.js').then(m => m.clearSearchCache?.()).catch(() => {});
-    import('../play/fallbackManager.js').then(m => m.clearFallbackGroups?.()).catch(() => {});
+    import('../play/regeneration.js').then(m => m.clearRegenerationGroups?.()).catch(() => {});
     import('../play/playEntry.js').then(m => m.cancelAllPlayEntryWalks?.()).catch(() => {});
   }
   if (settings.searchConfig !== undefined) {
@@ -200,42 +105,6 @@ function applySettings(settings: {
   if (settings.autoPlay !== undefined) {
     configData.autoPlay = settings.autoPlay;
   }
-  if (settings.syncedIndexers !== undefined) {
-    configData.syncedIndexers = settings.syncedIndexers;
-  }
-  if (settings.easynewsEnabled !== undefined) {
-    configData.easynewsEnabled = settings.easynewsEnabled;
-  }
-  if (settings.easynewsUsername !== undefined) {
-    configData.easynewsUsername = settings.easynewsUsername;
-  }
-  if (settings.easynewsPassword !== undefined) {
-    configData.easynewsPassword = settings.easynewsPassword;
-  }
-  if (settings.easynewsPagination !== undefined) {
-    configData.easynewsPagination = settings.easynewsPagination;
-  }
-  if (settings.easynewsMaxPages !== undefined) {
-    configData.easynewsMaxPages = settings.easynewsMaxPages;
-  }
-  if (settings.easynewsTimeoutEnabled !== undefined || settings.easynewsTimeout !== undefined) {
-    const prevEnabled = configData.easynewsTimeoutEnabled;
-    const prevSeconds = configData.easynewsTimeout;
-    if (settings.easynewsTimeoutEnabled !== undefined && typeof settings.easynewsTimeoutEnabled === 'boolean') {
-      configData.easynewsTimeoutEnabled = settings.easynewsTimeoutEnabled;
-    }
-    if (settings.easynewsTimeout !== undefined) {
-      const nextSeconds = coerceTimeoutSeconds(settings.easynewsTimeout);
-      if (nextSeconds !== undefined) configData.easynewsTimeout = nextSeconds;
-    }
-    logTimeoutChange('EasyNews', prevEnabled, prevSeconds, configData.easynewsTimeoutEnabled, configData.easynewsTimeout);
-  }
-  if (settings.easynewsMode !== undefined) {
-    configData.easynewsMode = settings.easynewsMode;
-  }
-  if (settings.easynewsHealthCheck !== undefined) {
-    configData.easynewsHealthCheck = settings.easynewsHealthCheck;
-  }
   if (settings.healthChecks !== undefined) {
     // Preserve providers if not included (providers are managed via CRUD endpoints)
     const existingProviders = configData.healthChecks?.providers || [];
@@ -257,10 +126,10 @@ function applySettings(settings: {
   }
 
   // A page loaded before a setting was deleted may still send it (the list-time checks, Auto-queue, backups, the search
-  // methods; the search switches and Zyclops, #335; the old fallback group, #332): it is not saved.
+  // methods; the search switches and Zyclops, #335; the old Regeneration settings, #332): it is not saved.
   dropDeletedSettings({
     healthChecks: configData.healthChecks, play: configData.play, searchConfig: configData.searchConfig,
-    indexers: configData.indexers, syncedIndexers: configData.syncedIndexers,
+    indexers: configData.indexers,
   });
 
 

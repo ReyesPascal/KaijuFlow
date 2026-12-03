@@ -11,7 +11,6 @@ const provider = { id: 'p1', name: 'News', host: 'news.example', port: 563, useT
 
 test('the deleted settings are dropped; providers, the connection cap, TLS and the Head start choice stay', () => {
   const c: Record<string, unknown> = {
-    indexManager: 'newznab',
     healthChecks: {
       enabled: true, mode: 'full', archiveInspection: false, sampleCount: 7, nzbsToInspect: 6,
       inspectionMethod: 'smart', smartBatchSize: 3, smartAdditionalRuns: 1, smartMinHealthy: 1,
@@ -19,23 +18,20 @@ test('the deleted settings are dropped; providers, the connection cap, TLS and t
       providers: [provider], maxTotalConnections: 8, verifyTlsCertificates: true, autoQueueMode: 'top',
     },
     play: { whenToResolve: 'on-results', desiredBackups: 1, backupProcessingLimit: 2, maxAttempts: 4 },
-    syncedIndexers: [{ name: 'Ninja', enabledForSearch: true, enabledForHealthCheck: false }],
     // The old Dashboard's card order and its Addon switch, gone with the old app (#341; r2).
     cardOrder: ['health', 'play'], addonEnabled: false,
   };
   assert.equal(dropDeletedSettings(c), true);
   assert.deepEqual(c, {
-    indexManager: 'newznab',
     healthChecks: { providers: [provider], maxTotalConnections: 8, verifyTlsCertificates: true },
     play: { whenToResolve: 'on-results' },
-    syncedIndexers: [{ name: 'Ninja', enabledForSearch: true }],
   });
 });
 
 test('a config without them is left as it is', () => {
-  const c: Record<string, unknown> = { indexManager: 'newznab', healthChecks: { providers: [provider] }, play: { whenToResolve: 'on-results' } };
+  const c: Record<string, unknown> = { healthChecks: { providers: [provider] }, play: { whenToResolve: 'on-results' } };
   assert.equal(dropDeletedSettings(c), false);
-  assert.deepEqual(c, { indexManager: 'newznab', healthChecks: { providers: [provider] }, play: { whenToResolve: 'on-results' } });
+  assert.deepEqual(c, { healthChecks: { providers: [provider] }, play: { whenToResolve: 'on-results' } });
   assert.equal(dropDeletedSettings({}), false);
 });
 
@@ -48,13 +44,11 @@ test('the search method settings are dropped from every indexer and from the sea
     useTextSearch: true,
     searchConfig: { movieSearchMethod: 'text', tvSearchMethod: 'imdb', useTextSearchForAnime: true, tmdbApiKey: 'tmdb' },
     indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true, caps, ...methods }],
-    syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: caps, ...methods }],
   };
   assert.equal(dropDeletedSettings(c), true);
   assert.deepEqual(c, {
     searchConfig: { tmdbApiKey: 'tmdb' },
     indexers: [{ name: 'NinjaCentral', url: 'https://ninja.example', apiKey: 'k', enabled: true, caps }],
-    syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: caps }],
   });
   assert.equal(dropDeletedSettings(c), false, 'a second startup finds nothing to drop');
 });
@@ -69,7 +63,6 @@ test('a legacy config\'s empty caps lists become unknown at load; caps marked as
       { name: 'Read', caps: { version: CAPS_VERSION, movieSearchParams: [], tvSearchParams: ['q', 'tvdbid'] } },
       { name: 'Never' },
     ],
-    syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: { movieSearchParams: [], tvSearchParams: ['q', 'imdbid'] } }],
   };
   assert.equal(migrateLegacyCaps(c), true);
   assert.deepEqual(c, {
@@ -79,7 +72,6 @@ test('a legacy config\'s empty caps lists become unknown at load; caps marked as
       { name: 'Read', caps: { version: CAPS_VERSION, movieSearchParams: [], tvSearchParams: ['q', 'tvdbid'] } },
       { name: 'Never' },
     ],
-    syncedIndexers: [{ id: '1', name: 'Ninja', enabledForSearch: true, capabilities: { version: CAPS_VERSION, tvSearchParams: ['q', 'imdbid'] } }],
   });
   assert.equal(migrateLegacyCaps(c), false, 'a second startup finds nothing to change');
 });
@@ -134,11 +126,11 @@ test('the delivery, buffer, User-Agent, search cache and Source memory settings 
   assert.deepEqual(c, { altmountUrl: 'http://altmount.example' });
 });
 
-// The old fallback group (#332): the Play entry, the Head start and walking on are just how KaijuFlow plays.
+// The old Regeneration settings (#332): the Play entry, the Head start and walking on are just how KaijuFlow plays.
 // Its main switch, "when a clicked entry fails", the preference mode and both sets of wait times, the sources checked
 // at once, the articles to sample and the archive switch go, and so does the AltMount prepare cap (env only now).
 // The Head start's own choice and the per-indexer opt-out stay.
-test('the old fallback group\'s settings and the AltMount prepare cap are dropped; the Head start choice stays', () => {
+test('the old Regeneration settings and the AltMount prepare cap are dropped; the Head start choice stays', () => {
   const c: Record<string, unknown> = {
     altmountUrl: 'http://altmount.example', altmountPrepareTimeout: 120,
     play: {
@@ -158,14 +150,12 @@ test('the old fallback group\'s settings and the AltMount prepare cap are droppe
 });
 
 // The indexer logos (#340): they pointed at the old app's favicon proxy, deleted with it (#341); the new app shows none.
-test('the indexer logos are dropped from direct and synced indexers; the rest of each stays', () => {
+test('the indexer logos are dropped from the indexers; the rest of each stays', () => {
   const c: Record<string, unknown> = {
     indexers: [{ name: 'Geek', url: 'https://api.nzbgeek.info/api', apiKey: 'k', enabled: true, logo: '/api/favicon?url=https://nzbgeek.info/favicon.ico' }],
-    syncedIndexers: [{ id: '1', name: 'Slug', enabledForSearch: true, logo: '/api/favicon?url=https://drunkenslug.com/favicon.ico' }],
   };
   assert.equal(dropDeletedSettings(c), true);
   assert.deepEqual(c, {
     indexers: [{ name: 'Geek', url: 'https://api.nzbgeek.info/api', apiKey: 'k', enabled: true }],
-    syncedIndexers: [{ id: '1', name: 'Slug', enabledForSearch: true }],
   });
 });

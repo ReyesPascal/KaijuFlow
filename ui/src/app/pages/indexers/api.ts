@@ -17,6 +17,8 @@ export interface IndexerRow {
   enabled: boolean;
   viaProxy: boolean;
   askedBy: string;
+  /** A backup indexer (#448): asked only when the others found nothing sure. */
+  backup: boolean;
   state: { tone: 'ok' | 'danger' | 'off'; message: string; checkedAt?: string };
   usage?: Usage;
 }
@@ -50,6 +52,7 @@ async function post<T extends object = object>(path: string, body: unknown = {})
 const at = (name: string) => `/api/indexers/${encodeURIComponent(name)}`;
 
 export const switchIndexer = (name: string, on: boolean) => post(`${at(name)}/switch`, { on });
+export const markBackup = (name: string, on: boolean) => post(`${at(name)}/backup`, { on });
 export const removeIndexer = (name: string) => post<{ undo?: string }>(`${at(name)}/remove`);
 export const restoreIndexer = (undo: string) => post('/api/indexers/restore', { undo });
 export const updateIndexer = (name: string, body: { url?: string; apiKey?: string }) => post(`${at(name)}/update`, body);

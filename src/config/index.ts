@@ -31,7 +31,7 @@ bindDevSwitch(() => loadedConfig.devDiagnostics);
 bindSavedBaseUrl(() => savedConfig.baseUrl);
 
 // 4. Indexer CRUD
-export { getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers, reorderSyncedIndexers } from './indexerCrud.js';
+export { getIndexers, addIndexer, updateIndexer, deleteIndexer, reorderIndexers } from './indexerCrud.js';
 
 // 5. Settings updater
 export { updateSettings } from './settingsUpdater.js';

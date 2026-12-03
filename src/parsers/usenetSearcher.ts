@@ -16,7 +16,8 @@ import { getAxiosProxyConfig, probeSearchExitIp } from '../proxy.js';
 import { parseNewznabXmlWithMeta, NewznabErrorReply } from './newznabClient.js';
 import { stripDiacritics, tagSeasonPack, normalizeTitle, extractTitleFromRelease, runSeriesPackQueries, buildSeriesPackPaginationMaxPages, buildSeasonPackPaginationMaxPages, extractSeasonTokens } from './titleMatching.js';
 import { slog, withSubBuffer } from './searchLogger.js';
-import { timeIndexerPage } from '../utils/stepTiming.js';
+import { timeIndexerPage, logStep } from '../utils/stepTiming.js';
+import { inLatinLetters } from '../anime/otherNames.js';
 import { noteApiLimits } from '../indexers/usage.js';
 
 // Return the proxy exit IP only when pre- and post-request probes agree.
@@ -45,11 +46,33 @@ function failureWords(error: any): string {
 
 export class UsenetSearcher {
   public timedOut = false;
+  /** A request of this search got no answer: it timed out or failed (Search memory, r2-3). */
+  private unanswered = false;
   /** Requests whose reply was read, and why the first failed request failed. */
   private answered = 0;
   private firstFailure: string | undefined;
 
   constructor(private indexer: UsenetIndexer) {}
+
+  /** A request of this search got no answer (Search memory's miss, r2-3): true when it timed out, false when it failed. */
+  private missedAnswer(error: { code?: string }): boolean {
+    this.unanswered = true;
+    if (error?.code !== 'ECONNABORTED') return false;
+    this.timedOut = true;
+    return true;
+  }
+
+  /** Whether every request of this search was answered (none timed out or failed): only then did a way that found
+   *  nothing miss, so Search memory forgets it (r2-3). */
+  allAnswered(): boolean {
+    return !this.timedOut && !this.unanswered;
+  }
+
+  /** Whether a request of this search was answered: an indexer none of whose requests was (an error, "limit reached",
+   *  a timeout) gave Kaiju Search no answer (backup indexers, #448). */
+  answeredAny(): boolean {
+    return this.answered > 0;
+  }
 
   /**
    * Why this indexer's search failed, in words, when it did: none of its requests was answered and one got an error (an
@@ -97,6 +120,12 @@ export class UsenetSearcher {
   }
 
   async search(query: string, category?: string, paginationOverride?: { enabled: boolean; maxPages: number }): Promise<NZBSearchResult[]> {
+    // Every name query leaves for the indexer here, and only in Latin letters (rules.md "Names are searched in Latin
+    // letters only"): one with another script's letter is dropped, with a step line naming it.
+    if (!inLatinLetters(query)) {
+      logStep({ step: 'search', ms: 0, source: this.indexer.name, never_asked: query, why: 'not in Latin letters' });
+      return [];
+    }
     try {
       const effectiveUrl = this.indexer.url;
 
@@ -171,8 +200,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
-            if (pageError.code === 'ECONNABORTED') {
-              this.timedOut = true;
+            if (this.missedAnswer(pageError)) {
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
             }
             slog(`   ⚠️  Pagination page ${page} failed: ${pageError.message}`);
@@ -183,8 +211,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
-      if (error.code === 'ECONNABORTED') {
-        this.timedOut = true;
+      if (this.missedAnswer(error)) {
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
         this.noteFailure(error);
@@ -303,8 +330,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
-            if (pageError.code === 'ECONNABORTED') {
-              this.timedOut = true;
+            if (this.missedAnswer(pageError)) {
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
             }
             slog(`   ⚠️  Pagination page ${page} failed: ${pageError.message}`);
@@ -315,8 +341,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
-      if (error.code === 'ECONNABORTED') {
-        this.timedOut = true;
+      if (this.missedAnswer(error)) {
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
         this.noteFailure(error);
@@ -364,7 +389,7 @@ export class UsenetSearcher {
     searchMethod?: string,
     additionalTitles?: string[],
     titleYear?: string,
-    options?: { numberingScheme?: 'seasonal' | 'absolute' | 'date'; absoluteEp?: number; airedDate?: string; includePacks?: boolean },
+    options?: { numberingScheme?: 'seasonal' | 'absolute' | 'number' | 'date'; absoluteEp?: number; airedDate?: string; includePacks?: boolean },
   ): Promise<NZBSearchResult[]> {
     try {
       const method = searchMethod || 'imdb'; // Kaiju Search (#285) names the way of every query
@@ -374,13 +399,15 @@ export class UsenetSearcher {
         const s = season.toString().padStart(2, '0');
         const e = episode.toString().padStart(2, '0');
         const isAbsolute = options?.numberingScheme === 'absolute' && options.absoluteEp !== undefined;
+        // An anime's episode by its number alone, as fansubs name it ("One Piece - 1071"; #384): asked "Title 1071".
+        const isNumber = options?.numberingScheme === 'number' && options.absoluteEp !== undefined;
         // Date-numbered query: substitute YYYY.MM.DD for SxxExx. Used by the
         // alias fallback when TVDB has an aired date and releases are dated
         // rather than season/episode-numbered (e.g. daily talk shows).
         const isDate = options?.numberingScheme === 'date' && typeof options.airedDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(options.airedDate);
         const dateDotted = isDate ? options!.airedDate!.slice(0, 10).replace(/-/g, '.') : '';
-        const query = isAbsolute
-          ? stripDiacritics(`${title} E${options!.absoluteEp!.toString().padStart(2, '0')}`)
+        const query = isAbsolute || isNumber
+          ? stripDiacritics(`${title} ${isAbsolute ? 'E' : ''}${options!.absoluteEp!.toString().padStart(2, '0')}`)
           : isDate
             ? stripDiacritics(`${title} ${dateDotted}`)
             : stripDiacritics(`${title} S${s}E${e}`);
@@ -399,8 +426,8 @@ export class UsenetSearcher {
             : (s: string) => s;
 
         const wantPacks = options?.includePacks !== false;
-        const includeSeasonPacks = wantPacks && !isAbsolute && !isDate && SEARCH_SWITCHES.includeSeasonPacks;
-        const includeMultiSeasonPacks = wantPacks && !isAbsolute && !isDate && SEARCH_SWITCHES.includeMultiSeasonPacks;
+        const includeSeasonPacks = wantPacks && !isAbsolute && !isNumber && !isDate && SEARCH_SWITCHES.includeSeasonPacks;
+        const includeMultiSeasonPacks = wantPacks && !isAbsolute && !isNumber && !isDate && SEARCH_SWITCHES.includeMultiSeasonPacks;
 
         const tasks: Promise<NZBSearchResult[]>[] = [];
 
@@ -590,8 +617,7 @@ export class UsenetSearcher {
           for (const result of results) result.searchExitIp = searchExitIp;
         }
       } catch (error: any) {
-        if (error.code === 'ECONNABORTED') {
-          this.timedOut = true;
+        if (this.missedAnswer(error)) {
           slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
           // results stays []; outer flow continues to pagination + season-pack
         } else {
@@ -631,8 +657,7 @@ export class UsenetSearcher {
             currentOffset += pageData.results.length;
             slog(`   📄 Page ${page}: +${pageData.results.length} (total so far: ${results.length})`);
           } catch (pageError: any) {
-            if (pageError.code === 'ECONNABORTED') {
-              this.timedOut = true;
+            if (this.missedAnswer(pageError)) {
               slog(`⏱️  ${this.indexer.name} pagination page ${page} timed out after ${this.getTimeoutSeconds()}s`);
             }
             slog(`   ⚠️  Pagination page ${page} failed: ${pageError.message}`);
@@ -697,8 +722,7 @@ export class UsenetSearcher {
 
       return results;
     } catch (error: any) {
-      if (error.code === 'ECONNABORTED') {
-        this.timedOut = true;
+      if (this.missedAnswer(error)) {
         slog(`⏱️  ${this.indexer.name} timed out after ${this.getTimeoutSeconds()}s`);
       } else {
         this.noteFailure(error);

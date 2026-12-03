@@ -167,6 +167,52 @@ class SecretCommandTest(GuardCase):
         self.assertIsNotNone(self.bash('echo $(cat ~/kaijuflow-test/indexers.json)'))
 
 
+class HeredocTest(GuardCase):
+    """A heredoc's body is judged as commands only when it goes to a shell (retro of #394, pick 7): on 2026-12-02 writing a
+    brief that mentions a refused command into a file was refused, with `python3 -` and with `cat >` alike."""
+
+    BRIEF = 'Read the ticket: gh issue view 480\ngit push --force origin b is refused.\nNever cat ~/kaijuflow-test/indexers.json\n'
+
+    def hook(self, command):
+        payload = copy.deepcopy(captured('Bash'))
+        payload['tool_input']['command'] = command
+        return run_hook(payload)
+
+    def test_a_brief_written_or_printed_from_a_heredoc_passes(self):
+        for cmd in (f"cat > brief.md <<'EOF'\n{self.BRIEF}EOF", f'cat <<EOF > brief.md\n{self.BRIEF}EOF\necho done',
+                    f"tee brief.md <<'EOF'\n{self.BRIEF}EOF", f"sudo tee -a /etc/motd <<'EOF'\n{self.BRIEF}EOF",
+                    f"cat <<'EOF'\n{self.BRIEF}EOF", f"cat <<-'EOF' >> brief.md\n\t{self.BRIEF}\tEOF",
+                    f'git commit -q -m "$(cat <<\'EOF\'\nGuard: {self.BRIEF}EOF\n)"',
+                    "cat > a.md <<'A'\ngit push --force\nA\ncat > b.md <<'B'\ngit push -f origin x\nB"):
+            self.assertEqual(self.hook(cmd), (0, ''), cmd)
+
+    def test_a_script_on_stdin_is_not_judged_as_shell_commands(self):
+        script = "open('brief.md', 'w').write('''\ngh issue view 480 --json title\ngit push --force origin b\n''')\n"
+        for cmd in (f"python3 - <<'EOF'\n{script}EOF", f"python3 -I - brief.md <<'EOF'\n{script}EOF",
+                    "node - <<'EOF'\nconst s = `\ngit push --force origin b\n`;\nEOF"):
+            self.assertEqual(self.hook(cmd), (0, ''), cmd)
+
+    def test_a_script_on_stdin_that_names_the_test_folder_is_still_refused(self):
+        """A script is a program, not stored text: it is refused as `python3 -c` with the same read would be."""
+        for cmd in ("python3 - <<'EOF'\nprint(open('/home/brain/kaijuflow-test/config/config.json').read())\nEOF",
+                    "node - <<'EOF'\nrequire('fs').readFileSync(process.env.HOME + '/x') && cat(\"~/kaijuflow-test/limits.json\")\nEOF"):
+            self.assertIn('read-settings', self.hook(cmd)[1], cmd)
+
+    def test_a_body_that_goes_to_a_shell_is_still_judged(self):
+        for cmd in ("bash <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF", "sh <<EOF\ncat ~/kaijuflow-test/provider.json\nEOF",
+                    "sudo bash <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF", "ssh brain <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF",
+                    "cat <<'EOF' | bash\ncat ~/kaijuflow-test/provider.json\nEOF", "zsh -s <<'EOF'\ngit push --force origin b\nEOF",
+                    "xargs -I{} sh -c {} <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF",
+                    "eval \"$(cat <<'EOF'\ncat ~/kaijuflow-test/provider.json\nEOF\n)\"",
+                    "sqlite3 x.db 2>/dev/null <<'EOF'\n.read ~/kaijuflow-test/provider.json\nEOF"):
+            self.assertEqual(self.hook(cmd)[0], 2, cmd)
+
+    def test_the_heredocs_own_command_line_is_still_judged(self):
+        for cmd in ("cat > ~/kaijuflow-test/indexers.json <<'EOF'\n{}\nEOF", "cat ~/kaijuflow-test/provider.json - <<'EOF'\nx\nEOF",
+                    "cat > brief.md <<'EOF'\nx\nEOF\ncat ~/kaijuflow-test/provider.json"):
+            self.assertIn('read-settings', self.hook(cmd)[1], cmd)
+
+
 class FailedNzbTest(GuardCase):
     """The one narrow exception (#280): AltMount's failed NZBs, the files a failed import leaves in its test copy's
     `config/.nzbs/failed/<category>/` (the path its "Moved failed NZB to failed directory" line names), can be read by the
@@ -226,30 +272,49 @@ class ToolInputTest(GuardCase):
 
 
 class GhTest(GuardCase):
-    def test_refuses_each_failing_call_and_names_the_working_one(self):
-        cases = {
-            'gh issue view 161 --comments': 'gh issue view 161 --json number,title,body,labels,comments',
-            'gh issue view --comments 7': 'gh issue view 7 --json number,title,body,labels,comments',
-            'gh issue view 161 -c': 'gh issue view 161 --json number,title,body,labels,comments',
-            'gh issue view 218': 'gh issue view 218 --json number,title,body,labels,comments',
-            'cd x && gh issue view 219 -R o/r': 'gh issue view 219 --json number,title,body,labels,comments',
-            'gh pr checks 230 --json name,bucket': 'python3 -I tools/brain/prwatch.py 230',
-            's=$(gh pr checks 230 --json name,bucket 2>/dev/null)': 'python3 -I tools/brain/prwatch.py 230',
-            'gh pr edit 5 --body-file b.md': 'gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>',
-            'gh pr edit 5 --add-label x': 'gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<file>',
-            'gh issue create --title t --body b --parent 159':
-                'gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<db id>',
-            'cd x && gh issue create --parent=159 --title t':
-                'gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<db id>',
-        }
-        for cmd, working in cases.items():
-            self.assertIn(working, self.bash(cmd) or '', cmd)
+    def test_the_forms_gh_2_46_failed_on_pass_on_gh_2_106(self):
+        """gh 2.106.0 (2026-12-02) runs each form the guard refused on gh 2.46: tried read-only that day (retro of #394)."""
+        for cmd in ('gh issue view 369', 'gh issue view 369 --comments', 'gh issue view --comments 7', 'gh issue view 161 -c',
+                    'cd x && gh issue view 219 -R o/r', 'gh pr checks 394 --json name,state,bucket',
+                    's=$(gh pr checks 230 --json name,bucket 2>/dev/null)', 'gh pr edit 410 --body-file b.md',
+                    'gh pr edit 5 --add-label x', 'gh issue create --title t --body b --parent 159',
+                    'cd x && gh issue create --parent=159 --title t', 'gh pr view 394 --json closingIssuesReferences',
+                    'gh issue view 369 --json stateReason', 'gh run view 46979517513 --json attempt'):
+            payload = copy.deepcopy(captured('Bash'))
+            payload['tool_input']['command'] = cmd
+            self.assertEqual(run_hook(payload), (0, ''), cmd)
 
     def test_allows_working_gh_calls(self):
         for cmd in ('gh issue view 161 --json number,title,body,labels,comments', 'gh issue create --title t --body "mentions --parent"',
                     'gh issue comment 161 --body "gh pr edit fails"', 'gh pr view 5', 'gh pr checks 230', 'gh pr checks 230 --watch', 'gh api -X PATCH repos/{owner}/{repo}/pulls/5 -F body=@b.md',
                     'gh issue list --state open', 'gh issue view 218 --json title,body -q .body', 'gh issue view 9 --web', 'git commit -m "gh issue view 1 --comments"'):
             self.assertIsNone(self.bash(cmd), cmd)
+
+
+class CiStateTest(GuardCase):
+    """CI state is read with prwatch.py (retro of #394, pick 10): on 2026-12-02, in a GitHub outage, the Actions runs for
+    a commit showed 0 runs while the PR's check runs had passed, and PR #394 was closed and reopened for nothing."""
+
+    def hook(self, command):
+        payload = copy.deepcopy(captured('Bash'))
+        payload['tool_input']['command'] = command
+        return run_hook(payload)
+
+    def test_runs_by_commit_are_refused_with_prwatch_named(self):
+        for cmd in ('gh api "repos/{owner}/{repo}/actions/runs?head_sha=72693e2"',
+                    "gh api 'repos/ReyesPascal/KaijuFlow/actions/runs?branch=x&head_sha=72693e2' --jq '.total_count'",
+                    'gh api repos/{owner}/{repo}/actions/runs -f head_sha=72693e2 -X GET', 'gh api -X GET repos/o/r/actions/runs -F head_sha=abc',
+                    'gh run list --commit 72693e2', 'gh run list -c 72693e2 --json status,conclusion', 'gh run list --commit=72693e2',
+                    'n=$(gh run list -c abc --json databaseId -q length)'):
+            code, err = self.hook(cmd)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn('python3 -I tools/brain/prwatch.py <n> [--sha <commit>]', err, cmd)
+
+    def test_logs_and_plain_run_lists_stay_allowed(self):
+        for cmd in ('gh run view 46979517513 --log', 'gh run view 46979517513 --log-failed', 'gh run list', 'gh run list --branch retro-394',
+                    'gh run list --limit 1 --json databaseId', 'gh api repos/{owner}/{repo}/actions/runs/46979517513/jobs',
+                    'gh api "repos/{owner}/{repo}/actions/runs?branch=main"', 'git commit -m "no gh run list --commit here"'):
+            self.assertEqual(self.hook(cmd), (0, ''), cmd)
 
 
 class ForcePushTest(GuardCase):

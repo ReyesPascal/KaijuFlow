@@ -34,6 +34,11 @@ WIRE_S0407 = os.path.join(FIX_EPISODES, '04-the-wire-s04e07')  # files named S04
 SOUL_MATE = os.path.join(FIX_EPISODES, '05-soul-mate-s01e71')  # another show's 8-episode pack: no episode 71 (#287)
 CTRLHD = 'The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD'
 BLOOM = 'Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM'
+FIX_ESCAPES = os.path.join(HERE, 'fixtures', '2026-12-02-pass-rule-escapes')
+STAR_WARS_ONE_FILE = os.path.join(FIX_ESCAPES, '04-star-wars-clone-wars-s01e04')  # one S01E01-E10 file, no E04 (#287)
+RENT_EXTRAS = os.path.join(FIX_ESCAPES, '08-rent-a-girlfriend-s01e41')  # an 'S01' 7z of the NCOP and NCED only (#287)
+IVY = 'Star Wars Clone Wars (2003) S01 1080p WEBRip 10bit EAC3 2 0 x265-iVy'
+TRASH = '[TrashEnthusiast] Rent-a-Girlfriend S01 (BD 1080p HEVC Opus) [Dual-Audio]'
 YEARLESS = os.path.join(HERE, 'fixtures', '2026-12-01-yearless')
 HEAVENS = os.path.join(YEARLESS, '02-battle-through-the-heavens')  # nothing to play; a yearless search found the film (#287)
 GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a yearless search found no yearless release
@@ -44,6 +49,10 @@ SAME_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-same-name-refusal')
 PANS_DRILL = os.path.join(SAME_NAME, '01-pan-s-labyrinth-drill')  # a blocked post hid a same-named post AltMount refused
 PANS_CHECK = os.path.join(SAME_NAME, '01-pan-s-labyrinth-check')  # the same 7z post refused at AltMount's fast-fail check
 FRAMESTOR_7Z = 'Pans.Labyrinth.2006.UHD.BluRay.2160p.DTS-HD.MA.7.1.DV.HEVC.HYBRID.REMUX-FraMeSToR'
+IMPORT_STALL = os.path.join(HERE, 'fixtures', '2026-12-02-import-stall', '06-the-closer-s04e04')  # AltMount's STATs stalled past 15 s (#287)
+CLOSER_NTB = 'The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb'  # one NTb post blocked, a same-named one stalled
+IRON_GIANT = os.path.join(HERE, 'fixtures', '2026-12-03-rar-part-names', '07-the-iron-giant')  # 4 parts misnamed: bad volume number
+POF = 'The.Iron.Giant.1999.2160p.BluRay.Upscale.REMUX.DTS.5.1.x264-PoF'
 
 
 def answers(folder):
@@ -149,6 +158,22 @@ class EverySignCanMatchTest(unittest.TestCase):
         self.assertEqual({t['id'] for t in f['leads']}, signs_of('nothing to play'))
 
 
+class RegenerationTest(unittest.TestCase):
+    def test_a_regenerated_play_is_a_regeneration_and_so_is_one_kept_as_a_fallback_before_443(self):
+        # #219's Witcher told as a play that regenerated with no Source of its own failing, as a folder holds it now and as
+        # one from before #443 does (evidence.json's kept_because `fallback`)
+        for kept in ('regeneration', 'fallback'):
+            folder = variant(self, READ_ERROR, {'outcome': 'played', 'why': '', 'regenerations': 1})
+            with open(os.path.join(folder, 'evidence.json')) as f:
+                meta = json.load(f)
+            with open(os.path.join(folder, 'evidence.json'), 'w') as f:
+                json.dump(dict(meta, kept_because=kept), f)
+            with self.subTest(kept_because=kept):
+                [f] = diagnosis.diagnose(folder)['failures']
+                self.assertEqual(f['kind'], 'regeneration')
+                self.assertTrue(f['fingerprint'].startswith('regeneration | '), f['fingerprint'])
+
+
 class WrongTitleTest(unittest.TestCase):
     def test_a_wrong_title_play_with_refused_sources_is_a_failure_of_its_own_beside_theirs(self):
         why = 'the wrong title played: The Witcher S01E02 instead of S01E01'
@@ -196,6 +221,9 @@ CLUE_CAPTURES = [
     ('sources-counted-by-name', BY_NAME, None, SOUL_MATE, BLOOM),  # the same two Sources; that fail claims no short count
     ('grab-past-standin', GRAB_PAST, None, LOG_CUT, None),  # every grab there went to the stand-in, DrunkenSlug's too
     ('empty-name-kept-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),  # BLOOM was kept by the plain name search
+    ('check-passed-episode-not-in-pack', STAR_WARS_ONE_FILE, IVY, WIRE_S0407, CTRLHD),  # The Wire's is the SSEE cause
+    ('altmount-import-stalled-on-stats', IMPORT_STALL, CLOSER_NTB, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
+    ('rar-part-names-out-of-posting-order', IRON_GIANT, POF, READ_ERROR, HHWEB),  # HHWEB: refused for missing volumes
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
 # Source, a real capture with the cause absent that can only answer can't tell, why no capture answers no).
@@ -203,6 +231,13 @@ NO_ABSENT_CAPTURE_YET = [
     ('search-missed-yearless-release', HEAVENS, None, GHOST,
      "the runs hold two plays with nothing to play; Ghost in the Shell's yearless search read 100 of 2358 hits, so it "
      "can't tell (owner's pick, 2026-11-30), and no answer of 100 hits or fewer exists yet"),
+]
+# A Clue built before its cause was ever seen, so no capture proves it yet (#477, built at the owner's word): (name, two
+# captures where it can only say can't tell, why). It moves to a list above once a play shows it.
+NO_CAPTURE_YET = [
+    ('posted-under-native-name', (HEAVENS, GHOST),
+     'no play posted under its native name has been seen; these two plays with nothing to play were searched live '
+     'before the Clue was built'),
 ]
 # Every confirming recipe that runs (all its Clues built), the same way.
 RECIPE_CAPTURES = [
@@ -213,12 +248,20 @@ RECIPE_CAPTURES = [
     ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
     ('native-name-keeps-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),
     ('damaged-post-past-check-sample', PANS_CHECK, FRAMESTOR_7Z, DEAD_PACK, TWILIGHT),
+    ('provider-slow-fast-fail-stats', IMPORT_STALL, CLOSER_NTB, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
+    ('misnamed-rar-parts-name-order', IRON_GIANT, POF, READ_ERROR, HHWEB),
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
 RECIPE_NO_ABSENT_CAPTURE_YET = [
     ('film-posted-yearless-as-anime', HEAVENS, None, GHOST,
      'its one Clue, search-missed-yearless-release, has no capture that answers no yet (NO_ABSENT_CAPTURE_YET)'),
+]
+
+
+# A confirming recipe whose Clue is in NO_CAPTURE_YET: (cause, two captures where it can only say can't tell, why).
+RECIPE_NO_CAPTURE_YET = [
+    ('posted-under-native-name', (HEAVENS, GHOST), 'its one Clue, posted-under-native-name, has no capture yet (NO_CAPTURE_YET)'),
 ]
 
 
@@ -245,6 +288,11 @@ class SameNameRefusalTest(unittest.TestCase):
         entry = next(f for f in ev.meta['failed_sources'] if f['release'] == FRAMESTOR_7Z)
         self.assertEqual(entry['failed'], 'import')
         self.assertEqual(entry['nzb'], f'nzbs/{FRAMESTOR_7Z}.nzb')  # the NZB the saver kept for the name stays
+
+    def test_the_closers_stalled_import_after_a_blocked_post_is_found_as_its_entry(self):
+        # One NTb post was blocked, a same-named one stalled in import_wait: a check miss, re-signed so (owner, 2026-12-03)
+        got = [(f['release'], f['kind'], f['verdict'], f['cause']) for f in answers(IMPORT_STALL)]
+        self.assertEqual(got, [(CLOSER_NTB, 'check miss', 'found', 'provider-slow-fast-fail-stats')])
 
 
 def failure_of(folder, release):
@@ -274,10 +322,18 @@ class CluesOnRealCapturesTest(unittest.TestCase):
                     self.assertEqual(got['answer'], want, got['facts'])
             self.assertTrue(why)
 
+    def test_a_clue_with_no_capture_yet_cannot_tell_on_two(self):
+        for name, folders, why in NO_CAPTURE_YET:
+            for folder in folders:
+                with self.subTest(clue=name, capture=os.path.basename(folder)):
+                    got = clues.run(name, *failure_of(folder, None))
+                    self.assertEqual(got['answer'], "can't tell", got['facts'])
+            self.assertTrue(why)
+
     def test_every_clue_in_the_library_is_tried_on_two_captures(self):
         from test_clues import TRIED_HERE  # the Clues test_clues.py tries on two captures (#284)
         self.assertEqual(sorted(clues.CLUES), sorted([c[0] for c in CLUE_CAPTURES] + list(TRIED_HERE)
-                                                     + [c[0] for c in NO_ABSENT_CAPTURE_YET]))
+                                                     + [c[0] for c in NO_ABSENT_CAPTURE_YET] + [c[0] for c in NO_CAPTURE_YET]))
 
     def test_every_recipe_that_runs_proves_its_cause_present_and_rules_it_out_absent(self):
         entries = {e['id']: e for e in diagnosis.load_index()}
@@ -298,10 +354,21 @@ class CluesOnRealCapturesTest(unittest.TestCase):
                     self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], want)
             self.assertTrue(why)
 
+    def test_a_recipe_with_no_capture_yet_cannot_tell_on_two(self):
+        entries = {e['id']: e for e in diagnosis.load_index()}
+        for cause, folders, why in RECIPE_NO_CAPTURE_YET:
+            lead = dict(entries[cause], sign='*', sign_rules=1)
+            for folder in folders:
+                with self.subTest(recipe=cause, capture=os.path.basename(folder)):
+                    ev, f = failure_of(folder, None)
+                    self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], "can't tell")
+            self.assertTrue(why)
+
     def test_every_recipe_that_runs_is_tried_on_two_captures(self):
         runs = sorted(e['id'] for e in diagnosis.load_index()
                       if e['confirm'] != casebook.NO_EVIDENCE and all(c['clue'] in clues.CLUES for c in e['confirm']))
-        self.assertEqual(runs, sorted([r[0] for r in RECIPE_CAPTURES] + [r[0] for r in RECIPE_NO_ABSENT_CAPTURE_YET]))
+        self.assertEqual(runs, sorted([r[0] for r in RECIPE_CAPTURES] + [r[0] for r in RECIPE_NO_ABSENT_CAPTURE_YET]
+                                      + [r[0] for r in RECIPE_NO_CAPTURE_YET]))
 
 
 
@@ -321,7 +388,7 @@ class EntriesFrom287Test(unittest.TestCase):
                 self.assertIn(f'found: {name}', [f['says'].split(',')[0] for f in diagnosis.diagnose(folder)['failures']])
 
     def test_an_episode_pick_failure_is_a_lead_for_both_causes_whatever_its_kind(self):
-        for kind in ('check miss', 'fail', 'fallback'):
+        for kind in ('check miss', 'fail', 'regeneration'):
             fp = f'{kind} | import_wait not ok | AltMount returned no ready file for this Source'
             for name in ('altmount-ssee-episode-names', 'yearless-pack-of-another-show'):
                 with self.subTest(kind=kind, entry=name):
@@ -338,6 +405,20 @@ class EntriesFrom287Test(unittest.TestCase):
     def test_ghost_in_the_shell_with_no_step_lines_gets_the_entry_as_a_lead(self):
         [f] = diagnosis.diagnose(GHOST)['failures']
         self.assertIn('film-posted-yearless-as-anime', [t['id'] for t in f['leads']])
+
+class MisnamedRarPartsEntryTest(unittest.TestCase):
+    """misnamed-rar-parts-name-order (Case log check-miss-import-wait-b153a7c9, #287): Diagnosis finds it on The Iron
+    Giant's capture through its own sign, and the sign leaves the Witcher's refusal for missing volumes alone."""
+    def test_diagnosis_finds_the_entry_on_its_own_capture(self):
+        found = [f['says'].split(',')[0] for f in diagnosis.diagnose(IRON_GIANT)['failures']]
+        self.assertIn('found: misnamed-rar-parts-name-order', found)
+
+    def test_its_sign_does_not_fit_another_refusal(self):
+        entry = next(e for e in diagnosis.load_index() if e['id'] == 'misnamed-rar-parts-name-order')
+        for f in diagnosis.diagnose(READ_ERROR)['failures']:
+            with self.subTest(fingerprint=f['fingerprint']):
+                self.assertFalse(any(diagnosis.sign_fits(m['sign'], f['fingerprint']) for m in entry['match']))
+
 
 def stored_check(case, name='2026-11-24T070000Z-quick-check', plays=(READ_ERROR, DEAD_PACK)):
     """A runs root holding one check whose evidence/ holds copies of the captured plays, as a check stores them."""
@@ -481,7 +562,7 @@ class AfterACheckTest(unittest.TestCase):
         folder = os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check')
         self.assertFalse(os.path.exists(os.path.join(folder, diagnosis.STORED)))
         report = read(folder, 'report.md')
-        self.assertIn('## Diagnosis\n\nNone: no play failed or fell back; open Case logs: 0.\n\nClues: the confirming tests ran 0', report)
+        self.assertIn('## Diagnosis\n\nNone: no play failed or regenerated; open Case logs: 0.\n\nClues: the confirming tests ran 0', report)
         self.assertIn('Fixes: ', report)  # the scoreboard after every check (spec #279)
         self.assertIn('Failures per check by cause (the last 10 checks with a failure):', report)
 

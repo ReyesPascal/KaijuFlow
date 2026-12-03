@@ -54,7 +54,9 @@ CACHE_FILES = ("healthy-nzbs.json", "dead-nzbs.json")
 # The plays the Play entry remembers (its sessions, kept 2 h across restarts): a cold reset removes
 # them, or a cold round would replay a Source the reset AltMount no longer holds (#190).
 SESSIONS_FILE = "play-sessions.json"
-OLD_SESSIONS_FILE = "uf-sessions.json"  # its name before #340; KaijuFlow moves it to SESSIONS_FILE at start
+# Search memory (#387): how each show's played Source was found. A reset removes it as it restores Source memory, or a
+# round would ask a show the way an earlier round's play found it.
+SEARCH_MEMORY_FILE = "search-memory.json"
 
 
 def compose_cmd(test_dir, verb, *services):
@@ -119,7 +121,7 @@ def _restore(test_dir, side):
             shutil.copyfile(os.path.join(tpl, name), os.path.join(conf, name))
         _rm(os.path.join(conf, "stats.json"))
         _rm(os.path.join(conf, SESSIONS_FILE))
-        _rm(os.path.join(conf, OLD_SESSIONS_FILE))
+        _rm(os.path.join(conf, SEARCH_MEMORY_FILE))
 
 
 def reset(test_dir, sides=None, runner=_run, wait=wait_ready, log=None):
@@ -227,6 +229,8 @@ def _check_cache(test_dir, side, _http):
         held = []
     if held:
         out.append("%s: %s holds %d entries" % (side, SESSIONS_FILE, len(held)))
+    if os.path.exists(os.path.join(test_dir, SIDES[side]["conf"], SEARCH_MEMORY_FILE)):
+        out.append("%s: %s is left from an earlier round" % (side, SEARCH_MEMORY_FILE))
     return out
 
 
@@ -344,9 +348,10 @@ def _bare(url):
 
 
 def read_indexers(test_dir):
-    """{side: [{"name", "url", "enabled"}] or None when the config cannot be read}; no keys, no queries.
+    """{side: [{"name", "url", "enabled"}] or None when the config cannot be read}; no keys, no queries. KaijuFlow's rows
+    also say whether the indexer is a backup (`backup`, #448).
 
-    Also lists any other route to an indexer that is switched on (Easynews, Prowlarr), under its own name.
+    Also lists any other route to an indexer that is switched on (AltMount's Prowlarr), under its own name.
     """
     out = {}
     for side, rel in JSON_CONFIGS.items():
@@ -354,10 +359,9 @@ def read_indexers(test_dir):
         if not isinstance(data, dict):
             out[side] = None
             continue
-        rows = [{"name": str(i.get("name", "?")), "url": _bare(i.get("url", "")), "enabled": bool(i.get("enabled"))}
+        rows = [{"name": str(i.get("name", "?")), "url": _bare(i.get("url", "")), "enabled": bool(i.get("enabled")),
+                 "backup": i.get("backup") is True}  # a backup indexer (#448): asked only when the others found no sure Source
                 for i in data.get("indexers", []) if isinstance(i, dict)]
-        if data.get("easynewsEnabled"):
-            rows.append({"name": "Easynews", "url": "(Easynews)", "enabled": True})
         out[side] = rows
     for side in YAML_CONFIGS:
         text = _read_text(os.path.join(test_dir, side, "config/config.yaml"))
@@ -373,9 +377,15 @@ def read_indexers(test_dir):
     return out
 
 
+def indexer_slug(row, port=STANDIN_PORT):
+    """An indexer row's slug: its stand-in slug, or ?name when its address is not the stand-in's (so it is still told
+    apart, and never taken for a stand-in indexer)."""
+    return standin_slug(row["url"], port) or "?" + row["name"]
+
+
 def enabled_slugs(rows, port=STANDIN_PORT):
-    """Sorted slugs of the switched-on indexers; an address that is not the stand-in's shows as ?name."""
-    return sorted({standin_slug(r["url"], port) or "?" + r["name"] for r in rows if r["enabled"]})
+    """Sorted slugs of the switched-on indexers (indexer_slug)."""
+    return sorted({indexer_slug(r, port) for r in rows if r["enabled"]})
 
 
 def _int(v):
@@ -491,6 +501,8 @@ def _rows(rep):
     yield "Pages: season pack / series pack extra pages", per(kf, lambda f: _cell(f, "searchConfig.seasonPackAdditionalPages", "searchConfig.seriesPackAdditionalPages"))
     yield "Indexer timeout (s)", {**{s: _per_indexer(g(s), "timeout", on(s)) for s in kf}, **per(am, _am_timeouts)}
     yield "Enabled indexers (slugs)", {s: ", ".join(rep["enabled"].get(s) or []) or "-" for s in SETTINGS_SIDES}
+    yield "Backup indexers (asked only when the others found no sure Source)", {
+        s: ", ".join(r["name"] for r in (rep["indexers"].get(s) or []) if r["enabled"] and r.get("backup")) or "-" for s in SETTINGS_SIDES}
     yield "Import workers (max_processor_workers)", per(am, lambda f: _cell(f, "import.max_processor_workers"))
     yield "Import samples % / health samples % / health system on", per(am, lambda f: _cell(f, "import.segment_sample_percentage", "health.segment_sample_percentage", "health.enabled"))
     yield "Prefetch: streaming.max_prefetch / import.max_download_prefetch", per(am, lambda f: _cell(f, "streaming.max_prefetch", "import.max_download_prefetch"))
@@ -529,12 +541,21 @@ def _flat(rel, text):
 
 
 def _json_put(node, parts, value):
-    """Sets the setting `parts` (a dotted name, split) in a JSON object; `indexers[*]` sets it in every entry of the list."""
+    """Sets the setting `parts` (a dotted name, split) in a JSON object; `indexers[*]` sets it in every entry of the list,
+    `indexers[DrunkenSlug]` in the entry of that name (#448: one indexer's Backup switch); ValueError when there is none."""
     part, rest = parts[0], parts[1:]
     if part.endswith("[*]"):
         for item in node.get(part[:-3]) or []:
             if isinstance(item, dict) and rest:
                 _json_put(item, rest, value)
+        return
+    named = re.match(r"(.+)\[([^\]]+)\]$", part)
+    if named and rest:
+        head, entry = named.groups()
+        item = next((i for i in node.get(head) or [] if isinstance(i, dict) and i.get("name") == entry), None)
+        if item is None:
+            raise ValueError("the copy has no %s entry called %s" % (head, entry) if head != "indexers" else "the copy has no indexer called %s" % entry)
+        _json_put(item, rest, value)
         return
     if not rest:
         node[part] = value

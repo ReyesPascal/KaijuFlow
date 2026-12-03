@@ -1,0 +1,56 @@
+"""KaijuFlow's live state files in the notes (#501): one small JSON file per session or agent in a folder of the notes
+(`~/kaijuflow-notes/<folder>/<name>.json`), written whole so a reader never sees half of one, and kept out of the
+notes' git. `kf-now`'s now-files (kf_now.py, folder `now`) and `kf-agent`'s records (kf_agent_record.py, folder
+`agents`) are kept here; the status board reads both. Also the paths the board's parts share."""
+import argparse
+import datetime
+import json
+import os
+import re
+
+NOTES = os.path.expanduser('~/kaijuflow-notes')
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # this checkout
+
+
+def iso(epoch):
+    """An epoch as a UTC ISO time, to the second."""
+    return datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def path_of(where, name):
+    """The file of `name` in the folder `where`, its name made safe."""
+    return os.path.join(where, re.sub(r'[^A-Za-z0-9._-]', '_', name) + '.json')
+
+
+def read(where, name):
+    """The JSON of `name` in the folder `where`, or None when it is missing or cannot be read."""
+    try:
+        with open(path_of(where, name)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def write(where, name, data):
+    """Write it whole (a temporary file renamed over it); the folder gets a `.gitignore` of `*` (live state, not
+    notes). Returns its path."""
+    os.makedirs(where, exist_ok=True)
+    ignore = os.path.join(where, '.gitignore')
+    if not os.path.exists(ignore):
+        with open(ignore, 'w') as f:
+            f.write('*\n')
+    path = path_of(where, name)
+    tmp = f'{path}.tmp{os.getpid()}'
+    with open(tmp, 'w') as f:
+        json.dump(data, f, indent=1)
+        f.write('\n')
+    os.replace(tmp, path)
+    return path
+
+
+def ticket(text):
+    """argparse's type for --ticket: `812` or `#812`."""
+    m = re.fullmatch(r'#?(\d+)', text.strip())
+    if not m:
+        raise argparse.ArgumentTypeError(f'--ticket is a ticket number, not {text!r}')
+    return int(m.group(1))

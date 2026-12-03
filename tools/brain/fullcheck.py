@@ -119,9 +119,10 @@ NEXT_EPISODE = 'next episode'  # a next-episode play's role (GLOSSARY "Next-epis
 # the next episodes and every replacement it may draw.
 ALLOWANCE_TITLES = (sum(FULL_KINDS.values()) + sum(EXTRA_KINDS.values()) + NEXT_EPISODES
                     + len(HARD_KINDS) * REPLACE_TRIES)
-# A full check's downloads, charged per title (owner's pick, 2026-11-30): the Walk grabs about 2.3 NZBs a play (#250:
-# 182 over 80 plays), so 36 titles at 10 is 360, under the 450 + 100 a day; the quick check and a Drill-down keep 30.
-DOWNLOAD_PER_TITLE = 10
+# A full check's downloads, charged per title (owner's pick, 2026-12-02; was 10, the owner's pick of 2026-11-30): the
+# Walk grabs about 2.3 NZBs a play (#250: 182 over 80 plays), so 36 titles at 5 is 180, under the 450 + 100 a day; the
+# quick check and a Drill-down keep 30.
+DOWNLOAD_PER_TITLE = 5
 
 
 def viewer_plan(titles, extras, rng):
@@ -224,12 +225,15 @@ def head_start(kf_text, kind, vid):
     return HEAD_STOPPED if 'stopped' in seen else HEAD_ENDED if 'ended' in seen else HEAD_LEFT_RUNNING
 
 
-def watched_press(play, stream, title_type, mode, read=url_reader, clock=None, sleep=None):
+def watched_press(play, stream, title_type, mode, read=url_reader, clock=None, sleep=None, started=None):
     """A press of Best (`play`, common.play_stream's result for `stream`) then watched as `mode` says (WATCHED: the
     whole watch with its skip; STOPPED_EARLY: STOP_AFTER_S seconds, no skip), when it gave video: the press's result
-    with the watch's in 'watch'. A press with no video is not watched."""
+    with the watch's in 'watch'. A press with no video is not watched. `started()` is called as the watch starts (#496:
+    the check's progress line)."""
     if not mode or not play.get('plays') or not play.get('size'):
         return play
+    if started:
+        started()
     got = watch(read(stream['url']), play['size'], bitrate(play['size'], title_type), clock or time.monotonic,
                 sleep or time.sleep, **WATCH_MODES[mode])
     return {**play, 'watch': got}

@@ -45,10 +45,10 @@ Every indexer address in KaijuFlow's test copy is the stand-in's, and the stand-
 
 ### The allowance
 
-The preflight refuses a check unless every switched-on indexer has the check's searches left today (12 per title, plus one for its preflight search and one for KaijuFlow's caps fetch) and together they have its downloads (30 per title for a quick check or a Drill-down, 10 per title for a full check), counted against the daily limits in the key file, a full check's titles being every title it may ask for (its 20, the extra titles, the next episodes and the replacements it may draw: 36).
+The preflight refuses a check unless every switched-on indexer has the check's searches left today (25 per title, plus one for its preflight search and one for KaijuFlow's caps fetch) and together they have its downloads (30 per title for a quick check or a Drill-down, 5 per title for a full check), counted against the daily limits in the key file, a full check's titles being every title it may ask for (its 20, the extra titles, the next episodes and the replacements it may draw: 36). A backup indexer (ADR 0014) must have a fifth of the check's searches and of its downloads left itself, plus its preflight search and caps fetch, and is left out of the others' downloads.
 
-- **Why:** every title is searched on every indexer, while the Walk's 30 grabs are shared, taken from whichever indexer has the Source (owner's pick on #286, 2026-11-24, when an indexer with 100 downloads a day joined one with 450); a full check's 36 titles at 30 would need 1080, and the Walk grabs about 2.3 NZBs a play (#250: 182 over 80 plays), so 10 per title (360) fits the 450 + 100 a day, and the first "limit reached" stops a check with no verdict, so a rare overrun costs one check, not a ban; KaijuFlow asks each indexer `t=caps` once (#297), which the stand-in counts as a search (owner's picks, 2026-11-30).
-- **Enforced by:** `brainrun.preflight` check 11 (`allowance.left`, `quickcheck.NEED_PER_TITLE`, `brainrun.CAPS_SEARCHES`, `fullcheck.ALLOWANCE_TITLES`, `fullcheck.DOWNLOAD_PER_TITLE`; `test_allowance.py`, `test_preflight.py`, `test_quickcheck.py`, `test_search_ping.py`, `test_fullcheck.py`); `brainrun.py usage` shows Used, Limit and Left.
+- **Why:** every title is searched on every indexer, while the Walk's 30 grabs are shared, taken from whichever indexer has the Source (owner's pick on #286, 2026-11-24, when an indexer with 100 downloads a day joined one with 450); a full check's 36 titles at 30 would need 1080, and the Walk grabs about 2.3 NZBs a play (#250: 182 over 80 plays), so 5 per title (180) fits the 450 + 100 a day (owner's pick, 2026-12-02; it was 10, 360, the owner's pick of 2026-11-30), and a backup indexer, asked only when the others found no sure Source, is budgeted a fifth of the titles (owner's pick, 2026-12-02, #448), and the first "limit reached" stops a check with no verdict, so a rare overrun costs one check, not a ban; KaijuFlow asks each indexer `t=caps` once (#297), which the stand-in counts as a search (owner's picks, 2026-11-30); a title's 25 searches are one more than the titles that ask most, one request per query: an anime episode past its first season with 3 other names and a cour of its own that nothing is found for asks 24, 4 by ID, its 4 names each in its season and counted straight through (8), its own cour's name, 2 packs, and its 3 other names again with their 2 packs each (9), its Search memory way being one of its names or numbers, never a query of its own; a foreign show asks 24 too, with Search memory's way counted straight through, and a film 11 (#388, from #384–#387's searches; TMDB's requests are no indexer's), so a full check may need 902, within the 1000 searches a day of the indexer with fewer; a page past a query's first, or a show with 3 or more short TVDB aliases, can ask more, a rare overrun costing one check as above, and a title asked so far took 16 at most (Weekly Idol, Drill-down of 2026-12-01).
+- **Enforced by:** `brainrun.preflight` check 11 (`allowance.left`, `quickcheck.NEED_PER_TITLE` from `quickcheck.SEARCHES_OF_A_TITLE`, `brainrun.CAPS_SEARCHES`, `fullcheck.ALLOWANCE_TITLES`, `fullcheck.DOWNLOAD_PER_TITLE`, `brainrun.BACKUP_PART`; `test_allowance.py`, `test_preflight.py`, `test_quickcheck.py`, `test_search_ping.py`, `test_fullcheck.py`; the name queries counted in `tests/integration/title-lookup.mjs`); `brainrun.py usage` shows Used, Limit and Left.
 
 ## The preflight
 
@@ -86,10 +86,10 @@ A check resets the two test copies once, after drawing its titles and before its
 
 ### When to check, and who says go
 
-A quick check runs after any change to playing, health checks or search before it merges, and a full check before work is called done, after an indexer is added or when the owner asks; quick checks and drill-downs have a standing go, a full check needs the owner's go each time or a standing go that names it (`--standing-go`), and any other live step needs the owner's go.
+A quick check runs after any change to playing, health checks or search before it merges, and a full check before work is called done, after an indexer is added or when the owner asks; quick checks and drill-downs have a standing go, and so does a diagnosing agent's Stand-in replay of a Case log's title, a full check needs the owner's go each time or a standing go that names it (`--standing-go`), and any other live step needs the owner's go.
 
-- **Why:** ADR 0010 (owner, 2026-11-24); the owner's "yes" to the standing go (#268); a check spends real indexer requests.
-- **Enforced by:** by hand (`brainrun.py check --full` asks for no go itself; without `--standing-go` its preflight waits for an idle machine).
+- **Why:** "Diagnosing agents may run Stand-in replays and drill-downs without asking; it keeps diagnosis moving and drill-downs already have a standing go." (owner, 2026-12-02; Case log `regeneration-first-byte-b1ab7eb0`, #462); ADR 0010 (owner, 2026-11-24); the owner's "yes" to the standing go (#268); a check spends real indexer requests.
+- **Enforced by:** by hand (`brainrun.py check --full` asks for no go itself; without `--standing-go` its preflight waits for an idle machine); a diagnosing agent's replay: no tool; by hand.
 
 ### New titles every time
 
@@ -128,7 +128,7 @@ A title fails when no video came while some Source passed, was tried or was left
 
 ### What is reported but is not a fail
 
-A slow play (right video after 60 s), a check miss (a Source the health check passed that AltMount refused, or that froze while watched), a fallback, a next-episode play's speed (on its own line, apart from the typical title to video) and nothing to play (every Source checked said no, or every switched-on indexer down) are reported and never fail a title, a title one indexer missed is judged on the list the others gave, and no extra test second-guesses a Source's reason.
+A slow play (right video after 60 s), a check miss (a Source the health check passed that AltMount refused, or that froze while watched), a Regeneration, a next-episode play's speed (on its own line, apart from the typical title to video) and nothing to play (every Source checked said no, or every switched-on indexer down) are reported and never fail a title, a title one indexer missed is judged on the list the others gave, and no extra test second-guesses a Source's reason.
 
 - **Why:** "a slow play is not a fail intnernallty but externally to a user it is a given up" (owner, 2026-11-24); "really no Source" is shown, not assumed (#268 story 13); one indexer's outage is not blamed on a title that had Sources (spec #298, #304).
 - **Enforced by:** `quickcheck.judge`, `_empty_list`, `SLOW_PLAY_S`, `typical_line`; `fullcheck.next_episode_line` (`test_quickcheck.py`, `test_fullcheck.py`).
@@ -233,6 +233,13 @@ Every tool that writes or reads a check folder takes the check kinds from `check
 - **Why:** "do them all" (owner, 2026-11-30, the retro of build-1130): #271's full check was refused by the Speed Check page, missed by the fix ticket's drill command and never counted as a last good check, because each tool kept its own list of kinds.
 - **Enforced by:** `test_checkkinds.py`.
 
+### A GLOSSARY entry for unbuilt behaviour names its ticket
+
+A GLOSSARY entry that describes behaviour not yet built carries "(from #n)", which that ticket's builder removes when it is built, and no tool rewrites the GLOSSARY wholesale.
+
+- **Why:** "Yes" (owner, 2026-12-02, item 5 of the retro of #394: reviews 3 and 4 found the GLOSSARY's "Try it" and "Search memory" describing behaviour of #391 and #428 not yet built; the owner turned down an automatic rewrite of the GLOSSARY, as a big automatic change would confuse).
+- **Enforced by:** no tool; by hand (review).
+
 ### Words and ADRs
 
 Output uses the GLOSSARY's terms, and a contradiction of an ADR is said out loud, never made silently.
@@ -261,14 +268,35 @@ Every review or build brief has the agent keep `<name>-progress.md` beside its r
 - **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the usage limit cut off #323's second review, and its parts were saved only because the lead asked mid-run for progress files.
 - **Enforced by:** no tool; by hand.
 
+### Names are searched in Latin letters only
+
+Kaiju Search asks an indexer by names in Latin letters only, never by a native-script name from any place (TVDB, TMDB, AniList or another), not even as a last resort: a native name is only Search Flow's proof, a title no place gives a Latin name asks every ID ingredient at once, and a native name is asked only after the owner says yes on the ticket the Casebook entry "posted under its native name" files with its proof.
+
+- **Why:** "Usenet posts are almost always in Latin letters, #409 showed native names match junk, and #412 garbles Hangul queries" (owner, 2026-12-01, #369); then, when TVDB's native name was found still asked on a miss: "make some safeguard to make sure that it never reverts or this never comes up again, especially since you said it finds junk" (owner, 2026-12-02, grilling `~/kaijuflow-notes/grill-latin-only.md`).
+- **Enforced by:** the guard in `UsenetSearcher.search`, where every name query leaves for an indexer (`tests/unit/latin-only-guard.test.ts`), and `tests/integration/title-lookup.mjs`: "a non-Latin name in the list from any place sends no query", "a show TVDB names in another script is never asked by that name, which is only proof", "a show is never asked by its native name, and keeps no release named only the episode tag".
+
+### Code review is Matt Pocock's
+
+A code review runs `/mattpocock-skills:code-review` (its two agents on Opus high unless the owner names another model or effort), never the built-in `/code-review`, and notes and briefs name every skill in full.
+
+- **Why:** "For number 1, let's not go that far. Let's just say that the S rule, is that it always uses map pocock skills code review and not the built-in one." and "For number 1, use it on high, Opus high, unless I specify otherwise." (owner, 2026-12-02, the retro of #394: the handoff note said "the `code-review` skill", so the session started the built-in one).
+- **Enforced by:** no tool; by hand.
+
+### A flaky test's fix goes to main at once
+
+A fix to a flaky test goes to main in its own small PR as soon as it is found, holding the test fix only and never a spec's own code, and integration branches take it from main.
+
+- **Why:** "I guess that's good as long as it doesn't break the spec." (owner, 2026-12-02, the retro of #394: `parity-play-time-check`'s millisecond tie failed #473's `discovery-stream` twice while its fix, 016d483, waited about 8 hours on `title-lookup-369`).
+- **Enforced by:** no tool; by hand.
+
 ## The tracker and git
 
 ### Ticket first, order in the tracker
 
-Work gets a ticket before it starts, as a sub-issue of the map (#183) with its order as native blocked-by links, never a list in the body, and a claimed ticket is assigned as the session's first write.
+Work gets a ticket before it starts, a Road ticket or spec as a sub-issue of the current Milestone's map (#484 now) so the status board draws it, other work as a sub-issue of #183, with its order as native blocked-by links, never a list in the body, and a claimed ticket is assigned as the session's first write.
 
-- **Why:** an order agreed only in chat is lost, and `frontier.py` reads only the tracker.
-- **Enforced by:** `frontier.py` (warns on a "Blocked by" body; `test_frontier.py`).
+- **Why:** "yes to all except don't delete the old docs archive them somewhere and make note, on 9 okay" (owner, 2026-12-03), the yes to question 1 of the sort of open work (`~/kaijuflow-notes/wayfinder-beta/sort-2026-12-03.md`): the board draws the Road from #484's sub-issues and showed no open Road step while every ticket sat under #183. Before that: an order agreed only in chat is lost, and `frontier.py` reads only the tracker.
+- **Enforced by:** `frontier.py` (warns on a "Blocked by" body; `test_frontier.py`); which map a ticket hangs under: no tool; by hand.
 
 ### One home per rule
 
@@ -286,10 +314,10 @@ Before a behaviour change goes into a ticket or to the owner, it is checked in t
 
 ### Every pushed PR is watched, and plan PRs merge on green
 
-Right after a push `prwatch.py <n>` runs in the background on the pushed commit (`--sha <commit>`, or run from a checkout of the PR's branch, #392), and on GREEN a PR the plan names is merged at once (`gh pr merge <n> --merge`) and the owner told in one line, on RED fixed or reported.
+CI state is read with `prwatch.py`: right after a push `prwatch.py <n>` runs in the background on the pushed commit (`--sha <commit>`, or run from a checkout of the PR's branch, #392), and on GREEN a PR the plan names is merged at once (`gh pr merge <n> --merge`) and the owner told in one line, on RED fixed or reported.
 
-- **Why:** "make sure it knows when things are ready to merge i had to ask" (owner, 2026-11-23); "dont even wait for me to say go to merge just do it if green and part of plan" (owner, 2026-11-20).
-- **Enforced by:** `prwatch.py` (`test_prwatch.py`).
+- **Why:** "make sure it knows when things are ready to merge i had to ask" (owner, 2026-11-23); "dont even wait for me to say go to merge just do it if green and part of plan" (owner, 2026-11-20); on 2026-12-02, in a GitHub outage, `gh api .../actions/runs?head_sha=...` showed 0 runs while the PR's check runs had passed, and PR #394 was closed and reopened for nothing (retro of #394).
+- **Enforced by:** `prwatch.py` (`test_prwatch.py`); the guard refuses CI read by commit (`test_guard.py`, `CiStateTest`).
 
 ### Merging into an integration branch
 
@@ -305,12 +333,19 @@ A ticket is closed in the session its work is done, with a done comment, and a p
 - **Why:** written in issue-tracker.md without its incident; an open ticket whose work is done stays on the frontier (`frontier.py`).
 - **Enforced by:** by hand (a PR's closing keywords).
 
-### The gh calls that work here
+### Only the owner sets the Milestone
 
-On gh 2.46 `gh issue view` takes `--json` (never `--comments`), PR checks are read with `prwatch.py`, a PR body is edited with `gh api -X PATCH`, and sub-issues and blockers are set with `gh api`.
+Only the owner sets or changes the current Milestone, and only when they say so explicitly: no session, agent or tool picks it or moves the `milestone:current` label.
 
-- **Why:** those calls fail here, and a session called one although the doc warned against it (#161, the 2026-11-15 retro).
-- **Enforced by:** `guard._gh` (`test_guard.py`).
+- **Why:** "No, you don't get to change the milestone. I'm the one who has to do that explicitly." (owner, 2026-12-02, after a session labelled map #484 as the current milestone while writing spec #501; the label was taken off).
+- **Enforced by:** no tool; by hand.
+
+### Only the owner publishes a Version
+
+Only the owner publishes a Version, against the bar the owner sets for that Version alone in their own words on its ticket, and with no bar there is no Version: no session, agent or tool sets a bar, reuses an earlier Version's bar or publishes.
+
+- **Why:** "For each version, I decide what the bar is independently of any other version, and I'm the only person who ever publishes." and, to one ticket per Version with the owner's bar on it and no bar meaning no Version: "Yes." (owner, 2026-12-03, the grilling of #492; ADR 0018).
+- **Enforced by:** by hand until #525 builds its check.
 
 ## Secrets and the guard
 
@@ -346,10 +381,10 @@ A session starts with the steps of [resume.md](../../../docs/agents/resume.md) a
 
 ### The handoff note holds state only
 
-`~/kaijuflow-notes/NEXT_SESSION.md` is the one state note, replaced not appended, holding only the current state (no rules, no issue lists), and pushed straight to the notes repo's `main` after every check and merge, stopped checks too.
+`~/kaijuflow-notes/NEXT_SESSION.md` is the one state note, replaced not appended, holding only the current state (no rules) and pushed straight to the notes repo's `main` after every check and merge, stopped checks too, and every session that leads a spec or a side job keeps its own lines there until its work is complete (what is left issue by issue, where each piece is saved by branch and sha, progress file or patch, and the exact resume steps), committing and pushing all its work, or saving it as a patch in the notes repo, before a pause or a closed pane.
 
-- **Why:** #117; a note pushed after every merge lets a stopped session resume (#279); rules kept in the note went stale beside this file (spec #298 story 45).
-- **Enforced by:** `unreported.py` (checks the note misses); `kf-next` refuses a note not pushed.
+- **Why:** "save everything I need to save to resume everything in the handoff note for each new session until they done"; "YES SRULE UNTIL THEY COMPLETE" (owner, 2026-12-02: a pause until the allowance reset found a fix commit never pushed (#416) and a builder's edits uncommitted (#354)). Earlier: #117; a note pushed after every merge lets a stopped session resume (#279); rules kept in the note went stale beside this file (spec #298 story 45).
+- **Enforced by:** `unreported.py` (checks the note misses); `kf-next` refuses a note not pushed; each session's lines and saved work by hand.
 
 ### Fresh sessions at stopping points
 
@@ -360,9 +395,16 @@ At a stopping point the session updates "Next command", pushes the note and runs
 
 ### Alerts and questions
 
-Every stop-and-ask raises `~/.local/bin/kf-alert "<what to type next>"`, and a question goes through AskUserQuestion plus `kf-ask "<question>"`, cleared with `kf-ask clear` once answered.
+A question goes through AskUserQuestion (in a grilling, the chat: [A grilling asks in chat](#a-grilling-asks-in-chat)) plus `kf-ask "<question>"`, cleared with `kf-ask clear` once answered, and the voice alert `~/.local/bin/kf-alert "<what to type next>"` is raised only when a long run or build stops for the owner, never for a question in a conversation the owner is having.
 
-- **Why:** the owner may be away from the screen (#183: a blocked pane is answered, otherwise `kf-alert`).
+- **Why:** "Sending me alerts for the voice about Wayfinder questions", then "No voice when I'm here" (owner, 2026-12-02, during the Wayfinder's grilling); before that, the owner may be away from the screen (#183: a blocked pane is answered, otherwise `kf-alert`).
+- **Enforced by:** no tool; by hand.
+
+### A grilling asks in chat
+
+Every grilling puts its questions in the chat, never in AskUserQuestion's boxes, so the owner answers them all in one voice-to-text message.
+
+- **Why:** "I want to talk here in one long voice to text"; "12, yes. Every grilling questions in chat." (owner, 2026-12-02, the Wayfinder's grilling).
 - **Enforced by:** no tool; by hand.
 
 ### An owner's answer is written as given
@@ -371,3 +413,45 @@ With more than one question open, a bare "yes" or "no" is asked about before any
 
 - **Why:** "Do all 7" (owner, 2026-12-01, the retro of #323): the lead took a "yes" as the answer to the other open question and posted owner confirmations on #338 and #323 the owner had not given.
 - **Enforced by:** no tool; by hand.
+
+### Research has one home
+
+Every research note, with its brief and its downloaded sources, is kept in the notes repo's `research/` folder and listed in that folder's index, never in the KaijuFlow repo or another notes folder.
+
+- **Why:** "Do you not have any of the research we did for the other stuff?"; "Let's make a S rule that all research is stored somewhere" (owner, 2026-12-01: research for recipes was about to redo Diagnosis research kept in another of four places).
+- **Enforced by:** by hand until #421 builds its check.
+
+### Grillings live in the notes repo
+
+A grilling's answers file (`grill-*.md`) is kept in the notes repo (`~/kaijuflow-notes/`), never in the KaijuFlow repo.
+
+- **Why:** "Yes" (owner, 2026-12-02, item 5 of the retro of #394: four grilling files at the repo root rode on `title-lookup-369` to one merge from main, and fix-up 3 moved them to the notes repo).
+- **Enforced by:** `grillcheck.py` (`test_grill_check.py`, in `npm run check:brain`; #480).
+
+### Finished agents' panes close at the handoff
+
+A finished agent's pane, its report saved, stays open until the session hands off, and the handoff closes the finished agents' panes.
+
+- **Why:** "it was okay that they closed, because sometimes I don't ever know whether if a pane can be closed or not, and I always have to ask, and it has to figure it out. But it was closing so fast that I didn't have a chance to read it" and "yeah, I guess we can go with A for now. I can always change that in the future." (owner, 2026-12-02, the retro of #394).
+- **Enforced by:** no tool; by hand.
+
+### The Wayfinder runs on Opus high
+
+A session that runs `/mattpocock-skills:wayfinder` runs on Opus 5.5 at high effort (`--model opus --effort high`), whichever session or tool starts it.
+
+- **Why:** "Well, then we should just default do Wayfinder Opus 5.5 on high. Always do Wayfinder on that. thats a srule" (owner, 2026-12-02, after weighing Opus max and Fable medium for the road to a usable beta).
+- **Enforced by:** no tool; by hand.
+
+### Note to self is an idea for later
+
+When the owner says "note to self", what they say after it is an idea for the app's future: it becomes one GitHub issue labelled `idea`, on no map and with no triage label, its body quoting the owner's words with the date, and it is not worked on until the owner picks it up.
+
+- **Why:** "I'll be able to say note to self, and then after I say note to self, whatever I say after that goes into ideas I have for future things for the app." and, for where: "A GitHub issue each" (owner, 2026-12-02, picked over a line on map #484 and a notes file, since GitHub already holds the plans for after the Beta).
+- **Enforced by:** the status board shows only the current milestone's steps and `side-quest` and `chore` issues, so an `idea` issue is in none of its work (#501); `frontier.py` lists only the map's sub-issues; writing the issue, by hand.
+
+### The lead session says what it is doing
+
+The session leading KaijuFlow's work writes, at every step, what it is doing, what comes next and who that waits on, and writes it when the owner pauses something, where the status board reads it.
+
+- **Why:** "when it shows what's happening now, it makes it look like nothing's happening" (owner, 2026-12-03, of the board while a session ran #274's checks: `~/kaijuflow-notes/status-board-gaps-2026-12-03.md` rows 1, 2 and 13a); and, asked whether this is a standing rule: "Yes." (owner, 2026-12-02, the status board grilling, `~/kaijuflow-notes/grill-status-board.md` round 5).
+- **Enforced by:** `kf-now` (`tools/brain/kf_now.py`, #505) writes it, and the status board shows it as the current objective and in its strip; `docs/agents/resume.md` ("Say what you are doing") and the build brief have the lead run it at each step; running it, by hand.

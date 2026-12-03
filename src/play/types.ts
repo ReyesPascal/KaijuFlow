@@ -1,6 +1,5 @@
 /**
- * Stream handling types shared by the stream handler, the caches and Ultimate
- * Fallback.
+ * Stream handling types shared by the stream handler, the caches and Regeneration.
  */
 
 import type { PlayContext } from './playContext.js';
@@ -21,12 +20,12 @@ export interface ReleaseSource {
   title: string;
   indexerName: string;
   size?: number;
-  /** Proxy exit IP captured when that indexer was searched (see FallbackCandidate.searchExitIp). */
+  /** Proxy exit IP captured when that indexer was searched (see RegenerationCandidate.searchExitIp). */
   searchExitIp?: string;
 }
 
 /** A Release as the Walk plays it: its first Source's fields, and every Source it has (`sources`, #300). */
-export interface FallbackCandidate {
+export interface RegenerationCandidate {
   nzbUrl: string;
   title: string;
   indexerName: string;
@@ -44,13 +43,16 @@ export interface FallbackCandidate {
   flowWhy?: string;
   /** The extra proof that made a maybe sure (#286): at list time, or the Play-time check's (the NZB's video file). */
   proof?: string;
-  /** The Release's Sources, one per indexer, in search order (#299). Absent in a group saved before #300, and for
-   *  EasyNews: then the candidate is its only Source. */
+  /** The Release's Sources, one per indexer, in search order (#299). Absent in a group saved before #300: then the
+   *  candidate is its only Source. */
   sources?: ReleaseSource[];
+  /** The ways that found it (Kaiju Search's FoundBy, #380): Search memory remembers the way a played Source was found
+   *  and the Walk tries what its way found first (#387). Absent in a group saved before #387. */
+  foundBy?: string[];
 }
 
-export interface FallbackGroup {
-  candidates: FallbackCandidate[];
+export interface RegenerationGroup {
+  candidates: RegenerationCandidate[];
   /** What a play of this list is for, made once when the list was built (#246). */
   context: PlayContext;
   createdAt: number;

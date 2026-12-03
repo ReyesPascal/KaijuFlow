@@ -9,7 +9,7 @@ match:
   - rules: 1
     sign: "check miss | import_wait not ok | *does not match allowed extensions*"
   - rules: 1
-    sign: "fallback | import_wait not ok | *does not match allowed extensions*"
+    sign: "regeneration | import_wait not ok | *does not match allowed extensions*"
 confirm:
   - clue: check-passed-source
     answer: yes

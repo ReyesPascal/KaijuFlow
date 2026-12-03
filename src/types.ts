@@ -48,6 +48,9 @@ export interface UsenetIndexer {
   maxPages?: number;    // Max extra pages to fetch when pagination enabled (1-10, default 3)
   timeoutEnabled?: boolean; // Enable request timeout (default true)
   timeout?: number;         // Request timeout in seconds, 0.5s steps (1-120, default 8)
+  /** A backup indexer (#448, ADR 0014): Kaiju Search asks it for a title only when the others found no sure Source the
+   *  list keeps. Off when absent. */
+  backup?: boolean;
 }
 
 // Discovered indexer capabilities from Newznab ?t=caps endpoint
@@ -59,14 +62,13 @@ export interface IndexerCaps {
 
 // Default timeout for indexer search requests (seconds). 15s balances
 // responsiveness on fast networks with headroom for slower indexers;
-// users can raise the per-indexer value (max 45s) or the top-level
-// Prowlarr/NZBHydra/EasyNews override.
+// users can raise the per-indexer value (max 45s).
 export const DEFAULT_INDEXER_TIMEOUT_SECONDS = 15;
 
 // Raw result origin discriminator.
-export type ResultOrigin = 'indexer' | 'easynews';
+export type ResultOrigin = 'indexer';
 
-// Shape used by dedup, sort, score, and stream-builder. Indexer/EasyNews searchers
+// Shape used by dedup, sort, score, and stream-builder. The indexer searchers
 // return loosely-typed objects today; this interface documents the contract.
 export interface RawResult {
   origin: ResultOrigin;
@@ -86,7 +88,6 @@ export interface RawResult {
   language?: string;
   isSeasonPack?: boolean;
   duration?: string;
-  easynewsMeta?: any;
 }
 
 // The title lookups' keys. The search switches that sat beside them are fixed (config/searchSwitches.ts, #335).
@@ -102,7 +103,6 @@ export interface Config {
   /** The dev switch (#280): diagnostic lines and fields, for the owner's test copies only; off in a release. */
   devDiagnostics: boolean;
   indexers: UsenetIndexer[];
-  indexManager: 'newznab' | 'prowlarr' | 'nzbhydra';
   proxyMode?: 'disabled' | 'http';  // Proxy mode for indexer requests
   proxyUrl?: string;           // HTTP proxy URL (e.g. http://localhost:8888)
   proxyIndexers?: Record<string, boolean>;  // Per-indexer proxy toggle
@@ -112,33 +112,10 @@ export interface Config {
   play?: PlayConfig; // How KaijuFlow plays: the Play entry, the Head start, walking on
   autoPlay?: AutoPlayConfig;   // Auto-play / binge group settings
   entryStyle?: EntryStyle;     // How each stream list entry reads (#337; absent: Detailed)
-  syncedIndexers?: SyncedIndexer[]; // Indexers synced from Prowlarr or NZBHydra
-  prowlarrUrl?: string;
-  prowlarrApiKey?: string;
-  // Accessor applies defaults — always defined at runtime even when absent from config.json.
-  prowlarrTimeoutEnabled: boolean;
-  prowlarrTimeout: number;
-  nzbhydraUrl?: string;
-  nzbhydraApiKey?: string;
-  nzbhydraUsername?: string;
-  nzbhydraPassword?: string;
-  // Accessor applies defaults — always defined at runtime.
-  nzbhydraTimeoutEnabled: boolean;
-  nzbhydraTimeout: number;
   altmountUrl?: string;
   altmountApiKey?: string;
   altmountCategory: string;                   // Accessor default 'kaijuflow'
   altmountPrepareTimeout: number;             // Seconds, accessor default 300; env only (ALTMOUNT_PREPARE_TIMEOUT, #332)
-  easynewsEnabled?: boolean;
-  easynewsUsername?: string;
-  easynewsPassword?: string;
-  easynewsPagination?: boolean;  // Enable paginated search (default false)
-  easynewsMaxPages?: number;     // Additional pages when pagination enabled (1-10, default 3)
-  // Accessor applies defaults — always defined at runtime.
-  easynewsTimeoutEnabled: boolean;
-  easynewsTimeout: number;
-  easynewsMode?: 'ddl' | 'nzb'; // DDL = direct download/stream, NZB = send to download client
-  easynewsHealthCheck?: boolean; // Include EasyNews NZB results in health checks (default true)
   searchTimeoutOverride?: number; // SEARCH_TIMEOUT env var override (seconds, 1-120)
 }
 
@@ -225,30 +202,6 @@ export interface UsersData {
   signIn?: boolean;
 }
 
-// Synced indexer from Prowlarr or NZBHydra (distinct from manually-added UsenetIndexer)
-export interface SyncedIndexer {
-  id: string;                       // Prowlarr numeric ID (as string) or NZBHydra indexer name
-  name: string;                     // Display name from remote service
-  enabledForSearch: boolean;        // Include in searches
-  capabilities?: IndexerCaps;       // The IDs Kaiju Search asks it by (#285)
-  pagination?: boolean;             // Enable paginated search (default false)
-  additionalPages?: number;         // Additional pages to fetch when pagination enabled (1-10, default 3)
-}
-
-// Prowlarr API search result shape
-export interface ProwlarrSearchResult {
-  title: string;
-  downloadUrl: string;
-  size: number;
-  publishDate: string;
-  indexer: string;
-  indexerId: number;
-  categories: { id: number; name: string }[];
-  imdbId?: number;
-  tmdbId?: number;
-  tvdbId?: number;
-}
-
 // Raw search result from Newznab API
 export interface NZBSearchResult {
   title: string;        // Release name
@@ -263,15 +216,6 @@ export interface NZBSearchResult {
     grabs?: string;     // How many times downloaded
     files?: string;     // Number of files
   };
-  duration?: number;                   // Duration in seconds (EasyNews, or from Newznab runtime attribute)
+  duration?: number;                   // Duration in seconds, when a searcher gives one (none does today)
   searchExitIp?: string;               // Proxy exit IP at search time. Used by verifyProxyCircuit to detect search/grab IP mismatch. In-memory only, never persisted.
-  easynewsMeta?: {      // EasyNews direct download metadata (only present for EasyNews results)
-    hash: string;
-    filename: string;
-    ext: string;
-    dlFarm: string;
-    dlPort: string;
-    downURL: string;
-    sig?: string;        // Signature required for NZB download via dl-nzb API
-  };
 }

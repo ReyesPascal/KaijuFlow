@@ -129,10 +129,7 @@ export async function grabNzb(
   }
 
   // Single grab-tracking chokepoint. Cache hits skip this; invalid NZBs throw above.
-  // EasyNews is tracked one layer up in the /nzb route, because its real indexer
-  // fetch happens inside that route's POST to easynews.com, not in this
-  // proxyFetch (which just loops back to the local handler).
-  if (freshlyDownloaded && indexerForLog.toLowerCase() !== 'easynews') {
+  if (freshlyDownloaded) {
     trackGrab(indexerForLog, title, downloadMs);
   }
 

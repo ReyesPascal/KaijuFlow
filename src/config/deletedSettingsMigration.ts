@@ -14,7 +14,7 @@ const DELETED: Record<string, string[]> = {
   // Backups (#192): only the Source being played is prepared, the next only when it fails. The list entry's attempts
   // cap (#228): a failed list entry walks on through the whole list, as the cap's default did.
   play: ['desiredBackups', 'backupProcessingLimit', 'maxAttempts',
-    // The old fallback group (#332): the main switch (the Play entry is always on), "when a clicked entry
+    // The old Regeneration settings (#332): the main switch (the Play entry is always on), "when a clicked entry
     // fails" (walking on is the only way), the preference mode and both sets of wait times (env only), the Sources
     // checked at once (env only), the articles to sample (fixed at 3) and the archive switch.
     'enabled', 'userPickFallback', 'preferenceMode', 'candidateCount', 'sampleCount', 'archiveInspection',
@@ -31,13 +31,11 @@ const DELETED: Record<string, string[]> = {
     'enableRemakeFiltering', 'allowMultiEpisodeFiles'],
 };
 
-/** Settings deleted from every indexer entry (direct `indexers` and synced `syncedIndexers`), and why. */
-const DELETED_PER_INDEXER: Record<'indexers' | 'syncedIndexers', string[]> = {
+/** Settings deleted from every indexer entry, and why. */
+const DELETED_PER_INDEXER: Record<'indexers', string[]> = {
   // The per-indexer search methods (Kaiju Search, #285). Zyclops, deleted (#335). The logo, which pointed at the old
   // app's favicon proxy (#341, #340).
   indexers: ['movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'zyclops', 'logo'],
-  // The per-indexer list-time check choice (#191), the search methods (#285) and the logo (#340).
-  syncedIndexers: ['enabledForHealthCheck', 'movieSearchMethod', 'tvSearchMethod', 'animeMovieSearchMethod', 'animeTvSearchMethod', 'logo'],
 };
 
 /** Top-level settings deleted: the legacy text-search switch the search methods came from (#285), the priority
@@ -55,16 +53,32 @@ const DELETED_TOP = ['useTextSearch', 'indexerPriority', 'includeSeasonPacks', '
   // false would empty every list for good. The addon is always on. Its card order went with the same Dashboard.
   'addonEnabled', 'cardOrder'];
 
+/**
+ * Top-level settings of the search services KaijuFlow no longer has (ADR 0013: it searches only the owner's own
+ * indexers). The only place their names stay, so an old config that still holds them loads without them.
+ */
+const REMOVED_SERVICES = [
+  // The index managers removed in #439: the choice of one, Prowlarr's and NZBHydra's settings, and the indexers synced
+  // from either.
+  'indexManager', 'prowlarrUrl', 'prowlarrApiKey', 'prowlarrTimeoutEnabled', 'prowlarrTimeout',
+  'nzbhydraUrl', 'nzbhydraApiKey', 'nzbhydraUsername', 'nzbhydraPassword', 'nzbhydraTimeoutEnabled', 'nzbhydraTimeout',
+  'syncedIndexers',
+  // The search service removed in #438.
+  'easynewsEnabled', 'easynewsUsername', 'easynewsPassword', 'easynewsPagination', 'easynewsMaxPages',
+  'easynewsTimeoutEnabled', 'easynewsTimeout', 'easynewsMode', 'easynewsHealthCheck'];
+
+/** Drop the removed services' settings from a loaded config; the names it dropped, in REMOVED_SERVICES's order. */
+export function dropRemovedServices(c: Record<string, unknown>): string[] {
+  const dropped = REMOVED_SERVICES.filter(k => k in c);
+  for (const k of dropped) delete c[k];
+  return dropped;
+}
+
 /** Env vars of the deleted settings: set, they are ignored (startup says so). */
-export const DELETED_ENV = ['HEALTH_CHECK_ENABLED', 'ULTIMATE_FALLBACK_DESIRED_BACKUPS', 'ULTIMATE_FALLBACK_BACKUP_PROCESSING_LIMIT',
-  'ULTIMATE_FALLBACK_MAX_ATTEMPTS',
+export const DELETED_ENV = ['HEALTH_CHECK_ENABLED',
   // The search switches' and Zyclops's (#335).
   'URL_DEDUP', 'JUNK_FILTER', 'CACHE_EMPTY_RESULTS', 'ABSOLUTE_EPISODE_FALLBACK', 'PARALLEL_ALTERNATE_TITLE_SEARCH',
   'TVDB_PREFER_ENGLISH_TITLE', 'ALIAS_TITLE_FALLBACK', 'ZYCLOPS_ENDPOINT',
-  // The old fallback group (#332), under its env names of then; its wait times and Sources checked at once stay as env.
-  'ULTIMATE_FALLBACK_ENABLED', 'ULTIMATE_FALLBACK_USER_PICK_FALLBACK', 'ULTIMATE_FALLBACK_PREFERENCE_MODE',
-  'ULTIMATE_FALLBACK_SAMPLE_COUNT', 'ULTIMATE_FALLBACK_SPEED_MOVIES_TIMEOUT', 'ULTIMATE_FALLBACK_SPEED_TV_TIMEOUT',
-  'ULTIMATE_FALLBACK_SPEED_SEASON_PACK_TIMEOUT',
   // Remake detection and multi-episode files, fixed on (#336).
   'ENABLE_REMAKE_DETECTION', 'ALLOW_MULTI_EPISODE_FILES'];
 

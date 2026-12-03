@@ -23,7 +23,7 @@ import { configuredBaseUrl } from './utils/urlHelpers.js';
 
 /**
  * Deterministic short hash of a proxy egress IP. Used as the stable stamp on
- * search results, fallback candidates, and URL envelopes. The probe site still
+ * search results, Regeneration candidates, and URL envelopes. The probe site still
  * logs the raw IP for local debugging; only the boundary between "probed
  * value" and "stored value" is hashed, so a leaked URL or shared link does not
  * directly expose the egress IP.
@@ -66,30 +66,16 @@ export class ProxyCircuitAbortError extends Error {
 
 /**
  * Check whether proxy mode is active.
- * Proxy is always disabled when Prowlarr or NZBHydra is the index manager —
- * the manager handles all indexer communication from its own IP, so proxying
- * would create an IP mismatch between search and grab.
  */
 function isProxyEnabled(): boolean {
-  if (config.indexManager === 'prowlarr' || config.indexManager === 'nzbhydra') return false;
   return !!config.proxyMode && config.proxyMode !== 'disabled';
 }
 
 /**
  * Check whether proxy is enabled for a specific indexer.
- * One case force-bypasses the HTTP proxy at every layer (search, grab,
- * the Walk's grab, health-check):
- *  - The built-in EasyNews indexer: its searcher, /nzb route, and /resolve
- *    route all call easynews.com directly with no proxy agent attached. The
- *    HTTP proxy is never on the wire for EasyNews traffic, so verifyProxyCircuit
- *    must take the bypass branch instead of firing the "missing baseline"
- *    fan-out on every grab. Guarded by `!indexer` so a user who happens to
- *    name a custom Newznab indexer "EasyNews" is not silently bypassed.
  */
 function isProxyEnabledForIndexer(indexerName: string): boolean {
   if (config.proxyMode === 'disabled' || !config.proxyMode) return false;
-  const indexer = config.indexers?.find(i => i.name === indexerName);
-  if (!indexer && indexerName.toLowerCase() === 'easynews') return false;
   const indexerMap = config.proxyIndexers;
   if (!indexerMap) return true; // default: all indexers proxied
   return indexerMap[indexerName] !== false;
@@ -106,8 +92,8 @@ function isProxyApplicable(indexerName?: string): boolean {
 }
 
 /**
- * URL-based bypass: true when the URL is reached directly (localhost or an
- * internal service like Prowlarr/NZBHydra) and not through the proxy tunnel.
+ * URL-based bypass: true when the URL is reached directly (localhost) and not
+ * through the proxy tunnel.
  * Mirrors the bypass branches inside proxyFetch so IP verification and
  * IP logging skip URLs the actual fetch would never proxy.
  */
@@ -116,10 +102,6 @@ function isDirectUrl(targetUrl: string): boolean {
     const parsed = new URL(targetUrl);
     const host = parsed.hostname;
     if (['localhost', '127.0.0.1', '::1'].includes(host) || host.startsWith('127.')) return true;
-    const prowlarrHost = config.prowlarrUrl ? new URL(config.prowlarrUrl).hostname : '';
-    if (prowlarrHost && host === prowlarrHost) return true;
-    const nzbhydraHost = config.nzbhydraUrl ? new URL(config.nzbhydraUrl).hostname : '';
-    if (nzbhydraHost && host === nzbhydraHost) return true;
     return false;
   } catch {
     return false;
@@ -282,10 +264,7 @@ export async function proxyFetch(
   indexerName?: string
 ): Promise<{ ok: boolean; status: number; statusText: string; text: () => Promise<string>; json: () => Promise<any>; headers: Map<string, string> }> {
   // Bypass via the same gates as getAxiosProxyConfig and verifyProxyCircuit
-  // so search, verify, and grab decide identically. The earlier ad-hoc check
-  // missed config.indexManager === 'prowlarr' | 'nzbhydra' (which isProxyEnabled
-  // treats as proxy-off), letting grabs route through the HTTP proxy while the
-  // search ran via the manager on a different IP.
+  // so search, verify, and grab decide identically.
   const parsed = new URL(url);
   const proxyBypass = !isProxyApplicable(indexerName);
   const urlDirect = isDirectUrl(url);
@@ -479,7 +458,7 @@ async function waitForVerify(flight: VerifyFlight, stop?: AbortSignal): Promise<
 // re-stamps. Fire-and-forget so the caller's abort/throw surfaces with no latency.
 function fanOutRotationClears(): void {
   void import('./addon/index.js').then(m => m.clearSearchCache?.()).catch(err => console.warn('🔒 ⚠️ clearSearchCache failed:', err?.message));
-  void import('./play/fallbackManager.js').then(m => m.clearFallbackGroups?.()).catch(err => console.warn('🔒 ⚠️ clearFallbackGroups failed:', err?.message));
+  void import('./play/regeneration.js').then(m => m.clearRegenerationGroups?.()).catch(err => console.warn('🔒 ⚠️ clearRegenerationGroups failed:', err?.message));
   void import('./play/playEntry.js').then(m => m.cancelAllPlayEntryWalks?.()).catch(err => console.warn('🔒 ⚠️ cancelAllPlayEntryWalks failed:', err?.message));
 }
 
@@ -532,7 +511,7 @@ export async function verifyProxyCircuit(targetUrl: string, label: string, index
     // stales every pre-rotation stamp, and the unstamped results are sitting in
     // the search cache. Without the fan-out they replay on every cache hit and
     // stay wedged until TTL; clear downstream so the next search re-stamps fresh.
-    console.error(`🔒 🚫 [${label}] VPN IP baseline unavailable for ${redactOwnHost(hostname)}: ABORTING to protect account, invalidating search + fallback caches; retry from a fresh search`);
+    console.error(`🔒 🚫 [${label}] VPN IP baseline unavailable for ${redactOwnHost(hostname)}: ABORTING to protect account, invalidating search + Regeneration caches; retry from a fresh search`);
     fanOutRotationClears();
     throw new ProxyCircuitAbortError(`Proxy exit IP baseline unavailable for ${redactOwnHost(hostname)} (label: ${label}). Operation [${label}] aborted to prevent account ban. Please retry from a fresh search.`);
   }
@@ -566,7 +545,7 @@ export async function verifyProxyCircuit(targetUrl: string, label: string, index
       const liveHash = hashIp(ip);
       if (liveHash !== expectedIp) {
         // VPN IP changed. Every result carrying the old hash (this search, plus any
-        // persisted fallback groups from before the rotation) would fail the same
+        // persisted Regeneration groups from before the rotation) would fail the same
         // way, so fan out the downstream clears and let the next search re-stamp on
         // the new IP. fanOutRotationClears is fire-and-forget, so the throw below
         // surfaces to the caller immediately without waiting on the clears.
@@ -629,7 +608,7 @@ function startKeepalive(): void {
         const ip = await probeLiveProxyIp();
         const previousIp = exitIpCache.get(PROXY_CACHE_KEY);
         if (previousIp && previousIp !== ip && ip !== PROBE_UNKNOWN) {
-          console.warn(`🔒 ⚠️ VPN IP changed: ${previousIp} → ${ip}, invalidating proxy + search + fallback caches; next search will re-probe`);
+          console.warn(`🔒 ⚠️ VPN IP changed: ${previousIp} → ${ip}, invalidating proxy + search + Regeneration caches; next search will re-probe`);
           exitIpCache.delete(PROXY_CACHE_KEY);
           // Same fan-out as verifyProxyCircuit's rotation branches: clear
           // downstream caches proactively so the next grab finds fresh

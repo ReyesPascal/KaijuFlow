@@ -1,7 +1,7 @@
 ---
 id: unscramble-read-cause-unknown
 title: Why Unscramble's first-article reads fail is not known.
-kind: fallback
+kind: regeneration
 step: unscramble
 whose: unknown
 status: open
@@ -9,7 +9,7 @@ match:
   - rules: 1
     sign: "check miss | import_wait not ok | *all files failed validation*"
   - rules: 1
-    sign: "fallback | import_wait not ok | *all files failed validation*"
+    sign: "regeneration | import_wait not ok | *all files failed validation*"
 confirm:
   - clue: unscramble-read-error
     answer: yes

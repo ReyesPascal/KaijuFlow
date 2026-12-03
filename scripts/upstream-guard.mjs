@@ -5,8 +5,8 @@
 //   node scripts/upstream-guard.mjs --built [repo]   what ships: every file under dist/ and ui/dist/
 //
 // It refuses, in any case and with any separator: upstream's name, its play feature's name, its owner, the support
-// links (Discord, Ko-fi, PayPal, Patreon, Buy Me a Coffee) and the crown; and upstream's icons and PDFs by SHA-256, so
-// a renamed copy still fails. Let through: the archive (docs/upstream/), and the named allow-list below, each entry
+// links (Discord, Ko-fi, PayPal, Patreon, Buy Me a Coffee) and the crown, on one line or split over two (a comment's
+// continuation marker dropped); and upstream's icons and PDFs by SHA-256, so a renamed copy still fails. Let through: the archive (docs/upstream/), and the named allow-list below, each entry
 // with its reason and, where it can, the one line it allows. `npm run check` runs both.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -44,15 +44,6 @@ const ARCHIVE = 'docs/upstream/';
 export const ALLOWED = [
   { path: 'LICENSE', line: /^Copyright \(c\) 2026 Usenet Ultimate Contributors$/,
     why: 'MIT requires keeping upstream\'s copyright notice' },
-  { path: 'src/config/upstreamNames.ts', why: 'the migration that reads an old config\'s and env\'s names under the new ones' },
-  { path: 'src/config/deletedSettingsMigration.ts', line: /'ULTIMATE_FALLBACK_[A-Z_]+'/,
-    why: 'the migration that warns about the env names of deleted settings, as an old install still sets them' },
-  { path: 'src/config/migrations.ts', line: /Renamed the config key ultimateFallback to play/,
-    why: 'the migration\'s log line names the old key it renamed' },
-  { path: 'tests/integration/upstream-names.mjs', why: 'the test of that migration feeds it the old names' },
-  { path: 'tests/integration/backend-setting.mjs', line: /\bultimateFallback\b/, why: 'an old config, fed to the migrations' },
-  { path: 'tests/integration/results-old-config.mjs', line: /ultimateFallback: \{ enabled: false \}/, why: 'an old config, fed to the migrations' },
-  { path: 'tests/integration/search-old-config.mjs', line: /ultimateFallback: \{ enabled: false \}/, why: 'an old config, fed to the migrations' },
   { path: 'package-lock.json', line: /^\s*"(type": "patreon|url": "https:\/\/www\.patreon\.com\/[\w-]+)",?$/,
     why: 'a dependency\'s own funding link (npm metadata), not upstream\'s' },
   { path: 'tools/brain/test_testbed.py', line: /"usenet-ultimate"/,
@@ -63,16 +54,13 @@ export const ALLOWED = [
   { path: 'tests/unit/upstream-guard.test.ts', why: 'the guard\'s test feeds it every pattern' },
 ];
 
-/** A built file is allowed as its source is: dist/<x>.js and its map are src/<x>.ts compiled. */
-const sourceOf = (p) => p.replace(/^dist\/(.*)\.js(\.map)?$/, 'src/$1.ts');
-
 const isBinary = (buf) => buf.subarray(0, 8000).includes(0);
 
 /** Every finding in one file: `path[:line]: what`. */
 export function findIn(path, buf) {
   const out = [];
   if (path.startsWith(ARCHIVE)) return out;
-  const allowed = ALLOWED.filter(a => a.path === path || a.path === sourceOf(path));
+  const allowed = ALLOWED.filter(a => a.path === path);
   if (allowed.some(a => !a.line)) return out;
   for (const [what, re] of PATTERNS) if (re.test(path)) out.push(`${path}: ${what} in the file's name`);
   const hash = createHash('sha256').update(buf).digest('hex');
@@ -85,9 +73,22 @@ export function findIn(path, buf) {
       if (allowed.some(a => a.line.test(text))) continue;
       out.push(`${path}:${i + 1}: ${what}: ${text.trim().slice(0, 160)}`);
     }
+    // A name split over this line and the next (#444: "Ultimate\n * Fallback" in a comment slipped past): joined
+    // without the next line's comment marker, it is found where neither line has it alone.
+    if (i + 1 >= lines.length) return;
+    const next = lines[i + 1];
+    const joined = `${text} ${next.replace(CONTINUATION, '')}`;
+    for (const [what, re] of PATTERNS) {
+      if (re.test(text) || re.test(next) || !re.test(joined)) continue;
+      if (allowed.some(a => a.line.test(text) || a.line.test(next))) continue;
+      out.push(`${path}:${i + 1}: ${what}, split over two lines: ${text.trim().slice(0, 80)} / ${next.trim().slice(0, 80)}`);
+    }
   });
   return out;
 }
+
+/** A line's leading comment marker (` * `, `//`, `#`, `--`, `;`, `>`), dropped when it continues the line before. */
+const CONTINUATION = /^\s*(?:\*|\/\/+|#+|--|;+|>+)?\s*/;
 
 function tracked(repo) {
   return execFileSync('git', ['ls-files', '-z'], { cwd: repo }).toString('utf8').split('\0').filter(Boolean)

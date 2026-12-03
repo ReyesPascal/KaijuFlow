@@ -21,6 +21,7 @@ import fixing
 import pool
 import quickcheck as qc
 import retired
+import searches
 import testbed
 from test_preflight import PLENTY, FakeWorld, make_cfg, run_command
 from test_settings import SECRET, make_copies, put_limits, tempdir
@@ -257,16 +258,16 @@ def visit(title=FILM, steps=(), sources=3, best=True, plays=True, first_byte=4.0
 class JudgeTest(unittest.TestCase):
     """quickcheck.judge on the step lines KaijuFlow really writes (the captured Best presses)."""
 
-    def test_best_plays_the_first_healthy_source_and_the_dead_one_is_no_fallback(self):
+    def test_best_plays_the_first_healthy_source_and_the_dead_one_is_no_regeneration(self):
         o = qc.judge(visit(steps=step_lines('kaijuflow-best-dead-first.txt')))
-        self.assertEqual((o['outcome'], o['release'], o['fallbacks'], o['check_misses'], o['title_to_video'], o['slow']),
+        self.assertEqual((o['outcome'], o['release'], o['regenerations'], o['check_misses'], o['title_to_video'], o['slow']),
                          ('played', 'KaijuFlow.PlayTime.log-ok.2026.2160p.WEB-DL.H265-GRP', 0, [], 6.0, False))
         self.assertEqual([(c['release'].split('.')[2], c['status']) for c in o['checked']],
                          [('log-ok', 'verified'), ('log-dead', 'blocked'), ('log-backup', 'verified')])
 
-    def test_a_source_altmount_refused_after_its_check_is_a_check_miss_and_a_fallback_that_ended_in_video(self):
+    def test_a_source_altmount_refused_after_its_check_is_a_check_miss_and_a_regeneration_that_ended_in_video(self):
         o = qc.judge(visit(title=parity_film('hsr-ok'), steps=step_lines('kaijuflow-head-start-refused-first.txt')))
-        self.assertEqual((o['outcome'], o['fallbacks'], o['video']), ('played', 1, True))
+        self.assertEqual((o['outcome'], o['regenerations'], o['video']), ('played', 1, True))
         self.assertEqual(o['check_misses'], [{'release': 'KaijuFlow.PlayTime.hsr-refused.2026.2160p.WEB-DL.H265-GRP',
                                               'reason': 'AltMount could not process the Source: {"error":"NZB processing failed"}'}])
 
@@ -275,7 +276,7 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(o['outcome'], 'fail')
         self.assertEqual(o['why'], 'no video (failure video); AltMount refused KaijuFlow.PlayTime.fbf-400.2026.2160p.WEB-DL.H265-GRP: '
                                    'First byte failed (status 400); the Source is kept')
-        self.assertEqual((o['fallbacks'], len(o['check_misses'])), (1, 1))  # the Head start and the press both tried it
+        self.assertEqual((o['regenerations'], len(o['check_misses'])), (1, 1))  # the Head start and the press both tried it
 
     def test_the_wrong_title_is_a_fail_even_with_video(self):
         title = ['movie', 'tt2096673', 'Inside Out', 'popular-film', '2015-06-17']
@@ -383,7 +384,7 @@ def check_record(**kw):
 
 def outcome(label='A Film', outcome='played', **kw):
     base = {'label': label, 'id': 'tt1', 'kind': 'popular-film', 'sources': 3, 'outcome': outcome, 'why': '', 'release': f'{label}.2026',
-            'video': outcome == 'played', 'checked': [], 'fallbacks': 0, 'check_misses': [], 'start_s': 3.0, 'title_to_video': 5.0,
+            'video': outcome == 'played', 'checked': [], 'regenerations': 0, 'check_misses': [], 'start_s': 3.0, 'title_to_video': 5.0,
             'slow': False}
     return {**base, **kw}
 
@@ -496,6 +497,19 @@ class RealCheckTest(unittest.TestCase):
         self.assertIn('| NinjaCentral | 20 | 7 | none answered, 20 not answered | 0 of 5 | 0 |', text)
         self.assertIn('| DrunkenSlug | 21 | 9 | 0.49 s typical, 2.14 s slowest | 1 of 5 | 4 |', text)
 
+    def test_the_table_says_how_many_titles_asked_the_backup_indexers(self):
+        # #448: each searched list line says whether the backups were asked and why; a cached list says nothing
+        whys = {'tt0804503:4:5': ('asked', 'no sure Source'), 'tt36583977': ('asked', 'nothing found')}
+        def lines(steps):
+            return [dict(s, backup=whys.get(s.get('ref'), ('not needed',))[0], **({'backup_why': whys[s['ref']][1]} if s.get('ref') in whys else {}))
+                    if s['step'] == 'list' else s for s in steps]
+        check = real_check(lines)
+        self.assertEqual(qc.backup_line(qc.judged(check)), 'The backup indexers were asked for 2 of 5 titles (no sure Source 1, nothing found 1).')
+        self.assertIn('| NinjaCentral | 20 | 7 | 0.42 s typical, 0.69 s slowest | 0 of 5 | 0 |\n\n'
+                      'The backup indexers were asked for 2 of 5 titles (no sure Source 1, nothing found 1).', qc.render_report(check, self.outcomes(check)))
+        self.assertIsNone(qc.backup_line(qc.judged(real_check())))  # no backup indexer: the lines say nothing of one
+        self.assertNotIn('backup', qc.render_report(real_check(), self.outcomes(real_check())))
+
     def test_lists_sent_without_an_indexer_are_read_from_the_list_lines_not_waited_for(self):
         # a check after #301: Mad Men's list says it went out without DrunkenSlug, and a late NinjaCentral page (its own
         # name search, after the list) does not count NinjaCentral as left out
@@ -535,10 +549,47 @@ class RealCheckTest(unittest.TestCase):
             self.assertEqual((rows['DrunkenSlug']['only_it'], rows['NinjaCentral']['only_it']), (drunkenslug, 0), far)
 
     def test_without_search_lines_the_plays_column_is_not_known(self):
+        # #416: the dev switch on (its lines say `"dev": true`), and no search line read: the searches had not ended
         check = real_check(lambda steps: [s for s in steps if s['step'] != 'search'])
         rows = qc.indexer_rows(check, self.outcomes(check))
         self.assertEqual([r['only_it'] for r in rows], [None, None])
+        report = qc.render_report(check, self.outcomes(check))
+        self.assertIn('| 0 of 5 | not known (no search lines: the search had not ended when its lines were read) |', report)
+        self.assertNotIn('dev switch', report)
+
+    def test_without_a_dev_line_the_plays_column_blames_the_dev_switch(self):
+        check = real_check(lambda steps: [{k: v for k, v in s.items() if k != 'dev'} for s in steps if s['step'] != 'search'])
         self.assertIn('| 0 of 5 | not known (no search lines: the dev switch was off) |', qc.render_report(check, self.outcomes(check)))
+
+
+    def test_the_reason_is_each_visits_own_a_cached_list_says_no_search_ran(self):
+        # Spec review c2 of #369: one visit's list came from the cache, its lines `"dev": true`; the others' lines say no
+        # dev switch. The reason is each visit's own: the cached list ran no search, the others had the switch off.
+        cached = 'tt13701240'
+
+        def edit(steps):
+            out = []
+            for s in steps:
+                if s['step'] == 'search':
+                    continue
+                if s.get('ref') == cached and s['step'] == 'list':
+                    out.append(dict(s, cache='hit'))
+                elif s.get('ref') == cached:
+                    out.append(s)
+                else:
+                    out.append({k: v for k, v in s.items() if k != 'dev'})
+            return out
+        check = real_check(edit)
+        report = qc.render_report(check, self.outcomes(check))
+        self.assertIn('not known (no search lines: the dev switch was off) |', report)
+        self.assertIn('## Found by\n\nNot known (no search lines: the dev switch was off).\n', report)
+        self.assertNotIn('had not ended', report)
+        for v in check['visits']:
+            v['sure_sources'] = None
+        sections = '\n'.join(searches.report_lines(check))
+        self.assertIn('### Miraculous World: Tokyo, Stellar Force\n\nSure Sources: not known (no search lines: its list '
+                      'came from the cache, so no search ran).', sections)
+        self.assertNotIn('had not ended', sections)
 
 
 HUNTING = 'Hunting Season 2025 2160p WEB-DL H.265 DTS-HD MA 5.1'
@@ -605,8 +656,14 @@ class FoundByTest(unittest.TestCase):
             self.assertEqual(got, rows, far)
 
     def test_without_search_lines_found_by_is_not_known(self):
+        # #416 (Jujutsu Kaisen's after run of #389): the dev switch on, the searches not ended when the log was read
         check = real_check(lambda steps: [s for s in steps if s['step'] != 'search'])
         self.assertEqual(qc.way_rows(check, self.outcomes(check)), [])
+        self.assertIn('## Found by\n\nNot known (no search lines: the search had not ended when its lines were read).\n',
+                      qc.render_report(check, self.outcomes(check)))
+
+    def test_without_a_dev_line_found_by_blames_the_dev_switch(self):
+        check = real_check(lambda steps: [{k: v for k, v in s.items() if k != 'dev'} for s in steps if s['step'] != 'search'])
         self.assertIn('## Found by\n\nNot known (no search lines: the dev switch was off).\n',
                       qc.render_report(check, self.outcomes(check)))
 
@@ -679,8 +736,104 @@ class DrillDownJudgeTest(unittest.TestCase):
                 self.assertIn('the wrong title played', o['why'])
 
 
+class NumberedReleaseTest(unittest.TestCase):
+    """A release named as fansubs name an anime episode, by its number counted straight through or in its own cour
+    (spec #369, #384, #385): the right title when KaijuFlow's played line names that number of the episode (its
+    `numbers`, dev switch on) and it is not one counted from the seasons before (the after run, #389, spec review a1)."""
+
+    ONE_PIECE = ['series', 'tt0388629:23:24', 'One Piece S23E24', 'popular-episode', '2026-09-20']
+    FRIEREN = ['series', 'tt22248376:2:5', "Frieren: Beyond Journey's End S02E05", 'popular-episode', '2026-02-06']
+    ABSOLUTE = [{'names': ['One Piece', 'ONE PIECE'], 'episode': 1179, 'numbering': 'absolute'}]
+
+    def judge(self, title, release, numbers):
+        line = {'step': 'played', 'title': release, 'source': 'NinjaCentral', 't': '2026-12-01T10:00:05.000Z',
+                'flow': 'sure', 'proof': 'episode number', **({'numbers': numbers} if numbers is not None else {})}
+        return qc.judge(visit(title=title, steps=[line]), names=lambda: [])
+
+    def test_a_release_named_by_the_episodes_number_counted_straight_through_is_the_right_title(self):
+        for release in ('[SubsPlease] One Piece - 1179 (1080p) [A1B2C3D4].mkv', 'One.Piece.E1179.1080p.WEB.H264-KFGRP',
+                        '[Erai-raws] One Piece - Episode 1179 [1080p][Multiple Subtitle].mkv'):
+            with self.subTest(release=release):
+                o = self.judge(self.ONE_PIECE, release, self.ABSOLUTE)
+                self.assertEqual((o['outcome'], o['why']), ('played', ''))
+
+    def test_another_number_or_another_episodes_marker_is_the_wrong_title(self):
+        for release in ('[SubsPlease] One Piece - 1178 (1080p) [A1B2C3D4].mkv',  # the episode before
+                        '[KFSubs] One Piece - 1179 [S01E02] [1080p].mkv'):  # season 1's second episode, after the number
+            with self.subTest(release=release):
+                o = self.judge(self.ONE_PIECE, release, self.ABSOLUTE)
+                self.assertEqual(o['outcome'], 'fail')
+                self.assertIn('the wrong title played', o['why'])
+
+    def test_a_number_counted_from_the_seasons_before_is_no_proof(self):
+        # One Piece S23E24 counts 1178 (TVDB files absolute 590 in season 0): a release numbered so may be the episode before
+        counted = [{**self.ABSOLUTE[0], 'episode': 1178, 'counted': True}]
+        o = self.judge(self.ONE_PIECE, '[SubsPlease] One Piece - 1178 (1080p) [A1B2C3D4].mkv', counted)
+        self.assertEqual(o['outcome'], 'fail')
+
+    # The full check of 2026-12-02 (#464), its played line as KaijuFlow wrote it: TMDB numbers Rent-a-Girlfriend as one
+    # season of 60 (its "Seasons" group: S01E41 is the fourth cour's fifth episode, 12 + 12 + 12 + 5), TVDB has no
+    # absolute number for it, so KaijuFlow counted 41 from the seasons before it: none.
+    RENT_A_GIRLFRIEND = ['series', 'tt11448214:1:41', 'Rent-a-Girlfriend S01E41', 'anime', '2025-08-02']
+    RENT_NUMBERS = [{'names': ['Rent-A-Girlfriend', 'Kanojo, Okarishimasu', 'Rental Girlfriend', 'Kano Kari',
+                               "I'd Like to Borrow a Girlfriend", 'Kanojo, Okarishimasu 2', 'KanoKari 2',
+                               'Rental Girlfriend The Animation', 'Una novia de alquiler', 'Rental Girlfriend 2',
+                               'Dich Vu Thue Ban Gai', 'Ban gai, toi thue co', 'Dziewczyna do wynajecia', 'Kanojo',
+                               'Novia De Alquiler', 'Okarishimasu', 'Pacar Sewaan', "I'd like to Borrow a Girlfriend",
+                               'Kanokari'], 'episode': 41, 'numbering': 'absolute', 'counted': True}]
+
+    RENT_WAY = 'name:anilist:absolute "Kanojo, Okarishimasu"'
+
+    def judge_rent(self, release, ways):
+        """The Rent-a-Girlfriend visit, `ways` what each way of searching found ({way: [release names]})."""
+        line = {'step': 'played', 'title': release, 'source': 'NinjaCentral', 't': '2026-12-02T14:14:43.250Z',
+                'flow': 'maybe', 'numbers': self.RENT_NUMBERS}
+        v = visit(title=self.RENT_A_GIRLFRIEND, steps=[line])
+        v['ways'] = {way: [[n, None, 'NinjaCentral'] for n in found] for way, found in ways.items()}
+        return qc.judge(v, names=lambda: [])
+
+    def test_a_first_seasons_episode_named_by_its_own_number_is_the_right_title_though_counted(self):
+        # Nothing was counted before a first season's episode, so its number is the episode's own (#464), after a name
+        # KaijuFlow searched under that found the release
+        release = '[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]'
+        o = self.judge_rent(release, {self.RENT_WAY: [release], 'name:main:season': ['Rent.a.Girlfriend.S01.German.AC3.ML.1080p.Web.x265-FuN']})
+        self.assertEqual((o['outcome'], o['why']), ('played', ''))
+
+    def test_a_first_seasons_episode_found_by_a_remembered_way_is_the_right_title(self):
+        # Search memory asks by the name of the way it remembers, exactly as that `name…` way would, and KaijuFlow names
+        # what it finds `memory:<from>:<numbering> "<name>"`, or `memory:main:<numbering>` for the main name
+        # (kaijuSearch.ts `nameWay`): a full check's next-episode plays of #464's show
+        for release, way in (('[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]',
+                              'memory:anilist:absolute "Kanojo, Okarishimasu"'),
+                             ('[SubsPlease] Rent-a-Girlfriend - 41 (1080p) [123BED64]', 'memory:main:absolute')):
+            with self.subTest(way=way):
+                o = self.judge_rent(release, {way: [release]})
+                self.assertEqual((o['outcome'], o['why']), ('played', ''))
+
+    def test_a_first_seasons_counted_number_after_a_name_not_searched_under_is_the_wrong_title(self):
+        for release, ways in (
+                ('[SubsPlease] Kanojo, Okarishimasu - 40 (1080p) [0A1B2C3D]', None),  # the episode before
+                # "Kanojo" is one of KaijuFlow's names for Search Flow's proof, never searched under
+                ('[SubsPlease] Kanojo mo Kanojo - 41 (1080p) [0A1B2C3D]', None),
+                # the right name and number, but no search under that name found it
+                ('[SubsPlease] Kanojo, Okarishimasu - 41 (1080p) [123BED64]', {'name:main:season': []})):
+            with self.subTest(release=release):
+                o = self.judge_rent(release, ways if ways is not None else {self.RENT_WAY: [release]})
+                self.assertEqual(o['outcome'], 'fail')
+
+    def test_a_release_named_by_its_own_cours_name_and_number_is_the_right_title(self):
+        own = [{'names': ['Sousou no Frieren 2nd Season'], 'episode': 5, 'numbering': 'own'}]
+        o = self.judge(self.FRIEREN, '[SubsPlease] Sousou no Frieren 2nd Season - 05 (1080p) [E5F6A7B8].mkv', own)
+        self.assertEqual((o['outcome'], o['why']), ('played', ''))
+
+    def test_without_the_numbers_a_numbered_release_is_the_wrong_title(self):
+        o = self.judge(self.ONE_PIECE, '[SubsPlease] One Piece - 1179 (1080p) [A1B2C3D4].mkv', None)  # no dev switch
+        self.assertEqual((o['outcome'], o['why']), ('fail', 'the wrong title played: [SubsPlease] One Piece - 1179 (1080p) '
+                                                           '[A1B2C3D4].mkv (the name "One Piece" is not followed by a season or episode)'))
+
+
 class ReportTest(unittest.TestCase):
-    def test_a_check_with_no_fail_passes_and_says_fallbacks_were_not_tested(self):
+    def test_a_check_with_no_fail_passes_and_says_regenerations_were_not_tested(self):
         outcomes = [outcome('A', title_to_video=4.0), outcome('B', title_to_video=6.0), outcome('C', title_to_video=5.0),
                     outcome('D', 'nothing to play', why='the list held no Source', video=False, title_to_video=None),
                     outcome('E', title_to_video=9.0, slow=True, start_s=70.0)]
@@ -690,7 +843,7 @@ class ReportTest(unittest.TestCase):
         lines = text.splitlines()
         self.assertEqual(lines[:3], ['# Quick check 2026-11-25T10:00:00.000Z', '', 'Pass: 0 fails in 5 titles.'])
         self.assertIn('- E: video 70.00 s after the press.', text)
-        self.assertIn('Fallbacks not tested this time: no play fell back.', text)
+        self.assertIn('Regenerations not tested this time: no play regenerated.', text)
         self.assertIn('- D: the list held no Source.', text)
         self.assertIn('5.50 s (median of 4 plays with the right video', text)
         self.assertNotIn('Tickets to file', text)
@@ -700,14 +853,17 @@ class ReportTest(unittest.TestCase):
         miss = {'release': 'Rel.Refused.2026', 'reason': 'NZB processing failed'}
         outcomes = [outcome('A'), outcome('B', 'fail', why='no video (failure video)', video=False, title_to_video=None,
                                           checked=[{'release': 'Rel.B.2026', 'ok': True, 'status': 'verified'}]),
-                    outcome('C', fallbacks=1, check_misses=[miss])]
+                    outcome('C', regenerations=1, check_misses=[miss])]
         check = check_record()
         self.assertEqual(qc.verdict(check, outcomes), 'fail')
         text = qc.render_report(check, outcomes)
         self.assertTrue(text.splitlines()[2].startswith('Fail: 1 of 3 titles failed (B).'), text)
         self.assertIn('## Fails\n\n- B: no video (failure video).', text)
         self.assertIn('- C: Rel.Refused.2026: NZB processing failed.', text)
-        self.assertIn('1 fallback in 1 title; 1 of them ended in video.\n- C: 1 fallback, ended in video.', text)
+        self.assertIn('## Regenerations\n\n1 Regeneration in 1 title; 1 of them ended in video.\n- C: 1 Regeneration, ended in video.', text)
+        old = {o['label']: o for o in outcomes}
+        old['C'] = {k: v for k, v in old['C'].items() if k != 'regenerations'} | {'fallbacks': 1}  # judged before #443
+        self.assertEqual(qc.render_report(check, list(old.values())), text)
         self.assertIn('### Quick check fail: B', text)
         self.assertIn('### Check miss: Rel.Refused.2026', text)
         self.assertIn('checked: Rel.B.2026 (verified)', text)
@@ -807,6 +963,10 @@ class CheckWorld:
         self.refuse_draw, self.other_names, self.marker_on_stop = refuse_draw, other_names or {}, None
         # a press whose played line Docker stores only after the visit ends, a press with no played line (#295)
         self.late_played, self.no_played, self.stored_at = set(), set(), {}
+        # #416: the dev switch on (every step line says `"dev": true`); a title whose search ends that many seconds after
+        # its played line (None: not before the check reads the log), as Jujutsu Kaisen's did in #389's after run; a
+        # title whose list came from KaijuFlow's cache (no search, so no search line)
+        self.dev, self.late_search, self.cached = False, {}, set()
 
     def takes(self, s):
         self.clock += datetime.timedelta(seconds=s)
@@ -906,7 +1066,7 @@ class CheckWorld:
         self.calls.append(('stop-all',))
         self.up = False
 
-    def check_visit(self, kind, vid, pause_s):
+    def check_visit(self, kind, vid, pause_s, step=None):
         self.calls.append(('visit', vid))
         self.takes(0.01)  # the list request reaches KaijuFlow a moment after the check sends it
         t_list = br.iso(self.clock)
@@ -918,7 +1078,8 @@ class CheckWorld:
             for line in ({'step': 'indexer_page', 'source': 'NinjaCentral', 'ok': False, 'page': 1},
                          {'step': 'list_filter', 'ok': True, 'results': 0, 'kept': 0}):
                 self.log.append(f'{t_list} [KF-STEP] ' + json.dumps({**line, 'ms': 1, 'ref': vid, 't': t_list}))
-            return brainrun.check_visit_answer((200, {}, b'{"streams": []}', {'ready': 2.0, 'total': 2.0}), None, pause_s, self.sleep)
+            return brainrun.check_visit_answer((200, {}, b'{"streams": []}', {'ready': 2.0, 'total': 2.0}), None, pause_s, self.sleep,
+                                               step)
         body = json.dumps({'streams': [BEST, {'name': 'KaijuFlow', 'title': 'A'}, {'name': 'KaijuFlow', 'title': 'B'}]}).encode()
         got = (200, {}, body, {'ready': 2.0, 'total': 2.0})
         ms = int(self.clock.timestamp() * 1000)
@@ -926,14 +1087,24 @@ class CheckWorld:
             f.write(f'RECORD ninjacentral api extended=1&imdbid={vid}&t=movie -> 200 1000 bytes from=172.18.0.3 t={ms}\n'
                     f'RECORD ninjacentral nzb 6b8caa20c9ff -> 200 2000 bytes from=172.18.0.3 t={ms}\n')
         for line in ({'step': 'indexer_page', 'source': 'NinjaCentral', 'ok': True, 'page': 1, 'ms': 300},
-                     {'step': 'list', 'ok': True, 'cache': 'miss', 'ms': 2000},
-                     {'step': 'search', 'source': 'NinjaCentral', 'ok': True, 'way': 'id:imdb',
-                      'results': [{'release': release, 'flow': 'sure'}] if isinstance(release, str) else []}):
-            self.log.append(f'{t_list} [KF-STEP] ' + json.dumps({'ms': 0, **line, 'ref': vid, 't': t_list}))
+                     {'step': 'list', 'ok': True, 'cache': 'hit' if vid in self.cached else 'miss', 'ms': 2000}):
+            self.log.append(f'{t_list} [KF-STEP] ' + json.dumps({'ms': 0, **line, 'ref': vid, 't': t_list, **self.dev_field()}))
+
+        def search_line(when):  # written once the search ends: at the list, or `late_search` seconds after the press
+            line = f'{br.iso(when)} [KF-STEP] ' + json.dumps({
+                'step': 'search', 'ms': 0, 'source': 'NinjaCentral', 'ok': True, 'way': 'id:imdb', 'ref': vid, 't': br.iso(when),
+                'results': [{'release': release, 'flow': 'sure'}] if isinstance(release, str) else [], **self.dev_field()})
+            self.stored_at[line] = when
+            self.log.append(line)
+        if vid not in self.cached and vid not in self.late_search:
+            search_line(self.clock)
 
         def press(stream):
             self.takes(3.0)
             t = br.iso(self.clock)
+            if vid in self.late_search and vid not in self.cached:
+                late = self.late_search[vid]
+                search_line(self.clock + datetime.timedelta(seconds=late if late is not None else 3600))
             if release == 'limit':
                 self.log.append(f'{t} Failed to download NZB from ninjacentral: 429 Too Many Requests')
                 return {'plays': False, 'first_byte_s': 3.0, 'note': 'failure video'}
@@ -951,7 +1122,10 @@ class CheckWorld:
                 self.stored_at[line] = self.clock + datetime.timedelta(milliseconds=17)
             self.log.append(line)
             return {'plays': True, 'first_byte_s': 3.0, 'note': None}
-        return brainrun.check_visit_answer(got, press, pause_s, self.sleep)
+        return brainrun.check_visit_answer(got, press, pause_s, self.sleep, step)
+
+    def dev_field(self):
+        return {'dev': True} if self.dev else {}
 
     def logs(self, container, since):
         if container not in testbed.TEST_CONTAINERS:
@@ -971,6 +1145,15 @@ class CheckWorld:
     def altmount_file(self, path):
         return None
 
+    def title_facts(self, title):  # TMDB's facts of a title, its soup's (#426): none in this world
+        return None
+
+    def search_flow_version(self, commit):
+        return None
+
+    def search_memory(self):
+        return None
+
     def title_names(self, title):
         if title[1] in self.other_names and self.other_names[title[1]] is None:
             raise pool.TmdbError('TMDB answered HTTP 503 to /find/' + title[1])  # as quickcheck.tmdb_names does
@@ -988,6 +1171,50 @@ def run_check(cfg, world):
     with contextlib.redirect_stdout(out):
         code = brainrun.quick_check_command(cfg, world)
     return code, out.getvalue()
+
+
+def progress_lines(folder):
+    """The check's progress file (#496), one string per line."""
+    return read(os.path.join(folder, brainrun.PROGRESS)).splitlines()
+
+
+class ProgressLogTest(unittest.TestCase):
+    """#496: a check writes its lines into its folder as it goes (progress.log), as well as to stdout, so the status
+    board reads what it is doing now: each step as it starts, each finished title's line, and how it ended."""
+
+    def test_a_quick_check_writes_each_step_and_each_titles_line_as_it_goes(self):
+        cfg, seen = check_cfg(self), {}
+        folder = os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check')
+
+        class Watched(CheckWorld):
+            def check_visit(self, kind, vid, pause_s, step=None):  # what the file says while the title plays
+                seen[vid] = progress_lines(folder)
+                return super().check_visit(kind, vid, pause_s, step)
+        code, out = run_check(cfg, Watched())
+        self.assertEqual(code, 0, out)
+        lines = progress_lines(folder)
+        self.assertEqual(lines[:4], ['10:00:00 [0/?] quick check started', '10:00:00 [0/?] > draw',
+                                     '10:00:00 [0/5] titles: 0 of 5 done', '10:00:00 [0/5] > reset'])
+        first = [ln for ln in lines if 'First Film' in ln]
+        self.assertEqual(first, ['10:00:20 [0/5] > list: First Film', '10:00:22 [0/5] > Browse pause: First Film',
+                                 '10:00:27 [0/5] > press of Best: First Film',
+                                 '10:00:30 [0/5] > log wait: First Film',  # its lines read once KaijuFlow wrote them
+                                 '10:00:30 [1/5] First Film: video list 2.0 s start 3.0 s'])
+        self.assertEqual(lines[lines.index(first[-1]) + 1], '10:00:30 [1/5] titles: 1 of 5 done')  # the titles drawn
+        self.assertEqual(lines[-2:], ['10:01:10 [5/5] > the ending: report, Diagnosis',
+                                      '10:01:10 [5/5] ended: pass, exit 0: Pass: 0 fails in 5 titles.'])
+        for line in lines:  # every line goes to stdout too, as it is written
+            self.assertIn(line + '\n', out)
+        # while the third title plays, the second's line is in the file already
+        self.assertIn('[2/5] Second Film: video', '\n'.join(seen['tt0000003']))
+        self.assertEqual(seen['tt0000003'][-1], '10:00:40 [2/5] > list: Old Film')
+
+    def test_a_check_cut_by_the_cap_rule_ends_with_no_verdict_and_its_exit(self):
+        cfg = check_cfg(self)
+        code, out = run_check(cfg, CheckWorld(plays={'tt0000002': 'limit'}))
+        self.assertEqual(code, brainrun.EXIT_NO_VERDICT, out)
+        lines = progress_lines(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check'))
+        self.assertRegex(lines[-1], r'^\S+ \[2/5\] ended: NULL, exit 2: ')
 
 
 class QuickCheckRunTest(unittest.TestCase):
@@ -1048,6 +1275,43 @@ class QuickCheckRunTest(unittest.TestCase):
         waits = [c[1] for c in world.calls if c[0] == 'sleep' and c[1] != 5]
         self.assertAlmostEqual(sum(waits), brainrun.PLAYED_WAIT_S)  # the wait is bounded, then the log is read as it is
         self.assertEqual([c[1] for c in world.calls if c[0] == 'visit'], [t[1] for t in DRAWN])  # the check goes on
+
+    def test_search_lines_written_after_the_played_line_are_still_read(self):
+        # #416 (Jujutsu Kaisen S03E03, #389's after run): the list went out before the slower indexer answered, and the
+        # search ended, and wrote its lines, 4 s after the played line; the check waits for them, so found-by is known
+        cfg, world = check_cfg(self), CheckWorld()
+        world.dev, world.late_search['tt0000004:1:2'] = True, 4.0
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        folder = os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check')
+        raw = json.loads(read(os.path.join(folder, 'raw.json')))
+        self.assertEqual(raw['visits'][3]['ways'], {'id:imdb': [['New.Show.S01E02.1080p.WEB', None, 'NinjaCentral']]})
+        waits = sum(c[1] for c in world.calls if c[0] == 'sleep' and c[1] != 5)
+        self.assertTrue(4.0 <= waits < 4.5, waits)  # read as soon as the lines are there
+        self.assertIn('| id:imdb | 5 | 5 |', read(os.path.join(folder, 'report.md')))
+
+    def test_a_search_that_does_not_end_is_waited_for_a_bounded_time_and_reported_so(self):
+        cfg, world = check_cfg(self), CheckWorld()
+        world.dev = True
+        world.late_search.update({t[1]: None for t in DRAWN})
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        waits = [c[1] for c in world.calls if c[0] == 'sleep' and c[1] != 5]
+        self.assertAlmostEqual(sum(waits), 5 * brainrun.SEARCH_WAIT_S)  # each visit waits, at most SEARCH_WAIT_S
+        report = read(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md'))
+        self.assertIn('## Found by\n\nNot known (no search lines: the search had not ended when its lines were read).', report)
+
+    def test_no_wait_for_search_lines_with_the_dev_switch_off_or_a_cached_list(self):
+        cfg, world = check_cfg(self), CheckWorld()
+        world.late_search.update({t[1]: None for t in DRAWN})  # the switch off: no search line ever comes
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual([c for c in world.calls if c[0] == 'sleep'], [('sleep', 5)] * 5)
+        cfg, world = check_cfg(self), CheckWorld()
+        world.dev, world.cached = True, {t[1] for t in DRAWN}  # a cached list searches nothing
+        code, out = run_check(cfg, world)
+        self.assertEqual(code, 0, out)
+        self.assertEqual([c for c in world.calls if c[0] == 'sleep'], [('sleep', 5)] * 5)
 
     def test_the_first_limit_reached_stops_the_check_with_no_verdict(self):
         world = CheckWorld()
@@ -1132,6 +1396,30 @@ class QuickCheckRunTest(unittest.TestCase):
         report = read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md')
         self.assertIn('## Found by\n\n| Way | Plays it found | Plays only it found |\n|---|---|---|\n| id:imdb | 5 | 5 |\n', report)
 
+    def test_the_report_says_found_by_is_incomplete_when_a_step_line_cannot_be_read(self):
+        # #419: a search line cut short (no Docker timestamp to take out) is lost to found-by, and the report says so
+        class CutLineWorld(CheckWorld):
+            def check_visit(self, kind, vid, pause_s, step=None):
+                answer = super().check_visit(kind, vid, pause_s, step)
+                if vid == 'tt0000003':
+                    self.log.append(f'{br.iso(self.clock)} [KF-STEP] ' + '{"step":"search","source":"NinjaCentral","ref":"'
+                                    + vid + '","way":"name:main","results":[{"release":"Cut.Sho')
+                return answer
+        cfg = check_cfg(self)
+        code, out = run_check(cfg, CutLineWorld())
+        self.assertEqual(code, 0, out)
+        report = read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md')
+        found_by = report.split('## Found by\n\n', 1)[1].split('\n## ', 1)[0]
+        indexers = report.split('## Indexers\n\n', 1)[1].split('\n## ', 1)[0]
+        for section in (found_by, indexers):
+            self.assertIn('found-by incomplete: 1 step line could not be read', section)
+
+    def test_a_report_with_every_step_line_read_says_nothing_of_found_by_being_incomplete(self):
+        cfg = check_cfg(self)
+        code, out = run_check(cfg, CheckWorld())
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('found-by incomplete', read(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'report.md'))
+
     def test_tmdb_failing_the_draw_ends_the_check_with_its_sentence(self):
         cfg = check_cfg(self)
         code, out = run_check(cfg, CheckWorld(refuse_draw=pool.TmdbError('TMDB refused the key of KaijuFlow\'s test copy (HTTP 401), so no ID can be checked.')))
@@ -1143,8 +1431,8 @@ class QuickCheckRunTest(unittest.TestCase):
         world = CheckWorld()
         original = world.check_visit
 
-        def visit_then_mark(kind, vid, pause_s):
-            got = original(kind, vid, pause_s)
+        def visit_then_mark(kind, vid, pause_s, step=None):
+            got = original(kind, vid, pause_s, step)
             world.marker_ = {'indexer': 'ninjacentral', 'time': br.iso(world.clock)}
             return got
         world.check_visit = visit_then_mark
@@ -1164,11 +1452,11 @@ class QuickCheckRunTest(unittest.TestCase):
         original = world.check_visit
         n = []
 
-        def stop_on_third(kind, vid, pause_s):
+        def stop_on_third(kind, vid, pause_s, step=None):
             n.append(vid)
             if len(n) == 3:
                 raise KeyboardInterrupt
-            return original(kind, vid, pause_s)
+            return original(kind, vid, pause_s, step)
         world.check_visit = stop_on_third
         cfg = check_cfg(self)
         code, out = run_check(cfg, world)
@@ -1177,6 +1465,8 @@ class QuickCheckRunTest(unittest.TestCase):
         self.assertIn('2 of 5 plays had finished, and it stopped during the next one (KaijuFlow, cold, Old Film)', out)
         raw = json.loads(read(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check', 'raw.json')))
         self.assertEqual(len(raw['outcomes']), 2)
+        self.assertRegex(progress_lines(os.path.join(cfg['runs_root'], '2026-11-25T100000Z-quick-check'))[-1],
+                         r'^\S+ \[2/5\] ended: stopped, exit 130: No verdict')  # #496
 
 
 class RealPartsTest(unittest.TestCase):
@@ -1315,40 +1605,93 @@ class CheckPreflightTest(unittest.TestCase):
 
     def test_searches_still_count_per_indexer(self):
         # every title is searched on every indexer, so each needs the check's searches itself
-        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (59, 100)})
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (126, 100)})
         code, text = run_command(self.cfg, FakeWorld(self.cfg))
         self.assertEqual(code, 1, text)
-        # 60 for the titles, 1 for the preflight's search (#303), 1 for KaijuFlow's caps fetch (#297)
-        self.assertIn('drunkenslug has 59 searches left today, and the check may need 62', text)
+        # 5 titles at 25 (#388), 1 for the preflight's search (#303), 1 for KaijuFlow's caps fetch (#297)
+        self.assertIn('drunkenslug has 126 searches left today, and the check may need 127', text)
+
+    def test_a_title_is_charged_the_searches_its_other_names_and_numbers_ask(self):
+        # #388: an anime episode past its first season asks each indexer by 4 IDs, by its name and 3 other names in its
+        # season and counted straight through, by its own cour's name, for 2 packs, and when nothing is found its 3 other
+        # names again, each with its 2 packs: 24 searches (its Search memory way is one of these, r2-11), charged at the
+        # owner's 25, so one title with the preflight's and the caps fetch's is 27 (the integration world counts the 20
+        # name queries, title-lookup.mjs)
+        drill = dict(self.cfg, check_titles=1)
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (26, 100)})
+        code, text = run_command(drill, FakeWorld(drill))
+        self.assertEqual(code, 1, text)
+        self.assertIn('drunkenslug has 26 searches left today, and the check may need 27', text)
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (27, 100)})
+        code, text = run_command(drill, FakeWorld(drill))
+        self.assertEqual(code, 0, text)
 
     def test_the_caps_fetch_counts_one_more_search_on_each_indexer(self):
         # owner's pick, 2026-11-30: KaijuFlow asks each indexer for its caps once (#297), and the stand-in counts it
-        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (61, 100)})
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (126, 100)})
         code, text = run_command(self.cfg, FakeWorld(self.cfg))
         self.assertEqual(code, 1, text)
-        self.assertIn('drunkenslug has 61 searches left today, and the check may need 62', text)
-        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (62, 100)})
+        self.assertIn('drunkenslug has 126 searches left today, and the check may need 127', text)
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (127, 100)})
         code, text = run_command(self.cfg, FakeWorld(self.cfg))
         self.assertEqual(code, 0, text)
 
-    def test_a_full_check_charges_ten_downloads_a_title(self):
-        # owner's pick, 2026-11-30: 36 titles at 10 each is 360, under the 450 + 100 a day; searches stay 12 a title
+    def test_a_full_check_charges_five_downloads_a_title(self):
+        # owner's pick, 2026-12-02 (was 10, 2026-11-30): 36 titles at 5 each is 180; searches stay 25 a title (#388)
         self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 100)})
         full = dict(self.cfg, full_check=True, check_titles=36)
         code, text = run_command(full, FakeWorld(full))
         self.assertEqual(code, 0, text)
-        self.used(450 - 259)  # 259 + 100 = 359 left between the two
+        self.used(450 - 79)  # 79 + 100 = 179 left between the two
         code, text = run_command(full, FakeWorld(full))
         self.assertEqual(code, 1, text)
-        self.assertIn('The indexers have 359 downloads left today between them (drunkenslug 100, ninjacentral 259), '
-                      'and the check may need 360', text)
+        self.assertIn('The indexers have 179 downloads left today between them (drunkenslug 100, ninjacentral 79), '
+                      'and the check may need 180', text)
 
     def test_the_full_checks_preflight_alone_asks_for_the_full_checks_allowance(self):
-        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (433, 100)})  # 36 titles x 12 + 2 = 434 searches
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (901, 100)})  # 36 titles x 25 + 2 = 902 searches (#388)
         full = dict(self.cfg, full_check=True)
         code, text = run_command(full, FakeWorld(full))
         self.assertEqual(code, 1, text)
-        self.assertIn('drunkenslug has 433 searches left today, and the check may need 434', text)
+        self.assertIn('drunkenslug has 901 searches left today, and the check may need 902', text)
+        self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (902, 100)})
+        code, text = run_command(full, FakeWorld(full))
+        self.assertEqual(code, 0, text)
+
+    def backup_check(self, limits, backups=('drunkenslug',), used=0):
+        """The full check's preflight on copies whose `backups` have their Backup switch on (#448), with these limits."""
+        td = make_copies(self, backups=backups)
+        put_limits(os.path.join(td, 'indexers.json'), limits)
+        self.td = td
+        if used:
+            self.used(used)
+        full = make_cfg(td, runs_root=self.root, full_check=True)
+        return run_command(full, FakeWorld(full))
+
+    def test_a_backup_indexer_needs_a_fifth_of_the_checks_searches(self):
+        # #448 (owner's pick, 2026-12-02): a backup is asked only on a miss, so it is budgeted for a fifth of the check's
+        # titles: 36 x 25 / 5 = 180 searches, + 2 for the preflight's search and the caps fetch
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (181, 100)})
+        self.assertEqual(code, 1, text)
+        self.assertIn('drunkenslug has 181 searches left today, and the check may need 182 of it as a backup indexer', text)
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (182, 100)})
+        self.assertEqual(code, 0, text)
+
+    def test_a_backup_indexer_needs_a_fifth_of_the_checks_downloads_and_the_others_hold_them_all(self):
+        # a fifth of 36 titles at 5 = 36 downloads for the backup; the others keep today's budget, all 180 between them
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 35)})
+        self.assertEqual(code, 1, text)
+        self.assertIn('drunkenslug has 35 downloads left today, and the check may need 36 of it as a backup indexer', text)
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 100)}, used=450 - 179)
+        self.assertEqual(code, 1, text)
+        self.assertIn('ninjacentral has 179 downloads left today, and the check may need 180', text)
+        self.assertNotIn('between them', text)
+
+    def test_every_indexer_a_backup_is_every_indexer_asked_at_once(self):
+        code, text = self.backup_check({'ninjacentral': (2000, 450), 'drunkenslug': (901, 100)}, backups=('ninjacentral', 'drunkenslug'))
+        self.assertEqual(code, 1, text)
+        self.assertIn('drunkenslug has 901 searches left today, and the check may need 902', text)
+        self.assertNotIn('as a backup', text)
 
     def test_a_drill_down_asks_for_one_titles_allowance(self):
         self.limits({'ninjacentral': (2000, 450), 'drunkenslug': (1000, 0)})

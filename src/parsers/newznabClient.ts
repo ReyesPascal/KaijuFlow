@@ -79,12 +79,9 @@ export async function parseNewznabXmlWithMeta(xmlData: string): Promise<NewznabP
     const attrs: any = {};
 
     // Collect attributes from all possible namespaced element sources.
-    // NZBHydra2 may use different element names depending on version/config.
     const attrSources = [
       item['newznab:attr'],
       item['newznab:attrs'],
-      item['nzbhydra:attr'],
-      item['nzbhydra:attrs'],
       item.attr,
       item.attrs,
     ];
@@ -116,7 +113,7 @@ export async function parseNewznabXmlWithMeta(xmlData: string): Promise<NewznabP
 }
 
 // Backward-compatible wrapper — extracts NZBSearchResult[] only
-// Used by NzbhydraSearcher and other consumers that don't need pagination
+// For consumers that don't need pagination
 export async function parseNewznabXml(xmlData: string): Promise<NZBSearchResult[]> {
   const { results } = await parseNewznabXmlWithMeta(xmlData);
   return results;
@@ -133,8 +130,8 @@ function searchParams(line: any): string[] | undefined {
 }
 
 /** The caps a parsed (xml2js) Newznab caps reply holds, or undefined when it has no <searching> block: a Newznab
- *  <error> (a wrong key, a reached limit) is sent with HTTP 200 and holds none. The Newznab fetch and NZBHydra's sync
- *  read caps through this. */
+ *  <error> (a wrong key, a reached limit) is sent with HTTP 200 and holds none. The Newznab fetch reads caps through
+ *  this. */
 export function capsOfReply(parsed: any): IndexerCaps | undefined {
   const searching = parsed?.caps?.searching?.[0];
   if (!searching || typeof searching !== 'object') return undefined;

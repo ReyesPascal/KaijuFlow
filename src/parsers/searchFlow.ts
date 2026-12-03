@@ -14,6 +14,9 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isTextSearchMatch } from './titleMatching.js';
+import { absoluteOf } from '../anime/animeNumbering.js';
+import { namesAsked, originsOf, type OtherNames } from '../anime/otherNames.js';
+import { isMemoryWay, type RememberedWay, type NameFrom, type Numbering } from '../addon/kaijuSearch.js';
 
 /** A title as Search Flow judges a release against it. */
 export interface FlowTitle {
@@ -31,13 +34,23 @@ export interface FlowTitle {
   /** The loose rule's extras: the title's country (a country tag in a release) and a year in its TVDB name. */
   country?: string;
   titleYear?: string;
-  /** The title's runtime in seconds (TMDB for a film, TVDB for an episode): a maybe whose own runtime fits it is sure
-   *  (extra proof, #286). */
-  runtime?: number;
   /** Other TMDB/TVDB names of the title the search does not ask by (TVDB's aliases, TMDB's alternative titles): a
    *  maybe that fits one is sure (extra proof, #286). */
   knownNames?: string[];
+  /** An anime episode's numbers, each with the names it goes with (#384): its number counted straight through with the
+   *  title's names, its own cour's with that cour's name. A release whose name is followed by its number is kept, and
+   *  sure (extra proof) unless the number was `counted` from the seasons before it rather than TVDB's own (r2-1). */
+  numbers?: FlowNumber[];
+  /** Where each other name came from (the title lookup's Other names): Search memory keeps it with the name (#387). */
+  origins?: Record<string, NameFrom>;
+  /** The way Search memory holds for the show, as this search asks it (#387): its name and numbering, and for a way by
+   *  number the number asked (`episode`; `counted` when not TVDB's own). Its finds are sure unless their name says
+   *  another season or episode, the remembered name one of the title's names for that (r2-2). */
+  remembered?: { name: string; numbering: Numbering; episode?: number; counted?: true };
 }
+
+/** An anime episode's number in one numbering, with the names a release puts before it (`FlowTitle.numbers`). */
+export interface FlowNumber { names: string[]; episode: number; numbering?: 'absolute' | 'own'; counted?: true }
 
 /** How sure a Source in the list is, and why. */
 export interface FlowMark {
@@ -50,10 +63,26 @@ export type FlowVerdict = FlowMark | { flow: 'dropped'; why: string };
 
 // --------------------------------------------------------------------------- the strict rule (quickcheck.right_title)
 
+/** A name as lower-case ASCII, accents and apostrophes gone, `&` read as `and`: what `words` splits. */
+function plain(text: string): string {
+  const ascii = String(text ?? '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase();
+  return ascii.replace(/['`]/g, '').replace(/&/g, ' and ');
+}
+
 /** A name as lower-case words, accents, apostrophes and punctuation gone, `&` read as `and`. */
 function words(text: string): string[] {
-  const ascii = String(text ?? '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase();
-  return ascii.replace(/['`]/g, '').replace(/&/g, ' and ').match(/[a-z0-9]+/g) ?? [];
+  return plain(text).match(/[a-z0-9]+/g) ?? [];
+}
+
+/** What stands before each of `words(text)`: the punctuation and spaces since the word before it. */
+function gaps(text: string): string[] {
+  const s = plain(text);
+  let end = 0;
+  return [...s.matchAll(/[a-z0-9]+/g)].map(m => {
+    const gap = s.slice(end, m.index);
+    end = m.index! + m[0].length;
+    return gap;
+  });
 }
 
 /** Whether the words `needle` appear in `hay` one after another. */
@@ -124,6 +153,26 @@ function after(rel: string[], name: string[]): number[] {
   return out;
 }
 
+const AKAS = [[], ['aka'], ['a', 'k', 'a']]; // what may join two of a title's names
+
+/**
+ * Whether a name that starts at release word i starts a name of its own, not the end of a longer one (#417: `Call.Me.by
+ * .Your.Name.2017` is not Your Name, `Taxi.Whats.Your.Name.2016` neither). It does when it is the first word, comes
+ * after a bracket or quote (`[pcela] Your Name.`, `}Akira`), after a dash with a space beside it (`req 96401 -
+ * Pushing.Daisies`), after a one-word group tag joined by a dash (`MegaMTBB-Kimi no Na wa`, `4kdvs-the.hitcher`), or
+ * after another of the title's names, with or without `aka` (`Kimi.no.na.wa.aka.Your.Name`, `A.K.A`,
+ * `Thief.Der.Einzelgaenger`), that name starting its own.
+ */
+function startsOwn(rel: string[], gap: string[], i: number, names: string[][]): boolean {
+  if (i === 0 || /[[\](){}"]|\s-|-\s/.test(gap[i]) || (i === 1 && gap[i].includes('-'))) return true;
+  return AKAS.some(aka => (aka.length === 0 || holdsAt(rel, aka, i - aka.length))
+    && names.some(n => holdsAt(rel, n, i - aka.length - n.length) && startsOwn(rel, gap, i - aka.length - n.length, names)));
+}
+
+/** Whether the words `needle` stand in `hay` from word i. */
+const holdsAt = (hay: string[], needle: string[], i: number) =>
+  needle.length > 0 && i >= 0 && needle.every((w, k) => hay[i + k] === w);
+
 const yearOf = (word: string | undefined): number | undefined => (full(YEAR, word) ? Number(word) : undefined);
 
 /** The year that dates a film whose name ends before word j, past any FILM_TAGS and resolutions. */
@@ -151,7 +200,8 @@ function episodeStart(rel: string[], j: number): boolean {
 const two = (n: number) => String(n).padStart(2, '0');
 
 /**
- * The strict rule: whether the release is the title, with why not. A film's name is followed by a year within one of
+ * The strict rule: whether the release is the title, with why not. The name starts a name of its own, not the end of a
+ * longer one (`startsOwn`, #417). A film's name is followed by a year within one of
  * its year, past only edition, language and video tags; an episode's show name by its marker (its episode, its season
  * when the release is a season pack, or its air date), past only show tags, years and TVDB numbers. The title's other
  * names are tried when its name does not fit. Answers word for word as quickcheck.right_title does (`ok` and `why`);
@@ -163,8 +213,12 @@ export function strictMatch(release: string, title: FlowTitle): { ok: boolean; w
   const { name } = title;
   let tried = [name, ...(title.otherNames ?? []).filter(Boolean)];
   tried = [...tried, ...tried.filter(n => umlauts(n) !== n).map(umlauts)]; // Einzelgänger as released: Einzelgaenger
-  const spots = tried.flatMap(n => after(rel, words(n)));
-  if (spots.length === 0) return { ok: false, why: `the name "${name}" is not in it` };
+  const names = tried.map(words);
+  const found = names.flatMap(n => after(rel, n).map(j => ({ j, n })));
+  if (found.length === 0) return { ok: false, why: `the name "${name}" is not in it` };
+  const gap = gaps(release);
+  const spots = found.filter(({ j, n }) => startsOwn(rel, gap, j - n.length, names)).map(({ j }) => j);
+  if (spots.length === 0) return { ok: false, why: `the name "${name}" is part of a longer name` };
   if (title.type === 'movie') {
     const year = /^\d{4}/.test(title.year ?? '') ? Number(title.year!.slice(0, 4)) : undefined;
     const years = spots.map(j => filmYear(rel, j)).filter((y): y is number => y !== undefined);
@@ -256,8 +310,7 @@ export function searchFlow(release: string, title: FlowTitle): FlowVerdict {
 }
 
 /** A title's search as its name filters see it: the title, the indexer being asked (when one is), and with the dev
- *  switch on the releases each indexer's name filter dropped, with why (`dropped`, keyed by indexer, '' when the
- *  query went to several at once). */
+ *  switch on the releases each indexer's name filter dropped, with why (`dropped`, keyed by indexer). */
 interface Searching { title: FlowTitle; indexer?: string; dropped?: Map<string, Map<string, string>> }
 
 const searching = new AsyncLocalStorage<Searching>();
@@ -274,8 +327,8 @@ export function withSearchIndexer<T>(indexer: string, fn: () => T): T {
   return s ? searching.run({ ...s, indexer }, fn) : fn();
 }
 
-/** The releases each indexer's name filter dropped in this search, with why ('' for a query to several at once);
- *  empty unless the search records them. */
+/** The releases each indexer's name filter dropped in this search, with why; empty unless the search records
+ *  them. */
 export function droppedBy(): Map<string, Map<string, string>> {
   return searching.getStore()?.dropped ?? new Map();
 }
@@ -284,14 +337,16 @@ export function droppedBy(): Map<string, Map<string, string>> {
  * The searchers' name filter: Search Flow's keep. The loose rule with the searcher's own name for the query (its
  * arguments are `isTextSearchMatch`'s), or the strict rule on the title being searched (`withFlowTitle`), so a
  * release the strict rule passes is kept even where the loose rule would drop it, and so is one that fits another
- * TMDB/TVDB name of the title (`knownNames`, extra proof, #286). Outside a search, the loose rule.
+ * TMDB/TVDB name of the title (`knownNames`, extra proof, #286), or whose name is followed by the episode's number
+ * (#384, a counted number too): the loose rule drops every fansub name (`[SubsPlease] One Piece - 1071`), so a number
+ * fit only proving would never see one listed. Outside a search, the loose rule.
  */
 export function nameKeeps(name: string, release: string, year?: string, country?: string, otherNames?: string[], titleYear?: string): boolean {
   if (isTextSearchMatch(name, release, year, country, otherNames, titleYear)) return true;
   const s = searching.getStore();
   if (s === undefined) return false;
   const strict = strictMatch(release, s.title);
-  if (strict.ok || fitsKnownName(release, s.title)) return true;
+  if (strict.ok || fitsKnownName(release, s.title) || fitsNumber(release, s.title, saysAnother(release, s.title))) return true;
   if (s.dropped) {
     const key = s.indexer ?? '';
     if (!s.dropped.has(key)) s.dropped.set(key, new Map());
@@ -311,35 +366,71 @@ export function yearlessFilmKeeps(name: string, release: string, year?: string, 
 /** What the list path knows of a title (its SearchContext), as Search Flow judges releases against it. */
 export function flowTitleOf(ctx: {
   type: string; title: string; year?: string; season?: number; episode?: number; country?: string; titleYear?: string;
-  additionalTitles?: string[]; searchAliases?: string[]; episodeAired?: string; knownNames?: string[]; runtime?: number;
+  otherNames?: OtherNames; episodeAired?: string;
+  animeNumbers?: { absolute?: number; counted?: true; own?: { name: string; episode: number } };
+  absoluteEpisodeNumber?: number; tvdbPriorSeasonsCount?: number; priorSeasonsEpisodeCount?: number;
+  remembered?: { way: RememberedWay };
 }): FlowTitle {
-  const otherNames = [...new Set([...(ctx.additionalTitles ?? []), ...(ctx.searchAliases ?? [])].filter(n => n && n !== ctx.title))];
+  const asked = [...namesAsked(ctx.otherNames, 'asked'), ...namesAsked(ctx.otherNames, 'short')];
+  const otherNames = [...new Set(asked.filter(n => n && n !== ctx.title))];
+  const knownNames = namesAsked(ctx.otherNames, 'proof');
+  const origins = originsOf(ctx.otherNames, ctx.title, ctx.remembered?.way);
   return {
     type: ctx.type === 'series' ? 'series' : 'movie',
     name: ctx.title, otherNames, year: ctx.year, season: ctx.season, episode: ctx.episode, aired: ctx.episodeAired,
     country: ctx.country, titleYear: ctx.titleYear,
-    ...(ctx.knownNames?.length ? { knownNames: ctx.knownNames.filter(n => n && n !== ctx.title && !otherNames.includes(n)) } : {}),
-    ...(ctx.runtime ? { runtime: ctx.runtime } : {}),
+    ...(knownNames.length ? { knownNames: knownNames.filter(n => n && n !== ctx.title && !otherNames.includes(n)) } : {}),
+    ...(numbersOf(ctx, otherNames, knownNames)),
+    ...(Object.keys(origins).length > 0 ? { origins } : {}),
+    ...(rememberedOf(ctx)),
   };
 }
 
+/** The way Search memory holds for the show, as the search asks it (#387): a way by number with the number its query
+ *  asks, this episode's own cour's for an own way (`ownCourWay` names any own query Search memory's), else the number
+ *  counted straight through (`absoluteOf`, the one memoryAsk and #384's ask take). */
+function rememberedOf(ctx: Parameters<typeof flowTitleOf>[0]): Pick<FlowTitle, 'remembered'> {
+  const way = ctx.remembered?.way;
+  if (!way) return {};
+  if (way.numbering === 'own') {
+    const own = ctx.animeNumbers?.own;
+    return { remembered: { name: own?.name ?? way.name, numbering: 'own', ...(own ? { episode: own.episode } : {}) } };
+  }
+  if (way.numbering === 'absolute') {
+    const absolute = absoluteOf(ctx);
+    return { remembered: { name: way.name, numbering: 'absolute', ...(absolute ? { episode: absolute.number, ...(absolute.counted ? { counted: true as const } : {}) } : {}) } };
+  }
+  return { remembered: { name: way.name, numbering: way.numbering } };
+}
+
+/** An anime episode's numbers with the names each goes with (#384): counted straight through with every name of the
+ *  title (`counted` when not TVDB's own, r2-1), its own cour's episode with the cour's name. */
+function numbersOf(ctx: Parameters<typeof flowTitleOf>[0], otherNames: string[], knownNames: string[]): Pick<FlowTitle, 'numbers'> {
+  const { absolute, counted, own } = ctx.animeNumbers ?? {};
+  const numbers: FlowNumber[] = [
+    ...(absolute !== undefined ? [{ names: [ctx.title, ...otherNames, ...knownNames].filter(Boolean), episode: absolute, numbering: 'absolute' as const, ...(counted ? { counted } : {}) }] : []),
+    ...(own ? [{ names: [own.name], episode: own.episode, numbering: 'own' as const }] : []),
+  ];
+  return numbers.length > 0 ? { numbers } : {};
+}
+
 /** The kinds of extra proof that make a maybe sure (#286): the ID search returned it too, the video file inside its NZB
- *  fits, its runtime or its size fits, or it fits another TMDB/TVDB name of the title. */
-export type FlowProof = 'id' | 'nzb video' | 'runtime' | 'size' | 'other name';
+ *  fits, its size fits, it fits another TMDB/TVDB name of the title, or an anime's number follows its
+ *  name (#384). */
+export type FlowProof = 'id' | 'nzb video' | 'size' | 'other name' | 'episode number' | 'search memory';
 
 /** A Source of a title's list as Search Flow marks it: its release name, and what Kaiju Search knows of it: the ways
- *  that found it, its size (bytes) and its own runtime (seconds, the indexer's). */
-export interface FlowSource { title: string; foundBy?: readonly string[]; size?: number; duration?: number }
+ *  that found it and its size (bytes). */
+export interface FlowSource { title: string; foundBy?: readonly string[]; size?: number }
 
 /** Whether an ID search found the Source (a way `id:<kind>`, Kaiju Search's FoundBy, #380; `id` before it). */
 const foundById = (source: FlowSource): boolean => !!source.foundBy?.some(w => w.startsWith('id'));
+/** Whether the way Search memory holds for the show found the Source (a way `memory:`, #387). */
+const foundByMemory = (source: { foundBy?: readonly string[] }): boolean => !!source.foundBy?.some(isMemoryWay);
 
-/** A runtime fits the title's within a minute or 2 %, whichever is more (a release's own runtime is the cut's). */
-const runtimeFits = (own: number, title: number) => Math.abs(own - title) <= Math.max(60, title * 0.02);
 /** Two sizes are one upload's within 0.1 % (indexers round a size), of a Source big enough to be a film or episode. */
 const MIN_PROOF_SIZE = 100 * 1024 ** 2;
 const sameSize = (a: number, b: number) => a >= MIN_PROOF_SIZE && b >= MIN_PROOF_SIZE && Math.abs(a - b) <= Math.max(a, b) * 0.001;
-const minutes = (s: number) => Math.round(s / 60);
 
 /** A marked Source: sure or maybe with why, and the extra proof that made it sure, when one did. */
 export type Marked<T> = T & { flow: FlowMark['flow']; flowWhy: string; proof?: FlowProof };
@@ -349,21 +440,79 @@ function fitsKnownName(release: string, title: FlowTitle): string | undefined {
   return (title.knownNames ?? []).find(n => strictMatch(release, { ...title, name: n, otherNames: [] }).ok);
 }
 
+/** A word that numbers an episode: `1071`, `e1071`, `ep1071`, each maybe with a version (`1071v2`). */
+const NUMBERED = /^(?:e|ep)?(\d{1,4})(?:v\d)?$/;
+/** Words a fansub name may put between a name and its number: `ep`, `episode`, `e` (`One Piece - Episode 1071`). */
+const NUMBER_WORDS = new Set(['e', 'ep', 'episode']);
+
 /**
- * The extra proof a maybe has in its list, with why; none when it has none. The ID search and the runtime back only a
- * name the loose rule keeps (an indexer files a release under a wrong ID, many films run as long); another TMDB/TVDB
+ * The anime number a release's name is followed by, with the name (#384): `[SubsPlease] One Piece - 1071 (1080p)`,
+ * `One.Piece.E1071.1080p` fit One Piece's 1071. The number must be the next word after the name (past `ep` or
+ * `episode`), not followed by another number (`Show 2 - 05` is not episode 2); none when the release's name says
+ * another season or episode (`against`, the strict rule's), as no proof makes that sure. `numbers`: the title's, or
+ * only those that are proof.
+ */
+function fitsNumber(release: string, title: FlowTitle, against: boolean, numbers = title.numbers): { name: string; episode: number; numbering: 'absolute' | 'own' } | undefined {
+  if (against || !numbers?.length) return undefined;
+  const rel = words(release);
+  for (const { names, episode, numbering } of numbers) {
+    for (const name of names) {
+      for (let j of after(rel, words(name))) {
+        while (NUMBER_WORDS.has(rel[j])) j++;
+        const m = full(NUMBERED, rel[j]);
+        if (m && Number(m[1]) === episode && !isDigits(rel[j + 1])) return { name, episode, numbering: numbering ?? 'absolute' };
+      }
+    }
+  }
+  return undefined;
+}
+
+/** The title's numbers that prove a release is the episode: not one counted from the seasons before it (r2-1). */
+const proofNumbers = (title: FlowTitle): FlowNumber[] => (title.numbers ?? []).filter(n => !n.counted);
+
+/**
+ * Whether a release's name says another season or episode than the title's, so that no proof makes it sure (#286): the
+ * strict rule's `against`, the name Search memory holds for the show one of the title's names for it (r2-2: a show
+ * that is not anime asks by a remembered name it does not otherwise ask by); or, for an episode, an episode marker
+ * anywhere in it none of which is the episode, after a fansub's number too (`Show - 14 [S02E02]`, r2-12: the strict
+ * rule reads the markers only when one follows a name).
+ */
+function saysAnother(release: string, title: FlowTitle): boolean {
+  const named = title.remembered ? { ...title, otherNames: [...(title.otherNames ?? []), title.remembered.name] } : title;
+  if (strictMatch(release, named).against) return true;
+  if (title.type !== 'series' || title.season === undefined || title.episode === undefined) return false;
+  const { episodes } = markers(words(release));
+  return episodes.length > 0 && !episodes.some(([s, e]) => s === title.season && e === title.episode);
+}
+
+/**
+ * Search memory's proof (#387): the way it holds for the show found the Source, and the Source's name says no other
+ * season or episode (`against`, r2-2). A way by number proves only a name followed by the number it asked, and never a
+ * number counted from the seasons before (r2-1): the strict rule reads no `E05` or `- 05`.
+ */
+function memoryProves(source: FlowSource, title: FlowTitle, against: boolean): boolean {
+  const m = title.remembered;
+  if (!m || against || !foundByMemory(source)) return false;
+  if (m.numbering !== 'absolute' && m.numbering !== 'own') return true;
+  return m.episode !== undefined && !m.counted
+    && fitsNumber(source.title, title, false, [{ names: [m.name, title.name, ...(title.otherNames ?? [])], episode: m.episode }]) !== undefined;
+}
+
+/**
+ * The extra proof a maybe has in its list, with why; none when it has none. The ID search backs only a name the loose
+ * rule keeps (an indexer files a release under a wrong ID); another TMDB/TVDB
  * name and the size of a sure Source (`sure`, the list's) are proof on their own. A name that says another year, season
  * or episode (`against`) has none but another name.
  */
 function listProof(source: FlowSource, title: FlowTitle, loose: boolean, against: boolean, sure: FlowSource[]): { proof: FlowProof; why: string } | undefined {
+  if (memoryProves(source, title, against)) return { proof: 'search memory', why: 'the way that found the show\'s last played Source found it (Search memory)' };
   if (!against && loose && foundById(source)) return { proof: 'id', why: 'the ID search returned it too' };
-  if (!against && loose && source.duration && title.runtime && runtimeFits(source.duration, title.runtime)) {
-    return { proof: 'runtime', why: `its runtime fits (${minutes(source.duration)} min, the title's ${minutes(title.runtime)} min)` };
-  }
   const twin = against || !source.size ? undefined : sure.find(s => s.size && sameSize(s.size, source.size!));
   if (twin) return { proof: 'size', why: `it is the size of a sure Source, ${twin.title}` };
   const other = fitsKnownName(source.title, title);
   if (other) return { proof: 'other name', why: `it fits another name of the title, "${other}"` };
+  const numbered = fitsNumber(source.title, title, against, proofNumbers(title));
+  if (numbered) return { proof: 'episode number', why: `its number fits, "${numbered.name}" episode ${numbered.episode}` };
   return undefined;
 }
 
@@ -375,7 +524,7 @@ function listProof(source: FlowSource, title: FlowTitle, loose: boolean, against
  * rule, #345): it stays a maybe. New objects; the list's order is kept.
  */
 export function markSources<T extends FlowSource>(sources: T[], title: FlowTitle): Marked<T>[] {
-  const verdicts = sources.map(source => ({ source, v: searchFlow(source.title, title), against: strictMatch(source.title, title).against === true }));
+  const verdicts = sources.map(source => ({ source, v: searchFlow(source.title, title), against: saysAnother(source.title, title) }));
   const sure = verdicts.filter(x => x.v.flow === 'sure').map(x => x.source);
   return verdicts.map(({ source, v, against }) => {
     if (v.flow === 'sure') return { ...source, flow: v.flow, flowWhy: v.why };
@@ -405,8 +554,24 @@ export function videoProof<T extends { title: string; flow?: FlowMark['flow']; f
   return { ...source, flow: 'sure', proof: 'nzb video', flowWhy: `${why}; by its name alone: ${source.flowWhy ?? ''}` };
 }
 
-/** The Play entry's Walk order: the sure Sources first, then the maybe ones, each in list order. A Source with no mark (a list
- *  from before Search Flow) counts as sure, so an old list keeps its order. */
-export function sureFirst<T extends { flow?: FlowMark['flow'] }>(sources: T[]): T[] {
-  return [...sources.filter(s => s.flow !== 'maybe'), ...sources.filter(s => s.flow === 'maybe')];
+/** The Play entry's Walk order: the sure Sources first, those Search memory's way found before the rest (#387), then the
+ *  maybe ones, each in list order. A Source with no mark (a list from before Search Flow) counts as sure, so an old list
+ *  keeps its order. */
+export function sureFirst<T extends { flow?: FlowMark['flow']; foundBy?: readonly string[] }>(sources: T[]): T[] {
+  const sure = sources.filter(s => s.flow !== 'maybe');
+  return [...sure.filter(foundByMemory), ...sure.filter(s => !foundByMemory(s)), ...sources.filter(s => s.flow === 'maybe')];
+}
+
+/**
+ * The name a release of an episode is posted under, when it is not the title's main name in its season (#387, Search
+ * memory): another name of the title (asked by or not) in its season, or a name followed by the episode's number,
+ * counted straight through or in its own cour. None for a film, or a release the main name in its season fits.
+ */
+export function namedBy(release: string, title: FlowTitle): { name: string; numbering: 'season' | 'absolute' | 'own' } | undefined {
+  if (title.type !== 'series' || strictMatch(release, { ...title, otherNames: [] }).ok) return undefined;
+  for (const name of [...(title.otherNames ?? []), ...(title.knownNames ?? [])]) {
+    if (name !== title.name && strictMatch(release, { ...title, name, otherNames: [] }).ok) return { name, numbering: 'season' };
+  }
+  const numbered = fitsNumber(release, title, saysAnother(release, title));
+  return numbered ? { name: numbered.name, numbering: numbered.numbering } : undefined;
 }

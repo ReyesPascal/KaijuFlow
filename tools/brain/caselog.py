@@ -338,7 +338,7 @@ def open_or_join(cases, folder, ev, failure, diagnosed, library=None):
     """Opens the Case log of one unproved failure, or adds this occurrence to the one with its fingerprint (as a
     `repeat` when a Drill-down played it again), and writes the code's attempt for it. Returns (id, whether the log is
     new, whether the occurrence is new)."""
-    cid = next((i for i, log in logs(cases).items() if log['fingerprint'] == failure['fingerprint']), None) \
+    cid = next((i for i, log in logs(cases).items() if br.current_fingerprint(log['fingerprint']) == failure['fingerprint']), None) \
         or case_id(failure)  # a log fingerprinted again under new rules keeps its first id
     case_dir = os.path.join(cases, cid)
     with locked(case_dir):
@@ -686,7 +686,7 @@ def _sign(log):
 def _quote_line(log, q):
     occ = next(o for o in log['occurrences'] if o['n'] == q['occurrence'])
     where = f"Clue {q['clue']}" if q.get('clue') else f"`{q['file']}`"
-    return f"- {where}, {occ['check']}: \"{q['text']}\""
+    return f"- {where}, {q.get('check') or occ['check']}: \"{q['text']}\""  # a quote from another check's folder names it
 
 
 def entry_text(log, entry_id):

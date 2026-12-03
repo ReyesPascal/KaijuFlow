@@ -1,0 +1,89 @@
+"""The status board's snapshot (#501): its written shape, the one contract between the gatherer (statusboard.Gatherer,
+which runs each part's reader) and the page builder (statusboard.page, which runs each part's section). Every fact has
+sample data in board_samples.py, made up, which the tests and every builder of #501 use.
+
+One snapshot is a dict:
+
+    taken        ISO UTC time the facts were gathered
+    repo         'owner/name'
+    now          NowFile or None              the lead session's now-file (#505); None: no live session leads
+    quest        Quest or None                the main quest (#506); None: the tracker not read yet
+    agents       [Agent]                      KaijuFlow's agents (#509)
+    side_quests  [SideQuest]                  free work off the Road (#510)
+    chores       [Chore]                      `chore` issues (#510)
+    prs          [Pr]                         open PRs as the tracker gives them (#510 makes stuck ones side quests)
+    check        dict or None                 the running check (#496; board_checks.read_check; #508)
+    allowance    dict or None                 the indexer allowance and the quick and full check cards (#496; #508)
+    feeds      {name: Feed}               each feed's freshness (#511)
+    errors       [str]                        a problem a part reports itself, one line each (a feed the board
+                                              cannot read is in `feeds`, said in its own section)
+
+NowFile (written by `kf-now`, one per session, #505):
+    session      the session's name (herdr's)          at        ISO UTC time written
+    doing        what it is doing                       ticket    int or None: the ticket (or spec) it is on
+    next         what comes next                        waits_on  'owner', 'agent', an int (a ticket) or None
+    story        "How you got here", one sentence       how       "What to do": the words or command to type
+    paused       what the owner paused, or None ("paused by you: say go to carry on")
+
+Quest (the map labelled `milestone:current`, #506):
+    milestone    {'number', 'title', 'url'} or None (None: the owner has set no milestone)
+    paths        [Path], in order: the one holding the objective first, then by lowest ticket number
+    objective    Step or None: the first step that needs the owner, else the first an agent can do (the fallback
+                 when no session leads; the now-file's ticket wins over it, board_now.objective)
+
+Path:   {'n': 1, 'items': [Item]}  ("Path 1", "Path 2": no titles)
+Item:   a Step ({'kind': 'step', ...}) or a Barrier ({'kind': 'barrier', ...}), in path order: done steps first, then
+        steps nothing open in the path holds, then each barrier followed (inside it) by the steps behind it, nested.
+Step:   kind 'step'; number (int, or None for a piece not a ticket yet); title (no "(spec #n)"); purpose; url;
+        state (one of STATES); what_to_do ("What to do", its own words: a held step's is said "Then: …" by the
+        page; commands in backticks: board_words.say); story ("How you got here"); waits_on [{'number', 'title'}]; closed_at (ISO or None)
+Barrier: kind 'barrier'; holder {'number', 'title'} (the step whose being done lifts it); lifted (bool);
+        closed_at (ISO or None: when the holder closed, for the one-time animation within 24 hours); items [Item]
+
+Agent (#509; `kf-agent`'s record joined with herdr; only agents in the KaijuFlow repo, its worktrees or the notes,
+never the lead session):
+    name; ticket (int or None: from its kf-agent record only, never its title); doing (what it is doing); status (one of AGENT_STATUS: 'finished' when its report
+    ends with `DONE <branch> <sha>`, 'asking' when herdr says blocked, 'working', else 'idle'); report (its report
+    path, from its record, or None); progress ({'updated': ISO, 'last': str}, from `<report>-progress.md`, or None); cwd
+
+SideQuest (#510): kind ('pr' or 'issue'); number; title; url; why (a stuck PR's reason, or ''); say (the words to
+    say to start it); done (bool: a closed `side-quest` issue stays, gold)
+
+Chore (#510, a `chore` issue): number; title; url; say (the body's "Say: `<words>`")
+
+Feed (#511, board_feeds.Keeper): name ('GitHub', 'herdr', 'the now-file', 'the milestone', 'the PRs',
+    'the checks'); ok (bool); read_at (ISO: its last good read, or None); since (ISO: failing since, or None); error
+    (str); owner_fix (what the owner types, for the strip, or None); fixed (what the board fixed by itself and when,
+    for an hour, or None); agent (the fixing agent asked for on this problem, {'name', 'at', 'said'}, or None)
+"""
+
+# a step's states (#501, "States"), in the order the facts decide them
+DONE, WORKING, NEEDS_YOU, HELD, NOT_A_TICKET, FREE, STUCK = (
+    'done', 'working', 'needs-you', 'held', 'not-a-ticket', 'free', 'stuck')
+STATES = {DONE: 'done', WORKING: 'being worked on', NEEDS_YOU: 'needs you', HELD: 'held back',
+          NOT_A_TICKET: 'not a ticket yet', FREE: 'free to start', STUCK: 'stuck'}
+
+AGENT_STATUS = {'working': 'working', 'asking': 'asking you', 'finished': 'finished', 'idle': 'idle'}
+
+
+def empty(taken='', repo=''):
+    """A snapshot with no facts yet: what each part shows before its feed is read."""
+    return {'taken': taken, 'repo': repo, 'now': None, 'quest': None, 'agents': [], 'side_quests': [], 'chores': [],
+            'prs': [], 'check': None, 'allowance': None, 'feeds': {}, 'errors': []}
+
+
+def steps(items):
+    """Every step of a path's items, barriers opened, in path order."""
+    for it in items:
+        if it['kind'] == 'barrier':
+            yield from steps(it['items'])
+        else:
+            yield it
+
+
+def barriers(items):
+    """Every barrier of a path's items, outer first."""
+    for it in items:
+        if it['kind'] == 'barrier':
+            yield it
+            yield from barriers(it['items'])

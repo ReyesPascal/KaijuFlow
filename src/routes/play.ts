@@ -78,7 +78,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
     // Cache hits short-circuit before the fetch, providing natural dedup; no
     // route-level wrapper needed.
 
-    // Delegate to the stream handler (caching, Backend prepare, streaming, fallback)
+    // Delegate to the stream handler (caching, Backend prepare, streaming, Regeneration)
     try {
       await handleStream(req, res);
     } catch (error) {
@@ -391,7 +391,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
       }
       // 416 means the client's Range exceeds the upstream's reported file size.
       // Common when the player carried a byte position from a different file
-      // across a fallback redirect — recoverable by re-fetching with no Range.
+      // across a Regeneration redirect — recoverable by re-fetching with no Range.
       // Player will re-buffer from byte 0 instead of burning a candidate.
       if (status === 416 && req.headers.range) {
         upstream.destroy();
@@ -421,7 +421,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
         }
         status = upstream.statusCode ?? 200;
         // Empty success body means upstream is lying about a real file — treat
-        // as upstream error so the fallback path advances to the next candidate.
+        // as upstream error so Regeneration advances to the next candidate.
         const cl = parseInt((upstream.headers['content-length'] as string) ?? '', 10);
         if (status === 200 && Number.isFinite(cl) && cl === 0) {
           upstream.destroy();
@@ -430,7 +430,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
       }
       if (status !== 200 && status !== 206) {
         upstream.destroy();
-        console.warn(`\u26A0\uFE0F WebDAV upstream returned ${status} for ${safePath} — triggering fallback`);
+        console.warn(`\u26A0\uFE0F WebDAV upstream returned ${status} for ${safePath} — triggering Regeneration`);
         throw new Error(`WebDAV upstream returned ${status}`);
       }
       // Parse range info for reconnect
@@ -490,12 +490,12 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
 
         // Non-2xx on reconnect — stop trying
         if (newUpstream.statusCode && newUpstream.statusCode >= 400) {
-          // 404/410: video gone — evict stale cache so player's next retry uses fallback
+          // 404/410: video gone — evict stale cache so player's next retry regenerates
           if (newUpstream.statusCode === 404 || newUpstream.statusCode === 410) {
             const evicted = evictReadyByVideoPath(videoPath);
             if (evicted) console.warn(`  🗑️ Evicted stale stream (reconnect ${newUpstream.statusCode}): ${evicted}`);
             markVideoPathBroken(videoPath);
-            if (evicted) console.log(`  🔄 Player retry will use fallback candidate`);
+            if (evicted) console.log(`  🔄 Player retry will use the next Regeneration candidate`);
           } else if (newUpstream.statusCode >= 500) {
             // 5xx: mark broken so library check skips this path on retry
             markVideoPathBroken(videoPath);
@@ -567,7 +567,7 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
       await proxyVideoStream(req, res, videoPath);
     } catch (err) {
       if (!res.headersSent) {
-        // Evict ready cache so fallback advances to the next candidate, and
+        // Evict ready cache so Regeneration advances to the next candidate, and
         // mark the videoPath broken so library/lobby checks skip it on retry
         // (a Backend's file listing can lie after content eviction — the marker
         // bridges that gap with a short TTL; see streamCache.ts).
@@ -581,27 +581,27 @@ export function createPlayStreamRoutes(deps: PlayDeps): Router {
           markVideoPathBroken(videoPath);
         }
 
-        // Redirect to fallback for ANY upstream error when _fb available.
+        // Redirect to Regeneration for ANY upstream error when _fb available.
         // _fb contains the relative path — reconstruct as same-origin URL.
         const fb = req.query._fb;
         if (typeof fb === 'string' && fb.startsWith('/') && !fb.startsWith('//')) {
-          const fallbackUrl = new URL(`${resolveBaseUrl(req)}${fb}`);
+          const regenerationUrl = new URL(`${resolveBaseUrl(req)}${fb}`);
           // Site 6 of 6 redirect sites. Operates on the reconstructed
-          // `fallbackUrl` (built from `_fb`) rather than the original request
+          // `regenerationUrl` (built from `_fb`) rather than the original request
           // URL, so it uses `incrementRedirectCounterOnUrl` instead of the
           // request-based variant. For non-404 errors (file exists on disk
           // but server can't serve it), advance ci so /stream doesn't
           // re-resolve to the same broken video via library check. 404
           // doesn't need ci++ because the file is genuinely gone; library
           // check on the next request returns null.
-          incrementRedirectCounterOnUrl(fallbackUrl, !(err instanceof WebDav404Error));
+          incrementRedirectCounterOnUrl(regenerationUrl, !(err instanceof WebDav404Error));
           // Any error here means the candidate file is being abandoned: the
           // next /v hop will serve a different file, so the player's Range
           // is invalid. Signal _norange=1 unconditionally; the next /v drops it.
-          fallbackUrl.searchParams.set('_norange', '1');
+          regenerationUrl.searchParams.set('_norange', '1');
           const label = err instanceof WebDav404Error ? `${err.statusCode}` : 'error';
-          console.log(`🔄 Upstream ${label} → fallback redirect to /stream`);
-          res.redirect(302, fallbackUrl.href);
+          console.log(`🔄 Upstream ${label} → Regeneration redirect to /stream`);
+          res.redirect(302, regenerationUrl.href);
         } else if (err instanceof WebDav404Error) {
           res.status(404).send('Video file not found');
         } else {
