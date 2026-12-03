@@ -12,6 +12,10 @@ import { createPlayTimeWorld, PLAY_TIME_BOUNDARIES } from './parity/play-time-wo
 import { assertBytes } from './parity/bytes.mjs';
 import { filmOffers, withIndexers, parity, caught, listed, plays, playEntryPlays, isPlayEntry, entryTitle } from './parity/backups.mjs';
 const root = process.env.A4_APP_ROOT, output = process.env.INTEGRATION_RESULTS;
+// The first-Source switch (#192) at 2 s instead of 25 s, so a clicked Source still warming fits the suite's time. Read
+// once, when KaijuFlow's stream handler loads (the world loads it).
+const SWITCH_MS = 2000;
+process.env.PLAY_FIRST_SOURCE_SWITCH_MS = String(SWITCH_MS);
 assert.ok(root && output && fs.existsSync(root + '/../app-import.started'));
 assert.match(root, /kaijuflow-a4-[^/]+\/positive\/work$/);
 assert.deepEqual(Object.keys(os.networkInterfaces()), ['lo']);
@@ -178,6 +182,96 @@ const scenarios = [
         assert.deepEqual(backupSaid(steps), askedLate, 'the backup was asked');
         assert.ok(lines.some(l => l.includes('No sure Source left [3/3]: asking the backup indexers before the maybes')), 'by the clicked entry\'s hunt, before the maybe');
         assert.equal(askedFor(w, id), 1, 'once');
+      }));
+    },
+  },
+  {
+    // Story 24: the backup fails (an error answer) or times out (no answer within its own timeout, 2 s here): the hunt
+    // goes on to the maybe, which plays.
+    name: 'the backup fails, or times out: the maybe plays',
+    run: async w => {
+      for (const how of ['fails', 'timesout']) {
+        const { id, first: [, , maybe] } = offerFilm(w, how, failingFirst(how), [{ tag: `${how}-backup` }]);
+        await withIndexers(w, [{ entry: parity(w) }, { entry: { ...w.second.entry, timeoutEnabled: true, timeout: 2 }, backup: true }], async () => {
+          if (how === 'fails') w.second.refuseSearches({ status: 500 }); else w.second.slow(Infinity);
+          try {
+            const seen = await listAndPress(w, id, maybe);
+            assert.deepEqual(backupSaid(seen.steps), askedLate, `${how}: the backup was asked`);
+            assert.equal(askedFor(w, id), 1, `${how}: once`);
+          } finally { w.second.refuseSearches(undefined); w.second.slow(0); }
+        });
+      }
+    },
+  },
+  {
+    // Story 18: the backup is asked the same ingredients Kaiju Search asked the others for the list (the IMDb id and the
+    // name), not only by IMDb id.
+    name: 'the backup is asked the same ingredients the first indexer was asked',
+    run: w => {
+      const { id, backup: [sure] } = offerFilm(w, 'ingredients', failingFirst('ingredients'), [{ tag: 'ingredients-backup' }]);
+      return asBackup(w, async () => {
+        const from = { ids: w.indexer.searches.length, names: w.indexer.names.length };
+        const fromBackup = { ids: w.second.searches.length, names: w.second.names.length };
+        const seen = await listAndPress(w, id, sure);
+        assert.deepEqual(backupSaid(seen.steps), askedLate, 'the backup was asked late');
+        const asks = (ix, at) => ({
+          ids: ix.searches.slice(at.ids).map(s => s.imdbid).filter(Boolean).sort(),
+          names: ix.names.slice(at.names).map(n => `${n.t} ${n.q}`).sort(),
+        });
+        const first = asks(w.indexer, from), backup = asks(w.second, fromBackup);
+        assert.ok(first.ids.length > 0 && first.names.length > 0, `the first indexer was asked by id and by name: ${JSON.stringify(first)}`);
+        assert.deepEqual(backup, first, 'the backup was asked what the first indexer was');
+        return { first, backup };
+      });
+    },
+  },
+  {
+    // Story 27: the backup answers with its own copy of a Release the list already holds (on the first indexer), whose
+    // Health check failed, and with a new sure Source. The copy joins the Release and is not hunted again; the new one
+    // plays. Through a press of Pulse Hunt (the Walk) and a clicked entry (its walk-on).
+    name: "a backup's copy of a Release the list holds is not hunted twice",
+    run: async w => {
+      for (const clicked of [false, true]) {
+        const name = clicked ? 'dupclicked' : 'duppress';
+        const { id, first, backup: [sure] } = offerFilm(w, name, failingFirst(name), [{ tag: `${name}-backup` }]);
+        const copyTag = `${name}-1-second`;
+        w.second.offer(id, [{ title: first[0].title, size: first[0].size, link: w.second.copy(copyTag, first[0].link) }, sure]);
+        await asBackup(w, async () => {
+          const grabs = w.second.grabbedTags.length;
+          if (clicked) {
+            await withPlay(w, { whenToResolve: 'on-tile-selection' }, async () => {
+              const entry = (await w.list('movie', id)).find(s => !isPlayEntry(s) && entryTitle(s) === first[0].title);
+              await plays(entry.url, sure, assertBytes, 'the clicked entry');
+            });
+          } else await listAndPress(w, id, sure);
+          assert.equal(askedFor(w, id), 1, `${name}: the backup was asked`);
+          assert.deepEqual(w.second.grabbedTags.slice(grabs).filter(t => t === copyTag), [], `${name}: the backup's copy of the failed Release was not grabbed`);
+        });
+      }
+    },
+  },
+  {
+    // A clicked entry's hunt whose clicked sure Source is still warming (the first-Source switch left it preparing,
+    // #192) when the hunt reaches its last sure Source: no sure Source has failed it yet, so the backup waits. The
+    // warming one then fails its Health check: now every sure Source has failed, and the backup is asked before the
+    // maybe; its sure Source plays (#530 review, spec finding 6).
+    name: "a clicked entry's hunt asks the backup when its warming sure Source then fails, and plays the backup's sure Source",
+    run: w => {
+      const { id, first: [clicked], backup: [sure] } = offerFilm(w, 'warming', failingFirst('warming'), [{ tag: 'warming-backup' }]);
+      return asBackup(w, () => withPlay(w, { whenToResolve: 'on-tile-selection' }, async () => {
+        w.news.slow(`${clicked.tag}-`, SWITCH_MS + 3000);
+        try {
+          const { result: failed, steps, lines } = await caught(w, async () => {
+            const entry = (await w.list('movie', id)).find(s => !isPlayEntry(s) && entryTitle(s) === clicked.title);
+            assert.ok(entry, `${clicked.tag} is listed`);
+            return plays(entry.url, sure, assertBytes, 'the clicked entry').catch(e => e);
+          });
+          const hunt = lines.filter(l => /warming|🛟|↩️|Trying backup|candidate/.test(l));
+          if (failed) throw new Error(`${failed.message}; the hunt: ${JSON.stringify(hunt)}`);
+          assert.ok(lines.some(l => l.includes('kept warming')), 'the clicked Source was left warming');
+          assert.deepEqual(backupSaid(steps), askedLate, 'the backup was asked');
+          assert.equal(askedFor(w, id), 1, 'once');
+        } finally { w.news.slow(`${clicked.tag}-`, 0); }
       }));
     },
   },

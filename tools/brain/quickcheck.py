@@ -726,7 +726,8 @@ def indexer_cells(row):
 
 
 # Why KaijuFlow asked the backups: its list line's (#448), then the hunt's search line when every sure Source failed (#537).
-BACKUP_WHYS = ('no sure Source', 'nothing found', 'no answer', 'every sure Source failed')
+ASKED_LATE_WHY = 'every sure Source failed'
+BACKUP_WHYS = ('no sure Source', 'nothing found', 'no answer', ASKED_LATE_WHY)
 
 
 def _backups_asked(steps):
@@ -737,7 +738,7 @@ def _backups_asked(steps):
     listed = line if line and line.get('cache') != 'hit' and line.get('backup') else None
     if listed and listed['backup'] == 'asked':
         return 'asked', listed.get('backup_why')
-    late = next((s for s in steps if _says_backups(s) and s['backup'] == 'asked' and s.get('backup_why') == BACKUP_WHYS[-1]), None)
+    late = next((s for s in steps if _says_backups(s) and s['backup'] == 'asked' and s.get('backup_why') == ASKED_LATE_WHY), None)
     if late:
         return 'asked', late['backup_why']
     return (listed['backup'], None) if listed else None

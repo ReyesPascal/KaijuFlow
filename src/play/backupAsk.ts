@@ -14,10 +14,13 @@ interface Offered { ask: () => Promise<RegenerationCandidate[]>; answer?: Promis
 
 const offered = new Map<string, Offered>();
 
+/** An offer older than the list's search (the search cache's fixed time) is gone. */
+const expired = (o: Offered, now = Date.now()): boolean => now - o.at > SEARCH_CACHE_TTL_SECONDS * 1000;
+
 /** The list's search found the backups not needed: their later ask for this showing (a new search's replaces it). */
 export function offerBackups(sessionKey: string, ask: () => Promise<RegenerationCandidate[]>): void {
   const now = Date.now();
-  for (const [key, o] of offered) if (now - o.at > SEARCH_CACHE_TTL_SECONDS * 1000) offered.delete(key);
+  for (const [key, o] of offered) if (expired(o, now)) offered.delete(key);
   offered.set(sessionKey, { ask, at: now });
 }
 
@@ -28,7 +31,7 @@ export function offerBackups(sessionKey: string, ask: () => Promise<Regeneration
  */
 export function backupsOf(sessionKey: string): (() => Promise<RegenerationCandidate[]>) | undefined {
   const o = offered.get(sessionKey);
-  if (!o || Date.now() - o.at > SEARCH_CACHE_TTL_SECONDS * 1000) return undefined;
+  if (!o || expired(o)) return undefined;
   return () => (o.answer ??= o.ask().catch(err => {
     console.error('❌ The backup indexers\' later ask failed:', err);
     return [];
