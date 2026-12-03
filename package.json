@@ -17,9 +17,6 @@
     "check": "npm run build && npm run build:ui && npm run check:upstream && npm run test:unit && npm run typecheck:tests && npm run check:brain",
     "test:integration": "npm run build && npm run build:ui && bash tests/integration/run-ci.sh",
     "test:a4": "npm run build && bash tests/a4/run-ci.sh",
-    "release:patch": "bash release.sh patch",
-    "release:minor": "bash release.sh minor",
-    "release:major": "bash release.sh major",
     "docker:clean": "bash scripts/docker-clean.sh"
   },
   "keywords": [
