@@ -163,7 +163,7 @@
     {
       "id": "damaged-post-past-check-sample",
       "file": "damaged-post-past-check-sample.md",
-      "title": "A checked Source was damaged on Usenet in places the play-time check's 3-article sample did not reach, and AltMount's fast-fail check refused it.",
+      "title": "A checked Source was damaged on Usenet in places the Health check's 3-article sample did not reach, and AltMount's fast-fail check refused it.",
       "kind": "check miss",
       "step": "play_check",
       "whose": "Usenet",

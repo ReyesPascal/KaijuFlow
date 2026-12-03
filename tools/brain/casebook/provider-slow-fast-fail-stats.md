@@ -22,7 +22,7 @@ seen:
 
 ## What the viewer saw
 
-Nothing wrong. The play regenerated quietly from The Closer S04E04's 4.96 GB NTb Source to the Vialle Source, and video came 13.5 s after the press.
+Nothing wrong. The showing regenerated from The Closer S04E04's 4.96 GB NTb Source to the Vialle Source, and video came 13.5 s after the press. That NTb post had passed its Health check (another post of the same name was blocked), so this is a check miss, counted apart, not a quiet Regeneration.
 
 ## Signs
 
@@ -57,3 +57,4 @@ None yet. A cause that is Usenet's gets a workaround, no ticket.
 ## History
 
 - 2026-12-02: written up from Case log `regeneration-first-byte-b1ab7eb0` (probable) by the diagnosing agent (#287).
+- 2026-12-03: re-signed as a check miss by the owner ("Re-sign as a check miss"): the NTb post whose import stalled had passed its Health check, which Diagnosis did not see while a blocked NTb post of the same name came first (#423). Old sign `regeneration | first_byte ok | -` (kind regeneration); the Case log keeps the old fingerprint.

@@ -1,6 +1,6 @@
 ---
 id: damaged-post-past-check-sample
-title: A checked Source was damaged on Usenet in places the play-time check's 3-article sample did not reach, and AltMount's fast-fail check refused it.
+title: A checked Source was damaged on Usenet in places the Health check's 3-article sample did not reach, and AltMount's fast-fail check refused it.
 kind: check miss
 step: play_check
 whose: Usenet
@@ -17,7 +17,7 @@ confirm:
     answer: yes
   - clue: articles-missing
     answer: yes
-fix: "workaround: none needed for the viewer, the play falls back to the next Source (a check miss); the Play-time check samples 3 articles by design, so a post missing a few percent of its articles passes it now and then, and AltMount's fast-fail check stops it before it plays"
+fix: "workaround: none needed for the viewer, the showing regenerates on the next Source (a check miss); the Health check samples 3 articles by design, so a post missing a few percent of its articles passes it now and then, and AltMount's fast-fail check stops it before it plays"
 seen:
   - check: 2026-12-01T221648Z-after-389-pans-labyrinth
     title: Pan's Labyrinth
@@ -49,7 +49,7 @@ The fingerprint: `check miss | import_wait not ok | AltMount could not process t
 
 ## Cause
 
-The obfuscated split-7z FraMeSToR post on NinjaCentral lacks about 2% of its articles on Newshosting (1514 of 76583, in 131 of 349 parts). KaijuFlow's play-time check STAT-sampled 3 segments, all present, and passed it; AltMount's fast-fail check hit missing articles in .7z.070 and .7z.076 and refused the whole set. AltMount's 7z support is not at fault.
+The obfuscated split-7z FraMeSToR post on NinjaCentral lacks about 2% of its articles on Newshosting (1514 of 76583, in 131 of 349 parts). KaijuFlow's Health check STAT-sampled 3 segments, all present, and passed it; AltMount's fast-fail check hit missing articles in .7z.070 and .7z.076 and refused the whole set. AltMount's 7z support is not at fault.
 
 ## How it was proved
 
@@ -63,7 +63,7 @@ Written up from Case log `check-miss-import-wait-ba6c483f` (the notes repo, `dia
 
 ## Fix
 
-A cause that is Usenet's gets a workaround, no ticket. None is needed for the viewer: the Walk falls back to the next Source, and both plays did (playBD at 22:17, 4K4U at 21:45). The Play-time check samples 3 articles by design; a post missing about 2% of its articles, as this one, passes it about one time in sixteen, and AltMount's fast-fail check stops it before it plays. A full STAT of the post (`tools/brain/statcheck.py`, 2026-12-01T22:23Z) found 1514 of 76583 video articles missing in 131 of 349 parts.
+A cause that is Usenet's gets a workaround, no ticket. None is needed for the viewer: the showing regenerates on the next Source, and both showings did (playBD at 22:17, 4K4U at 21:45). The Health check samples 3 articles by design; a post missing about 2% of its articles, as this one, passes it about one time in sixteen, and AltMount's fast-fail check stops it before it plays. A full STAT of the post (`tools/brain/statcheck.py`, 2026-12-01T22:23Z) found 1514 of 76583 video articles missing in 131 of 349 parts.
 
 The repeat was found by the Diagnosis fix in the same change: several Sources share this release name, and in the Drill-down a blocked post of the name came first, so `evidence.failed_sources` had dropped the refusal of the 7z post.
 
