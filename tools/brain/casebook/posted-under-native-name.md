@@ -33,7 +33,7 @@ Not seen yet. The confirming test is the live search Clue `posted-under-native-n
 
 ## Ruled out
 
-Nothing tested and rejected yet.
+- 2026-12-03, 2026-12-03T004318Z-quick-check, GG Bond S10E02 (evidence/04-gg-bond-s10e02): matched `nothing to play | * | *` (rules 2), but its confirming test said no: posted-under-native-name answered no (wanted yes). (Diagnosis, #283)
 
 ## Fix
 
