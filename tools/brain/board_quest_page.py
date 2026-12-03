@@ -140,9 +140,9 @@ LINE_X = 16  # the path's line: the seats' centre (CSS .seat, .tpath>li::before)
 PAD = 14  # the column's side padding (CSS .track), which the band spans too
 
 
-def _links(x0, y, n, fill, edge, vertical=False):
-    """`n` chain links from (x0, y) rightwards (or downwards): thick rings seen flat, each joined to the next by a link
-    seen side on that passes through both, so they read as one interlocking chain."""
+def _links(x0, y, n, fill, edge, angle=0):
+    """`n` chain links from (x0, y), turned `angle` degrees (0: rightwards, 90: straight down): thick rings seen flat,
+    each joined to the next by a link seen side on that passes through both, so they read as one interlocking chain."""
     out = []
     for i in range(n):
         x = x0 + 20 * i
@@ -152,7 +152,7 @@ def _links(x0, y, n, fill, edge, vertical=False):
                 if i < n - 1 else '')
         out.append(ring + side)
     g = ''.join(out)
-    return f'<g transform="rotate(90 {x0} {y})">{g}</g>' if vertical else g
+    return f'<g transform="rotate({angle} {x0} {y})">{g}</g>' if angle else g
 
 
 def _lock(fill, edge, open_):
@@ -175,10 +175,12 @@ def barrier_art(holder, lifted):
         chain = _links(4, 12, 64, fill, edge)  # past the widest column; the band cuts it at the right post
         lock = f'<g class="lock" transform="translate({line} 0)">{_lock(_IRON[0], _IRON[1], False)}</g>'
     else:
+        # broken at the lock: the left half hangs straight down from its post, clear of the line and the lock; the
+        # right half hangs from its post towards the middle; the lock lies open on the line, the words level with it
         fill, edge = _GOLD
-        chain = (_links(10, 6, 2, fill, edge, vertical=True)
-                 + f'<svg x="100%" overflow="visible">{_links(-10, 6, 2, fill, edge, vertical=True)}</svg>')
-        lock = f'<g class="lock" transform="translate({line} 12)">{_lock(fill, edge, True)}</g>'
+        chain = (_links(9, 8, 2, fill, edge, angle=90)
+                 + f'<svg x="100%" overflow="visible">{_links(-4.5, 8, 3, fill, edge, angle=118)}</svg>')
+        lock = f'<g class="lock" transform="translate({line} 6)">{_lock(fill, edge, True)}</g>'
     posts = (f'<rect class="post" x="1" y="0" width="7" height="26" rx="2.5" fill="{fill}" stroke="{edge}" stroke-width="1"/>'
              f'<svg x="100%" overflow="visible"><rect class="post" x="-8" y="0" width="7" height="26" rx="2.5" fill="{fill}" '
              f'stroke="{edge}" stroke-width="1"/></svg>')
@@ -263,7 +265,7 @@ CSS = '''
 .chain{position:absolute;left:-14px;top:0;display:block;width:calc(100% + 28px);height:56px;overflow:hidden;z-index:1}
 .gate .gl{position:relative;z-index:1;margin-left:46px;padding-top:22px;min-height:46px;font-size:16px;line-height:1.4}
 .gate .gl b{font-weight:800}
-.gate.open .gl{color:var(--gold);padding-top:24px;padding-right:22px}
+.gate.open .gl{color:var(--gold);padding-top:16px;padding-right:44px}
 .reward{margin:14px auto 0;display:flex;gap:14px;align-items:center;font-size:24px;font-weight:800;width:max-content;max-width:100%;border:2.5px solid #d9a62a;background:var(--gold-bg);border-radius:14px;padding:10px 22px}
 .reward .muted{font-size:16px;font-weight:400}
 .ic{display:inline-block;width:28px;height:28px;flex:none;vertical-align:middle}

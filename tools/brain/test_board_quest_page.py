@@ -181,7 +181,10 @@ class Barriers(unittest.TestCase):
         self.assertIn('url(#goldm)', lifted)
         self.assertIn('class="shackle"', lifted)
         self.assertIn('rotate(28', lifted)  # the shackle swung open
-        self.assertEqual(lifted.count('stroke-width="3.8"'), 4)  # two links hang from each post
+        self.assertEqual(lifted.count('class="post"'), 2)  # the closed band's posts, gold: the halves hang from them
+        self.assertIn('rotate(90 9 8)', lifted)  # the left half straight down, clear of the line and the lock
+        self.assertIn('rotate(118 -4.5 8)', lifted)  # the right half towards the middle
+        self.assertEqual(lifted.count('stroke-width="3.8"'), 5)
 
     def test_the_band_spans_the_column_and_the_path_stops_at_a_closed_one(self):
         css = ' '.join(bqp.CSS.split())
