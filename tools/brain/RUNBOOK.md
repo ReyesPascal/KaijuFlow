@@ -14,6 +14,8 @@ tail -1 check.log                                                         # how 
 
 **How far is it.** While a check goes, `tail -1` of its log says how far it is: every line of a play or of the reset starts with the UTC time and the plays done out of those planned, for example `05:46:35 [3/5] Inception: video list 2.1 s start 4.0 s`, a line `05:46:31 [2/5] > press of Best: Inception` says the step now, and `05:46:35 [3/5] titles: 3 of 5 done` the drawn titles done (a full check's 20 titles make 25 plays with its next episodes and plays stopped early). The same lines go into the check folder's `progress.log` as it goes ([formats](docs/formats.md#check-folder), #496), which the status board (http://127.0.0.1:8479/#now) shows: the title and step now, the titles done out of those drawn with the plays beside, and each finished line; its Allowance section says what each indexer has left and whether a quick or full check fits.
 
+**Stopping a check on purpose.** `python3 -I tools/brain/brainrun.py stop --by-owner` stops the running check (as SIGTERM does: it finishes its record and ends `stopped`, exit 130) and first writes `stopped by the owner` into its folder (the file `stopped-by-owner`; none while it is still in its preflight). The status board leaves such a check out; a check that ended any other way without a verdict (the cap rule, a failure, Ctrl-C, `timeout`, killed) shows there as didn't finish, with a magenta ⚠ and why (#508). Exit 0, or 1 when no check runs.
+
 **Reading the test setup.** The settings with secrets as `***`: `python3 -I tools/brain/testbed.py read-settings [side]`; the indexers, their switches and limits: `python3 -I tools/brain/testbed.py indexer list`.
 
 ## A quick check
@@ -74,6 +76,7 @@ What to work on next: `python3 -I tools/brain/frontier.py` prints the tickets th
 - check and drill: 0 pass; 4 a play failed; 2 the cap rule stopped it (no verdict); 130 stopped by Ctrl-C or by SIGTERM from `timeout` (the folder keeps the titles that finished); 1 a setup problem (sentences printed, no check folder) or a failure.
 - preflight: 0 setup is right; 1 problems printed.
 - usage: 0.
+- stop --by-owner: 0 the check was stopped; 1 no check runs, or one could not be stopped (the sentence says how).
 - A retired command run without `--revive`: 5, with one line saying it is retired by ADR 0010.
 
 ## What spends indexer requests

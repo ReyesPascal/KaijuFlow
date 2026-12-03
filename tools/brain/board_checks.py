@@ -18,57 +18,21 @@ from common import DEFAULT_TEST_DIR
 RUNS = os.path.expanduser('~/kaijuflow-notes/brain-runs')
 
 PROGRESS = brainrun.PROGRESS  # a check's lines as it goes, in its folder (formats.md, "Check folder")
-CLK_TCK = os.sysconf('SC_CLK_TCK')  # /proc/<pid>/stat counts a process's start in these after boot
-CHECK_CMD = re.compile(r'^\S*python3?\S* .*brainrun\.py (check|drill)\b(.*)')
+CLK_TCK = brainrun.CLK_TCK
+CHECK_CMD = brainrun.CHECK_CMD
 IMAGE_BUILD = re.compile(rf'^\S*docker build .*-t {re.escape(brainrun.IMAGE)}(?!\S)')  # brainrun.build_image (--rebuild-image)
 LINE = re.compile(r'^(\d\d):(\d\d):(\d\d) \[(\d+)/(\d+|\?)\] (.*)$')  # brainrun.line_prefix and the text
 STEPS = sorted(brainrun.PROGRESS_STEPS, key=len, reverse=True)  # longest first: a `> ` line names one
-FOLDER_START = re.compile(r'^(\d{4}-\d\d-\d\dT\d{6}Z)-')  # brainreport.create_run_dir's name
+FOLDER_START = brainrun.FOLDER_START
 ENDED_SHOWN = 12 * 3600  # how long the board shows a check that ended (or was cut off) in Right now
-
-
-def processes(proc='/proc'):
-    """[(pid, command line)] of the running processes, this one left out."""
-    out = []
-    try:
-        pids = [p for p in os.listdir(proc) if p.isdigit() and int(p) != os.getpid()]
-    except OSError:
-        return out
-    for pid in pids:
-        try:
-            with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
-                out.append((pid, f.read().replace(b'\0', b' ').decode(errors='replace').strip()))
-        except OSError:
-            continue
-    return out
-
-
-def started_at(proc, pid):
-    """When a process started (an epoch), from its stat and the boot time; None when it cannot be read."""
-    try:
-        with open(os.path.join(proc, pid, 'stat')) as f:
-            ticks = int(f.read().rsplit(')', 1)[1].split()[19])
-        with open(os.path.join(proc, 'stat')) as f:
-            boot = int(next(ln.split()[1] for ln in f if ln.startswith('btime ')))
-    except (OSError, ValueError, IndexError, StopIteration):
-        return None
-    return boot + ticks / CLK_TCK
-
-
-def _folder_start(name):
-    """When a check folder was made, from its name (an aware datetime); None when its name's time is no date."""
-    m = FOLDER_START.match(name)
-    try:
-        return datetime.datetime.strptime(m.group(1), '%Y-%m-%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc) if m else None
-    except ValueError:
-        return None
+processes, started_at, _folder_start = brainrun.processes, brainrun.started_at, brainrun.folder_start
 
 
 def _no_progress():
     """What read_progress_log gives before a check's first line: nothing done, no step, no ending."""
     return {'folder': None, 'kind': None, 'done': 0, 'planned': None, 'titles_done': 0, 'titles_drawn': None, 'title': None,
             'step': None, 'step_at': None, 'lines': [], 'result': None, 'exit': None, 'ended': None, 'ended_at': None,
-            'folder_started': None}
+            'folder_started': None, 'by_owner': False}
 
 
 def read_progress_log(folder):
@@ -82,7 +46,8 @@ def read_progress_log(folder):
     except OSError:
         return None
     start = _folder_start(os.path.basename(folder))
-    out = dict(_no_progress(), folder=os.path.basename(folder), folder_started=_iso(start.timestamp()) if start else None)
+    out = dict(_no_progress(), folder=os.path.basename(folder), folder_started=_iso(start.timestamp()) if start else None,
+               by_owner=brainrun.owner_stopped(folder))
     day = start
     for line in raw:
         m = LINE.match(line)
@@ -119,7 +84,8 @@ def read_check(runs=RUNS, proc='/proc', now=None):
     """The check running now, or the last one if it ended lately (#496), for Right now: its `state`
     (`starting`: its command runs and its folder is not made yet, in its `preflight` or its `image build`; `running`;
     `ended`; `cut off`: its command is gone and no ending was written), `kind`, `folder`, `started` (the command's start,
-    else the folder's), what read_progress_log reads. None when no check runs and none ended in the last ENDED_SHOWN."""
+    else the folder's), what read_progress_log reads. None when no check runs and none ended in the last ENDED_SHOWN, and
+    when the owner stopped the newest on purpose (`brainrun.py stop --by-owner`, #508), while it finishes and after."""
     now = now or time.time()
     procs = processes(proc)
     cmd = next(((pid, m) for pid, c in procs for m in [CHECK_CMD.search(c)] if m), None)
@@ -145,9 +111,11 @@ def read_check(runs=RUNS, proc='/proc', now=None):
             building = any(IMAGE_BUILD.search(c) for _, c in procs)
             return dict(_no_progress(), state='starting', kind=kind, started=_iso(began) if began else None,
                         step='image build' if building else 'preflight')
+        if newest['by_owner']:  # the owner stopped it on purpose, and it is finishing its record: left out (#508)
+            return None
         return dict(newest, state='running', kind=newest['kind'] or kind,
                     started=_iso(began) if began else newest['folder_started'])
-    if not newest:
+    if not newest or newest['by_owner']:  # past checks are not shown (#501): an earlier one is not either
         return None
     try:
         changed = os.path.getmtime(os.path.join(runs, newest['folder'], PROGRESS))
@@ -172,6 +140,22 @@ def _frees(row):
     if row['reset'] != allowance.ROLLING:
         return None
     return {kind: _iso((t + datetime.timedelta(hours=24)).timestamp()) if t else None for kind, t in row['oldest'].items()}
+
+
+def _use(rows, want, as_backup):
+    """What a check may use of each indexer in `rows` and what would be left of it after (#508): left after = left minus
+    what it may use (below 0 when it does not fit). Searches: the check's of each indexer. Downloads are shared (the
+    preflight holds the indexers together against them), so it may use up to the check's downloads of any one, as much as
+    it has left. A backup indexer: its own part of both (brainrun.check_need)."""
+    out = []
+    for r in rows:
+        use = {}
+        for kind in allowance.KINDS:
+            have = r[kind]['left']
+            may = as_backup[kind] if r['backup'] else min(have, want[kind]) if kind == 'download' else want[kind]
+            use[kind] = {'use': may, 'left': have, 'after': have - may}
+        out.append({'slug': r['slug'], 'name': r['name'], 'backup': r['backup'], **use})
+    return out
 
 
 def read_allowance(test_dir=DEFAULT_TEST_DIR, runs=RUNS, now=None):
@@ -199,12 +183,23 @@ def read_allowance(test_dir=DEFAULT_TEST_DIR, runs=RUNS, now=None):
         want, as_backup = brainrun.check_need({'full_check': full})
         why = brainrun.allowance_problems({'full_check': full}, Left(), rep, readable)
         needs.append({'kind': kind, 'search': want['search'], 'download': want['download'], 'backup': as_backup,
-                      'fits': not why, 'why': [str(w) for w in why]})
+                      'fits': not why, 'why': [str(w) for w in why], 'use': _use(shown, want, as_backup)})
     return {'rows': shown, 'problem': problem, 'needs': needs, 'switched': on is not None}
 
 
 CHECK_STEPS = {'preflight': 'the preflight: the setup check before anything is drawn (its folder is made once it passes)',
                'image build': f"building the {brainrun.IMAGE} image (the preflight's --rebuild-image)"}
+
+
+# a check's ending (#501): passed a gold coin, failed a red ✕, any other end without a verdict didn't finish, a magenta ⚠
+# (a check the owner stopped on purpose is not shown at all, read_check)
+ENDINGS = {'pass': ('coin', 'passed'), 'FAIL': ('cross', 'failed')}
+ICONS = {'coin': '★', 'cross': '✕', 'broke': '⚠'}
+CUT_OFF = 'Its command is gone and it wrote no ending: no report, no verdict (killed, or the machine stopped).'
+
+
+def _icon(kind):
+    return f'<span class="ico {kind}" aria-hidden="true">{ICONS[kind]}</span>'
 
 
 def _check_html(m):
@@ -221,16 +216,18 @@ def _check_html(m):
         took = ''
         if when(c.get('started')) and when(c.get('ended_at')):
             took = f' after {duration((when(c["ended_at"]) - when(c["started"])).total_seconds())}'
-        return (f'<div class="check" data-state="ended" data-result="{_e(c["result"])}"><h3>{_e(name)} ended: {_e(c["result"])}, '
-                f'exit {_e(c["exit"])}: {_e(c["ended"])}</h3><span class="hint">At {_e(clock(c["ended_at"]))}{_e(took)}; '
-                f'its report is in its folder.</span>{folder}{lines}</div>')
+        icon, said = ENDINGS.get(c['result'], ('broke', "didn't finish"))
+        return (f'<div class="check" data-state="ended" data-result="{_e(c["result"])}" data-end="{icon}"><h3>{_icon(icon)}'
+                f'{_e(name)} {said}</h3><p class="why">{_e(c["ended"])}</p><span class="hint">At {_e(clock(c["ended_at"]))}'
+                f'{_e(took)}, exit {_e(c["exit"])}; its report is in its folder.</span>{folder}{lines}</div>')
     planned, done = c.get('planned'), c.get('done') or 0
     if c['state'] == 'starting':
-        head = f'{_e(name)} <small>starting</small>'
+        head, why = f'{_e(name)} <small>starting</small>', ''
         far = ''
         step = f'<p class="step-now"><b>Now:</b> {_e(CHECK_STEPS.get(c["step"], c["step"]))}</p>'
     else:
-        head = f'{_e(name)} <small>{"running" if c["state"] == "running" else "stopped without writing its ending"}</small>'
+        head = f'{_e(name)} <small>running</small>' if c['state'] == 'running' else f'{_icon("broke")}{_e(name)} didn\'t finish'
+        why = '' if c['state'] == 'running' else f'<p class="why">{_e(CUT_OFF)}</p>'
         drawn, titles = c.get('titles_drawn'), c.get('titles_done') or 0
         if drawn:  # titles done out of those drawn (#496), the plays beside (a next episode, a play stopped early)
             said, pct = f'{titles} of {drawn} titles done', round(100 * titles / drawn)
@@ -244,12 +241,9 @@ def _check_html(m):
         at = f' <span class="hint">for {_since(c["step_at"], m["taken"])}</span>' if c.get('step_at') and c['state'] == 'running' else ''
         what = ' · '.join(_e(x) for x in (c.get('step'), c.get('title')) if x)
         step = f'<p class="step-now"><b>{"Now" if c["state"] == "running" else "Last step"}:</b> {what or "starting"}{at}</p>'
-        if c['state'] == 'cut off':
-            step += ('<p class="hint">Its command is gone and it stopped without writing its ending: no report, no verdict '
-                     '(killed, or the machine stopped).</p>')
     since = (f'<span class="hint">Running for {_since(c["started"], m["taken"])}, since {_e(clock(c["started"]))}</span>'
              if c.get('started') and c['state'] != 'cut off' else '')
-    return (f'<div class="check" data-state="{_e(c["state"])}"><h3>{head}</h3>{since}{folder}{far}{step}{lines}</div>')
+    return (f'<div class="check" data-state="{_e(c["state"])}"><h3>{head}</h3>{why}{since}{folder}{far}{step}{lines}</div>')
 
 
 def _frees_html(frees, taken):
@@ -268,6 +262,32 @@ def _frees_html(frees, taken):
     return '; ' + ', '.join(said) + ''.join(f'; {n}' for n in none)
 
 
+def _left_after(n):
+    return f'<b class="short">{-n} short</b>' if n < 0 else str(n)
+
+
+def _card_html(n, backup):
+    """A quick or a full check's card (#501, #508): whether it fits now (the preflight's sentences when not), what it may
+    use of each indexer and what would be left of each after it."""
+    name = checkkinds.NAMES[n['kind']]
+    need = (f"At most {n['search']} searches of each indexer and {n['download']} downloads between them"
+            + (f" ({n['backup']['search']} searches and {n['backup']['download']} downloads of a backup indexer)" if backup else '')
+            + '.')
+    fits = ('<p class="fits">✓ Fits now</p>' if n['fits'] else
+            '<p class="fits">✕ Does not fit now</p>' + ''.join(f'<p class="why">{_e(w)}</p>' for w in n['why']))
+    rows = []
+    for u in n.get('use') or []:
+        who = _e(u['name']) + (' <span class="hint">(a backup indexer)</span>' if u['backup'] else '')
+        for i, kind in enumerate(allowance.KINDS):
+            c = u[kind]
+            up_to = 'up to ' if kind == 'download' and not u['backup'] else ''
+            rows.append('<tr>' + (f'<th rowspan="2">{who}</th>' if i == 0 else '') + f'<td>{allowance.KIND_NAMES[kind]}</td>'
+                        f'<td class="n">may use {up_to}{c["use"]}</td><td class="n">left after {_left_after(c["after"])}</td></tr>')
+    table = f'<table class="use"><tbody>{"".join(rows)}</tbody></table>' if rows else ''
+    return (f'<div class="card" data-card="{_e(n["kind"])}" data-fits="{"yes" if n["fits"] else "no"}"><h4>{_e(name)}</h4>'
+            f'{fits}<p class="hint">{_e(need)}</p>{table}</div>')
+
+
 def _allowance_html(m):
     """Each switched-on indexer's searches and downloads, and whether a quick and a full check fit (#496)."""
     a = m.get('allowance')
@@ -279,34 +299,27 @@ def _allowance_html(m):
     rows = []
     for r in a['rows']:
         name = _e(r['name']) + (' <span class="hint">(a backup indexer)</span>' if r['backup'] else '')
-        for i, kind in enumerate(allowance.KINDS):
-            c = r[kind]
-            low = ' data-low' if c['limit'] and c['left'] < c['limit'] / 10 else ''
-            reset = _e(r['reset']) + _frees_html(r.get('frees'), m.get('taken'))
-            rows.append(f'<tr{low}>' + (f'<th rowspan="2">{name}<span class="hint">{reset}</span></th>' if i == 0 else '')
-                        + f'<td>{allowance.KIND_NAMES[kind]}</td><td class="n">{c["used"]}</td><td class="n">{c["limit"]}</td><td class="n">{c["left"]}</td>'
-                        + f'<td><div class="meter" aria-hidden="true"><i style="width:{min(100, round(100 * c["used"] / c["limit"])) if c["limit"] else 100}%">'
-                        '</i></div></td></tr>')
-    table = ('<table class="allow"><thead><tr><th>Indexer</th><th>What</th><th>Used</th><th>Limit</th><th>Left</th><th></th></tr>'
+        left = ''.join(f'<td class="n"{" data-low" if r[k]["limit"] and r[k]["left"] < r[k]["limit"] / 10 else ""}>'
+                       f'{r[k]["left"]} of {r[k]["limit"]}</td>' for k in allowance.KINDS)
+        reset = r['reset'][:1].upper() + r['reset'][1:]
+        rows.append(f'<tr><th>{name}</th>{left}<td class="frees">{_e(reset)}{_frees_html(r.get("frees"), m.get("taken"))}</td></tr>')
+    table = ('<table class="allow"><thead><tr><th>Indexer</th><th>Searches left</th><th>Downloads left</th><th>Frees up</th></tr>'
              f'</thead><tbody>{"".join(rows)}</tbody></table>' if rows else '<p class="quiet">No switched-on indexer has limits.</p>')
-    needs, backup = [], any(r['backup'] for r in a['rows'])
-    for n in a['needs']:
-        name = checkkinds.NAMES[n['kind']]
-        need = (f"it may need {n['search']} searches of each indexer and {n['download']} downloads between them"
-                + (f" ({n['backup']['search']} searches and {n['backup']['download']} downloads of a backup indexer)" if backup else ''))
-        needs.append(f'<li data-fits="{"yes" if n["fits"] else "no"}">' + (f'<b>A {_e(name.lower())} fits:</b> {need}.' if n['fits'] else
-                     f'<b>A {_e(name.lower())} does not fit:</b> ' + ' '.join(_e(w) for w in n['why'])
-                     + f' <span class="hint">({need[0].upper() + need[1:]}.)</span>') + '</li>')
+    cards = ''.join(_card_html(n, any(r['backup'] for r in a['rows'])) for n in a['needs'])
     which = ('The indexers switched on in KaijuFlow\'s test copy' if a['switched'] else
              "KaijuFlow's test copy could not be read, so every indexer of the key file")
-    return (head + f'<p class="lede">{which}: what each has used since it last reset, as <code>brainrun.py usage</code> '
+    return (head + f'<p class="lede">{which}: what each has left now, as <code>brainrun.py usage</code> '
             'counts it (read from files, spending no request), and whether a check fits, as the preflight judges it.</p>'
-            + table + f'<ul class="needs">{"".join(needs)}</ul><p class="hint">{_e(allowance.COLUMNS)} {_e(allowance.CAVEAT)}</p></div>')
+            + table + f'<div class="cards">{cards}</div><p class="hint">{_e(allowance.CAVEAT)}</p></div>')
 
 
 CSS = '''
 .check{margin:0 0 22px;padding:14px 16px;background:var(--panel);border-radius:12px;border-left:4px solid var(--blue)}
-.check[data-state=ended]{border-left-color:var(--gold)}.check[data-result=FAIL],.check[data-state="cut off"]{border-left-color:var(--red)}
+.check[data-end=coin]{border-left-color:var(--gold)}.check[data-end=cross]{border-left-color:var(--red)}
+.check[data-end=broke],.check[data-state="cut off"]{border-left-color:var(--magenta);background:var(--magenta-bg)}
+.ico{display:inline-grid;place-items:center;width:1.4em;height:1.4em;margin-right:.35em;border-radius:50%;font-size:.9em;vertical-align:-.1em}
+.ico.coin{color:#fff;background:var(--gold)}.ico.cross{color:var(--red);font-weight:900}
+.ico.broke{color:var(--magenta);font-weight:900}.check .why{margin:4px 0}
 .check h3{margin-bottom:4px}.meter{height:10px;background:var(--rule);border-radius:99px;overflow:hidden;margin:10px 0 2px;max-width:520px}
 .meter i{display:block;height:100%;background:var(--blue)}.step-now{margin:10px 0 6px}
 .lines{list-style:none;padding:0;margin:8px 0 0;max-height:22em;overflow-y:auto;font:15px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -314,9 +327,13 @@ CSS = '''
 .allow{border-collapse:collapse;width:100%;max-width:900px;font-variant-numeric:tabular-nums}
 .allow th,.allow td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
 .allow td.n{text-align:right}.allow thead th{color:var(--muted)}.allow th .hint{font-weight:400}
-.allow tr[data-low] td{color:var(--red);font-weight:700}.allow .meter{margin:6px 0 0;width:140px}
-.needs{list-style:none;padding:0;margin:14px 0 6px}.needs li{padding:6px 0 6px 12px;border-left:3px solid var(--green);margin-bottom:6px}
-.needs li[data-fits=no]{border-left-color:var(--red)}
+.allow td[data-low]{color:var(--red);font-weight:700}.allow td.frees{color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin:16px 0 6px}
+.card{border:2px solid var(--rule);border-radius:12px;padding:12px 16px}.card h4{font-size:20px;margin:0}
+.card .fits{font-weight:700;margin:2px 0}.card[data-fits=no] .fits{color:var(--red)}.card .why{margin:4px 0}
+.use{border-collapse:collapse;width:100%;margin-top:8px;font-variant-numeric:tabular-nums}
+.use th,.use td{text-align:left;padding:3px 8px 3px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.use td.n{text-align:right}.use .short{color:var(--red)}
 '''
 
 

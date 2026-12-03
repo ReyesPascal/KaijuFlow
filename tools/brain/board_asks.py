@@ -2,14 +2,21 @@
 very top whenever anything does), Side quests and When you have a minute; and the open PRs read from the tracker.
 
 Snapshot facts: `side_quests`, `chores` and `prs` (board_snapshot.py); Waits on you is worked out from `agents`,
-`now`, the objective (board_now.objective) and `sources` (a fix only the owner can make, #511). Until #510 reads
-`chore` and `side-quest` issues and stuck PRs, gather gives the open PRs only.
+`now`, the objective (board_now.objective) and `sources` (a fix only the owner can make, #511). The tracker gives
+the open PRs (the stuck ones are side quests), the `side-quest` issues (closed ones stay, gold) and the open `chore`
+issues, each ending "Say: `<words>`".
 """
 import json
+import re
 
 import board_now
 from board_words import e, purpose, say
 
+ISSUES = 'nodes{number title url body state}'
+CHORES = f'chores: issues(labels:["chore"],states:OPEN,first:30,orderBy:{{field:CREATED_AT,direction:ASC}}){{{ISSUES}}}'
+SIDE_QUESTS = ('sideQuests: issues(labels:["side-quest"],first:30,orderBy:{field:UPDATED_AT,direction:DESC})'
+               f'{{{ISSUES}}}')
+SAY = re.compile(r'Say:\s*`([^`]+)`')
 PRS = ('pullRequests(states:OPEN,first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title body isDraft '
        'headRefName baseRefName mergeable updatedAt url closingIssuesReferences(first:5){nodes{number title}} '
        'commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}')
@@ -18,7 +25,7 @@ PRS = ('pullRequests(states:OPEN,first:30,orderBy:{field:UPDATED_AT,direction:DE
 def graphql(repo):
     """This part's fields of the tracker's one GraphQL query (statusboard.tracker_query), under its alias `asks`."""
     owner, name = repo.split('/')
-    return f'asks: repository(owner:{json.dumps(owner)},name:{json.dumps(name)}){{{PRS}}}'
+    return f'asks: repository(owner:{json.dumps(owner)},name:{json.dumps(name)}){{{PRS} {CHORES} {SIDE_QUESTS}}}'
 
 
 
@@ -35,10 +42,46 @@ def read_prs(repository):
     return prs
 
 
+# until the sort in #493 labels issues `side-quest` (#501, story 37; Part 2 lifts it)
+SORT_493 = "More once the sort in #493 marks them. Ask 'any good side quests?'"
+
+
+def _say(body):
+    """The words a body ends on: its last "Say: `<words>`"; '' when it has none."""
+    found = SAY.findall(body or '')
+    return found[-1] if found else ''
+
+
+def read_chores(repository):
+    """The open `chore` issues, oldest first, each with the words to say (its body's last Say line)."""
+    return [{'number': c['number'], 'title': c['title'], 'url': c['url'], 'say': _say(c['body'])}
+            for c in repository['chores']['nodes']]
+
+
+def _stuck(pr):
+    """Why an open PR is stuck ('it conflicts with main', 'its checks failed', or both); '' when it is not."""
+    why = ([f"it conflicts with {pr['base']}"] if pr['mergeable'] == 'CONFLICTING' else []) + (
+        ['its checks failed'] if pr['ci'] in ('FAILURE', 'ERROR') else [])
+    return ' and '.join(why)
+
+
+def read_side_quests(repository, prs):
+    """Side quests (#501, Part 1): the stuck open PRs, then the open `side-quest` issues, then the closed ones (they
+    stay, gold). Until the sort in #493 labels some, there are no side-quest issues."""
+    stuck = [{'kind': 'pr', 'number': p['number'], 'title': p['title'], 'url': p['url'], 'why': _stuck(p),
+              'say': f"fix PR #{p['number']}", 'done': False} for p in prs if _stuck(p)]
+    issues = [{'kind': 'issue', 'number': i['number'], 'title': i['title'], 'url': i['url'], 'why': '',
+               'say': '' if i['state'] == 'CLOSED' else _say(i['body']) or f"/kf #{i['number']}",
+               'done': i['state'] == 'CLOSED'} for i in repository['sideQuests']['nodes']]
+    return stuck + [q for q in issues if not q['done']] + [q for q in issues if q['done']]
+
+
 def gather(ctx):
     if ctx.tracker is None:
         return {}  # not read yet: keep what the snapshot has
-    return {'prs': read_prs(ctx.tracker['asks'])}
+    answer = ctx.tracker['asks']
+    prs = read_prs(answer)
+    return {'prs': prs, 'side_quests': read_side_quests(answer, prs), 'chores': read_chores(answer)}
 
 
 def waits(snap):
@@ -88,7 +131,9 @@ def _side_html(snap):
         rows.append(f'<li{" data-done" if q["done"] else ""}>{head}'
                     + (f' <span class="say">Say: <code>{e(q["say"])}</code></span>' if q['say'] and not q['done'] else '')
                     + '</li>')
-    body = f'<ul class="asks">{"".join(rows)}</ul>' if rows else '<p class="quiet">No side quest right now.</p>'
+    body = f'<ul class="asks">{"".join(rows)}</ul>' if rows else ''
+    if not any(q['kind'] == 'issue' for q in snap.get('side_quests') or []):
+        body += f'<p class="quiet">{e(SORT_493)}</p>'
     return f'<section id="side" class="sec box"><h2>Side quests</h2>{body}</section><!--side-->'
 
 

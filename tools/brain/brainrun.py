@@ -12,6 +12,8 @@
            [--provider-limit 100] [--key-file PATH]   (the setup check alone; a check starts with it; every refusal names its
            fix, --fix runs the safe ones and the preflight again, #303)
     python3 -I tools/brain/brainrun.py usage   (the indexer allowance: used, limit and left per indexer)
+    python3 -I tools/brain/brainrun.py stop --by-owner   (the owner stops the running check on purpose: its folder is marked
+           "stopped by the owner", and the status board leaves it out, #508)
 
 A check starts the indexer stand-in in record mode on the check's own empty store, so every answer comes from the live
 indexer and the cap rule and the allowance count it, resets the test copies with testbed.py, plays each title once (its
@@ -1973,6 +1975,114 @@ def save_evidence(io, check, every=False):
             outcome['evidence_error'] = br.scrub_text(f'{type(e).__name__}: {e}')
 
 
+# --------------------------------------------------------------------------- a check stopped by the owner (#508, spec #501)
+
+# `stop --by-owner` writes this file into the running check's folder before it stops the check, so the status board
+# leaves a check the owner stopped on purpose out, and shows any other end without a verdict as didn't finish.
+OWNER_STOP = 'stopped-by-owner'
+OWNER_STOP_TEXT = 'stopped by the owner'
+CHECK_CMD = re.compile(r'^\S*python3?\S* .*brainrun\.py (check|drill)\b(.*)')  # a check's command line, as /proc gives it
+FOLDER_START = re.compile(r'^(\d{4}-\d\d-\d\dT\d{6}Z)-')  # brainreport.create_run_dir's name
+CLK_TCK = os.sysconf('SC_CLK_TCK')  # /proc/<pid>/stat counts a process's start in these after boot
+
+
+def processes(proc='/proc'):
+    """[(pid, command line)] of the running processes, this one left out."""
+    out = []
+    try:
+        pids = [p for p in os.listdir(proc) if p.isdigit() and int(p) != os.getpid()]
+    except OSError:
+        return out
+    for pid in pids:
+        try:
+            with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
+                out.append((pid, f.read().replace(b'\0', b' ').decode(errors='replace').strip()))
+        except OSError:
+            continue
+    return out
+
+
+def started_at(proc, pid):
+    """When a process started (an epoch), from its stat and the boot time; None when it cannot be read."""
+    try:
+        with open(os.path.join(proc, pid, 'stat')) as f:
+            ticks = int(f.read().rsplit(')', 1)[1].split()[19])
+        with open(os.path.join(proc, 'stat')) as f:
+            boot = int(next(ln.split()[1] for ln in f if ln.startswith('btime ')))
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+    return boot + ticks / CLK_TCK
+
+
+def folder_start(name):
+    """When a check folder was made, from its name (an aware datetime); None when its name's time is no date."""
+    m = FOLDER_START.match(name)
+    try:
+        return datetime.datetime.strptime(m.group(1), '%Y-%m-%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc) if m else None
+    except ValueError:
+        return None
+
+
+def has_ending(folder):
+    """Whether a check folder's progress file ends with its ending line (ended_line)."""
+    try:
+        with open(os.path.join(folder, PROGRESS), errors='replace') as f:
+            return any(read_ended(ln.split('] ', 1)[-1]) for ln in f)
+    except OSError:
+        return False
+
+
+def owner_stopped(folder):
+    """Whether the owner stopped the check of this folder on purpose (`stop --by-owner`)."""
+    return os.path.exists(os.path.join(folder, OWNER_STOP))
+
+
+def check_folder(runs_root, began):
+    """The folder of a check whose command started at `began` (an epoch, or None): the newest in the runs root made
+    after it started (5 s leeway) with no ending yet; when either time cannot be read, the newest with no ending. None
+    while the check is in its preflight (no folder yet)."""
+    try:
+        names = sorted((n for n in os.listdir(runs_root) if FOLDER_START.match(n)), reverse=True)
+    except OSError:
+        return None
+    for name in names:
+        folder = os.path.join(runs_root, name)
+        if not os.path.exists(os.path.join(folder, PROGRESS)):
+            continue
+        made = folder_start(name)
+        if began is not None and made is not None and made.timestamp() < began - 5:
+            return None
+        return None if has_ending(folder) else folder
+    return None
+
+
+def stop_command(runs_root, proc='/proc', kill=os.kill, now=time.time):
+    """`stop --by-owner` (#508): writes "stopped by the owner" into each running check's folder (none while it is in its
+    preflight), then stops the check as SIGTERM does (it finishes its record, ending `stopped`). Exit 0, or 1 when no
+    check runs or one cannot be stopped."""
+    running = [(pid, m) for pid, c in processes(proc) for m in [CHECK_CMD.search(c)] if m]
+    if not running:
+        print('No check is running: nothing to stop.')
+        return 1
+    code = 0
+    for pid, m in running:
+        folder = check_folder(runs_root, started_at(proc, pid))
+        if folder:
+            with open(os.path.join(folder, OWNER_STOP), 'w') as f:
+                at = datetime.datetime.fromtimestamp(now(), datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+                f.write(f'{OWNER_STOP_TEXT} at {at}\n')
+        try:
+            kill(int(pid), signal.SIGTERM)
+        except OSError as e:
+            print(f'Could not stop the check of process {pid} ({e.strerror}): stop it with kill {pid}.')
+            code = 1
+            continue
+        where = (f'its folder {os.path.basename(folder)} is marked {OWNER_STOP_TEXT}, so the status board leaves it out'
+                 if folder else 'it was in its preflight, so it made no folder')
+        print(f'Stopped the {m.group(1)} of process {pid}: it is finishing its record; {where}.')
+    return code
+
+
 # --------------------------------------------------------------------------- the command line
 
 
@@ -1998,7 +2108,9 @@ def drill_command(cfg, io):
 
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('cmd', choices=['check', 'drill', 'preflight', 'usage'])
+    ap.add_argument('cmd', choices=['check', 'drill', 'preflight', 'usage', 'stop'])
+    ap.add_argument('--by-owner', action='store_true', help='stop only, and needed: the owner stops the running check on '
+                    'purpose; its folder is marked "stopped by the owner" and the status board leaves it out (#508)')
     ap.add_argument('--for', dest='mode', choices=['check'], default='check',
                     help='preflight only: the setup check for a real-use check (the only one left; run and record are retired)')
     ap.add_argument('--name', help="the check folder's label (default quick-check, or drill-down)")
@@ -2068,6 +2180,10 @@ def main(argv):
             drill.title_id(a.drill_title, a.episode)
         except ValueError as e:
             ap.error(str(e))
+    if a.cmd == 'stop':
+        if not a.by_owner:
+            ap.error('stop needs --by-owner: it marks the check stopped by the owner on purpose, and the status board leaves it out')
+        return stop_command(a.runs_root)
     td = a.test_dir
     users = (br.read_json(os.path.join(td, 'config/users.json')) or {}).get('users') or [{}]
     cfg = dict(name=a.name or 'quick-check', runs_root=a.runs_root, store=None, listname=None, test_dir=td,
