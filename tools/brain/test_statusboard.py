@@ -64,7 +64,7 @@ class PageFromSnapshot(unittest.TestCase):
                      'finished', 'Slice 2 of 4: the refill test passes'):
             self.assertIn(said, agents)
         side = text_of(section(self.page, 'side'))
-        for said in ('Fix PR #831: it conflicts with main. Say: fix PR #831', '#850 Tidy the lamp test names',
+        for said in ('Fix PR #831: it conflicts with main and its checks failed. Say: fix PR #831', '#850 Tidy the lamp test names',
                      '#851 Spell the wick sizes one way'):
             self.assertIn(said, side)
         chores = text_of(section(self.page, 'chores'))
@@ -224,6 +224,12 @@ class GatherTheWholeBoard(unittest.TestCase):
         self.assertNotIn('(spec #800)', quest)
         self.assertIn('Reviewing PR #831', text_of(section(page, 'agents')))
         self.assertIn('Facts as of 8:14 PM', text_of(page))
+        self.assertEqual(snap['side_quests'], s.SIDE_QUESTS)
+        self.assertEqual(snap['chores'], s.CHORES)
+        self.assertIn('Fix PR #831: it conflicts with main and its checks failed. Say: fix PR #831 #850 Tidy the lamp test '
+                      'names Say: start side quest #850 #851 Spell the wick sizes one way', text_of(section(page, 'side')))
+        self.assertIn('Delete the merged branches Say: delete the 37 merged branches Answer the lamp shop check-in Say: '
+                      'the lamp shop check-in is fine', text_of(section(page, 'chores')))
 
     def test_gh_is_asked_once_every_two_minutes_and_a_failure_keeps_the_last_facts(self):
         first = self.gather()
