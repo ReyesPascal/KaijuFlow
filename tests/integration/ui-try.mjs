@@ -171,16 +171,16 @@ try {
     balked.link = backend.addRejected('kfbalked', balked.title);
     indexer.offer([lost, balked]);
     try {
-      const r = await post('/api/setup/try', {});
-      assert.equal(r.status, 200, JSON.stringify(r.json));
-      assert.equal(r.json.ok, false, JSON.stringify(r.json));
+      const tryIt = page.getByRole('region', { name: 'Try it' });
+      await tryIt.getByRole('button', { name: 'Try again' }).click();
+      const said = tryIt.getByRole('status').getByText(/^Found 2 Sources, but KaijuFlow could not play The Super Mario Bros\. Movie \(2023\): /);
+      await said.waitFor({ timeout: 30_000 });
+      // Pulse Hunt's words: the reason the Status page gives the showing.
       const showing = (await api('/api/status')).json.plays[0];
       assert.equal(showing.result, 'failed', JSON.stringify(showing));
+      assert.equal(showing.by, 'try-it', JSON.stringify(showing));
       const reason = /[.!?]$/.test(showing.reason) ? showing.reason : `${showing.reason}.`;
-      assert.equal(r.json.message, `Found 2 Sources, but KaijuFlow could not play The Super Mario Bros. Movie (2023): ${reason}`);
-      // The page shows the same words.
-      await page.goto(lanBase + '/setup/try');
-      await page.getByRole('region', { name: 'Try it' }).getByRole('status').getByText(r.json.message, { exact: true }).waitFor({ timeout: 30_000 });
+      assert.equal(await said.textContent(), `Found 2 Sources, but KaijuFlow could not play The Super Mario Bros. Movie (2023): ${reason}`);
     } finally { indexer.offer([gone, top]); }
   });
 

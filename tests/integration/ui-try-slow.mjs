@@ -80,7 +80,7 @@ try {
     assert.ok(waited >= 59_000, `said at the Slow showing's 60 s, not ${waited} ms`);
     report.results.push({ id: 'past 60 s the page says Try it is still waiting for the video', status: 'pass', ms: waited });
     await status.getByText(/^KaijuFlow played The Super Mario Bros\. Movie \(2023\): video in 6\d s, a slow showing, from the 1st Source\.$/).waitFor({ timeout: 30_000 });
-    await page.getByRole('region', { name: 'Try it' }).getByText('In 6', { exact: false }).filter({ hasText: 'slow' }).waitFor();
+    await page.getByRole('region', { name: 'Try it' }).getByText(/^In 6\d s, slow$/).waitFor();
     report.results.push({ id: 'a video that then arrives passes, named slow', status: 'pass', ms: Date.now() - started });
   } catch (e) {
     report.results.push({ id: 'past 60 s the page says it is still waiting; a video that then arrives passes, named slow', status: 'fail', error: String(e?.stack || e).slice(0, 3000) });
