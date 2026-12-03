@@ -20,6 +20,18 @@ A few lines, status first:
 
 Then start on the task the user gave; without one, stop after the report.
 
+## Say what you are doing
+
+The session leading the work says, at every step, what it is doing, with `kf-now` (rules.md, "The lead session says what it is doing"); the status board shows it as the current objective, and in its magenta strip when it waits on the owner or the owner paused something. Run it:
+
+- when starting a step: `kf-now "Building #505 with four builders" --ticket 505 --next "merge each into status-board-501" --waits-on agent --story "The split (#504) merged this morning." --how "Nothing to type: watch Agent activity."`;
+- when the next step waits on the owner: `--waits-on owner`, and `--how` the exact words or command to type, commands in backticks (`` --how "Say `go` in this session." ``, `` --how "Type in a new session: `/kf #493`" ``);
+- when the owner pauses something: `kf-now pause "the review of #505"` (the board says "paused by you: say go to carry on"); when they say go, the next `kf-now "<doing>"` ends the pause;
+- in an `implement-spec` build, the lead (the orchestrator) runs it at each of its steps: starting builders, each merge, each review round, each question to the owner; builders and other agents never run it, so the board's objective stays the lead's;
+- at a handoff, `kf-now clear` before `kf-next`; the new session's first `kf-now` takes over.
+
+Each `kf-now "<doing>"` says the whole state (what it leaves out is empty). `--story` is one plain sentence of how the work got here; `--waits-on` is `owner`, `agent` or a ticket number.
+
 ## Fresh session
 
 At a **stopping point** this session hands the work to a fresh one, so the owner never types `/clear`, `/kf` or Enter (owner, 2026-11-23: "i want it to give me logical places it clears and starts a new session automatically"; "i dont want to have to type or hit enter"). The written records (handoff note, ticket comments, check folders) carry everything the next step needs, and a fresh session reloads in about 30–40k tokens, where a long one re-sends its whole history every turn.
