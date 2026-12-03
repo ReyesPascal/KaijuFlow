@@ -76,22 +76,27 @@ def _next(snap, number):
 
 
 def objective(snap):
-    """The current objective: the lead's now-file when one leads, else the paths' first step that needs the owner or
-    an agent can do; None when neither. {'number', 'title', 'url', 'doing', 'story', 'how', 'needs_owner', 'lead'}"""
+    """The current objective: the lead's now-file when one leads on a ticket (a now-file naming none names no
+    objective: review-all-1), else the paths' first step that needs the owner or
+    an agent can do; None when neither. {'number', 'title', 'url', 'doing', 'story', 'how', 'needs_owner', 'lead' (the
+    now-file when the objective is the lead's), 'session' (the lead's now-file whenever a session leads)}"""
     now = snap.get('now')
-    if now:
+    if now and now.get('ticket'):
         title, url = _title(snap, now['ticket']) if now.get('ticket') else ('', '')
         return {'number': now.get('ticket'), 'title': title, 'url': url, 'doing': now['doing'], 'story': now['story'],
-                'how': now['how'], 'needs_owner': now.get('waits_on') == 'owner' or bool(now.get('paused')), 'lead': now}
+                'how': now['how'], 'needs_owner': now.get('waits_on') == 'owner' or bool(now.get('paused')), 'lead': now,
+                'session': now}
     st = (snap.get('quest') or {}).get('objective')
-    if not st:
-        return None
+    if not st:  # nothing on the paths: a lead on no ticket is still said, by what it is doing
+        return ({'number': None, 'title': '', 'url': '', 'doing': now['doing'], 'story': now['story'], 'how': now['how'],
+                 'needs_owner': now.get('waits_on') == 'owner' or bool(now.get('paused')), 'lead': now, 'session': now}
+                if now else None)
     after = _next(snap, st['number'])
     doing = bs.STATES.get(st['state'], st['state']).capitalize() + '.' + (
         f" Next: #{after['number']} {after['title']}." if after and after['number'] else
         f" Next: {after['title']}." if after else '')
     return {'number': st['number'], 'title': st['title'], 'url': st['url'], 'doing': doing, 'story': st['story'],
-            'how': st['what_to_do'], 'needs_owner': st['state'] == bs.NEEDS_YOU, 'lead': None}
+            'how': st['what_to_do'], 'needs_owner': st['state'] == bs.NEEDS_YOU, 'lead': None, 'session': now}
 
 
 def objective_html(snap):
@@ -101,14 +106,15 @@ def objective_html(snap):
     if not o:
         return ('<div class="objective" data-state="objective"><div class="kicker">Current objective</div>'
                 '<div class="muted">No session is leading, and no step is open.</div></div>')
-    name = f'#{o["number"]} {o["title"]}'.strip() if o['number'] else o['title']
+    name = (f'#{o["number"]} {o["title"]}'.strip() if o['number'] else o['title']) or o['doing']  # never an empty title
     head = f'<a href="{e(o["url"])}" target="_blank" rel="noopener">{e(name)}</a>' if o['url'] else e(name)
-    sub = ' '.join(x for x in ('' if o['lead'] else 'No session is leading.', o['doing']) if x)
+    lead = o.get('session')
+    sub = ' '.join(x for x in ('' if lead else 'No session is leading.', o['doing'] if name != o['doing'] else '') if x)
     return (f'<div class="objective{" you" if o["needs_owner"] else ""}" data-state="objective"{" data-you" if o["needs_owner"] else ""}>'
             f'<div class="kicker">Current objective</div><div class="big">{head}</div>'
             + (f'<div class="muted">{e(sub)}</div>' if sub else '')
-            + (f'<div class="story paused"><b>Paused by you:</b> {e(o["lead"]["paused"])}. Say <code>go</code> to carry on.</div>'
-               if o['lead'] and o['lead'].get('paused') else '')
+            + (f'<div class="story paused"><b>Paused by you:</b> {e(lead["paused"])}. Say <code>go</code> to carry on.</div>'
+               if lead and lead.get('paused') else '')
             + (f'<div class="story"><b>How you got here:</b> {e(o["story"])}</div>' if o['story'] else '')
             + (f'<div class="story"><b>What to do:</b> {say(o["how"])}</div>' if o['how'] else '') + '</div>')
 

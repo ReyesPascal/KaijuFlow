@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import unittest
 
+import board_asks as ba
 import board_now as bn
 import board_samples as s
 import kf_now
@@ -178,6 +179,26 @@ class Objective(unittest.TestCase):
         box = text_of(bn.objective_html(s.snapshot(now=None, quest=quest)))
         self.assertIn('Current objective #812 The token bucket No session is leading. Being worked on. Next: #813 Retry on a busy answer. '
                       'How you got here: The cache merged, so it could start. What to do: An agent does it.', box)
+
+    def test_a_now_file_naming_no_ticket_leaves_the_objective_to_the_paths(self):
+        # review-all-1 fix 1: a lead whose now-file names no ticket names no objective (spec #501, Main quest)
+        now = dict(s.NOW, ticket=None, story='', how='', doing='Grilling an ADR: round 1 asked')
+        o = bn.objective(s.snapshot(now=now))
+        self.assertEqual(o['number'], 820)
+        box = text_of(bn.objective_html(s.snapshot(now=now)))
+        self.assertIn('Current objective #820 Which lamps the release needs', box)
+        self.assertIn('How you got here: Opened from the map. What to do: Type in a new session: /kf #820 (a grilling)', box)
+        self.assertNotIn('No session is leading', box)  # a session leads; it is just not on a step
+
+    def test_a_step_needing_the_owner_waits_on_them_while_the_lead_is_on_no_ticket(self):
+        now = dict(s.NOW, ticket=None, story='', how='', doing='Grilling an ADR: round 1 asked')
+        self.assertIn('#820 Which lamps the release needs', [w['what'] for w in ba.waits(s.snapshot(now=now, agents=[]))])
+
+    def test_the_box_title_is_never_empty(self):
+        now = dict(s.NOW, ticket=None, story='', how='', doing='Grilling an ADR: round 1 asked')
+        html = bn.objective_html(s.snapshot(now=now, quest=None))
+        self.assertIn('<div class="big">Grilling an ADR: round 1 asked</div>', html)
+        self.assertNotIn('<div class="big"></div>', html)
 
     def test_a_lead_waiting_on_the_owner_or_a_pause_needs_the_owner(self):
         self.assertTrue(bn.objective(s.snapshot(now=s.NOW_WAITS))['needs_owner'])

@@ -261,7 +261,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
     # the first free step that needs the owner, else the first an agent can do, else the first being worked on (the
     # box is never empty while work exists, #501 story 7)
     pick = (owner or free or owners(working) or working or [None])[0]
-    if pick is not None and now is None and pick in owner:
+    if pick is not None and not (now and now.get('ticket')) and pick in owner:
         steps[pick]['state'] = bs.NEEDS_YOU
 
     def build(items):
