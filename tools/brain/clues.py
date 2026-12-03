@@ -272,7 +272,8 @@ def play_key(meta):
 
 
 def own_lines(evidence, lines):
-    """The lines of `lines` that carry this play's key: another play's lines inside the window are left out."""
+    """The lines of `lines` that carry this play's key (play_key): another play's lines inside the window, and lines
+    with no play key, are left out."""
     key = play_key(evidence.meta)
     out = []
     for line in lines:
@@ -289,7 +290,8 @@ def grab_past_standin(evidence, failure):
     (`http://<host>:<port>/<indexer>/nzb/<token>`) only when the link is on its key file's host for that indexer, and it
     scrubs the key out of every answer. A link on another host (the key file names `api.` while the answers link to the
     bare domain) goes out as the indexer wrote it with `***` as its key, so KaijuFlow fetches the real indexer and is
-    refused for its credentials."""
+    refused for its credentials. Only this play's grab and refusal lines are read, by their play key (#533): another
+    title's, browsed just before, can fall inside the window."""
     key = play_key(evidence.meta)
     if key is None:
         return CANT, ['the evidence names no title, so no grab line can be tied to this play']
@@ -299,11 +301,11 @@ def grab_past_standin(evidence, failure):
     past = [line for line in grabs if not STANDIN_LINK.match(GRAB.search(line).group(1))]
     if not past:
         return NO, [grabs[0], f'all {len(grabs)} NZB fetches went to the stand-in']
-    refused = [line for line in evidence.kf_lines if BAD_KEY in line]
+    refused = own_lines(evidence, [line for line in evidence.kf_lines if BAD_KEY in line])
     facts = [past[0], f'{len(past)} of {len(grabs)} NZB fetches went past the stand-in']
     if refused:
         return YES, facts + [refused[0]]
-    return CANT, facts + [f'no line says {BAD_KEY}']
+    return CANT, facts + [f'no line of this play says {BAD_KEY}']
 
 
 ABS_TAG = re.compile(r'\bE\d{1,3}\b', re.I | re.A)  # what an absolute retry strips from a name (usenetSearcher matchTitle)

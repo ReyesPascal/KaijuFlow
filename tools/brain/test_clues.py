@@ -1041,6 +1041,16 @@ class GrabPastStandinTest(unittest.TestCase):
         self.assertEqual(got['answer'], "can't tell", got['facts'])
         self.assertFalse([f for f in got['facts'] if 'tt13622970' in f], got['facts'])
 
+    def test_a_refusal_of_another_titles_grab_is_not_this_plays(self):
+        """Battle Through the Heavens' capture (its grabs went past the stand-in and were refused), its refusals given to
+        another play key."""
+        ev = evidence.read(GRAB_PAST)
+        ev.kf_lines = [line.replace('movie:tt51165610::]', self.MOANA + ']') if clues.BAD_KEY in line else line
+                       for line in ev.kf_lines]
+        got = clues.run('grab-past-standin', ev, {'release': None})
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+        self.assertFalse([f for f in got['facts'] if 'tt13622970' in f], got['facts'])
+
 
 if __name__ == '__main__':
     unittest.main()
