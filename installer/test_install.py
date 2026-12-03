@@ -657,6 +657,75 @@ class Remove(Install):
         self.assertIn(f'Kept {self.folder}', out)
         self.assertNotIn('already gone', out)
 
+    def test_a_second_remove_goes_through_and_says_each_piece_was_already_gone(self):
+        kept = self.installed()
+        self.assertEqual(self.remove()[0], 0)
+        code, out = self.remove()
+        self.assertEqual(code, 0, out)
+        self.assert_only_kaijuflow_is_gone()
+        self.assertEqual(snapshot(self.folder), kept)
+        for piece in ("KaijuFlow's containers were already gone", "KaijuFlow's network was already gone",
+                      f'The image {KF_IMAGE} was already gone', f'The image {ALTMOUNT_IMAGE} was already gone',
+                      'The KaijuFlow icon was already gone', "KaijuFlow's helper was already gone"):
+            self.assertIn(piece, out)
+        self.assertNotIn('Removed', out)
+        self.assertIn(f'Kept {self.folder}', out)
+
+    def test_a_remove_after_a_half_install_takes_what_is_there_and_says_what_was_already_gone(self):
+        self.laptop.up_fails = 'dependency failed to start: container kaijuflow-altmount-1 is unhealthy'
+        self.assertEqual(self.install()[0], 1)  # stopped after compose up: no icon yet
+        code, out = self.remove()
+        self.assertEqual(code, 0, out)
+        self.assert_only_kaijuflow_is_gone()
+        self.assert_icon_and_helper_gone()
+        self.assertIn("Removed KaijuFlow's containers (kaijuflow-altmount-1, kaijuflow-kaijuflow-1)", out)
+        self.assertIn("Removed KaijuFlow's helper", out)
+        self.assertIn('The KaijuFlow icon was already gone', out)
+
+    def test_a_remove_with_no_folder_and_no_docker_takes_the_icon_and_helper_and_says_the_rest_was_gone(self):
+        self.installed()
+        shutil.rmtree(self.folder)
+        self.laptop.docker = False
+        self.laptop.ran.clear()
+        code, out = self.remove()
+        self.assertEqual(code, 0, out)
+        self.assertFalse([a for a in self.laptop.ran if a[0] == 'docker'])
+        self.assert_icon_and_helper_gone()
+        self.assertIn('Docker is not installed, so there are no KaijuFlow containers or images to remove', out)
+        self.assertIn(f'There is no {self.folder}', out)
+
+    def test_docker_not_running_is_said_the_rest_is_removed_and_the_line_fails(self):
+        self.installed()
+        self.laptop.daemon = False
+        code, out = self.remove()
+        self.assertEqual(code, 1, out)
+        self.assertEqual(len(self.laptop.containers), 5)
+        self.assert_icon_and_helper_gone()
+        self.assertIn("Can't connect to the Docker daemon", out)
+        self.assertIn('sudo systemctl start docker', out)
+
+    def test_an_image_another_container_uses_is_kept_and_said(self):
+        self.installed()
+        self.laptop.containers.append(dict(name='mine-1', project='mine', state='running', working_dir='/srv/mine',
+                                           image=ALTMOUNT_IMAGE))
+        code, out = self.remove()
+        self.assertEqual(code, 1, out)
+        self.assertIn(ALTMOUNT_IMAGE, self.laptop.images)
+        self.assertNotIn(KF_IMAGE, self.laptop.images)
+        self.assertIn(f'Kept the image {ALTMOUNT_IMAGE}', out)
+        self.assertIn('being used by running container mine-1', out)
+        self.assertIn('mine-1', [c['name'] for c in self.laptop.containers])
+
+    def test_without_sudo_it_stops_says_how_to_run_it_and_removes_nothing(self):
+        self.installed()
+        self.laptop.euid_ = 1000
+        self.laptop.ran.clear()
+        code, out = self.remove()
+        self.assertEqual(code, 1)
+        self.assertIn('KaijuFlow removes with sudo', out)
+        self.assertEqual(self.laptop.ran, [])
+        self.assertTrue(os.path.exists(os.path.join(self.home, '.local/share/applications/kaijuflow.desktop')))
+
 
 class Run(unittest.TestCase):
     """The helper's run command, as its service starts it: `run <folder> <port>` (#567). Its first job: the laptop's

@@ -422,12 +422,24 @@ def remove(laptop):
     owner = owner_behind_sudo(laptop, 'removes')
     folder = os.path.join(owner[2], FOLDER)
     print('Removing KaijuFlow')
-    remove_containers(laptop)
-    remove_images(laptop, folder)
+    left = []  # what could not be removed, said at the end; the line then fails
+    if not laptop.which('docker'):
+        print('Docker is not installed, so there are no KaijuFlow containers or images to remove')
+    elif laptop.run(['docker', 'info'])[0] != 0:
+        left.append("Can't connect to the Docker daemon, so KaijuFlow's containers and images are still there. Start\n"
+                    'Docker and copy the removal line again:\n  sudo systemctl start docker')
+    else:
+        remove_containers(laptop)
+        left += remove_images(laptop, folder)
     remove_icon(owner)
     remove_helper(laptop)
-    print(f'\nKaijuFlow is removed. Kept {folder}, with your settings: copy the install line on a Release page to put\n'
-          'KaijuFlow back as it was.')
+    if os.path.isdir(folder):
+        print(f'\nKaijuFlow is removed. Kept {folder}, with your settings: copy the install line on a Release page to\n'
+              'put KaijuFlow back as it was.')
+    else:
+        print(f'\nKaijuFlow is removed. There is no {folder}, so there were no settings to keep.')
+    if left:
+        raise Stop('\n'.join(left))
 
 
 def project_containers(laptop, every=True):
@@ -442,33 +454,58 @@ def remove_containers(laptop):
     if names:
         laptop.run(['docker', 'rm', '-f', *names])
         print(f"Removed KaijuFlow's containers ({', '.join(names)})")
+    else:
+        print("KaijuFlow's containers were already gone")
     networks = laptop.run(['docker', 'network', 'ls', '--filter', PROJECT_LABEL, '--format', '{{.Name}}'])[1].split()
     if networks:
         laptop.run(['docker', 'network', 'rm', *networks])
         print(f"Removed KaijuFlow's network ({', '.join(networks)})")
+    else:
+        print("KaijuFlow's network was already gone")
 
 
 def remove_images(laptop, folder):
-    with open(os.path.join(folder, COMPOSE_FILE)) as f:
-        refs = re.findall(r'^\s+image:\s*["\']?(\S+?@sha256:[0-9a-f]{64})', f.read(), re.M)
+    """Removes the images the folder's compose file names by fingerprint, never forced: an image another container uses
+    is kept, and returned with Docker's words."""
+    try:
+        with open(os.path.join(folder, COMPOSE_FILE)) as f:
+            refs = re.findall(r'^\s+image:\s*["\']?(\S+?@sha256:[0-9a-f]{64})', f.read(), re.M)
+    except OSError:
+        print(f'There is no compose file in {folder} naming KaijuFlow\'s images, so no image was removed')
+        return []
+    left = []
     for ref in refs:
-        laptop.run(['docker', 'image', 'rm', ref])
-        print(f'Removed the image {ref}')
+        if laptop.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', ref])[0] != 0:
+            print(f'The image {ref} was already gone')
+            continue
+        code, _, errors = laptop.run(['docker', 'image', 'rm', ref])
+        if code == 0:
+            print(f'Removed the image {ref}')
+        else:
+            left.append(f'Kept the image {ref}: {errors.strip()}')
+    return left
 
 
 def remove_icon(owner):
     home = owner[2]
-    for path in (os.path.join(home, '.local', 'share', 'applications', 'kaijuflow.desktop'),
-                 os.path.join(home, '.local', 'share', 'icons', 'kaijuflow.png')):
+    found = [p for p in (os.path.join(home, '.local', 'share', 'applications', 'kaijuflow.desktop'),
+                         os.path.join(home, '.local', 'share', 'icons', 'kaijuflow.png')) if os.path.lexists(p)]
+    for path in found:
         os.remove(path)
-    print('Removed the KaijuFlow icon')
+    print('Removed the KaijuFlow icon' if found else 'The KaijuFlow icon was already gone')
 
 
 def remove_helper(laptop):
-    laptop.run(['systemctl', 'disable', '--now', HELPER_UNIT])
-    os.remove(os.path.join(laptop.system_path(UNIT_PLACE), HELPER_UNIT))
-    laptop.run(['systemctl', 'daemon-reload'])
-    shutil.rmtree(laptop.system_path(HELPER_PLACE))
+    unit = os.path.join(laptop.system_path(UNIT_PLACE), HELPER_UNIT)
+    place = laptop.system_path(HELPER_PLACE)
+    if not os.path.lexists(unit) and not os.path.lexists(place):
+        print("KaijuFlow's helper was already gone")
+        return
+    if os.path.lexists(unit):
+        laptop.run(['systemctl', 'disable', '--now', HELPER_UNIT])
+        os.remove(unit)
+        laptop.run(['systemctl', 'daemon-reload'])
+    shutil.rmtree(place, ignore_errors=True)
     print("Removed KaijuFlow's helper")
 
 
