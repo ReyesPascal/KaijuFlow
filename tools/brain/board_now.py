@@ -46,7 +46,14 @@ def read_now(notes, live):
 
 
 def gather(ctx):
-    now, errors = read_now(ctx.notes, live_sessions(ctx.list_agents()))
+    """The lead's now-file. When herdr cannot be read, which sessions are live is not known: the last lead stays, and
+    herdr's failure is said once, by Agent activity (board_agents)."""
+    try:
+        live = live_sessions(ctx.list_agents())
+    except Exception:  # noqa: BLE001  (herdr unreadable, as board_agents reports it)
+        return {'now': ctx.kept.get('now')}
+    now, errors = read_now(ctx.notes, live)
+    ctx.kept['now'] = now
     return {'now': now, 'errors': errors}
 
 

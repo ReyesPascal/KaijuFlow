@@ -5,7 +5,6 @@ session's now-file, else from the paths.
 """
 import contextlib
 import io
-import json
 import os
 import re
 import subprocess
@@ -16,7 +15,7 @@ import board_now as bn
 import board_samples as s
 import kf_now
 import statusboard as sb
-from test_statusboard import text_of
+from test_statusboard import FakeGh, section, text_of
 
 T0 = 1796264040.0  # 2026-12-03T02:14:00Z, 8:14 PM US Central
 
@@ -25,12 +24,6 @@ def agents(*names):
     """herdr's agent list holding these sessions."""
     return {'result': {'agents': [{'name': n, 'agent_status': 'working', 'cwd': '/x', 'terminal_title_stripped': ''}
                                   for n in names]}}
-
-
-def fake_gh(args):
-    if args[0] == 'repo':
-        return json.dumps({'owner': {'login': 'o'}, 'name': 'r'})
-    return json.dumps({'data': {'rateLimit': {'cost': 1, 'remaining': 4999}}})
 
 
 class NowFiles(unittest.TestCase):
@@ -50,10 +43,13 @@ class NowFiles(unittest.TestCase):
             return kf_now.main(list(argv), notes=self.notes, session=session, clock=lambda: self.clock[0])
 
     def snap(self):
-        return sb.Gatherer(run_gh=fake_gh, clock=lambda: self.clock[0],
+        return self.gatherer()()
+
+    def gatherer(self):
+        return sb.Gatherer(run_gh=FakeGh(), clock=lambda: self.clock[0],
                            list_agents=lambda: self.listing, notes=self.notes, runs=os.path.join(self.notes, 'runs'),
                            proc=os.path.join(self.notes, 'proc'), test_dir=os.path.join(self.notes, 'td'),
-                           parts=(bn,))()
+                           parts=(bn,))
 
     def test_written_then_read_back(self):
         self.assertEqual(self.kf_now('Building the token bucket', '--ticket', '812', '--next', 'review it',
@@ -98,6 +94,28 @@ class NowFiles(unittest.TestCase):
         snap = self.snap()
         self.assertIsNone(snap['now'])
         self.assertEqual(snap['errors'], [])
+
+    def test_with_herdr_unreadable_the_last_lead_stays_and_herdr_is_said_once_elsewhere(self):
+        self.kf_now('A step')
+        g = self.gatherer()
+        self.assertEqual(g()['now']['doing'], 'A step')
+        self.listing = None
+        snap = g()
+        self.assertEqual((snap['now']['doing'], snap['errors']), ('A step', []))
+
+    def test_the_whole_board_shows_the_leads_objective_and_strip(self):
+        self.kf_now('Waiting on your go for the review', '--ticket', '812', '--waits-on', 'owner',
+                    '--story', 'The token bucket was built.', '--how', 'Say `go` in the lead session.')
+        snap = sb.Gatherer(run_gh=FakeGh(), clock=lambda: self.clock[0], list_agents=lambda: self.listing,
+                           notes=self.notes, runs=os.path.join(self.notes, 'runs'), proc=os.path.join(self.notes, 'proc'),
+                           test_dir=os.path.join(self.notes, 'td'))()  # every part, as the service runs it
+        self.assertEqual(snap['errors'], [])
+        page = sb.page(snap)
+        self.assertIn('Current objective #812 Waiting on your go for the review How you got here: The token bucket was '
+                      'built. What to do: Say go in the lead session.', text_of(section(page, 'quest')))
+        self.assertNotIn('No session is leading', text_of(page))
+        self.assertIn('<code>go</code>', section(page, 'quest'))
+        self.assertTrue(text_of(sb.board_html(snap)).startswith('Waits on you: The lead session waits on you: Waiting on your go'))
 
     def test_a_now_file_that_cannot_be_read_is_said_and_skipped(self):
         self.kf_now('A good step')
