@@ -73,7 +73,23 @@ class FakeLaptop(kaijuflow.Laptop):
 
     # --- the network
     def listening_ports(self):
-        return set(self.listening)
+        # the real reader, on /proc/net/tcp and tcp6 as the kernel writes them, holding the ports in `listening`
+        self.proc = tempfile.mkdtemp(prefix='kf-proc-')
+        os.makedirs(os.path.join(self.proc, 'net'))
+        head = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n'
+        with open(os.path.join(self.proc, 'net', 'tcp'), 'w') as f:
+            f.write(head + '   0: 0100007F:0035 00000000:0000 0A 00000000:00000000 00:00000000 00000000   0  0 1 1\n')
+            f.write('   1: 0100007F:0539 0100007F:9C40 01 00000000:00000000 00:00000000 00000000   0  0 2 1\n')
+            for i, port in enumerate(sorted(self.listening)):
+                f.write(f'   {i + 2}: 00000000:{port:04X} 00000000:0000 0A 00000000:00000000 00:00000000 00000000'
+                        '   0  0 3 1\n')
+        with open(os.path.join(self.proc, 'net', 'tcp6'), 'w') as f:
+            f.write(head + '   0: 00000000000000000000000001000000:0277 00000000000000000000000000000000:0000 0A '
+                    '00000000:00000000 00:00000000 00000000   0  0 4 1\n')
+        try:
+            return super().listening_ports()
+        finally:
+            shutil.rmtree(self.proc)
 
     def download(self, url, timeout):
         self.asked.append(url)
@@ -237,6 +253,37 @@ class FirstInstall(Install):
         self.assertEqual(code, 1)
         self.assertIn(f"Could not download KaijuFlow {TAG}'s compose file", out)
         self.made_nothing()
+
+
+class Port(Install):
+    """1337 when nothing listens there and no container publishes it, else the next free one up; the line says which."""
+
+    def port(self):
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        return int(values(self.laptop.at_start['.env'])['KAIJUFLOW_PORT']), out
+
+    def test_1337_when_free(self):
+        port, out = self.port()
+        self.assertEqual(port, 1337)
+        self.assertIn('KaijuFlow uses port 1337.', out)
+
+    def test_something_listening_on_1337_and_1338_gives_1339_and_says_so(self):
+        self.laptop.listening = {1337, 1338}
+        port, out = self.port()
+        self.assertEqual(port, 1339)
+        self.assertIn('Port 1337 is taken, so KaijuFlow uses port 1339.', out)
+
+    def test_a_port_only_a_connection_uses_is_free(self):
+        # the fake /proc/net/tcp holds a connection (not a listener) from local port 1337
+        port, _ = self.port()
+        self.assertEqual(port, 1337)
+
+    def test_another_containers_published_port_is_taken_even_when_nothing_listens_there(self):
+        self.laptop.published = ['0.0.0.0:1337->8080/tcp, [::]:1337->8080/tcp', '', '127.0.0.1:1338-1340->9000-9002/tcp']
+        port, out = self.port()
+        self.assertEqual(port, 1341)
+        self.assertIn('Port 1337 is taken, so KaijuFlow uses port 1341.', out)
 
 
 if __name__ == '__main__':

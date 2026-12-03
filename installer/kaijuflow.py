@@ -32,6 +32,8 @@ class Unreachable(Exception):
 class Laptop:
     """Everything the program asks of the laptop it runs on."""
 
+    proc = '/proc'
+
     def euid(self):
         return os.geteuid()
 
@@ -60,6 +62,21 @@ class Laptop:
     def chown(self, path, uid, gid):
         os.chown(path, uid, gid)
 
+    def listening_ports(self):
+        """The TCP ports something on the laptop listens on, from the kernel's own tables."""
+        ports = set()
+        for table in ('tcp', 'tcp6'):
+            try:
+                with open(os.path.join(self.proc, 'net', table)) as f:
+                    rows = f.read().splitlines()[1:]
+            except OSError:
+                continue
+            for row in rows:
+                fields = row.split()
+                if len(fields) > 3 and fields[3] == '0A':  # LISTEN
+                    ports.add(int(fields[1].rsplit(':', 1)[1], 16))
+        return ports
+
     def download(self, url, timeout):
         try:
             with urllib.request.urlopen(url, timeout=timeout) as r:
@@ -79,7 +96,8 @@ def install(laptop, tag):
                    'belongs to you.')
     check_docker(laptop)
     compose = download_compose(laptop, tag)
-    folder = make_folder(laptop, owner, compose, port=1337)
+    port = pick_port(laptop)
+    folder = make_folder(laptop, owner, compose, port)
     start(laptop, folder)
 
 
@@ -128,6 +146,27 @@ def write(laptop, owner, path, data):
     with open(path, 'wb') as f:
         f.write(data)
     laptop.chown(path, owner[0], owner[1])
+
+
+# --- 4. The port: 1337 when nothing listens there and no container publishes it, else the next free one up.
+PORT = 1337
+
+
+def pick_port(laptop):
+    taken = laptop.listening_ports() | published_ports(laptop)
+    port = PORT
+    while port in taken:
+        port += 1
+    print(f'Port {PORT} is taken, so KaijuFlow uses port {port}.' if port != PORT else f'KaijuFlow uses port {port}.')
+    return port
+
+
+def published_ports(laptop):
+    """The host ports Docker's running containers publish, as `docker ps` shows them (0.0.0.0:8000-8001->80-81/tcp)."""
+    ports = set()
+    for low, high in re.findall(r':(\d+)(?:-(\d+))?->', laptop.run(['docker', 'ps', '--format', '{{.Ports}}'])[1]):
+        ports.update(range(int(low), int(high or low) + 1))
+    return ports
 
 
 # --- 5. Start.
