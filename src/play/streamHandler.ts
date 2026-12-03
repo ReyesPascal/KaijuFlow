@@ -30,7 +30,7 @@ import { serveVideo } from './delivery.js';
 import { keepAlive } from './keepAlive.js';
 import { ProxyCircuitAbortError } from '../proxy.js';
 import { resolveBaseUrl } from '../utils/urlHelpers.js';
-import { tuningEnv } from '../config/tuning.js';
+import { tuningInt } from '../config/tuning.js';
 import type { StreamData, RegenerationCandidate, RegenerationGroup, ReleaseSource } from './types.js';
 
 const pipelineAsync = promisify(pipeline);
@@ -60,11 +60,7 @@ const STREAM_LOG_STATE_TTL_MS = 3_600_000; // 1 hour — evict stale entries to 
 // Source still loading after 25 s gets the next one beside it, and whichever is
 // ready first plays.
 // A tuning number (PLAY_FIRST_SOURCE_SWITCH_MS, #556): set with the dev switch on.
-const firstSourceSwitchMs = (): number => {
-  const raw = tuningEnv('PLAY_FIRST_SOURCE_SWITCH_MS');
-  const n = raw === undefined ? NaN : Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : 25_000;
-};
+const firstSourceSwitchMs = (): number => tuningInt('PLAY_FIRST_SOURCE_SWITCH_MS', 25_000, 0);
 const DEDUP_CACHE_TTL_MS = 600_000;      // 10 min — covers a typical play session's seeks/probes without library-check overhead; eviction mid-session self-heals via the broken-path marker + live videoPathExists gate
 const LOBBY_LOG_THROTTLE_MS = 15_000; // Suppress repeat "Lobby: serving" lines for one video within this window (matches /stream hit throttle)
 // Self-redirects (keepAlive.ts) carry inside the `t` envelope:
