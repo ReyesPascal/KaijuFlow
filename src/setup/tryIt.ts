@@ -5,7 +5,8 @@
  */
 
 import type { HealthCheckResult } from '../health/types.js';
-import type { SourceToCheck } from '../play/playTimeCheck.js';
+import { checkSource, isHealthy, type SourceToCheck } from '../play/playTimeCheck.js';
+import { findSources } from '../addon/index.js';
 
 /** The title Try it searches: well known and on every general indexer. */
 export const TRY_TITLE = { type: 'movie' as const, imdbId: 'tt0133093', name: 'The Matrix', year: '1999' };
@@ -57,3 +58,6 @@ export async function tryIt(deps: TryDeps): Promise<TryResult> {
       : `Found ${sources(n)}, but the top one did not pass its check: ${result.message}. When you press Play, KaijuFlow skips a Source that fails and plays the next.`,
   };
 }
+
+/** Try it as setup's route runs it (server.ts): the real search and Health check. */
+export const runTryIt = (): Promise<TryResult> => tryIt({ find: findSources, check: checkSource, isHealthy });

@@ -210,6 +210,10 @@ export async function createPlayTimeWorld({ root, listen }) {
   app = express();
   // The player's mount, as server.ts has it (KaijuFlow makes no self-request since #191 and #226).
   app.use('/stremio/:manifestKey/play', createPlayStreamRoutes({ config, handleStream }));
+  // Setup's Try it (#391): its route as server.ts mounts it, with Try it as server.ts runs it; setup's lock is open.
+  const { createSetupRoutes } = await load('routes/setup');
+  const { runTryIt } = await load('setup/tryIt');
+  app.use('/api/setup', createSetupRoutes({ getSetupState: () => ({ installUnlocked: true }), tryIt: runTryIt, finish: () => {} }));
   const { default: addon } = await load('addon/index');
   const { requestContext } = await load('requestContext');
   /** The stream list a player gets for a title (Stremio id, e.g. tt0000001 or tt0000002:1:2). */
