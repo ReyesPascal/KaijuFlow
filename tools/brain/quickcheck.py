@@ -350,7 +350,8 @@ def tmdb_names(get, title):
 
 def visit_steps(steps, vid, since):
     """The step lines of one visit that a check keeps (KEPT_STEPS): the indexer pages, the filter count, the Play-time check's and
-    the play's, from `since` (an ISO time) on, its own title's (`ref` the title's id) or with no ref."""
+    the play's, and the search lines that say whether the backups were asked (_says_backups), from `since` (an ISO time)
+    on, its own title's (`ref` the title's id) or with no ref."""
     lo = br.parse_ts(since)
 
     def from_then(s):
@@ -358,7 +359,12 @@ def visit_steps(steps, vid, since):
             return br.parse_ts(s['t']) >= lo
         except (KeyError, TypeError, ValueError):
             return False
-    return [s for s in steps if s.get('step') in KEPT_STEPS and s.get('ref') in (None, vid) and from_then(s)]
+    return [s for s in steps if (s.get('step') in KEPT_STEPS or _says_backups(s)) and s.get('ref') in (None, vid) and from_then(s)]
+
+
+def _says_backups(step):
+    """A `search` line saying whether the backup indexers were asked (#448), the hunt's later ask among them (#537)."""
+    return step.get('step') == 'search' and 'backup' in step
 
 
 def _and(items):
@@ -719,18 +725,33 @@ def indexer_cells(row):
     return [row['indexer'], str(row['searches']), str(row['downloads']), answer, f"{row['without']} of {row['lists']}", only]
 
 
-BACKUP_WHYS = ('no sure Source', 'nothing found', 'no answer')  # why KaijuFlow asked the backups (its list line, #448)
+# Why KaijuFlow asked the backups: its list line's (#448), then the hunt's search line when every sure Source failed (#537).
+BACKUP_WHYS = ('no sure Source', 'nothing found', 'no answer', 'every sure Source failed')
+
+
+def _backups_asked(steps):
+    """Whether a visit's title asked the backup indexers, and why: (`backup`, `backup_why`) of its searched list's `list`
+    line, or ('asked', 'every sure Source failed') when the list did not need them and the hunt asked them later (its
+    `search` line, #537); None when no line says (no indexer was a backup, or all were, or the list came from the cache)."""
+    line = _list_line(steps)
+    listed = line if line and line.get('cache') != 'hit' and line.get('backup') else None
+    if listed and listed['backup'] == 'asked':
+        return 'asked', listed.get('backup_why')
+    late = next((s for s in steps if _says_backups(s) and s['backup'] == 'asked' and s.get('backup_why') == BACKUP_WHYS[-1]), None)
+    if late:
+        return 'asked', late['backup_why']
+    return (listed['backup'], None) if listed else None
 
 
 def backup_line(visits):
     """How many titles asked the backup indexers (#448), from the searched lists' `list` lines (`backup`: `asked` with its
-    `backup_why`, or `not needed`), as a sentence; None when no list line says (no indexer was a backup, or all were)."""
-    said = [line for v in visits for line in [_list_line(v.get('steps') or [])]
-            if line and line.get('cache') != 'hit' and line.get('backup')]
+    `backup_why`, or `not needed`) and the hunts' later asks (#537), as a sentence; None when no line says (no indexer
+    was a backup, or all were)."""
+    said = [asked for v in visits for asked in [_backups_asked(v.get('steps') or [])] if asked]
     if not said:
         return None
-    asked = [line for line in said if line['backup'] == 'asked']
-    whys = [f'{why} {n}' for why in BACKUP_WHYS for n in [sum(line.get('backup_why') == why for line in asked)] if n]
+    asked = [why for backup, why in said if backup == 'asked']
+    whys = [f'{why} {n}' for why in BACKUP_WHYS for n in [asked.count(why)] if n]
     return f"The backup indexers were asked for {len(asked)} of {br.plural(len(said), 'title')}" + (f" ({', '.join(whys)})." if whys else '.')
 
 
