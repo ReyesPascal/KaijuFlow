@@ -17,11 +17,8 @@
  *      notWebReady: true - tells Stremio it can't play in the web player
  */
 
-import { createRequire } from 'node:module';
 import { addonBuilder } from 'stremio-addon-sdk';
-
-const _require = createRequire(import.meta.url);
-const { version: APP_VERSION } = _require('../../package.json');
+import { KAIJUFLOW_VERSION } from '../version.js';
 import NodeCache from 'node-cache';
 import { withStepRef, logStep, timeStepSync } from '../utils/stepTiming.js';
 import { startProcessTrace } from '../utils/processTrace.js';
@@ -73,7 +70,7 @@ export function clearSearchCache(): number {
 // Define addon manifest - tells Stremio what we support
 const manifest = {
   id: 'com.kaijuflow.addon',
-  version: APP_VERSION,
+  version: KAIJUFLOW_VERSION,
   name: 'KaijuFlow',
   description: 'Your own Usenet streams: KaijuFlow searches your indexers, checks each release before it plays, and streams it through AltMount. "KaijuFlow \u25B6\uFE0E Play" plays the first release that is checked and ready.',
   logo: '/icon-512.png',
