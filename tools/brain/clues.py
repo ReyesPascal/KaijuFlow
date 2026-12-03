@@ -290,6 +290,13 @@ def own_lines(lines, title_part):
     return out
 
 
+def title_lines(evidence):
+    """(the title's part of the session key, this title's lines of KaijuFlow's log by own_lines), or (None, []) when
+    evidence.json names no title."""
+    title_part = session_key_title_part(evidence)
+    return (title_part, own_lines(evidence.kf_lines, title_part)) if title_part else (None, [])
+
+
 @clue('grab-past-standin', 'Did KaijuFlow fetch an NZB from the real indexer, past the stand-in, and the indexer refuse '
       'the key the link carried?')
 def grab_past_standin(evidence, failure):
@@ -299,10 +306,9 @@ def grab_past_standin(evidence, failure):
     bare domain) goes out as the indexer wrote it with `***` as its key, so KaijuFlow fetches the real indexer and is
     refused for its credentials. Only this title's grab and refusal lines are read, by their session key (own_lines,
     #533): another title's, browsed just before, can fall inside the window."""
-    title_part = session_key_title_part(evidence)
+    title_part, mine = title_lines(evidence)
     if title_part is None:
         return CANT, ['the evidence names no title, so no grab line can be tied to this play']
-    mine = own_lines(evidence.kf_lines, title_part)
     grabs = [line for line in mine if GRAB.search(line)]
     if not grabs:
         return CANT, [f'KaijuFlow fetched no NZB from an indexer for this title (session key …{title_part})']
@@ -695,9 +701,45 @@ def _no_episode_said(evidence, failure):
     return {'line': line, 'want': (int(asked.group(1)), int(asked.group(2))), 'files': available_files(asked.group(3))}
 
 
-@clue('pack-lacks-episode', "Did AltMount find no file for the requested episode because none of the release's files "
-      'is that episode, in any naming?')
+PACK_BLOCKED = re.compile(r'❌ #(\d+) not healthy \(No file of the pack is S\d+E\d+: ')  # health/altmountPassRule, #346
+# src/play/playEntry.ts's summary of a Walk: a row per Source it took, with its end (dead, grab-failed, check-error, …)
+WALK_ROW = re.compile(r'\]   #(\d+) .* → [a-z() -]+$')
+
+
+def _pack_lacks_episode_by_health_check(evidence):
+    """The answer from KaijuFlow's own Health check (#534): when it blocks a pack none of whose files is the episode
+    (`→ Blocked: No file of the pack is S01E71: its files name S01E01 to S01E08`, #346), AltMount is never handed it.
+    That line carries no session key, so the play's own line of the same block is read, `▶️ Play entry [<session key>]
+    ❌ #2 not healthy (No file of the pack is S01E71: ...) — <release>`, by its session key (title_lines). Yes when it
+    blocked so every Source the play's Walks took, by `#n`: their summary lists each with its end, a Source stopped
+    without a `not healthy` line too (a failed grab, a rejected check)."""
+    key, mine = title_lines(evidence)
+    if key is None:
+        return CANT, ['the failure names no Source and the evidence names no title, so no line can be tied to this play']
+    blocked, taken = {}, {}
+    for line in mine:
+        for pattern, seen in ((PACK_BLOCKED, blocked), (WALK_ROW, taken)):
+            m = pattern.search(line)
+            if m:
+                seen.setdefault(m.group(1), line)
+    if not blocked:
+        return CANT, [f'the failure names no Source, and KaijuFlow blocked no Source of this play (session key …{key}) as '
+                      'a pack without the episode']
+    if not taken:
+        return CANT, [next(iter(blocked.values())), "the play's Walk wrote no summary of the Sources it took"]
+    stopped_otherwise = [line for n, line in taken.items() if n not in blocked]
+    if stopped_otherwise:
+        return CANT, [next(iter(blocked.values())), stopped_otherwise[0],
+                      f"KaijuFlow blocked {len(set(blocked) & set(taken))} of the {len(taken)} Sources this play's Walk "
+                      'took as a pack without the episode']
+    return YES, list(blocked.values())[:3]
+
+
+@clue('pack-lacks-episode', "Did AltMount find no file for the requested episode, or KaijuFlow's Health check block the "
+      "pack, because none of the release's files is that episode, in any naming?")
 def pack_lacks_episode(evidence, failure):
+    if not failure.get('release') and failure.get('kind') == NOTHING:
+        return _pack_lacks_episode_by_health_check(evidence)
     said = _no_episode_said(evidence, failure)
     if not isinstance(said, dict):
         return said
