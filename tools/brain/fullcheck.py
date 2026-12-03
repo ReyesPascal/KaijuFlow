@@ -216,8 +216,7 @@ def head_start(kf_text, kind, vid):
     request): HEAD_STOPPED, HEAD_ENDED (its Walk ended before the next list: no stop needed), HEAD_LEFT_RUNNING (begun,
     and neither stopped nor ended: a finding) or HEAD_NOT_BEGUN. Its session key ends with the title's
     `:<type>:<imdb id>:<season>:<episode>` (src/play/playContext.ts, sessionKeyOf)."""
-    imdb, season, episode = (vid.split(':') + ['', ''])[:3]
-    tail = f':{kind}:{imdb}:{season}:{episode}'
+    tail = common.session_key_title_part(kind, vid)
     seen = {'stopped' if m.group(3) else 'begun' if m.group(2) else 'ended'
             for m in HEAD_LINE.finditer(kf_text) if m.group(1).endswith(tail)}
     if 'begun' not in seen:
