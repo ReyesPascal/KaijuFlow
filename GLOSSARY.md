@@ -23,7 +23,7 @@ What puts a Version of KaijuFlow, with its AltMount, on a Linux computer from on
 _Avoid_: auto-installer (upstream's scripts), setup (that is first-time setup inside KaijuFlow)
 
 **Updater**:
-What tells the owner a newer Version is out and moves KaijuFlow to it, keeping its settings (from #484).
+What tells the owner a newer Version is out and, when the owner clicks, moves KaijuFlow and its AltMount to it, keeping their settings and going back by itself when the new Version fails its check (from #484; ADR 0017).
 _Avoid_: upgrade script, auto-update (when it asks first)
 
 **Beta**:

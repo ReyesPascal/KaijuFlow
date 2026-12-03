@@ -12,3 +12,4 @@ The research for #485 recommended a `.deb` file: a double-click opens Ubuntu's A
 - Starting with the laptop rests on Docker starting at boot and the containers' restart setting; the command checks the first and says so when it is off, without changing it.
 - The TV reaches KaijuFlow at the laptop's address over plain `http://` (the owner: the TV took the plain link before); KaijuFlow warns when the laptop's address no longer matches the TV's link. The secure link comes after the Beta.
 - A `.deb`, or any no-terminal Installer, can come back after the Beta if strangers need one.
+- The Installer also sets up the Updater's helper service, its one piece outside `~/kaijuflow`, and the removal line removes it (ADR 0017, #491).
