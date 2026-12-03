@@ -23,12 +23,13 @@ export function createSetupRoutes(deps: {
 
   // One Try at a time: a second ask while one runs (a reload, a double click, the page asking again once it is still
   // waiting) gets the same answer. Until the Slow showing's 60 s an ask waits for the answer; past them it says Try it
-  // is still waiting, and an ask after that waits for the video (a showing has no time limit of KaijuFlow's).
+  // is still waiting. Then a POST (the page opened again) is told so at once, and the page's GET waits for the video
+  // (a showing has no time limit of KaijuFlow's).
   let running: { startedAt: number; done: Promise<TryResult> } | null = null;
   let last: TryResult | null = null;
-  const answerOf = async (run: { startedAt: number; done: Promise<TryResult> }): Promise<TryResult> => {
+  const answerOf = async (run: { startedAt: number; done: Promise<TryResult> }, follow: boolean): Promise<TryResult> => {
     const left = run.startedAt + SLOW_SHOWING_MS - Date.now();
-    if (left <= 0) return run.done;
+    if (left <= 0) return follow ? run.done : stillWaiting();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const slow = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), left); });
     const answer = await Promise.race([run.done, slow]);
@@ -46,11 +47,11 @@ export function createSetupRoutes(deps: {
       const run = { startedAt: Date.now(), done: deps.tryIt().then(r => (last = r)).finally(() => { if (running === run) running = null; }) };
       running = run;
     }
-    res.json(await answerOf(running));
+    res.json(await answerOf(running, false));
   });
   router.get('/try', async (_req, res) => {
     if (locked(res)) return;
-    if (running) res.json(await answerOf(running));
+    if (running) res.json(await answerOf(running, true));
     else if (last) res.json(last);
     else res.status(404).json({ message: 'Try it has not run yet.' });
   });
