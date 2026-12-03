@@ -61,6 +61,7 @@ class FakeLaptop(kaijuflow.Laptop):
         # working_dir, image), networks as (name, project), and the image references Docker holds. Compose up adds the
         # folder's; others are the user's own, which nothing of KaijuFlow may touch.
         self.containers, self.networks, self.images = [], [], set()
+        self.network_in_use = None  # a container of the user's own on KaijuFlow's network: Docker keeps the network
 
     # --- who runs it
     def euid(self):
@@ -175,6 +176,9 @@ class FakeLaptop(kaijuflow.Laptop):
             project = label(argv)
             return 0, ''.join(f'{n}\n' for n, p in self.networks if p == project), ''
         if argv[:3] == ['docker', 'network', 'rm']:
+            if self.network_in_use:
+                return 1, '', (f'Error response from daemon: error while removing network: network {argv[3]} has active '
+                               f'endpoints (name:"{self.network_in_use}")\n')
             gone = set(argv[3:])
             self.networks = [(n, p) for n, p in self.networks if n not in gone]
             return 0, '', ''
@@ -731,6 +735,17 @@ class Remove(DockerWorld):
         self.assertIn(f'Kept the image {ALTMOUNT_IMAGE}', out)
         self.assertIn('being used by running container mine-1', out)
         self.assertIn('mine-1', [c['name'] for c in self.laptop.containers])
+
+    def test_a_network_another_container_is_on_is_kept_and_said_and_the_line_fails(self):
+        self.installed()
+        self.laptop.network_in_use = 'mine-1'
+        code, out = self.remove()
+        self.assertEqual(code, 1, out)
+        self.assertIn(('kaijuflow_default', 'kaijuflow'), self.laptop.networks)
+        self.assertIn("Kept KaijuFlow's network (kaijuflow_default): Error response from daemon", out)
+        self.assertIn('KaijuFlow is partly removed', out)
+        self.assertNotIn('KaijuFlow is removed.', out)
+        self.assert_icon_and_helper_gone()
 
     def test_without_sudo_it_stops_says_how_to_run_it_and_removes_nothing(self):
         self.installed()

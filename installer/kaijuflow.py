@@ -154,7 +154,7 @@ def install(laptop, tag):
     start(laptop, folder, port)
     add_icon(laptop, owner, port)
     tv_note = None if kept in (None, port) else (
-        f"The TV's link to KaijuFlow changed with the port: add KaijuFlow on the TV again, with the link KaijuFlow's\n"
+        "The TV's link to KaijuFlow changed with the port: add KaijuFlow on the TV again, with the link KaijuFlow's\n"
         'Install page shows.')
     notes = [tv_note, docker_at_boot(laptop), sleep_note]
     print(f'\nKaijuFlow is running.\n'
@@ -465,15 +465,16 @@ def remove(laptop):
         left.append("Can't connect to the Docker daemon, so KaijuFlow's containers and images are still there. Start\n"
                     'Docker and copy the removal line again:\n  sudo systemctl start docker')
     else:
-        remove_containers(laptop)
+        left += remove_containers(laptop)
         left += remove_images(laptop, folder)
     remove_icon(owner)
     remove_helper(laptop)
+    done = 'KaijuFlow is partly removed (what is left is said below).' if left else 'KaijuFlow is removed.'
     if os.path.isdir(folder):
-        print(f'\nKaijuFlow is removed. Kept {folder}, with your settings: copy the install line on a Release page to\n'
+        print(f'\n{done} Kept {folder}, with your settings: copy the install line on a Release page to\n'
               'put KaijuFlow back as it was.')
     else:
-        print(f'\nKaijuFlow is removed. There is no {folder}, so there were no settings to keep.')
+        print(f'\n{done} There is no {folder}, so there were no settings to keep.')
     if left:
         raise Stop('\n'.join(left))
 
@@ -486,18 +487,22 @@ def project_containers(laptop, every=True):
 
 
 def remove_containers(laptop):
-    names = [c[0] for c in project_containers(laptop)]
-    if names:
-        laptop.run(['docker', 'rm', '-f', *names])
-        print(f"Removed KaijuFlow's containers ({', '.join(names)})")
-    else:
-        print("KaijuFlow's containers were already gone")
+    """Removes the project's containers, then its network; what Docker refuses is returned with Docker's words."""
+    containers = [c[0] for c in project_containers(laptop)]
     networks = laptop.run(['docker', 'network', 'ls', '--filter', PROJECT_LABEL, '--format', '{{.Name}}'])[1].split()
-    if networks:
-        laptop.run(['docker', 'network', 'rm', *networks])
-        print(f"Removed KaijuFlow's network ({', '.join(networks)})")
-    else:
-        print("KaijuFlow's network was already gone")
+    return [*docker_remove(laptop, ['docker', 'rm', '-f'], containers, "KaijuFlow's containers", 'were'),
+            *docker_remove(laptop, ['docker', 'network', 'rm'], networks, "KaijuFlow's network", 'was')]
+
+
+def docker_remove(laptop, rm, names, what, was):
+    if not names:
+        print(f'{what} {was} already gone')
+        return []
+    code, _, errors = laptop.run([*rm, *names])
+    if code != 0:
+        return [f"Kept {what} ({', '.join(names)}): {errors.strip()}"]
+    print(f"Removed {what} ({', '.join(names)})")
+    return []
 
 
 def remove_images(laptop, folder):
