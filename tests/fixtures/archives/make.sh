@@ -4,8 +4,11 @@
 # RAR4 (RAR 7 no longer writes RAR4; both from rarlab.com, on Brain under
 # ~/.local/share/rarlab, or set RAR / RAR4) and Info-ZIP, holding a small
 # made-up "Movie.mkv", and the BLOOM Soul Mate S01 pack's 8 episode names in its folder (#346, made-up bytes; the
-# names as AltMount listed them in tools/brain/fixtures/2026-12-01-episode-match/05-soul-mate-s01e71). Run from this
-# folder: bash make.sh
+# names as AltMount listed them in tools/brain/fixtures/2026-12-01-episode-match/05-soul-mate-s01e71), and two
+# releases with no file for the asked episode (#461, made-up bytes; the names as the Play-time check and AltMount
+# listed them in brain-runs/2026-12-02T135955Z-full-check): iVy's Star Wars Clone Wars S01 RAR5 set, one file
+# S01E01-E10 in its folder, and TrashEnthusiast's Rent-a-Girlfriend S01 7z, only the NCED and NCOP under Extras.
+# Run from this folder: bash make.sh
 set -euo pipefail
 RAR=${RAR:-$HOME/.local/share/rarlab/rar/rar}
 RAR4=${RAR4:-$HOME/.local/share/rarlab/624/rar/rar}
@@ -20,6 +23,11 @@ for e in 01.The.Gravity.of.Fate 02.Can.We.Save.Our.Souls 03.Deep.in.the.Hearts.M
          05.Rebirth.of.a.Soul 06.The.Galactic.Railroad 07.Because.of.Love 08.Soul.Mate; do
   head -c 300 /dev/urandom > "$work/$bloom/Soul.Mate.S01E$e.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM.mkv"
 done
+ivy='Star Wars Clone Wars (2003) S01 1080p WEBRip 10bit EAC3 2 0 x265-iVy'
+mkdir "$work/$ivy" "$work/Extras"
+head -c 3000 /dev/urandom > "$work/$ivy/Star.Wars.Clone.Wars.S01E01-E10.Chapter.I.-Chapter.X.1080p.WEBRip.10bit.EAC3.2.0.x265-iVy.mkv"
+head -c 300 /dev/urandom > "$work/Extras/[TrashEnthusiast] Rent-a-Girlfriend - NCED (BD Remux 1080p FLAC) [7FAEAD98].mkv"
+head -c 300 /dev/urandom > "$work/Extras/[TrashEnthusiast] Rent-a-Girlfriend - NCOP (BD Remux 1080p FLAC) [1BD7D6C4].mkv"
 rm -f ./*.7z ./*.7z.0* ./*.zip ./*.rar ./*.r0?
 here=$PWD
 (
@@ -32,12 +40,14 @@ here=$PWD
   7z a -bd -mx0 -psecret -mhe=on "$here/encrypted-names.7z" Movie.mkv # AES header too
   7z a -bd -mx0 "$here/nested.7z" Movie.rar                         # an archive inside
   7z a -bd -mx0 -v1k "$here/soul-mate-bloom.7z" "$bloom"           # Copy, split, a folder of 8 episodes (#346)
+  7z a -bd -mx0 "$here/rent-a-girlfriend-extras.7z" Extras         # Copy, one file: a folder of 2 extras (#461)
   zip -q -0 "$here/stored.zip" Movie.mkv
   "$RAR" a -idq -ma5 -m0 -v1k "$here/rar5-stored.rar" Movie.mkv     # .part1.rar ... .part4.rar
   "$RAR" a -idq -ma5 -m3 "$here/rar5-compressed.rar" Packable.mkv
   "$RAR" a -idq -ma5 -m0 -psecret "$here/rar5-encrypted.rar" Movie.mkv     # data encrypted, names readable
   "$RAR" a -idq -ma5 -m0 -hpsecret "$here/rar5-encrypted-names.rar" Movie.mkv # headers encrypted too
   "$RAR" a -idq -ma5 -m0 "$here/rar5-nested.rar" Movie.rar
+  "$RAR" a -idq -ma5 -m0 -v1k "$here/star-wars-ivy.rar" "$ivy"     # .part1.rar ...: a folder of 1 file (#461)
   "$RAR4" a -idq -ma4 -m0 -v1k -vn "$here/rar4-stored.rar" Movie.mkv # old style: .rar, .r00, .r01 ...
   "$RAR4" a -idq -ma4 -m0 "$here/rar4-stored-single.rar" Movie.mkv     # one part, no volumes (#536)
   "$RAR4" a -idq -ma4 -m3 "$here/rar4-compressed.rar" Packable.mkv

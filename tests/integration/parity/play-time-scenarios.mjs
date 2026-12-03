@@ -111,6 +111,28 @@ function offerSseePackThenNamedPack({ backend, indexer }, tag) {
   return { id: `${show}:4:7`, ssee, named };
 }
 
+/**
+ * Offer, for an episode of a new show, a release in which AltMount v0.4.0's matcher finds no file for it (#461), on
+ * top, then a single-episode Source of that episode. `release`: 'ivy', iVy's Star Wars Clone Wars S01 RAR5 set (one
+ * file named S01E01-E10, which AltMount reads as E01 and E10) for S01E04; 'extras', TrashEnthusiast's Rent-a-Girlfriend
+ * S01 7z (only an NCED and an NCOP under Extras) for S01E41. The archives hold those files' real names
+ * (tests/fixtures/archives/make.sh). Fake AltMount imports either and answers no stream, as real AltMount did.
+ * Returns { id, pack, single }.
+ */
+function offerReleaseWithNoEpisodeFile({ backend, indexer }, tag, release) {
+  const show = `tt${nextImdb++}`;
+  const [episode, parts] = release === 'ivy'
+    ? [4, [1, 2, 3, 4, 5, 6].map(i => ({ fixture: `star-wars-ivy.part${i}.rar`, name: `KaijuFlow.PlayTime.CloneWars.S01-${tag}.part0${i}.rar` }))]
+    : [41, [{ fixture: 'rent-a-girlfriend-extras.7z', name: `KaijuFlow.PlayTime.Rental.S01-${tag}.7z` }]];
+  const pack = { tag: `${tag}-pack`, title: `KaijuFlow.PlayTime.NoEpisodeFile.S01.2160p.WEB-DL.H265-${tag}`, media: mediaFor(`${tag}-pack`), size: 30 * GB };
+  pack.link = backend.addArchive(pack.tag, pack.title, pack.media, parts, { noEpisodeFile: true });
+  const e = String(episode).padStart(2, '0');
+  const single = { tag: `${tag}-single`, title: `KaijuFlow.PlayTime.NoEpisodeFile.S01E${e}.2160p.WEB-DL.H265-${tag}`, media: mediaFor(`${tag}-single`), size: 8 * GB };
+  single.link = backend.addSeries(single.tag, single.title, [{ season: 1, episode, media: single.media }]);
+  indexer.offer(show, [pack, single]);
+  return { id: `${show}:1:${episode}`, pack, single };
+}
+
 /** Run fn with the fake TVDB's key in the settings, so titles get their episodes (and aired dates) from it. */
 async function withTvdb(w, fn) {
   const saved = w.configData.searchConfig;
@@ -1656,6 +1678,24 @@ export const playTimeScenarios = [
       assert.equal(w.backend.uploadedNzbs(ssee.tag)[0], renamed, 'only the episode names in the subjects change');
     },
   },
+  ...[['ivy', 'one file AltMount reads as other episodes (S01E01-E10)'], ['extras', 'only extras (an NCED and an NCOP)']].map(([release, what]) => ({
+    // #461: a release in which AltMount v0.4.0's matcher finds no file for the asked episode, here one holding {what},
+    // is blocked by the check for that episode: it never reaches AltMount, and the Play entry plays the next Source.
+    id: `play-entry-skips-a-release-with-no-file-for-the-episode-${release}`,
+    async run(w) {
+      const { id, pack, single } = offerReleaseWithNoEpisodeFile(w, `noep${release}`, release);
+      const { result: r, lines } = await withLogs(async lines => {
+        const streams = await w.list('series', id);
+        assert.equal(entryTitle(streams[1]), pack.title, `the release holding ${what} is the top Source`);
+        return play(streams[0].url);
+      });
+      assert.equal(r.status, 200);
+      assertBytes(r.body, single.media, 'The Play entry plays the episode from the next Source');
+      const checks = stepsOf(lines).filter(s => s.step === 'play_check' && s.title === pack.title).map(s => s.status);
+      assert.ok(checks.length > 0 && checks.every(s => s === 'blocked'), `the check blocks it: ${checks}`);
+      assert.equal(w.backend.submitsFor(pack.tag), 0, 'it never reaches AltMount');
+    },
+  })),
   {
     // #315 from a list entry: a click on the S0407 pack plays it the same way.
     id: 'list-entry-plays-a-pack-naming-its-episodes-without-e-renamed',
