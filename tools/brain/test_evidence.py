@@ -323,8 +323,8 @@ SAME_NAME = os.path.join(HERE, 'fixtures', '2026-12-03-same-name-nzbs')
 ROCCAT = 'An.Officer.and.a.Spy.2019.2160p.WEB-DL.x265-ROCCaT'
 BLURANIUM = 'An.Officer.And.A.Spy.AKA.Jaccuse.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-BLURANiUM'
 NTB = 'The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb'
-SCRAMBLED, PLAYED = b'46aed1c5829a3f4d26a5886f87cfe193', b'66a8ac9a93d97f399813e0ce2b8ec22d'  # ROCCaT's two posts
-STALLED, BLOCKED = b'7f1833fb4616e9f767272896e71b4277', b'X6Je8uRhcmGPatsLEItye7ma'  # NTb's two posts
+SCRAMBLED, PLAYED = b'46aed1c5829a3f4d26a5886f87cfe193', b'66a8ac9a93d97f399813e0ce2b8ec22d'  # ROCCaT's two Sources
+STALLED, BLOCKED = b'7f1833fb4616e9f767272896e71b4277', b'X6Je8uRhcmGPatsLEItye7ma'  # NTb's two Sources
 SCRAMBLED_KEY = '8c309b5d01b514b270d44039c4c60b4e69c26b035f31b6c385b0e06187086238'  # the stored answer of 46aed1c5…'s NZB
 
 
@@ -386,20 +386,20 @@ def folder_without_why(case):
 class SameNameNzbsTest(unittest.TestCase):
     """Two Sources of one play share a release name (#467): a Clue reads the failed one's NZB, never the other's. Captures
     from the full check 2026-12-02T135955Z (fixtures/2026-12-03-same-name-nzbs/): An Officer and a Spy's ROCCaT, a
-    Scrambled set Unscramble gave up on (46aed1c5…) and an unscrambled post that played (66a8ac9a…); The Closer S04E04's
-    NTb, a post blocked by its check (X6Je8u…) and one whose import stalled (7f1833fb…)."""
+    Scrambled set Unscramble gave up on (46aed1c5…) and an unscrambled Source that played (66a8ac9a…); The Closer S04E04's
+    NTb, a Source blocked by its check (X6Je8u…) and one whose import stalled (7f1833fb…)."""
 
-    def posts(self, body):
-        """Which of the four posts an NZB's bytes are, by the obfuscated name of their files."""
+    def sources(self, body):
+        """Which of the four Sources an NZB's bytes are, by the obfuscated name of their files."""
         return {mark.decode() for mark in (SCRAMBLED, PLAYED, STALLED, BLOCKED) if mark in (body or b'')}
 
     def nzb(self, folder, release):
-        return self.posts(evidence.read(folder).nzb(release))
+        return self.sources(evidence.read(folder).nzb(release))
 
     def test_a_folder_saved_before_467_gives_the_scrambled_set_unscramble_gave_up_on(self):
         self.assertEqual(self.nzb(os.path.join(SAME_NAME, '07-an-officer-and-a-spy'), ROCCAT), {SCRAMBLED.decode()})
 
-    def test_a_folder_saved_before_467_gives_the_post_whose_import_stalled(self):
+    def test_a_folder_saved_before_467_gives_the_source_whose_import_stalled(self):
         self.assertEqual(self.nzb(os.path.join(SAME_NAME, '06-the-closer-s04e04'), NTB), {STALLED.decode()})
 
     def test_a_name_only_one_source_has_gives_its_kept_nzb_as_before(self):
@@ -410,23 +410,23 @@ class SameNameNzbsTest(unittest.TestCase):
     def test_the_saver_keeps_the_scrambled_set_unscramble_gave_up_on(self):
         out = save_again(self, '07-an-officer-and-a-spy')
         with open(os.path.join(out, 'nzbs', ROCCAT + '.nzb'), 'rb') as f:
-            self.assertEqual(self.posts(f.read()), {SCRAMBLED.decode()})
+            self.assertEqual(self.sources(f.read()), {SCRAMBLED.decode()})
         self.assertEqual(self.nzb(out, ROCCAT), {SCRAMBLED.decode()})
 
-    def test_the_saver_keeps_the_post_whose_import_stalled(self):
+    def test_the_saver_keeps_the_source_whose_import_stalled(self):
         out = save_again(self, '06-the-closer-s04e04')
         with open(os.path.join(out, 'nzbs', NTB + '.nzb'), 'rb') as f:
-            self.assertEqual(self.posts(f.read()), {STALLED.decode()})
+            self.assertEqual(self.sources(f.read()), {STALLED.decode()})
         self.assertEqual(self.nzb(out, NTB), {STALLED.decode()})
 
-    def test_a_shared_name_whose_failed_post_nothing_names_gives_no_nzb(self):
-        """Nothing in the step lines or AltMount's log tells which post of the name failed: a Clue gets no NZB (it says
+    def test_a_shared_name_whose_failed_source_nothing_names_gives_no_nzb(self):
+        """Nothing in the step lines or AltMount's log tells which Source of the name failed: a Clue gets no NZB (it says
         it can't tell) rather than maybe the one that played."""
         folder = folder_without_why(self)
         self.assertTrue(evidence.read(folder).nzb(ROCCAT) is None)
 
     def test_a_shared_name_nothing_tells_apart_gives_altmounts_copy_of_its_failed_import(self):
-        """AltMount's copy of a failed import named after the release is the post that failed, when the step lines and
+        """AltMount's copy of a failed import named after the release is the Source that failed, when the step lines and
         AltMount's log tell none of the name's NZBs apart."""
         folder = folder_without_why(self)
         with open(os.path.join(folder, 'evidence.json')) as f:
