@@ -32,14 +32,15 @@ def _no_progress():
     """What read_progress_log gives before a check's first line: nothing done, no step, no ending."""
     return {'folder': None, 'kind': None, 'done': 0, 'planned': None, 'titles_done': 0, 'titles_drawn': None, 'title': None,
             'step': None, 'step_at': None, 'lines': [], 'result': None, 'exit': None, 'ended': None, 'ended_at': None,
-            'folder_started': None, 'by_owner': False}
+            'folder_started': None, 'by_owner': False, 'used': {}}
 
 
 def read_progress_log(folder):
     """A check folder's progress file (#496) read: kind, plays done and planned, drawn titles done and drawn
     (brainrun.titles_line), the step running now with its title and the time it started, the finished lines (newest
-    first) and, once it ended, its result, exit and headline. A line's time is the UTC clock time; its date is the
-    folder's start date, a day later once the clock went past midnight. None when the folder has no progress file."""
+    first), what it used of each indexer so far (used_by) and, once it ended, its result, exit and headline. A line's
+    time is the UTC clock time; its date is the folder's start date, a day later once the clock went past midnight.
+    None when the folder has no progress file."""
     try:
         with open(os.path.join(folder, PROGRESS), errors='replace') as f:
             raw = f.read().splitlines()
@@ -47,7 +48,7 @@ def read_progress_log(folder):
         return None
     start = _folder_start(os.path.basename(folder))
     out = dict(_no_progress(), folder=os.path.basename(folder), folder_started=_iso(start.timestamp()) if start else None,
-               by_owner=brainrun.owner_stopped(folder))
+               by_owner=brainrun.owner_stopped(folder), used=used_by(folder))
     day = start
     for line in raw:
         m = LINE.match(line)
@@ -77,6 +78,15 @@ def read_progress_log(folder):
             out['ended_at'], out['step'], out['title'], out['step_at'] = line_at, None, None, None
         else:
             out['lines'].insert(0, line)
+    return out
+
+
+def used_by(folder):
+    """What a check has used of each indexer so far: {slug: {'search': n, 'download': n}}, its own folder's stand-in
+    requests (allowance.requests_in; a replay costs nothing), in the order first used."""
+    out = {}
+    for slug, kind, _ in allowance.requests_in(os.path.join(folder, 'logs', 'standin.log')):
+        out.setdefault(slug, dict.fromkeys(allowance.KINDS, 0))[kind] += 1
     return out
 
 
@@ -195,7 +205,7 @@ CHECK_STEPS = {'preflight': 'the preflight: the setup check before anything is d
 # magenta ⚠ (a check the owner stopped on purpose is not shown at all, read_check); the icons are the main quest's
 ENDINGS = {'pass': ('coin', 'passed'), 'FAIL': ('cross', 'failed')}
 CUT_OFF = 'Its command is gone and it wrote no ending: no report, no verdict (killed, or the machine stopped).'
-SHOWN_LINES = 5  # a running check's newest result lines shown (its finished titles); an ended check shows none (#512)
+SHOWN_LINES = 5  # a running check's newest results shown open; the rest fold under them (#512); an ended check shows none
 
 
 def _icon(kind):
@@ -210,6 +220,10 @@ def _icon(kind):
 
 def _n(x):
     return f'{x:,}'
+
+
+def _count(n, one, many):
+    return f'{_n(n)} {one if n == 1 else many}'
 
 
 def _check_html(m):
@@ -248,7 +262,13 @@ def _check_html(m):
     at = f' <span class="muted">for {_since(c["step_at"], m["taken"])}</span>' if c.get('step_at') and c['state'] == 'running' else ''
     playing = (f'<div class="playing">{_icon("play")} {_e(c.get("title") or "")} <span class="muted">{_e(c.get("step") or "")}'
                f'</span>{at}</div>') if c.get('title') or c.get('step') else ''
-    results = ''.join(f'<li>{_e(LINE.sub(lambda x: x.group(6), ln))}</li>' for ln in (c.get('lines') or [])[:SHOWN_LINES])
+    lines = [f'<li>{_e(LINE.sub(lambda x: x.group(6), ln))}</li>' for ln in c.get('lines') or []]
+    results = ''.join(lines[:SHOWN_LINES]) + (
+        f'<li><details><summary>{len(lines) - SHOWN_LINES} earlier</summary><ol class="results">'
+        + ''.join(lines[SHOWN_LINES:]) + '</ol></details></li>' if len(lines) > SHOWN_LINES else '')
+    used = '; '.join(f'{_e(slug)} {_count(u["search"], "search", "searches")}, {_count(u["download"], "download", "downloads")}'
+                     for slug, u in (c.get('used') or {}).items())
+    results += f'<li class="used">Used so far: {used}</li>' if used and c['state'] == 'running' else ''
     since = (f'<div class="muted">Running for {_since(c["started"], m["taken"])}, since {_e(clock(c["started"]))}</div>'
              if c.get('started') and c['state'] != 'cut off' else '')
     return (f'<div class="check" data-state="{_e(c["state"])}">{head}{playing}{far}'
