@@ -8,6 +8,7 @@ import unittest
 
 import board_quest_page as bqp
 import board_samples as s
+import statusboard as sb
 from test_statusboard import text_of
 
 
@@ -28,6 +29,24 @@ class Drawing(unittest.TestCase):
         words = text_of(self.html)
         self.assertIn('The lamp fixes the release needs not a ticket yet Waits on #820 Which lamps the release needs. '
                       'Then: the map gets a ticket for it.', words)
+
+    def test_each_state_has_its_own_drawn_icon(self):
+        html = bqp.section(s.snapshot(quest=s.FOUR_PATHS))
+        drawn = {}
+        for state, svg in re.findall(r'<li class="step" data-state="([a-z-]+)"[^>]*>.*?(<svg class="ic[^"]*".*?</svg>)', html, re.S):
+            drawn.setdefault(state, svg)
+        self.assertEqual(set(drawn), {'done', 'working', 'needs-you', 'held', 'not-a-ticket', 'free', 'stuck'})
+        self.assertEqual(len(set(drawn.values())), 7)  # each its own shape
+        self.assertIn('stroke-dasharray', drawn['not-a-ticket'])  # the question mark's dotted circle
+        self.assertIn('var(--blue)', drawn['working'])
+        self.assertIn('var(--magenta)', drawn['needs-you'])
+        self.assertIn('var(--red)', drawn['stuck'])
+        self.assertIn('var(--green)', drawn['free'])
+
+    def test_nothing_is_fetched_from_outside(self):
+        page = sb.page(s.snapshot(quest=s.FOUR_PATHS))
+        for fetch in ('<img', '<link', '@import', 'url(http', 'src=', '<use'):
+            self.assertNotIn(fetch, page)
 
     def test_the_chest_is_the_milestone(self):
         self.assertIn('All paths lead to: The Lantern release', text_of(self.html))
