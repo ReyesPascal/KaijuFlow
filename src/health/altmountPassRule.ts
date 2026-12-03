@@ -24,7 +24,8 @@ const OLD_STYLE_PART = /^(.+)\.r\d{2,3}$/;
 
 /**
  * True when the archive files are one RAR set properly named (#536): every one `name.partNN.rar` (any number of
- * digits), or one `name.rar` with the rest `name.rNN`, or a single `name.rar`. Case does not count.
+ * digits), or one `name.rar` with the rest `name.rNN`, or a single `name.rar`. Case does not count. A set past `.r99`
+ * goes on as `name.sNN`, which no probe covered: unproven, so not properly named here (#530 review).
  */
 function properlyNamedRarSet(parts: string[]): boolean {
   const names = parts.map(p => p.toLowerCase());
