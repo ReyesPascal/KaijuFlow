@@ -18,7 +18,7 @@ import { configData } from '../../src/config/index.ts';
 import { checkSource } from '../../src/play/playTimeCheck.ts';
 import { buildEpisodePattern } from '../../src/play/utils.ts';
 import { archiveFixture, nzbWithNews, type F } from './health-nzb.ts';
-import { IVY_PARTS } from '../fixtures/archives/releases.mjs';
+import { IVY_PARTS } from '../integration/parity/archive-releases.mjs';
 
 const savedHealthChecks = configData.healthChecks;
 after(() => { configData.healthChecks = savedHealthChecks; });

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { assertBytes } from './bytes.mjs';
 import { scrambledRarSet, capturedScrambledSet } from './fake-nntp.mjs';
-import { IVY_PARTS } from '../../fixtures/archives/releases.mjs';
+import { IVY_PARTS } from './archive-releases.mjs';
 
 const mediaFor = tag => Buffer.from(`KaijuFlow play-time bytes for ${tag}: 0123456789abcdefghijklmnopqrstuvwxyz`);
 const GB = 1024 ** 3;
