@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { assertBytes } from './bytes.mjs';
-import { scrambledRarSet, capturedScrambledSet } from './fake-nntp.mjs';
+import { scrambledRarSet, capturedScrambledSet, isWaiting } from './fake-nntp.mjs';
 import { IVY_PARTS } from './archive-releases.mjs';
 
 const mediaFor = tag => Buffer.from(`KaijuFlow play-time bytes for ${tag}: 0123456789abcdefghijklmnopqrstuvwxyz`);
@@ -189,7 +189,7 @@ async function withLogs(fn) {
   try { return { result: await fn(lines), lines }; } finally { console.log = saved; }
 }
 
-/** Wait until a log line passes test, or fail after 20 s naming what. */
+/** Wait until test passes (a log line, or the fakes' state), or fail after 20 s naming what. */
 async function until(test, what) {
   const deadline = Date.now() + 20000;
   while (!test()) {
@@ -2645,7 +2645,7 @@ export const scrambledSetScenarios = [
       // The cap is full: the reader's ask of .19 waits on its connection, and two checks of the Sources below wait on
       // theirs, each holding its slot. Only then is .19 answered.
       const waitingOn = test => new Set(w.news.state.asks
-        .filter(a => a.answered === null && a.closed === undefined && test(a)).map(a => a.conn));
+        .filter(a => isWaiting(a) && test(a)).map(a => a.conn));
       const capFull = () => waitingOn(a => a.kind === 'BODY' && a.id === comesBack).size >= 1
         && waitingOn(a => a.id.startsWith('pans-slot-below')).size >= 2 && w.news.state.open >= 3;
       try {

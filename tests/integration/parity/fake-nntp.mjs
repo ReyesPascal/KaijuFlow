@@ -146,6 +146,9 @@ export async function useFakeNews(configData, config) {
   return news;
 }
 
+/** An ask still waiting: not answered, and its connection not closed. */
+export const isWaiting = ask => ask.answered === null && ask.closed === undefined;
+
 /**
  * Start a fake news server. `articles`: Map<messageId, Buffer> (a missing id
  * answers 430). `delayMs` slows every BODY reply; `slow(prefix, ms)` slows every
@@ -181,7 +184,7 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
     const gone = () => {
       if (counted) { counted = false; state.open--; conn.closed = Date.now(); conn.closedSeq = ++seq; }
       sockets.delete(sock);
-      for (const a of mine) if (a.answered === null && a.closed === undefined) { a.closed = Date.now(); a.closedSeq = ++seq; }
+      for (const a of mine) if (isWaiting(a)) { a.closed = Date.now(); a.closedSeq = ++seq; }
     };
     sock.on('end', gone); sock.on('close', gone); sock.on('error', () => {});
     // A news server stalled under load: the connection is open, its greeting never comes.
@@ -215,13 +218,13 @@ export async function startFakeNntp({ articles = new Map(), delayMs = 0 } = {}) 
           mine.push(ask);
           const reply = () => {
             ask.answered = Date.now();
-            ask.answeredSeq = ++seq;
             if (sock.destroyed) return;
             const [prefix, rule] = (isBody ? [...bodies].find(([p]) => id.startsWith(p)) : undefined) ?? [];
             const instead = rule?.answers.length > 1 ? rule.answers.shift() : rule?.answers[0];
             if (rule && --rule.left <= 0) bodies.delete(prefix);
+            if (instead === 'no answer') { ask.answered = null; return; }
+            ask.answeredSeq = ++seq;
             if (instead === 'no data') { sock.write(`222 0 <${id}>\r\n.\r\n`); return; }
-            if (instead === 'no answer') { ask.answered = null; delete ask.answeredSeq; return; }
             if (instead === 'cut') { sock.destroy(); return; }
             if (instead !== undefined) { sock.write(`${instead}\r\n`); return; }
             const data = articles.get(id);
