@@ -190,8 +190,8 @@ def section(snap):
 
 
 CSS = '''
-.banner{display:inline-block;background:var(--ink);color:var(--bg);font-weight:800;letter-spacing:.12em;text-transform:uppercase;
-font-size:15px;padding:4px 16px;border-radius:4px}
+.banner{display:inline-block;background:var(--ink);color:var(--bg);font-weight:800;letter-spacing:.14em;text-transform:uppercase;
+font-size:15px;padding:5px 26px;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 50%,100% 100%,0 100%,12px 50%)}
 .qname{margin-top:8px}
 .paths,.flow{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:20px}
 @media(max-width:900px){.paths,.flow{grid-template-columns:repeat(min(var(--n),2),minmax(0,1fr))}.flow i:nth-child(n+3){display:none}
