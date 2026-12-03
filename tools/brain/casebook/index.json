@@ -138,6 +138,30 @@
       "last_seen": "2026-12-01"
     },
     {
+      "id": "check-passed-pack-lacking-episode",
+      "file": "check-passed-pack-lacking-episode.md",
+      "title": "KaijuFlow's Play-time check passes a pack in which AltMount's matcher finds no file for the asked episode (one multi-episode file, or videos that name no episode)",
+      "kind": "check miss",
+      "step": "play_check",
+      "whose": "KaijuFlow",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "check miss | import_wait not ok | AltMount returned no ready file for this Source"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "check-passed-episode-not-in-pack",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 3,
+      "first_seen": "2026-12-02",
+      "last_seen": "2026-12-02"
+    },
+    {
       "id": "compressed-7z-passed",
       "file": "compressed-7z-passed.md",
       "title": "A compressed 7z passed the health check as playable, and AltMount streams only stored 7z.",
@@ -159,6 +183,42 @@
       "occurrences": 2,
       "first_seen": "2026-11-15",
       "last_seen": "2026-11-15"
+    },
+    {
+      "id": "damaged-post-past-check-sample",
+      "file": "damaged-post-past-check-sample.md",
+      "title": "A checked Source was damaged on Usenet in places the Health check's 3-article sample did not reach, and AltMount's fast-fail check refused it.",
+      "kind": "check miss",
+      "step": "play_check",
+      "whose": "Usenet",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "check miss | import_wait not ok | AltMount could not process the Source: {\"error\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"details\":\"\",\"message\":\"fast-fail segment check failed: no regular files were successfully processed (all files failed v"
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "check-passed-source",
+          "answer": "yes"
+        },
+        {
+          "clue": "played-source-unchecked",
+          "answer": "no"
+        },
+        {
+          "clue": "altmount-fast-fail-refused",
+          "answer": "yes"
+        },
+        {
+          "clue": "articles-missing",
+          "answer": "yes"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-01",
+      "last_seen": "2026-12-01"
     },
     {
       "id": "eeaao-slow-start",
@@ -564,14 +624,14 @@
       "id": "provider-slow-fast-fail-stats",
       "file": "provider-slow-fast-fail-stats.md",
       "title": "The provider answered AltMount's fast-fail STATs slowly for a moment, so a good Source's import outran KaijuFlow's 15 s budget",
-      "kind": "regeneration",
+      "kind": "check miss",
       "step": "import_wait",
       "whose": "Usenet",
       "status": "open",
       "match": [
         {
           "rules": 2,
-          "sign": "regeneration | first_byte ok | -"
+          "sign": "check miss | import_wait not ok | AltMount did not finish preparing within <timing>"
         }
       ],
       "confirm": [

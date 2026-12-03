@@ -45,7 +45,12 @@ GHOST = os.path.join(YEARLESS, '265-ghost-in-the-shell')  # nothing to play; a y
 BY_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-sources-by-name', '01-soul-mate-s01e71')  # 2 of 1 name, counted 1 (#287)
 GRAB_PAST = os.path.join(HERE, 'fixtures', '2026-12-01-grab-past-standin', '01-battle-through-the-heavens')  # NZBs fetched past the stand-in
 WEEKLY_IDOL = os.path.join(HERE, 'fixtures', '2026-12-01-native-name', '04-weekly-idol-s01e118')  # a Hangul name kept a bare E118
+SAME_NAME = os.path.join(HERE, 'fixtures', '2026-12-01-same-name-refusal')
+PANS_DRILL = os.path.join(SAME_NAME, '01-pan-s-labyrinth-drill')  # a blocked post hid a same-named post AltMount refused
+PANS_CHECK = os.path.join(SAME_NAME, '01-pan-s-labyrinth-check')  # the same 7z post refused at AltMount's fast-fail check
+FRAMESTOR_7Z = 'Pans.Labyrinth.2006.UHD.BluRay.2160p.DTS-HD.MA.7.1.DV.HEVC.HYBRID.REMUX-FraMeSToR'
 IMPORT_STALL = os.path.join(HERE, 'fixtures', '2026-12-02-import-stall', '06-the-closer-s04e04')  # AltMount's STATs stalled past 15 s (#287)
+CLOSER_NTB = 'The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb'  # one NTb post blocked, a same-named one stalled
 IRON_GIANT = os.path.join(HERE, 'fixtures', '2026-12-03-rar-part-names', '07-the-iron-giant')  # 4 parts misnamed: bad volume number
 POF = 'The.Iron.Giant.1999.2160p.BluRay.Upscale.REMUX.DTS.5.1.x264-PoF'
 
@@ -217,7 +222,7 @@ CLUE_CAPTURES = [
     ('grab-past-standin', GRAB_PAST, None, LOG_CUT, None),  # every grab there went to the stand-in, DrunkenSlug's too
     ('empty-name-kept-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),  # BLOOM was kept by the plain name search
     ('check-passed-episode-not-in-pack', STAR_WARS_ONE_FILE, IVY, WIRE_S0407, CTRLHD),  # The Wire's is the SSEE cause
-    ('altmount-import-stalled-on-stats', IMPORT_STALL, None, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
+    ('altmount-import-stalled-on-stats', IMPORT_STALL, CLOSER_NTB, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
     ('rar-part-names-out-of-posting-order', IRON_GIANT, POF, READ_ERROR, HHWEB),  # HHWEB: refused for missing volumes
 ]
 # Clues with a real cause-present capture and no real capture of the cause absent yet: (Clue, its yes capture, its failed
@@ -242,8 +247,10 @@ RECIPE_CAPTURES = [
     ('yearless-pack-of-another-show', SOUL_MATE, BLOOM, WIRE_S0407, CTRLHD),
     ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
     ('native-name-keeps-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),
-    ('provider-slow-fast-fail-stats', IMPORT_STALL, None, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
+    ('damaged-post-past-check-sample', PANS_CHECK, FRAMESTOR_7Z, DEAD_PACK, TWILIGHT),
+    ('provider-slow-fast-fail-stats', IMPORT_STALL, CLOSER_NTB, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
     ('misnamed-rar-parts-name-order', IRON_GIANT, POF, READ_ERROR, HHWEB),
+    ('check-passed-pack-lacking-episode', STAR_WARS_ONE_FILE, IVY, WIRE_S0407, CTRLHD),  # The Wire's is the SSEE cause
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
@@ -257,6 +264,36 @@ RECIPE_NO_ABSENT_CAPTURE_YET = [
 RECIPE_NO_CAPTURE_YET = [
     ('posted-under-native-name', (HEAVENS, GHOST), 'its one Clue, posted-under-native-name, has no capture yet (NO_CAPTURE_YET)'),
 ]
+
+
+class SameNameRefusalTest(unittest.TestCase):
+    """Several Sources can share one release name: a refusal by AltMount of one is a failure even when another of the
+    same name failed its Health check first (Case log check-miss-import-wait-ba6c483f)."""
+
+    def test_a_refused_source_is_a_failure_after_a_blocked_source_of_the_same_name(self):
+        ev = evidence.read(PANS_DRILL)
+        got = [(f['kind'], f['release']) for f in diagnosis.failures(ev)]
+        self.assertIn(('check miss', FRAMESTOR_7Z), got)
+        f = next(f for f in diagnosis.failures(ev) if f['release'] == FRAMESTOR_7Z)
+        check_ev, check_f = failure_of(PANS_CHECK, FRAMESTOR_7Z)
+        self.assertEqual(diagnosis.fingerprint(f, ev, diagnosis.load_rules()),
+                         diagnosis.fingerprint(check_f, check_ev, diagnosis.load_rules()))
+
+    def test_the_entrys_recipe_proves_the_cause_on_the_drill_down_too(self):
+        lead = dict(next(e for e in diagnosis.load_index() if e['id'] == 'damaged-post-past-check-sample'),
+                    sign='*', sign_rules=1)
+        ev, f = failure_of(PANS_DRILL, FRAMESTOR_7Z)
+        self.assertEqual(diagnosis.prove(lead, ev, f, clues.CLUES)['result'], 'proved')
+
+    def test_its_failed_sources_entry_says_import(self):
+        ev = evidence.read(PANS_DRILL)
+        entry = next(f for f in ev.meta['failed_sources'] if f['release'] == FRAMESTOR_7Z)
+        self.assertEqual(entry['failed'], 'import')
+
+    def test_the_closers_stalled_import_after_a_blocked_post_is_found_as_its_entry(self):
+        # One NTb post was blocked, a same-named one stalled in import_wait: a check miss, re-signed so (owner, 2026-12-03)
+        got = [(f['release'], f['kind'], f['verdict'], f['cause']) for f in answers(IMPORT_STALL)]
+        self.assertEqual(got, [(CLOSER_NTB, 'check miss', 'found', 'provider-slow-fast-fail-stats')])
 
 
 def failure_of(folder, release):
