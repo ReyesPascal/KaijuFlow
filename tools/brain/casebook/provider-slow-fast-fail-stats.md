@@ -1,13 +1,13 @@
 ---
 id: provider-slow-fast-fail-stats
 title: The provider answered AltMount's fast-fail STATs slowly for a moment, so a good Source's import outran KaijuFlow's 15 s budget
-kind: regeneration
+kind: check miss
 step: import_wait
 whose: Usenet
 status: open
 match:
   - rules: 2
-    sign: regeneration | first_byte ok | -
+    sign: "check miss | import_wait not ok | AltMount did not finish preparing within <timing>"
 confirm:
   - clue: altmount-import-stalled-on-stats
     answer: yes
@@ -22,11 +22,11 @@ seen:
 
 ## What the viewer saw
 
-Nothing wrong. The play regenerated quietly from The Closer S04E04's 4.96 GB NTb Source to the Vialle Source, and video came 13.5 s after the press.
+Nothing wrong. The showing regenerated from The Closer S04E04's 4.96 GB NTb Source to the Vialle Source, and video came 13.5 s after the press. That NTb post had passed its Health check (another post of the same name was blocked), so this is a check miss, counted apart, not a quiet Regeneration.
 
 ## Signs
 
-The fingerprint: `regeneration | first_byte ok | -`
+The fingerprint: `check miss | import_wait not ok | AltMount did not finish preparing within <timing>`
 
 - Clue altmount-import-stalled-on-stats, 2026-12-02T135955Z-full-check: "AltMount finished 2.3 s after KaijuFlow gave up (queued 17.3 s in all)"
 - `steps.jsonl`, 2026-12-02T135955Z-full-check: ""reason": "AltMount did not finish preparing within 15s""
@@ -57,3 +57,4 @@ None yet. A cause that is Usenet's gets a workaround, no ticket.
 ## History
 
 - 2026-12-02: written up from Case log `regeneration-first-byte-b1ab7eb0` (probable) by the diagnosing agent (#287).
+- 2026-12-03: re-signed as a check miss by the owner ("Re-sign as a check miss"): the NTb post whose import stalled had passed its Health check, which Diagnosis did not see while a blocked NTb post of the same name came first (#423). Old sign `regeneration | first_byte ok | -` (kind regeneration); the Case log keeps the old fingerprint.
