@@ -1445,7 +1445,7 @@ def _write(path, text):
 # from one known place (formats.md, "Check folder"). A line `> <step>[: <title>]` says a step starts; the first line is
 # `<kind> started`, the last `ended: <result>, exit <n>: <headline>`.
 PROGRESS = 'progress.log'
-STARTED, STEP, ENDED = 'started', '> ', 'ended: '
+STARTED, STEP, ENDED, TITLES = 'started', '> ', 'ended: ', 'titles: '
 DRAW, RESET = 'draw', 'reset'  # the steps before the plays (the visit's, the viewer's and the ending's are below)
 
 
@@ -1476,6 +1476,19 @@ def read_ended(text):
         return None
     m = re.match(re.escape(ENDED) + r'(\S+), exit (\d+): (.*)$', text)
     return (m.group(1), int(m.group(2)), m.group(3)) if m else ('?', None, text[len(ENDED):])
+
+
+def titles_line(check):
+    """How many of the check's drawn titles are done (#496): `titles: <done> of <drawn> done`. A drawn title is one the
+    draw gave (a quick check's 5, a full check's 20, a Drill-down's 1) or a hard case's replacement; a full check's next
+    episodes and plays stopped early are plays, not titles (the line prefix counts every play)."""
+    return f"{TITLES}{check['titles_done']} of {check['drawn']} done"
+
+
+def read_titles(text):
+    """A titles line (titles_line) read back: (done, drawn); None for any other line."""
+    m = re.match(re.escape(TITLES) + r'(\d+) of (\d+) done$', text)
+    return (int(m.group(1)), int(m.group(2))) if m else None
 
 
 def check_result(check):
@@ -1692,6 +1705,8 @@ def play_check(cfg, io, kind, steps):
             check['titles'] = [list(s['title']) for s in plan if s.get('title')]
             _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
             check['planned'] = sum(1 for s in plan if s['do'] in ('play', 'stop', 'next'))  # the plays, a viewer's steps left out
+            check['drawn'], check['titles_done'] = sum(1 for s in plan if s['do'] == 'play'), 0  # the titles drawn (titles_line)
+            say(titles_line(check))
             check['stage'] = 'the reset'
             say(f'{STEP}{RESET}')
             io.reset(ALL_TESTBED, say)
@@ -1717,6 +1732,9 @@ def play_check(cfg, io, kind, steps):
                 watched = got.get('watch')
                 say(f"{title[2]}: {'video' if got.get('plays') else 'no video'} list {v['list_s']} s start {got.get('first_byte_s')} s"
                     + (f"; {watched_line(watched)}" if watched else '') + (f' ({role})' if role else ''))
+                if not role:  # a drawn title's play (or its replacement's), not a next episode's or one stopped early
+                    check['titles_done'] += 1
+                    say(titles_line(check))
                 _check_cap(io, {'limit': v['limit'], 'side': 'KaijuFlow', 'title': title[2], 't_end': v['t_end']}, since=started)
                 return v
 
@@ -1807,8 +1825,8 @@ def replace_hard_case(io, check, run_dir, v, play, say):
     """A full check's drawn title played (`v`, its visit): while it is a hard case with nothing to play, another title
     of its kind is drawn and played in its place (`play(title)` -> its visit), REPLACE_TRIES times at most
     (fullcheck.replacement). Each replacement goes into the check's titles, titles.json, its plays planned and its
-    `replaced`; a kind with no new title left keeps its nothing to play, with why. Each draw is said as a step (`say`,
-    check_say, #496)."""
+    `replaced` and its titles drawn (titles_line); a kind with no new title left keeps its nothing to play, with why.
+    Each draw is said as a step (`say`, check_say, #496)."""
     tries = 0
     while instead := fullcheck.replacement(quickcheck.judge(v, indexers=check['indexers']), tries):
         tries += 1
@@ -1822,6 +1840,7 @@ def replace_hard_case(io, check, run_dir, v, play, say):
         check['titles'].append(new)
         _write(os.path.join(run_dir, 'titles.json'), json.dumps(check['titles'], indent=1))
         check['planned'] += 1
+        check['drawn'] += 1
         v = play(new)
 
 

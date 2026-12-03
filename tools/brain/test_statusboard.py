@@ -341,10 +341,11 @@ class RunningCheck(unittest.TestCase):
         code, out = run_check(cfg, Watched())
         self.assertEqual(code, 0, out)
         now = seen['old film']
-        self.assertEqual({k: now[k] for k in ('state', 'kind', 'folder', 'done', 'planned', 'title', 'step', 'step_at', 'started')},
+        self.assertEqual({k: now[k] for k in ('state', 'kind', 'folder', 'done', 'planned', 'titles_done', 'titles_drawn', 'title',
+                                              'step', 'step_at', 'started')},
                          {'state': 'running', 'kind': 'quick check', 'folder': '2026-11-25T100000Z-quick-check', 'done': 2,
-                          'planned': 5, 'title': 'Old Film', 'step': 'list', 'step_at': '2026-11-25T10:00:40Z',
-                          'started': '2026-11-25T09:59:00Z'})
+                          'planned': 5, 'titles_done': 2, 'titles_drawn': 5, 'title': 'Old Film', 'step': 'list',
+                          'step_at': '2026-11-25T10:00:40Z', 'started': '2026-11-25T09:59:00Z'})
         self.assertEqual(now['lines'], ['10:00:40 [2/5] Second Film: video list 2.0 s start 3.0 s',
                                         '10:00:30 [1/5] First Film: video list 2.0 s start 3.0 s'])  # newest first
         shutil.rmtree(os.path.join(proc, '4242'))  # the command has ended
@@ -405,7 +406,9 @@ class RunningCheck(unittest.TestCase):
             runs = os.path.join(d, 'runs')
             write_progress(runs, '2026-12-02T235000Z-full-check', [
                 '23:50:00 [0/?] full check started', '23:50:00 [0/?] > draw', '23:50:09 [0/25] > reset',
+                '23:50:09 [0/25] titles: 0 of 20 done',
                 '23:50:30 [0/25] reset kaijuflow: up', '00:07:35 [3/25] Film 12: video list 2.0 s start 3.0 s; watched 120 s',
+                '00:07:35 [3/25] titles: 2 of 20 done',
                 '00:07:35 [3/25] > browse: Show 104 S01E02',
                 '00:07:36 [3/25] opened Show 104 S01E02 and left it: its list had 2 Sources in 1.0 s',
                 '00:07:36 [3/25] > list: Film 3', '00:07:39 [3/25] > Browse pause: Film 3',
@@ -420,7 +423,7 @@ class RunningCheck(unittest.TestCase):
                                                 '00:07:35 [3/25] Film 12: video list 2.0 s start 3.0 s; watched 120 s'])
             page = sb.page(sb.board(dict(SNAPSHOT, taken='2026-12-03T00:12:30Z', check=now)))
             words = text_of(section(page, 'now'))
-            for said in ('Full check', '3 of 25 plays done', 'Film 3', 'log wait', '2026-12-02T235000Z-full-check',
+            for said in ('Full check', '2 of 20 titles done · 3 of 25 plays', 'Film 3', 'log wait', '2026-12-02T235000Z-full-check',
                          'Film 12: video list 2.0 s start 3.0 s; watched 120 s'):
                 self.assertIn(said, words)
             self.assertIn('data-since="2026-12-03T00:12:05Z"', section(page, 'now'))  # the step's time ticks in the page

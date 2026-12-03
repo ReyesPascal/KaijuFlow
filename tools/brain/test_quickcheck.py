@@ -1193,13 +1193,14 @@ class ProgressLogTest(unittest.TestCase):
         code, out = run_check(cfg, Watched())
         self.assertEqual(code, 0, out)
         lines = progress_lines(folder)
-        self.assertEqual(lines[:3], ['10:00:00 [0/?] quick check started', '10:00:00 [0/?] > draw',
-                                     '10:00:00 [0/5] > reset'])
+        self.assertEqual(lines[:4], ['10:00:00 [0/?] quick check started', '10:00:00 [0/?] > draw',
+                                     '10:00:00 [0/5] titles: 0 of 5 done', '10:00:00 [0/5] > reset'])
         first = [ln for ln in lines if 'First Film' in ln]
         self.assertEqual(first, ['10:00:20 [0/5] > list: First Film', '10:00:22 [0/5] > Browse pause: First Film',
                                  '10:00:27 [0/5] > press of Best: First Film',
                                  '10:00:30 [0/5] > log wait: First Film',  # its lines read once KaijuFlow wrote them
                                  '10:00:30 [1/5] First Film: video list 2.0 s start 3.0 s'])
+        self.assertEqual(lines[lines.index(first[-1]) + 1], '10:00:30 [1/5] titles: 1 of 5 done')  # the titles drawn
         self.assertEqual(lines[-2:], ['10:01:10 [5/5] > the ending: report, Diagnosis',
                                       '10:01:10 [5/5] ended: pass, exit 0: Pass: 0 fails in 5 titles.'])
         for line in lines:  # every line goes to stdout too, as it is written

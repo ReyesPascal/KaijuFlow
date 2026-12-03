@@ -336,20 +336,25 @@ def _folder_start(name):
         return None
 
 
+def _no_progress():
+    """What read_progress_log gives before a check's first line: nothing done, no step, no ending."""
+    return {'folder': None, 'kind': None, 'done': 0, 'planned': None, 'titles_done': 0, 'titles_drawn': None, 'title': None,
+            'step': None, 'step_at': None, 'lines': [], 'result': None, 'exit': None, 'ended': None, 'ended_at': None,
+            'folder_started': None}
+
+
 def read_progress_log(folder):
-    """A check folder's progress file (#496) read: kind, plays done and planned, the step running now with its title and
-    the time it started, the finished lines (newest first) and, once it ended, its result, exit and headline. A line's
-    time is the UTC clock time; its date is the folder's start date, a day later once the clock went past midnight.
-    None when the folder has no progress file."""
+    """A check folder's progress file (#496) read: kind, plays done and planned, drawn titles done and drawn
+    (brainrun.titles_line), the step running now with its title and the time it started, the finished lines (newest
+    first) and, once it ended, its result, exit and headline. A line's time is the UTC clock time; its date is the
+    folder's start date, a day later once the clock went past midnight. None when the folder has no progress file."""
     try:
         with open(os.path.join(folder, PROGRESS), errors='replace') as f:
             raw = f.read().splitlines()
     except OSError:
         return None
     start = _folder_start(os.path.basename(folder))
-    out = {'folder': os.path.basename(folder), 'kind': None, 'done': 0, 'planned': None, 'title': None, 'step': None,
-           'step_at': None, 'lines': [], 'result': None, 'exit': None, 'ended': None, 'ended_at': None,
-           'folder_started': _iso(start.timestamp()) if start else None}
+    out = dict(_no_progress(), folder=os.path.basename(folder), folder_started=_iso(start.timestamp()) if start else None)
     day = start
     for line in raw:
         m = LINE.match(line)
@@ -372,6 +377,8 @@ def read_progress_log(folder):
             name = next((n for n in STEPS if rest == n or rest.startswith(n + ': ')), None)
             out['step'], out['title'] = (name, rest[len(name) + 2:] or None) if name else (rest, None)
             out['step_at'] = line_at
+        elif titles := brainrun.read_titles(text):
+            out['titles_done'], out['titles_drawn'] = titles
         elif ending := brainrun.read_ended(text):
             out['result'], out['exit'], out['ended'] = ending
             out['ended_at'], out['step'], out['title'], out['step_at'] = line_at, None, None, None
@@ -408,9 +415,8 @@ def read_check(runs=RUNS, proc='/proc', now=None):
         mine = newest and (newest['ended'] is None if began is None or made is None else made.timestamp() >= began - 5)
         if not mine:
             building = any(IMAGE_BUILD.search(c) for _, c in procs)
-            return {'state': 'starting', 'kind': kind, 'folder': None, 'started': _iso(began) if began else None,
-                    'done': 0, 'planned': None, 'title': None, 'step': 'image build' if building else 'preflight',
-                    'step_at': None, 'lines': [], 'result': None, 'exit': None, 'ended': None, 'ended_at': None}
+            return dict(_no_progress(), state='starting', kind=kind, started=_iso(began) if began else None,
+                        step='image build' if building else 'preflight')
         return dict(newest, state='running', kind=newest['kind'] or kind,
                     started=_iso(began) if began else newest['folder_started'])
     if not newest:
@@ -957,9 +963,15 @@ def _check_html(m):
         step = f'<p class="step-now"><b>Now:</b> {_e(CHECK_STEPS.get(c["step"], c["step"]))}</p>'
     else:
         head = f'{_e(name)} <small>{"running" if c["state"] == "running" else "stopped without writing its ending"}</small>'
-        pct = round(100 * done / planned) if planned else 0
-        far = (f'<div class="meter" role="img" aria-label="{done} of {planned} plays done"><i style="width:{pct}%"></i></div>'
-               f'<span class="hint">{done} of {planned} plays done</span>' if planned else
+        drawn, titles = c.get('titles_drawn'), c.get('titles_done') or 0
+        if drawn:  # titles done out of those drawn (#496), the plays beside (a next episode, a play stopped early)
+            said, pct = f'{titles} of {drawn} titles done', round(100 * titles / drawn)
+            said_more = f'{said} · {done} of {planned} plays' if planned else said
+        else:  # a check from before its progress file counted titles
+            said = said_more = f'{done} of {planned} plays done'
+            pct = round(100 * done / planned) if planned else 0
+        far = (f'<div class="meter" role="img" aria-label="{_e(said)}"><i style="width:{pct}%"></i></div>'
+               f'<span class="hint">{_e(said_more)}</span>' if drawn or planned else
                '<span class="hint">Its titles are not drawn yet.</span>')
         at = f' <span class="hint">for {_since(c["step_at"], m["taken"])}</span>' if c.get('step_at') and c['state'] == 'running' else ''
         what = ' · '.join(_e(x) for x in (c.get('step'), c.get('title')) if x)
