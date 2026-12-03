@@ -13,8 +13,8 @@ from test_statusboard import text_of
 
 class WaitsOnYou(unittest.TestCase):
     def test_only_what_stops_work_until_the_owner_acts_first_first(self):
-        gh = dict(s.SOURCES['GitHub'], owner_fix='type `! gh auth login`', error='the login ran out')
-        snap = s.snapshot(now=dict(s.NOW_WAITS, paused='the review of #812'), sources={'GitHub': gh})
+        gh = dict(s.FEEDS['GitHub'], owner_fix='type `! gh auth login`', error='the login ran out')
+        snap = s.snapshot(now=dict(s.NOW_WAITS, paused='the review of #812'), feeds={'GitHub': gh})
         self.assertEqual([w['what'] for w in ba.waits(snap)], [
             'GitHub cannot be read: the login ran out', 'the review of #812: paused by you: say go to carry on',
             'The lead session waits on you: Building the token bucket', 'Agent review-831 is asking you: Reviewing PR #831 '

@@ -193,9 +193,9 @@ ALLOWANCE = {'switched': True, 'problem': None, 'rows': [
                     'download': {'use': 100, 'left': 100, 'after': 0}}]}]}
 
 
-# ------------------------------------------------------------------ #511: sources
+# ------------------------------------------------------------------ #511: feeds
 
-SOURCES = {'GitHub': {'name': 'GitHub', 'ok': False, 'read_at': '2026-12-03T02:00:00Z', 'since': '2026-12-03T02:02:00Z',
+FEEDS = {'GitHub': {'name': 'GitHub', 'ok': False, 'read_at': '2026-12-03T02:00:00Z', 'since': '2026-12-03T02:02:00Z',
                       'error': 'HTTP 502', 'owner_fix': None, 'fixed': None, 'agent': None},
            'herdr': {'name': 'herdr', 'ok': True, 'read_at': TAKEN, 'since': None, 'error': '', 'owner_fix': None,
                      'fixed': None, 'agent': None}}
@@ -204,7 +204,7 @@ SOURCES = {'GitHub': {'name': 'GitHub', 'ok': False, 'read_at': '2026-12-03T02:0
 # ------------------------------------------------------------------ the whole sample
 
 SNAPSHOT = dict(bs.empty(TAKEN, REPO), now=NOW, quest=QUEST, agents=AGENTS, side_quests=SIDE_QUESTS, chores=CHORES,
-                prs=PRS, check=CHECK, allowance=ALLOWANCE, sources=SOURCES)
+                prs=PRS, check=CHECK, allowance=ALLOWANCE, feeds=FEEDS)
 
 
 def snapshot(**facts):

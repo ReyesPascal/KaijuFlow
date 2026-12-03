@@ -367,14 +367,14 @@ CSS = '''
 '''
 
 
-SOURCES = ('the running check', 'the allowance')  # each read on its own: one that fails is said in this section
+FEEDS = ('the running check', 'the allowance')  # each read on its own: one that fails is said in this section
 
 
 def gather(ctx):
     """The running check and the allowance, each read through the Gatherer's `read` (one that cannot be read keeps its
     last facts and is said with since when in this section, #501 story 49)."""
-    return {'check': ctx.read(SOURCES[0], lambda: read_check(ctx.runs, ctx.proc, ctx.clock())),
-            'allowance': ctx.read(SOURCES[1], lambda: read_allowance(ctx.test_dir, ctx.runs, ctx.clock()))}
+    return {'check': ctx.read(FEEDS[0], lambda: read_check(ctx.runs, ctx.proc, ctx.clock())),
+            'allowance': ctx.read(FEEDS[1], lambda: read_allowance(ctx.test_dir, ctx.runs, ctx.clock()))}
 
 
 def section(snap):

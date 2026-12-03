@@ -1,13 +1,13 @@
-"""The status board's freshness part (#501, #511): a source the board cannot read keeps its last facts and the section
+"""The status board's freshness part (#501, #511): a feed the board cannot read keeps its last facts and the section
 showing them says so in one line, with since when ("Couldn't read GitHub since 8:14 PM"); the board fixes what it can
 by itself and notes it; a fix only the owner can make goes to the strip; an unknown cause starts one cheap fixing agent.
 
-- **Keeper** runs every read of the Gatherer (statusboard.Gatherer): each source by name ('GitHub', 'herdr', ...).
-  A read that fails raises Unread (the Gatherer then keeps that source's last facts) and is recorded with since when.
+- **Keeper** runs every read of the Gatherer (statusboard.Gatherer): each feed by name ('GitHub', 'herdr', ...).
+  A read that fails raises Unread (the Gatherer then keeps that feed's last facts) and is recorded with since when.
 - **The board's own fix**: on the first failure of a run of failures it restarts its reader (the Gatherer's `restart`,
   for GitHub forgetting what it had cached) and reads once more; a read that works then is noted on the page for an
   hour (FIXED_SHOWN). herdr's fix is reading it again.
-- **The owner's fix**: GitHub's login running out (LOGIN) sets the source's `owner_fix`, which the strip shows
+- **The owner's fix**: GitHub's login running out (LOGIN) sets the feed's `owner_fix`, which the strip shows
   (board_asks.waits): "Type `! gh auth login` in a session." Nothing else is tried.
 - **Not the board's**: GitHub's own trouble (OUTSIDE: its 5xx answers, its rate limit, no network) is said and waited
   out; no fix, no agent.
@@ -15,7 +15,7 @@ by itself and notes it; a fix only the owner can make goes to the strip; an unkn
   to the board's reading code and logs, at most once per problem in AGENT_EVERY, recorded in the board's own state
   (FIXES, a JSON file outside both repos), so a restarted board does not start another.
 
-Snapshot fact: `sources` ({name: Source}, board_snapshot.py). The `errors` fact keeps the other problems a part
+Snapshot fact: `feeds` ({name: Feed}, board_snapshot.py). The `errors` fact keeps the other problems a part
 reports itself (a check folder half written, two maps labelled current), said once under the strip.
 """
 import datetime
@@ -39,16 +39,16 @@ OUTSIDE = re.compile(r'HTTP 5\d\d|rate limit|could not resolve host|network is u
 
 
 class Unread(Exception):
-    """A source could not be read; what it said is in the Keeper's facts."""
+    """A feed could not be read; what it said is in the Keeper's facts."""
 
 
-def _source(name):
+def _feed(name):
     return {'name': name, 'ok': True, 'read_at': None, 'since': None, 'error': '', 'owner_fix': None, 'fixed': None,
             'agent': None}
 
 
 def problem_key(name, error):
-    """One problem: a source and what it said, numbers left out (a time or a line number does not make a new one)."""
+    """One problem: a feed and what it said, numbers left out (a time or a line number does not make a new one)."""
     return f'{name}: ' + re.sub(r'\d+', '#', error)[:160]
 
 
@@ -57,13 +57,13 @@ def _slug(name):
 
 
 class Keeper:
-    """Each source's freshness, the fix the board makes itself, and the fixing agent (module docstring). `state` is the
+    """Each feed's freshness, the fix the board makes itself, and the fixing agent (module docstring). `state` is the
     board's own state file (None: kept in memory only); `start_agent(problem)` starts one fixing agent and returns one
     line saying what it did (None: no agent is started)."""
 
     def __init__(self, clock, state=None, start_agent=None):
         self.clock, self.state, self.start_agent = clock, state, start_agent
-        self.sources, self.fixed_at, self.tried = {}, {}, set()
+        self.feeds, self.fixed_at, self.tried = {}, {}, set()
         self.memory = {}
 
     def read(self, name, read, restart=None, fix=None, plain=()):
@@ -75,7 +75,7 @@ class Keeper:
             return str(ex) if isinstance(ex, plain) else f'{type(ex).__name__}: {ex}'
         try:
             got = read()
-        except Exception as ex:  # noqa: BLE001  (one source that cannot be read must not stop the board)
+        except Exception as ex:  # noqa: BLE001  (one feed that cannot be read must not stop the board)
             error = said(ex)
             if self._mine(error) and name not in self.tried:
                 self.tried.add(name)
@@ -98,7 +98,7 @@ class Keeper:
         return not LOGIN.search(error) and not OUTSIDE.search(error)
 
     def _ok(self, name, now, fixed=None):
-        s = self.sources.setdefault(name, _source(name))
+        s = self.feeds.setdefault(name, _feed(name))
         s.update(ok=True, read_at=iso(now), since=None, error='', owner_fix=None, agent=None)
         self.tried.discard(name)
         if fixed:
@@ -107,7 +107,7 @@ class Keeper:
             s['fixed'] = None
 
     def _failed(self, name, now, error):
-        s = self.sources.setdefault(name, _source(name))
+        s = self.feeds.setdefault(name, _feed(name))
         if s['ok']:
             s['since'] = iso(now)
         s.update(ok=False, error=error, fixed=None, owner_fix=OWNER_LOGIN if LOGIN.search(error) else None)
@@ -128,7 +128,7 @@ class Keeper:
         state[key] = rec
         self._save(state, now)  # recorded before it starts, so a starter that dies half-way is not run again
         try:
-            rec['said'] = self.start_agent({'source': s['name'], 'error': s['error'], 'since': s['since'],
+            rec['said'] = self.start_agent({'feed': s['name'], 'error': s['error'], 'since': s['since'],
                                             'agent': rec['name']}) or 'started it'
             rec['started'] = True
         except Exception as ex:  # noqa: BLE001  (a starter that fails is said, and not run again that day)
@@ -158,10 +158,10 @@ class Keeper:
         os.replace(tmp, self.state)
 
     def fact(self):
-        """The `sources` fact: {name: Source} (board_snapshot.py)."""
+        """The `feeds` fact: {name: Feed} (board_snapshot.py)."""
         now = self.clock()
         out = {}
-        for name, s in self.sources.items():
+        for name, s in self.feeds.items():
             s = dict(s)
             if s['fixed'] and now - self.fixed_at.get(name, now) > FIXED_SHOWN:
                 s['fixed'] = None
@@ -170,7 +170,7 @@ class Keeper:
 
 
 BRIEF = (
-    "You are the status board's fixing agent (#511), a cheap one-off: the board cannot read {source} since {since}: "
+    "You are the status board's fixing agent (#511), a cheap one-off: the board cannot read {feed} since {since}: "
     "{error}. Its cause is not one the board knows. The board is tools/brain/statusboard.py and its parts "
     "tools/brain/board_*.py (their tests: tools/brain/test_statusboard.py and tools/brain/test_board_*.py), served by "
     "the systemd user service kf-statusboard from {repo}. Work only on the board's reading code and its logs "
@@ -197,7 +197,7 @@ def kf_agent(problem, run=subprocess.run, logs=LOGS, repo=REPO_DIR, notes=NOTES,
     answer (its words go to `logs`) and returns one line saying where it started; NotStarted says why it did not."""
     name = problem['agent']
     report = os.path.join(notes, 'board-fixes', f'{name}.md')
-    brief = BRIEF.format(source=problem['source'], since=clock(problem['since']), error=problem['error'], repo=repo,
+    brief = BRIEF.format(feed=problem['feed'], since=clock(problem['since']), error=problem['error'], repo=repo,
                          report=report, progress=report[:-3] + '-progress.md')
     os.makedirs(logs, exist_ok=True)
     cmd = [kf_agent, name, '--workspace', WORKSPACE, '--cwd', repo, '--model', 'sonnet', '--effort', 'medium',
@@ -231,16 +231,16 @@ def _line(s):
         elif a:
             words += (f' Its cause is not one the board knows: a fixing agent, {e(a["name"])}, was started at '
                       f'{e(clock(a["at"]))} ({e(a["said"])}).')
-        return f'<p class="stale" data-source="{e(s["name"])}">{words}</p>'
+        return f'<p class="stale" data-feed="{e(s["name"])}">{words}</p>'
     if s.get('fixed'):
-        return f'<p class="fixed" data-source="{e(s["name"])}">Fixed by the board: {e(s["fixed"])}.</p>'
+        return f'<p class="fixed" data-feed="{e(s["name"])}">Fixed by the board: {e(s["fixed"])}.</p>'
     return ''
 
 
 def said(snap, names, html):
-    """A section's HTML with one line for each of its sources (by name) not read, or lately fixed, put after its first
+    """A section's HTML with one line for each of its feeds (by name) not read, or lately fixed, put after its first
     heading (else first inside it)."""
-    srcs = snap.get('sources') or {}
+    srcs = snap.get('feeds') or {}
     lines = ''.join(_line(srcs[n]) for n in names if n in srcs)
     if not lines:
         return html
