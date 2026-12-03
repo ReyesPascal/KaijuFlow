@@ -813,6 +813,17 @@ class ThreeCausesTest(CausesUnderOneFingerprint):
         self.assertEqual(([c['occurrences'] for c in log['conclusions']], log['status']),
                          ([[1], [2, 3, 5], [4]], 'probable'))
 
+    def test_a_new_occurrence_the_only_causes_recipe_cannot_tell_is_under_no_cause_while_others_are_left(self):
+        backup = [{'clue': 'backup-not-asked', 'answer': 'yes'}, {'clue': 'pass-rule-blocked-rar4', 'answer': 'no'}]
+        self.assertEqual(self.conclude(self.backup, backup, [4], step='search')[0], 0)  # 1-3 under no cause yet
+
+        summary = self.check('2026-12-06T060000Z-full-check', (SOUL_MATE_71,))  # no list line: the backup Clue can't tell
+
+        log = self.log()
+        self.assertEqual([c['occurrences'] for c in log['conclusions']], [[4]])
+        self.assertIn({'id': self.id, 'status': 'open', 'occurrences': 5, 'new': False}, summary['cases'])
+        self.assertIn('Under no cause yet: occurrences 1, 2, 3, 5.', caselog.show(self.cases, self.id))
+
 
 
 class EntrySignsTest(unittest.TestCase):

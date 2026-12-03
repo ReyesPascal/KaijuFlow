@@ -347,9 +347,10 @@ def _join(log, case_dir, folder, ev, failure, rules, library=None, diagnosed=Non
 
 
 def _cause_of(log, case_dir, n, library=None):
-    """The concluded cause a new occurrence is under: the first whose recipe passes on it, else the only one whose
-    recipe could not tell (as before #471, one cause). (cause, None), or (None, why: what the recipes said)."""
-    told, why = [], []
+    """The concluded cause a new occurrence is under: the first whose recipe passes on it, else the only one when its
+    recipe could not tell and it covers every other occurrence (as before #471, one cause). (cause, None), or (None,
+    why: what the recipes said)."""
+    cant_tell, why = [], []
     for c in log['conclusions']:
         passed, against = _recipe_passes(log, case_dir, c['recipe'], library, [n])
         if passed:
@@ -357,10 +358,10 @@ def _cause_of(log, case_dir, n, library=None):
         if against:
             why.append(against[0][1])
         else:
-            told.append(c)
+            cant_tell.append(c)
             why.append(f"cause {c['n']}'s recipe could not tell")
-    if len(told) == 1 and len(log['conclusions']) == 1:
-        return told[0], None
+    if len(cant_tell) == 1 and len(log['conclusions']) == 1 and _left(log) == [n]:
+        return cant_tell[0], None
     return None, '; '.join(why)
 
 
