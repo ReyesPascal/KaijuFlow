@@ -40,7 +40,7 @@ import { createPlayApiRoutes, createPlayStreamRoutes } from './routes/play.js';
 import { createHealthCheckRoutes } from './routes/healthCheck.js';
 import { builtInAltmountError, ensureBuiltInAltmount, isAltmountBuiltIn, startBuiltInAltmountSetup } from './backends/altmountSetup.js';
 import { getActiveBackend } from './backends/index.js';
-import { configData, saveConfigFile, changeConfig } from './config/index.js';
+import { configData, saveConfigFile, changeConfig, HELPER_FILE } from './config/index.js';
 import { bindVerifyTlsCertificates } from './health/nntpConnection.js';
 import { createStatusRoutes } from './routes/status.js';
 import { clearReadyCache, forgetDeadSources } from './play/index.js';
@@ -51,6 +51,7 @@ import { testTmdbKey, testTvdbKey } from './lookups/keyTests.js';
 import { clearTvdbToken } from './idResolver.js';
 import { getSetupState, markSetupStarted, markSetupFinished } from './setup/setupState.js';
 import { tryIt } from './setup/tryIt.js';
+import { readHelperFile } from './setup/helperFile.js';
 import { checkSource, isHealthy } from './play/playTimeCheck.js';
 import { createInstallRoutes } from './routes/install.js';
 import { testUsenetLogin } from './health/usenetLoginTest.js';
@@ -176,6 +177,7 @@ app.use('/api/install', createInstallRoutes({
   manifestKeyOf: (userId) => getManifests(userId)[0]?.id,
   savedAddress: () => configData.baseUrl,
   saveAddress: (base) => changeConfig(() => { configData.baseUrl = base; saveConfigFile(configData); }),
+  helperAddress: () => readHelperFile(HELPER_FILE).addressUrl,
 }));
 
 app.use('/api/lookups', createTitleLookupRoutes({
