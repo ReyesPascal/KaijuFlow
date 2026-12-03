@@ -1,4 +1,5 @@
-"""The project's PreToolUse hook (#161): keeps secrets out of a session, stops a force push and CI read by commit.
+"""The project's PreToolUse hook (#161): keeps secrets out of a session, stops a force push, CI read by commit and publishing
+a Version.
 
 Claude Code runs it (`.claude/settings.json`, on Bash, Read and Grep) with the tool call as JSON on stdin (captured
 samples: `fixtures/2026-11-15-hook-payloads/`). It exits 2 with one sentence on stderr to refuse the call, 0 to allow it.
@@ -42,6 +43,7 @@ of a tag made in an earlier call (with push.followTags off, a plain push does no
 
     python3 -I -m unittest discover -s tools/brain -p 'test_guard.py'
 """
+import collections
 import json
 import os
 import re
@@ -254,8 +256,11 @@ REFUSE_FORCE_PUSH = ('A force push rewrites a branch the lead may already have f
                      'with `git merge` and push normally, keeping your commits as they are.')
 
 
+Git = collections.namedtuple('Git', 'settings command args')
+
+
 def _git(words):
-    """(the `-c` settings, the subcommand, its arguments) of `git [-C dir] [-c k=v] <subcommand> ...`, or None."""
+    """The `-c` settings, the subcommand and its arguments of `git [-C dir] [-c k=v] <subcommand> ...` (a Git), or None."""
     if words[:1] != ['git']:
         return None
     rest, settings = words[1:], []
@@ -263,15 +268,15 @@ def _git(words):
         if rest[0] == '-c':
             settings.append(rest[1] if len(rest) > 1 else '')
         rest = rest[2:] if rest[0] in ('-C', '-c') else rest[1:]
-    return (settings, rest[0], rest[1:]) if rest else None
+    return Git(settings, rest[0], rest[1:]) if rest else None
 
 
 def _force_push(words):
     """`git [-C dir] push` with a force flag or a `+refspec`."""
     git = _git(words)
-    if not git or git[1] != 'push':
+    if not git or git.command != 'push':
         return False
-    for word in git[2]:
+    for word in git.args:
         if word == '--force' or word.startswith('--force-with-lease'):
             return True
         if re.fullmatch(r'-[a-zA-Z0-9]*f[a-zA-Z0-9]*', word) or (word.startswith('+') and len(word) > 1):
@@ -280,43 +285,57 @@ def _force_push(words):
 
 
 REFUSE_PUBLISH = ('Only the owner publishes a Version (tools/brain/docs/rules.md, "Only the owner publishes a Version"; '
-                  'ADR 0018): pushing a Version tag, publishing a release or starting the publishing workflow is the '
+                  'ADR 0018): pushing a Version tag, publishing a GitHub release or starting the publishing workflow is the '
                   "owner's alone. Ask the owner to do it.")
-VERSION_NAME = re.compile(r'v\d')  # a bare name in a push that is a Version tag's (v0.1.0); `voice-test-next` is a branch
 PUSH_ALL_TAGS = {'--tags', '--follow-tags', '--mirror'}
 PUSH_VALUE_OPTIONS = {'-o', '--push-option', '--repo', '--receive-pack', '--exec'}
 
 
+def _version_name(name, known_tag):
+    """Whether `name` is a Version tag's. A name known to be a tag's (`refs/tags/<name>`, `tag <name>` in a push, `git tag
+    <name>`) is one when it starts with `v` (`vnext` too). A bare name in a push may be a branch's, so it is one only as
+    `v<digit>...` (`v0.1.0`; `voice-test-next` is a branch)."""
+    return name.startswith('v') if known_tag else bool(re.match(r'v\d', name))
+
+
+def _options_and_positionals(args, takes_value):
+    """(the options, the positionals) in `args`; the value of an option that takes one (`takes_value(option)`, as `-m msg`)
+    is in neither."""
+    options, positionals, skip = [], [], False
+    for word in args:
+        if skip:
+            skip = False
+        elif word.startswith('-'):
+            options.append(word)
+            skip = takes_value(word)
+        else:
+            positionals.append(word)
+    return options, positionals
+
+
 def _version_ref(ref):
-    """Whether a refspec's destination is a Version tag: `refs/tags/v*` (or a `refs/tags/*` glob), or a bare `v<digit>...`."""
+    """Whether a refspec's destination is a Version tag: `refs/tags/<Version name>` or a `refs/tags/*` glob, or a bare
+    `v<digit>...`."""
     dst = ref.lstrip('+').rpartition(':')[2]
     if dst.startswith('refs/tags/'):
-        return dst[len('refs/tags/'):].startswith(('v', '*'))
-    return bool(VERSION_NAME.match(dst))
+        tag = dst[len('refs/tags/'):]
+        return tag.startswith('*') or _version_name(tag, known_tag=True)
+    return _version_name(dst, known_tag=False)
 
 
 def _pushes_version_tag(words):
     """`git push` of a Version tag (`v0.1.0`, `refs/tags/v0.1.0`, `tag v0.1.0`, also deleting one) or of every tag
     (`--tags`, `--follow-tags`, `--mirror`, `-c push.followTags=true`)."""
     git = _git(words)
-    if not git or git[1] != 'push':
+    if not git or git.command != 'push':
         return False
-    if any(re.fullmatch(r'(?i)push\.followtags(?:=(?:true|yes|on|1))?', setting) for setting in git[0]):
+    if any(re.fullmatch(r'(?i)push\.followtags(?:=(?:true|yes|on|1))?', setting) for setting in git.settings):
         return True
-    args, skip = git[2], False
-    for i, word in enumerate(args):
-        if skip:
-            skip = False
-        elif word in PUSH_VALUE_OPTIONS:
-            skip = True
-        elif word in PUSH_ALL_TAGS:
-            return True
-        elif word == 'tag' and i + 1 < len(args):
-            if args[i + 1].startswith('v'):
-                return True
-        elif not word.startswith('-') and _version_ref(word):
-            return True
-    return False
+    options, refs = _options_and_positionals(git.args, PUSH_VALUE_OPTIONS.__contains__)
+    if PUSH_ALL_TAGS & set(options):
+        return True
+    return any(_version_ref(ref) or (ref == 'tag' and _version_name(after, known_tag=True))  # `tag <name>`
+               for ref, after in zip(refs, refs[1:] + ['']))
 
 
 TAG_OTHER_MODES = {'-l', '--list', '-d', '--delete', '-v', '--verify', '--contains', '--no-contains', '--points-at',
@@ -327,22 +346,17 @@ TAG_VALUE_OPTIONS = {'-m', '-F', '-u', '--message', '--file', '--local-user'}
 def _makes_version_tag(words):
     """`git tag [-a|-s|-f|-m msg] v...`: a Version tag made here (a push after it on the line is refused)."""
     git = _git(words)
-    if not git or git[1] != 'tag':
+    if not git or git.command != 'tag':
         return False
-    names, skip = [], False
-    for word in git[2]:
-        if skip:
-            skip = False
-        elif word in TAG_OTHER_MODES or re.fullmatch(r'-n\d*', word) or word.startswith(tuple(m + '=' for m in TAG_OTHER_MODES)):
-            return False
-        elif word in TAG_VALUE_OPTIONS or re.fullmatch(r'-[a-zA-Z]*[mFu]', word):
-            skip = True
-        elif not word.startswith('-'):
-            names.append(word)
-    return bool(names) and names[0].startswith('v')
+    options, names = _options_and_positionals(
+        git.args, lambda option: option in TAG_VALUE_OPTIONS or bool(re.fullmatch(r'-[a-zA-Z]*[mFu]', option)))
+    if any(o in TAG_OTHER_MODES or re.fullmatch(r'-n\d*', o) or o.startswith(tuple(m + '=' for m in TAG_OTHER_MODES))
+           for o in options):
+        return False
+    return bool(names) and _version_name(names[0], known_tag=True)
 
 
-FALSE = {'0', 'f', 'F', 'false', 'FALSE', 'False'}  # what gh's `--flag=<value>` reads as false (Go's strconv.ParseBool)
+GH_FALSE = {'0', 'f', 'F', 'false', 'FALSE', 'False'}  # what gh's `--flag=<value>` reads as false (Go's strconv.ParseBool)
 
 
 def _gh_bool(words, *names):
@@ -351,13 +365,13 @@ def _gh_bool(words, *names):
     for word in words:
         name, eq, given = word.partition('=')
         if name in names:
-            value = given not in FALSE if eq else True
+            value = given not in GH_FALSE if eq else True
     return value
 
 
-def _publishes_release(words):
-    """`gh release create` not as a draft (a release or a pre-release, a Test Version, both published), or `gh release
-    edit --draft=false|--prerelease=false` (a draft or a pre-release made a published release)."""
+def _publishes_github_release(words):
+    """`gh release create` not as a draft (a GitHub release or pre-release, a Test Version, both published), or `gh release
+    edit --draft=false|--prerelease=false` (a draft or a pre-release made a published GitHub release)."""
     if words[:3] == ['gh', 'release', 'create']:
         return not _gh_bool(words[3:], '--draft', '-d')
     if words[:3] == ['gh', 'release', 'edit']:
@@ -375,15 +389,8 @@ def _runs_publishing_workflow(words):
     """`gh workflow run <workflow>` of the publishing workflow (PUBLISHING_WORKFLOW on its name or file)."""
     if words[:3] != ['gh', 'workflow', 'run']:
         return False
-    skip = False
-    for word in words[3:]:
-        if skip:
-            skip = False
-        elif word in WORKFLOW_RUN_VALUE_OPTIONS:
-            skip = True
-        elif not word.startswith('-'):
-            return bool(PUBLISHING_WORKFLOW.search(word))  # the first argument is the workflow
-    return False
+    workflow = _options_and_positionals(words[3:], WORKFLOW_RUN_VALUE_OPTIONS.__contains__)[1][:1]  # the first argument
+    return bool(workflow) and bool(PUBLISHING_WORKFLOW.search(workflow[0]))
 
 
 HEREDOC = re.compile(r'(?<!<)<<(-?)\s*([\'"]?)([\w.-]+)\2')
@@ -445,7 +452,7 @@ def check_command(command, cwd):
         if _force_push(words):
             return REFUSE_FORCE_PUSH
         git = _git(words)
-        if (_pushes_version_tag(words) or (tagged and git and git[1] == 'push') or _publishes_release(words)
+        if (_pushes_version_tag(words) or (tagged and git and git.command == 'push') or _publishes_github_release(words)
                 or _runs_publishing_workflow(words)):
             return REFUSE_PUBLISH
         tagged = tagged or _makes_version_tag(words)

@@ -56,6 +56,12 @@ class GuardCase(unittest.TestCase):
     def bash(self, command):
         return guard.refusal('Bash', {'command': command})
 
+    def hook(self, command):
+        """The hook on the captured Bash call with `command` in it: (exit code, stderr)."""
+        payload = copy.deepcopy(captured('Bash'))
+        payload['tool_input']['command'] = command
+        return run_hook(payload)
+
 
 class CapturedPayloadTest(GuardCase):
     """The hook on the JSON Claude Code really sends, not on invented calls."""
@@ -172,11 +178,6 @@ class HeredocTest(GuardCase):
     brief that mentions a refused command into a file was refused, with `python3 -` and with `cat >` alike."""
 
     BRIEF = 'Read the ticket: gh issue view 480\ngit push --force origin b is refused.\nNever cat ~/kaijuflow-test/indexers.json\n'
-
-    def hook(self, command):
-        payload = copy.deepcopy(captured('Bash'))
-        payload['tool_input']['command'] = command
-        return run_hook(payload)
 
     def test_a_brief_written_or_printed_from_a_heredoc_passes(self):
         for cmd in (f"cat > brief.md <<'EOF'\n{self.BRIEF}EOF", f'cat <<EOF > brief.md\n{self.BRIEF}EOF\necho done',
@@ -295,11 +296,6 @@ class CiStateTest(GuardCase):
     """CI state is read with prwatch.py (retro of #394, pick 10): on 2026-12-02, in a GitHub outage, the Actions runs for
     a commit showed 0 runs while the PR's check runs had passed, and PR #394 was closed and reopened for nothing."""
 
-    def hook(self, command):
-        payload = copy.deepcopy(captured('Bash'))
-        payload['tool_input']['command'] = command
-        return run_hook(payload)
-
     def test_runs_by_commit_are_refused_with_prwatch_named(self):
         for cmd in ('gh api "repos/{owner}/{repo}/actions/runs?head_sha=72693e2"',
                     "gh api 'repos/ReyesPascal/KaijuFlow/actions/runs?branch=x&head_sha=72693e2' --jq '.total_count'",
@@ -340,11 +336,6 @@ class PublishVersionTest(GuardCase):
 
     RULE = 'Only the owner publishes a Version'
 
-    def hook(self, command):
-        payload = copy.deepcopy(captured('Bash'))
-        payload['tool_input']['command'] = command
-        return run_hook(payload)
-
     def assert_refused(self, commands):
         for cmd in commands:
             code, err = self.hook(cmd)
@@ -374,15 +365,15 @@ class PublishVersionTest(GuardCase):
                              'git tag -v v0.1.0 && git push', 'git tag snapshot-525 && git push', 'git tag -m v0.1.0 snap && git push',
                              'git push && git tag v0.1.0', 'git commit -m "git tag v0.1.0 && git push"'))
 
-    def test_publishing_a_release_is_refused(self):
-        """A release made or edited into a published one; a published pre-release is a Test Version, a Version too."""
+    def test_publishing_a_github_release_is_refused(self):
+        """A GitHub release made or edited into a published one; a published pre-release is a Test Version, a Version too."""
         self.assert_refused(('gh release create v0.1.0', 'gh release create v0.1.0 --title Beta --notes-file notes.md',
                              'gh release create v0.1.0-test.1 --prerelease', 'gh release create v0.1.0 -p', 'gh release create v0.1.0 --draft=false',
                              'gh release create v0.1.0 -d=false', 'gh release create v0.1.0 --draft --draft=False', 'cd x && gh release create v0.1.0 -R o/r',
                              'gh release edit v0.1.0 --draft=false', 'gh release edit v0.1.0 --prerelease=false',
                              'gh release edit v0.1.0 --draft=0 --prerelease', 'gh release edit v0.1.0 --prerelease=F'))
 
-    def test_release_calls_that_look_alike_pass(self):
+    def test_github_release_calls_that_look_alike_pass(self):
         self.assert_allowed(('gh release create v0.1.0 --draft --notes-file notes.md', 'gh release create v0.1.0 -d',
                              'gh release create v0.1.0 --draft=true --prerelease', 'gh release create v0.1.0 -d=t',
                              'gh release edit v0.1.0 --notes-file notes.md', 'gh release edit v0.1.0 --draft',
