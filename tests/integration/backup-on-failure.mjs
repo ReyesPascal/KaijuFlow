@@ -196,11 +196,13 @@ const scenarios = [
       return asBackup(w, () => withPlay(w, { whenToResolve: 'on-tile-selection' }, async () => {
         w.news.slow(`${clicked.tag}-`, SWITCH_MS + 3000);
         try {
-          const { steps, lines } = await caught(w, async () => {
+          const { result: failed, steps, lines } = await caught(w, async () => {
             const entry = (await w.list('movie', id)).find(s => !isPlayEntry(s) && entryTitle(s) === clicked.title);
             assert.ok(entry, `${clicked.tag} is listed`);
-            await plays(entry.url, sure, assertBytes, 'the clicked entry');
+            return plays(entry.url, sure, assertBytes, 'the clicked entry').catch(e => e);
           });
+          const hunt = lines.filter(l => /warming|🛟|↩️|Trying backup|candidate/.test(l));
+          if (failed) throw new Error(`${failed.message}; the hunt: ${JSON.stringify(hunt)}`);
           assert.ok(lines.some(l => l.includes('kept warming')), 'the clicked Source was left warming');
           assert.deepEqual(backupSaid(steps), askedLate, 'the backup was asked');
           assert.equal(askedFor(w, id), 1, 'once');
