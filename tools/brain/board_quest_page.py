@@ -176,8 +176,8 @@ def barrier_art(holder, lifted):
         lock = f'<g class="lock" transform="translate({line} 0)">{_lock(_IRON[0], _IRON[1], False)}</g>'
     else:
         fill, edge = _GOLD
-        chain = (_links(15, 6, 2, fill, edge, vertical=True)
-                 + f'<svg x="100%" overflow="visible">{_links(-15, 6, 2, fill, edge, vertical=True)}</svg>')
+        chain = (_links(10, 6, 2, fill, edge, vertical=True)
+                 + f'<svg x="100%" overflow="visible">{_links(-10, 6, 2, fill, edge, vertical=True)}</svg>')
         lock = f'<g class="lock" transform="translate({line} 12)">{_lock(fill, edge, True)}</g>'
     posts = (f'<rect class="post" x="1" y="0" width="7" height="26" rx="2.5" fill="{fill}" stroke="{edge}" stroke-width="1"/>'
              f'<svg x="100%" overflow="visible"><rect class="post" x="-8" y="0" width="7" height="26" rx="2.5" fill="{fill}" '
