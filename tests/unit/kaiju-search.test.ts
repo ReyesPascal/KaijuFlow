@@ -9,6 +9,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { configData } from '../../src/config/index.ts';
 import { indexerSearch, kaijuSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
+import { listRuleOf, withListRule } from './list-rule-of.ts';
 import { mergeFound, type FoundBy } from '../../src/addon/kaijuSearch.ts';
 import { parseStepLine } from '../../src/utils/stepTiming.ts';
 import { fetchIndexerCaps } from '../../src/parsers/newznabClient.ts';
@@ -97,7 +98,7 @@ test('every indexer is asked by ID and by name at once; a Source found both ways
   const url = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BOTH, ID_ONLY] }, [BOTH, NAME_ONLY], asked, () => { alone = true; }, 10_000));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
 
-  const results = await quiet(() => indexerSearch(matrix));
+  const results = await quiet(() => indexerSearch(matrix, listRuleOf(matrix)));
   assert.equal(alone, false, 'both ways were asked at once: the fake answered as soon as it had seen both');
 
   assert.deepEqual(asked.map(a => [a.t, a.ids, a.q]).sort(), [['movie', { imdbid: '0133093' }, undefined], ['search', {}, 'The Matrix 1999']]);
@@ -119,7 +120,7 @@ test('a Source found by an other name is named by where that name came from, and
   const url = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BY_MAIN] },
     { 'Frieren S01E05': [BY_MAIN], 'Sousou no Frieren S01E05': [BY_OTHER] }, []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q', 'imdbid'] } }];
-  const results = await quiet(() => indexerSearch(frieren));
+  const results = await quiet(() => indexerSearch(frieren, listRuleOf(frieren)));
   assert.deepEqual(Object.fromEntries(results.map(r => [r.title, r.foundBy])),
     { [BY_MAIN]: ['id:imdb', 'name:main:season'], [BY_OTHER]: ['name:cinemeta:season "Sousou no Frieren"'] });
 });
@@ -128,7 +129,7 @@ test('an episode found only by its number counted straight through is named by t
   const straight = 'Frieren.E15.1080p.WEB-DL.AAC2.0.H.264-VARYG';
   const url = await listen(fakeIndexer('Ninja', [], {}, { 'Frieren E15': [straight] }, []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
-  const results = await quiet(() => indexerSearch({ ...frieren, season: 2, episode: 3, absoluteEpisodeNumber: 15, isAnime: false, otherNames: undefined }));
+  const results = await quiet(() => indexerSearch(...withListRule({ ...frieren, season: 2, episode: 3, absoluteEpisodeNumber: 15, isAnime: false, otherNames: undefined })));
   assert.deepEqual(results.map(r => [r.title, r.foundBy]), [[straight, ['name:main:absolute']]]);
 });
 
@@ -140,7 +141,7 @@ test('the ID search asks with every ID the indexer supports; an indexer whose ca
     { name: 'Both', url: both, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid', 'tmdbid'], tvSearchParams: [] } },
     { name: 'Plain', url: plain, apiKey: 'k', enabled: true },
   ];
-  const results = await quiet(() => indexerSearch({ ...matrix, animeResolvedIds: { tmdbId: '603' } }));
+  const results = await quiet(() => indexerSearch(...withListRule({ ...matrix, animeResolvedIds: { tmdbId: '603' } })));
 
   const idAsks = asked.filter(a => a.t === 'movie').map(a => [a.indexer, a.ids]).sort();
   assert.deepEqual(idAsks, [['Both', { imdbid: '0133093' }], ['Both', { tmdbid: '603' }], ['Plain', { imdbid: '0133093' }]]);
@@ -180,7 +181,7 @@ test('an indexer whose caps say a kind of search is not available (available="no
   assert.equal(fetched.version, CAPS_VERSION, 'marked as read by this reader: its empty list means not available');
   configData.indexers = [{ name: 'NoIds', url: noIds, apiKey: 'k', enabled: true, caps: fetched }];
 
-  const results = await quiet(() => indexerSearch(matrix));
+  const results = await quiet(() => indexerSearch(matrix, listRuleOf(matrix)));
 
   assert.deepEqual(asked.map(a => [a.t, a.ids]), [['search', {}]]);
   assert.deepEqual(results.map(r => r.title), [NAME_ONLY]);
@@ -191,7 +192,7 @@ test('caps saved before caps were marked read (legacy, no version) read an empty
   const url = await listen(fakeIndexer('Legacy', ['imdbid'], { imdbid: [BOTH] }, [NAME_ONLY], asked));
   // the old parser stored unreadable caps (a Newznab <error>, no <searching> block) as empty lists
   configData.indexers = [{ name: 'Legacy', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: [], tvSearchParams: [] } }];
-  await quiet(() => indexerSearch(matrix));
+  await quiet(() => indexerSearch(matrix, listRuleOf(matrix)));
   assert.deepEqual(asked.filter(a => a.t === 'movie').map(a => a.ids), [{ imdbid: '0133093' }]);
 });
 
@@ -207,7 +208,7 @@ test('caps that cannot be read stay unknown, so the indexer is still asked by IM
   const asked: Asked[] = [];
   const url = await listen(fakeIndexer('Unread', ['imdbid'], { imdbid: [BOTH] }, [NAME_ONLY], asked));
   configData.indexers = [{ name: 'Unread', url, apiKey: 'k', enabled: true, caps: fetched }];
-  await quiet(() => indexerSearch(matrix));
+  await quiet(() => indexerSearch(matrix, listRuleOf(matrix)));
   assert.deepEqual(asked.filter(a => a.t === 'movie').map(a => a.ids), [{ imdbid: '0133093' }]);
 });
 
@@ -219,7 +220,7 @@ test('a name search keeps a release the strict rule passes though the loose rule
   const wrong = 'Jack.Reacher.Never.Go.Back.2016.1080p.BluRay.x264-SPARKS';
   const url = await listen(fakeIndexer('Ninja', [], {}, [reacher, wrong], asked));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
-  const results = await quiet(() => indexerSearch({ type: 'series', imdbId: 'tt9288030', title: 'Reacher', year: '2022', season: 1, episode: 1, isAnime: false }));
+  const results = await quiet(() => indexerSearch(...withListRule({ type: 'series', imdbId: 'tt9288030', title: 'Reacher', year: '2022', season: 1, episode: 1, isAnime: false })));
   assert.deepEqual(asked.map(a => [a.t, a.q]), [['search', 'Reacher S01E01']], 'caps that list no ID: asked by name only');
   assert.deepEqual(results.map(r => r.title), [reacher]);
 });
@@ -231,8 +232,8 @@ test('a name search keeps a release that fits another TMDB/TVDB name of the titl
   const url = await listen(fakeIndexer('Ninja', [], {}, [german], []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
   const blowOut: SearchContext = { type: 'movie', imdbId: 'tt0082085', title: 'Blow Out', year: '1981', isAnime: false };
-  assert.deepEqual(await quiet(() => indexerSearch(blowOut)), [], 'without the other name it is dropped');
-  const results = await quiet(() => indexerSearch({ ...blowOut, otherNames: { list: [{ name: 'Blow Out - Der Tod löscht alle Spuren', from: 'tmdb', ask: 'proof' }], atOnce: false } }));
+  assert.deepEqual(await quiet(() => indexerSearch(blowOut, listRuleOf(blowOut))), [], 'without the other name it is dropped');
+  const results = await quiet(() => indexerSearch(...withListRule({ ...blowOut, otherNames: { list: [{ name: 'Blow Out - Der Tod löscht alle Spuren', from: 'tmdb', ask: 'proof' }], atOnce: false } })));
   assert.deepEqual(results.map(r => r.title), [german]);
 });
 
@@ -246,7 +247,7 @@ const WRONG = 'The.Matrix.Resurrections.2021.1080p.WEB-DL.DDP5.1.Atmos.H.264-FLU
 test('with the dev switch off, a search writes no search line', async () => {
   const url = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BOTH, ID_ONLY] }, [BOTH, NAME_ONLY, WRONG], []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
-  const logs = await captureLogs(() => kaijuSearch(matrix));
+  const logs = await captureLogs(() => kaijuSearch(matrix, listRuleOf(matrix)));
   assert.deepEqual(searchLines(logs), []);
   assert.doesNotMatch(logs, /"dev":true/);
 });
@@ -255,7 +256,7 @@ test('with the dev switch on, a search line per indexer and way of asking, each 
   configData.devDiagnostics = true;
   const url = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BOTH, ID_ONLY] }, [BOTH, NAME_ONLY, WRONG], []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'SECRETKEY123', enabled: true, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
-  const logs = await captureLogs(() => kaijuSearch(matrix));
+  const logs = await captureLogs(() => kaijuSearch(matrix, listRuleOf(matrix)));
   const lines = searchLines(logs).map(({ t, ms, ...rest }) => rest);
   assert.deepEqual(lines, [
     // The title's other names as the search received them (spec #369): none here.
@@ -283,14 +284,14 @@ test('with the dev switch on, a line whenever the strict rule alone would have l
   const url = await listen(fakeIndexer('Ninja', [], {}, [joker], []));
   configData.indexers = [{ name: 'Ninja', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q'], tvSearchParams: ['q'] } }];
   const joke: SearchContext = { type: 'movie', imdbId: 'tt7286456', title: 'Joker', year: '2019', isAnime: false };
-  const lines = searchLines(await captureLogs(() => kaijuSearch(joke)));
+  const lines = searchLines(await captureLogs(() => kaijuSearch(joke, listRuleOf(joke))));
   assert.deepEqual(lines.filter(l => l.strict_alone).map(({ t, ms, ...rest }) => rest), [
     { step: 'search', ok: true, title: 'Joker', dev: true, strict_alone: 'nothing', kept: 1, sure: 0, maybe: 1 },
   ]);
 
   const url2 = await listen(fakeIndexer('Ninja', ['imdbid'], { imdbid: [BOTH] }, [], []));
   configData.indexers = [{ name: 'Ninja', url: url2, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
-  const sure = searchLines(await captureLogs(() => kaijuSearch(matrix)));
+  const sure = searchLines(await captureLogs(() => kaijuSearch(matrix, listRuleOf(matrix))));
   assert.deepEqual(sure.filter(l => l.strict_alone), [], 'a sure Source: strict alone leaves it');
 });
 

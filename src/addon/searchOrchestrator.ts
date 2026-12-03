@@ -13,7 +13,8 @@ import { resolveExternalId } from '../idResolver.js';
 import { UsenetIndexer, type IndexerCaps } from '../types.js';
 import { waysOf, idWaysOf, foundBy, foundByName, nameWay, ownCourWay, idWay, withNames, asking, isMemoryWay, mergeFound, mergeReleases, logSearchLines, logStrictAlone, type AskedIndexer, type MemoryAsked, type SearchWay, type RememberedWay } from './kaijuSearch.js';
 import { namesAsked, type OtherNames } from '../anime/otherNames.js';
-import { withFlowTitle, droppedBy, flowTitleOf, markSources, type FlowTitle } from '../parsers/searchFlow.js';
+import { withFlowTitle, droppedBy, flowTitleOf, markSources } from '../parsers/searchFlow.js';
+import type { ListRule } from './listRule.js';
 import { logStep, devSwitchOn } from '../utils/stepTiming.js';
 import { keepIndexerCaps } from './indexerCaps.js';
 import { absoluteOf, type AnimeNumbers } from '../anime/animeNumbering.js';
@@ -111,9 +112,9 @@ export const backupFields = (b: BackupAsked): BackupFields => ({ backup: b.backu
 
 export interface IndexerSearchOptions {
   onAnswer?: OnAnswer;
-  /** Whether these Sources hold a sure one the list keeps (Kaiju Search's list deadline, #301); the backups are asked
-   *  only when the others' do not. Without it, any sure Source counts. */
-  holdsSure?: (sources: any[]) => boolean;
+  /** Whether these Sources hold a sure one the list keeps (the list's rule, `listRule`, #449; Kaiju Search's list
+   *  deadline, #301): the backups are asked only when the others' do not (#448). */
+  holdsSure: (sources: any[]) => boolean;
   /** Told once whether the backups were asked, as soon as it is known. */
   onBackup?: (asked: BackupAsked) => void;
   /** Told, when the backups were not needed, how to ask them later (#537): the backup half run then, its finds merged
@@ -121,14 +122,11 @@ export interface IndexerSearchOptions {
   onLater?: (askBackups: () => Promise<any[]>) => void;
 }
 
-/** Whether Search Flow marks one of these Sources sure: the test when no list rule is handed in (#301, #448). */
-const marksHoldSure = (sources: any[], title: FlowTitle) => markSources(sources, title).some(s => s.flow === 'sure');
-
 /**
  * Search KaijuFlow's own Newznab indexers. With backup indexers (#448), the others are asked first, every way; the
  * backups are asked the same ways only when the others' answers hold no sure Source the list keeps (`holdsSure`).
  */
-export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {}): Promise<any[]> {
+export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions): Promise<any[]> {
   const title = flowTitleOf(ctx);
   const dev = devSwitchOn();
   // The title's search: its Search Flow title and the names it asks by. A later ask of the backups runs in it again.
@@ -153,7 +151,7 @@ export function indexerSearch(ctx: SearchContext, opts: IndexerSearchOptions = {
     if (backups.length === 0 || others.length === 0) {
       results = await askIndexers(ctx, enabled, asked, opts.onAnswer);
     } else {
-      const holdsSure = opts.holdsSure ?? ((sources: any[]) => marksHoldSure(sources, title));
+      const { holdsSure } = opts;
       const heard = new Set<string>();
       // The list went out with the others' answers (#301): a sure Source it keeps, so no backup is asked.
       const first = await askIndexers(ctx, others, asked, opts.onAnswer && ((soFar, waitingFor) => {
@@ -220,21 +218,21 @@ export interface KaijuListAnswer extends KaijuAnswer { late?: Promise<KaijuAnswe
  * Source on each. With the dev switch on, a `search` line when the strict rule alone would have left nothing of what
  * they found.
  *
- * The list deadline (#301): the search answers as soon as an indexer's answer holds a sure Source (Search Flow's sure)
+ * The list deadline (#301): the search answers as soon as an indexer's answer holds a sure Source the list keeps
  * while others are still to answer; their Sources come in `late`, merged into the Releases. Otherwise it waits for
  * every indexer, each bounded by its own timeout. The same test decides whether the backup indexers are asked (#448).
- * `listed`: what the list would hold of the Releases so far, marked by Search Flow (the list's dedup and the user's
- * filters applied, spec #298's review P7), so a sure Source the list drops does not send it out early; without it,
- * every Release counts.
+ * The test is the list's (`rule`, `listRule` in listRule.ts, #449): whether the list would keep a sure Source of the
+ * Releases so far (spec #298's review P7), so a sure Source the list drops does not send it out early. Kaiju Search
+ * holds no rule of its own for what the list keeps.
  */
-export async function kaijuSearch(ctx: SearchContext, opts: { listed?: (releases: any[]) => { flow?: string }[] } = {}): Promise<KaijuListAnswer> {
+export async function kaijuSearch(ctx: SearchContext, rule: Pick<ListRule, 'holdsSure'>): Promise<KaijuListAnswer> {
   const title = flowTitleOf(ctx);
   let goOut!: (out: { soFar: any[]; notWaitedFor: string[] }) => void;
   const early = new Promise<{ soFar: any[]; notWaitedFor: string[] }>(resolve => { goOut = resolve; });
   let gone = false;
   let backup: BackupAsked | undefined;
   let backupsLater: (() => Promise<any[]>) | undefined;
-  const holdsSure = (soFar: any[]) => (opts.listed ? opts.listed(mergeReleases(mergeFound(soFar))).some(s => s.flow === 'sure') : marksHoldSure(soFar, title));
+  const holdsSure = (soFar: any[]) => rule.holdsSure(mergeReleases(mergeFound(soFar)));
   const sources = indexerSearch(ctx, {
     holdsSure,
     onBackup: b => { backup = b; },

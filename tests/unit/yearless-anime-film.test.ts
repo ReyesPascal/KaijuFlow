@@ -9,6 +9,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { configData } from '../../src/config/index.ts';
 import { indexerSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
+import { listRuleOf } from './list-rule-of.ts';
 import { flowTitleOf, markSources, yearlessFilmMatch } from '../../src/parsers/searchFlow.ts';
 import { captureLogs } from './capture-logs.ts';
 
@@ -78,7 +79,7 @@ test('#345: the film posted with no year, no IMDb id and in TV > Anime is found 
   const url = await listen(drunkenSlug(asked));
   configData.indexers = [{ name: 'DrunkenSlug', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
 
-  const results = await quiet(() => indexerSearch(HEAVENS));
+  const results = await quiet(() => indexerSearch(HEAVENS, listRuleOf(HEAVENS)));
 
   const found = results.map(r => r.title);
   assert.ok(found.some(n => FILM.includes(n)), `no release of the film was listed; asked: ${asked.join(' | ')}; listed: ${found.join(' | ') || 'none'}`);
@@ -91,7 +92,7 @@ test('#345: the film\'s yearless anime-style names are kept by the name filters 
   const url = await listen(drunkenSlug(asked, true));
   configData.indexers = [{ name: 'DrunkenSlug', url, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
 
-  const results = await quiet(() => indexerSearch(HEAVENS));
+  const results = await quiet(() => indexerSearch(HEAVENS, listRuleOf(HEAVENS)));
 
   const found = results.map(r => r.title);
   assert.ok(found.some(n => FILM.includes(n)), `the indexer returned all ${FILM.length} releases of the film and the filters kept none; listed: ${found.join(' | ') || 'none'}`);
@@ -108,7 +109,7 @@ test('#345: the last search is one request per indexer, by the main name with no
   const url = await listen(drunkenSlug(asked));
   configData.indexers = [{ name: 'DrunkenSlug', url, apiKey: 'k', enabled: true, pagination: true, maxPages: 3, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
 
-  const results = await quiet(() => indexerSearch(HEAVENS));
+  const results = await quiet(() => indexerSearch(HEAVENS, listRuleOf(HEAVENS)));
 
   assert.deepEqual(lastAsks(asked), ['search cat=2000,5070&q=Battle Through the Heavens']);
   assert.equal(asked.length, 4, `the ID search, the name search, the alt-title retry and the last search: ${asked.join(' | ')}`);
@@ -122,7 +123,7 @@ test('#345: the last search is not asked when the movie search found something, 
 
   // An episode none of the recorded hits is: nothing found, and still no last search.
   const show: SearchContext = { type: 'series', imdbId: 'tt0000001', title: 'Battle Through the Heavens', year: '2017', season: 5, episode: 999, isAnime: false };
-  await quiet(() => indexerSearch(show));
+  await quiet(() => indexerSearch(show, listRuleOf(show)));
   assert.deepEqual(lastAsks(asked), [], `an episode: ${asked.join(' | ')}`);
 
   // The film with one release posted as a film (year in its name, in Movies > HD): its name search keeps that one.
@@ -131,7 +132,7 @@ test('#345: the last search is not asked when the movie search found something, 
   const asFilm = ITEMS[0].replaceAll(FILM[0], posted).replace('value="5070"', 'value="2040"');
   const withFilm = await listen(drunkenSlug(asked, false, [asFilm, ...ITEMS]));
   configData.indexers = [{ name: 'DrunkenSlug', url: withFilm, apiKey: 'k', enabled: true, caps: { movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] } }];
-  const found = await quiet(() => indexerSearch(HEAVENS));
+  const found = await quiet(() => indexerSearch(HEAVENS, listRuleOf(HEAVENS)));
   assert.deepEqual(found.map(r => r.title), [posted], `the name search found the film: ${asked.join(' | ')}`);
   assert.deepEqual(lastAsks(asked), [], 'a film the movie search found is not searched again');
 });

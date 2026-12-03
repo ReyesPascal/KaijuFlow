@@ -8,13 +8,14 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { kaijuSearch, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
+import { listRuleOf } from './list-rule-of.ts';
 import { ANSWERS, item, rss, quiet, plainSettings, twoIndexers } from './fake-indexers.ts';
 
 beforeEach(plainSettings);
 
 /** Every indexer's answer: the list may go out before the second indexer answers (#301), whose Sources come later. */
 async function wholeSearch(ctx: SearchContext) {
-  const answer = await kaijuSearch(ctx);
+  const answer = await kaijuSearch(ctx, listRuleOf(ctx));
   return answer.late ? await answer.late : answer;
 }
 

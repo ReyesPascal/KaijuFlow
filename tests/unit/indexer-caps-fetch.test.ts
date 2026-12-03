@@ -9,6 +9,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import { configData, CONFIG_FILE } from '../../src/config/index.ts';
 import { indexerSearch, prefetchIndexerCaps, type SearchContext } from '../../src/addon/searchOrchestrator.ts';
+import { listRuleOf, withListRule } from './list-rule-of.ts';
 import { waysOf } from '../../src/addon/kaijuSearch.ts';
 import { setCapsKeeper, CAPS_RETRY_MS } from '../../src/addon/indexerCaps.ts';
 import { CAPS_VERSION } from '../../src/config/capsMigration.ts';
@@ -87,7 +88,7 @@ test("a search never waits on a caps fetch: an indexer with unknown caps is aske
   configData.indexers = [indexer('DrunkenSlug', await listen(fakeIndexer(reply, asked, held)))];
   const withTmdb = { ...matrix, animeResolvedIds: { tmdbId: '603' } };
 
-  await quiet(() => indexerSearch(withTmdb)); // the caps reply is held: this search must not wait for it
+  await quiet(() => indexerSearch(withTmdb, listRuleOf(withTmdb))); // the caps reply is held: this search must not wait for it
   assert.deepEqual(asked.filter(a => a.t === 'movie').map(a => a.ids), [{ imdbid: '0133093' }], 'asked by IMDb, as with unknown caps');
   assert.deepEqual(asked.filter(a => a.t === 'caps').length, 1, 'the caps fetch was started');
   assert.deepEqual(kept, []);
@@ -98,7 +99,7 @@ test("a search never waits on a caps fetch: an indexer with unknown caps is aske
   assert.deepEqual(configData.indexers[0].caps?.movieSearchParams, ['q', 'imdbid', 'tmdbid']);
 
   asked.length = 0;
-  await quiet(() => indexerSearch(withTmdb));
+  await quiet(() => indexerSearch(withTmdb, listRuleOf(withTmdb)));
   assert.deepEqual(asked.filter(a => a.t === 'movie').map(a => a.ids).sort((a, b) => Object.keys(a)[0].localeCompare(Object.keys(b)[0])),
     [{ imdbid: '0133093' }, { tmdbid: '603' }], 'the next search asks by every ID the kept caps list');
   assert.equal(asked.filter(a => a.t === 'caps').length, 0, 'kept caps are not fetched again');
@@ -110,7 +111,7 @@ test("the captured caps of both indexers are kept as sent, and give the ID ways 
     indexer('DrunkenSlug', await listen(fakeIndexer(DS_CAPS, asked))),
     indexer('NinjaCentral', await listen(fakeIndexer(NINJA_CAPS, asked))),
   ];
-  await quiet(() => indexerSearch(matrix));
+  await quiet(() => indexerSearch(matrix, listRuleOf(matrix)));
   await fetched();
 
   const [ds, ninja] = configData.indexers;
@@ -129,8 +130,8 @@ test("an episode is asked by TMDB when the indexer's TV caps list tmdbid: the sh
   // TV caps with IMDb and TMDB only, so no other ID is looked up (TVDB and TVmaze would ask the internet)
   configData.indexers = [indexer('DrunkenSlug', await listen(fakeIndexer(DS_CAPS, asked)),
     { version: CAPS_VERSION, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q', 'imdbid', 'tmdbid', 'season', 'ep'] })];
-  await quiet(() => indexerSearch({ type: 'series', imdbId: 'tt0903747', title: 'Breaking Bad', year: '2008', season: 1,
-    episode: 6, isAnime: false, animeResolvedIds: { tmdbTvId: '1396' } }));
+  await quiet(() => indexerSearch(...withListRule({ type: 'series', imdbId: 'tt0903747', title: 'Breaking Bad', year: '2008', season: 1,
+    episode: 6, isAnime: false, animeResolvedIds: { tmdbTvId: '1396' } })));
   assert.deepEqual(asked.filter(a => a.t === 'tvsearch' && Object.keys(a.ids).length).map(a => [a.ids, a.episode] as const)
     .sort((a, b) => Object.keys(a[0])[0].localeCompare(Object.keys(b[0])[0])), [[{ imdbid: '0903747' }, 'S1E6'], [{ tmdbid: '1396' }, 'S1E6']]);
 });
@@ -149,7 +150,7 @@ async function tmdbIdsAskedFor(episode: SearchContext): Promise<string[]> {
   const was = { ...configData };
   try {
     configData.indexers = [indexer('DrunkenSlug', url, tvCaps)];
-    await quiet(() => indexerSearch(episode));
+    await quiet(() => indexerSearch(episode, listRuleOf(episode)));
   } finally {
     Object.assign(configData, was);
   }
@@ -218,7 +219,7 @@ test("caps saved as unknown (legacy empty lists, or lines that could not be read
     indexer('NoIds', url, { version: CAPS_VERSION, movieSearchParams: [], tvSearchParams: [] }),
     indexer('Read', url, { version: CAPS_VERSION, movieSearchParams: ['q', 'imdbid'], tvSearchParams: ['q'] }),
   ];
-  await quiet(() => indexerSearch(matrix));
+  await quiet(() => indexerSearch(matrix, listRuleOf(matrix)));
   await fetched();
   assert.deepEqual(kept.sort(), ['Legacy', 'Unread']);
   assert.equal(asked.filter(a => a.t === 'caps').length, 2);
@@ -244,7 +245,7 @@ test("a caps fetch that gets no answer (nothing listens yet) is tried again by t
   assert.deepEqual(kept, []);
 
   await later.comeUp(fakeIndexer(NINJA_CAPS, asked));
-  await quiet(() => indexerSearch(matrix)); // no time has passed: a refused connection starts no wait
+  await quiet(() => indexerSearch(matrix, listRuleOf(matrix))); // no time has passed: a refused connection starts no wait
   await fetched();
   assert.equal(asked.filter(a => a.t === 'caps').length, 1, 'the search fetched the caps');
   assert.deepEqual(kept, ['Later']);
@@ -257,7 +258,7 @@ test("a failed caps fetch keeps IMDb only and nothing is kept; one the indexer a
     indexer('WrongKey', await listen(fakeIndexer(WRONG_KEY, asked))),
     indexer('Down', await listen(fakeIndexer('down', downAsked))),
   ];
-  await quiet(() => indexerSearch({ ...matrix, animeResolvedIds: { tmdbId: '603' } }));
+  await quiet(() => indexerSearch(...withListRule({ ...matrix, animeResolvedIds: { tmdbId: '603' } })));
   await fetched();
 
   for (const a of [asked, downAsked]) {
@@ -269,12 +270,12 @@ test("a failed caps fetch keeps IMDb only and nothing is kept; one the indexer a
 
   const downCaps = () => downAsked.filter(a => a.t === 'caps').length;
   const downBefore = downCaps();
-  await quiet(() => indexerSearch(matrix));
+  await quiet(() => indexerSearch(matrix, listRuleOf(matrix)));
   await fetched();
   assert.equal(asked.filter(a => a.t === 'caps').length, 1, 'not asked again at once');
   assert.ok(downCaps() > downBefore, 'a dropped connection is no answer: asked again at once');
   clock += CAPS_RETRY_MS;
-  await quiet(() => indexerSearch(matrix));
+  await quiet(() => indexerSearch(matrix, listRuleOf(matrix)));
   await fetched();
   assert.equal(asked.filter(a => a.t === 'caps').length, 2, 'asked again once the while is over');
 });
@@ -301,7 +302,7 @@ test("searches that start at once share one caps fetch; a switched-off indexer's
     indexer('DrunkenSlug', await listen(fakeIndexer(DS_CAPS, asked))),
     { ...indexer('Off', await listen(fakeIndexer(DS_CAPS, offAsked))), enabled: false },
   ];
-  await quiet(() => Promise.all([indexerSearch(matrix), indexerSearch(matrix)]));
+  await quiet(() => Promise.all([indexerSearch(matrix, listRuleOf(matrix)), indexerSearch(matrix, listRuleOf(matrix))]));
   await fetched();
   assert.equal(asked.filter(a => a.t === 'caps').length, 1);
   assert.deepEqual(offAsked, []);
@@ -312,6 +313,6 @@ test("at startup the enabled indexers' caps are fetched, so the first search doe
   configData.indexers = [indexer('NinjaCentral', await listen(fakeIndexer(NINJA_CAPS, asked)))];
   await quiet(() => prefetchIndexerCaps());
   assert.deepEqual(kept, ['NinjaCentral']);
-  await quiet(() => indexerSearch(matrix));
+  await quiet(() => indexerSearch(matrix, listRuleOf(matrix)));
   assert.equal(asked.filter(a => a.t === 'caps').length, 1);
 });
