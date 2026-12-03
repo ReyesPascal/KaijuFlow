@@ -1,0 +1,208 @@
+"""Tests for the install command of the Installer's program (spec #565, ticket #566).
+
+Each test drives `kaijuflow.main(['install', <tag>])` from outside, in a throwaway home folder, with stand-ins for the
+laptop: Docker and Compose, the service manager, the desktop's sleep setting, the ports in use and GitHub's Release
+downloads (FakeLaptop below, as tools/brain/test_preflight.py stands in for Docker). Files are written for real into the
+throwaway home; only the change of owner is recorded rather than made, since the tests do not run as root.
+    python3 -I -m unittest discover -s installer -p 'test_*.py'
+"""
+import contextlib
+import io
+import os
+import re
+import shutil
+import tempfile
+import unittest
+
+import kaijuflow
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TAG = 'v0.1.0'
+USER, UID, GID = 'owner', 1234, 1235  # the made-up user behind sudo
+KF_IMAGE = 'ghcr.io/reyespascal/kaijuflow@sha256:' + 'a' * 64
+RELEASE = f'https://github.com/ReyesPascal/KaijuFlow/releases/download/{TAG}/'
+PNG = b'\x89PNG\r\n\x1a\nKaijuFlow'
+
+
+def version_compose():
+    """The Version's compose file as the publishing script makes it from the development one (#559): project kaijuflow,
+    no build line, both images by fingerprint."""
+    with open(os.path.join(REPO, 'docker-compose.yml')) as f:
+        text = f.read()
+    text = re.sub(r'^name: kaijuflow-dev$', 'name: kaijuflow', text, flags=re.M)
+    text = re.sub(r'^\s+build: \.\n', '', text, flags=re.M)
+    text = text.replace('image: kaijuflow:dev', f'image: {KF_IMAGE}')
+    text = re.sub(r'altmount:v[\d.]+@', 'altmount@', text)
+    return text
+
+
+class FakeLaptop(kaijuflow.Laptop):
+    """The laptop with every outside question answered by hand. Docker's answers are the fields below; `ran` lists every
+    command in order, `owners` every path given to the user, and `at_start` the folder as it was when compose started."""
+
+    def __init__(self, home, euid=0, sudo_user=USER):
+        super().__init__()
+        self.home, self.euid_, self.sudo_user = home, euid, sudo_user
+        self.docker, self.compose, self.daemon = True, True, True
+        self.at_boot, self.sleep_type, self.sleep_timeout = 'enabled', "'nothing'", 'uint32 0'
+        self.listening, self.published = set(), []  # ports something listens on; `docker ps` Ports lines
+        self.answers_after = 3  # health asks before KaijuFlow answers; None: it never does
+        self.up_fails = None  # compose up's error, when it fails
+        self.downloads = {RELEASE + 'kaijuflow-compose.yml': version_compose().encode()}
+        self.ran, self.owners, self.asked, self.at_start, self.clock = [], {}, [], None, 0.0
+
+    # --- who runs it
+    def euid(self):
+        return self.euid_
+
+    def sudo_user_name(self):
+        return self.sudo_user
+
+    def user(self, name):
+        return (UID, GID, self.home) if name == USER else None
+
+    def chown(self, path, uid, gid):
+        self.owners[os.path.relpath(path, self.home)] = (uid, gid)
+
+    # --- time
+    def now(self):
+        return self.clock
+
+    def sleep(self, seconds):
+        self.clock += seconds
+
+    # --- the network
+    def listening_ports(self):
+        return set(self.listening)
+
+    def download(self, url, timeout):
+        self.asked.append(url)
+        if url.startswith('http://localhost:'):
+            return self.kaijuflow_answers(url)
+        if url not in self.downloads:
+            raise kaijuflow.Unreachable('HTTP Error 404: Not Found')
+        return self.downloads[url]
+
+    def kaijuflow_answers(self, url):
+        port = int(url.split(':')[2].split('/')[0])
+        if self.answers_after is None or port != self.started_port():
+            raise kaijuflow.Unreachable('Connection refused')
+        if url.endswith('/icon-512.png'):
+            return PNG
+        health = [u for u in self.asked if u.endswith('/health')]
+        if len(health) <= self.answers_after:
+            raise kaijuflow.Unreachable('Connection refused')
+        return b'{"status":"ok"}'
+
+    def started_port(self):
+        if self.at_start is None:
+            return None
+        return int(re.search(r'KAIJUFLOW_PORT=(\d+)', self.at_start['.env']).group(1))
+
+    # --- programs
+    def which(self, name):
+        return f'/usr/bin/{name}' if name != 'docker' or self.docker else None
+
+    def run(self, argv, cwd=None):
+        self.ran.append(list(argv))
+        if argv[:3] == ['docker', 'compose', 'version']:
+            return (0, 'Docker Compose version v2.40.0', '') if self.compose else (
+                1, '', "docker: unknown command: docker compose\n")
+        if argv[:2] == ['docker', 'info']:
+            return (0, 'Server Version: 28.0.0', '') if self.daemon else (
+                1, '', 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?')
+        if argv[:2] == ['docker', 'ps']:
+            return 0, '\n'.join(self.published), ''
+        if argv[:2] == ['docker', 'compose'] and 'up' in argv:
+            self.at_start = snapshot(cwd)
+            return (1, '', self.up_fails) if self.up_fails else (0, '', '')
+        if argv[:2] == ['docker', 'compose'] and 'ps' in argv:
+            return 0, ('{"Service":"altmount","State":"running","Health":"healthy"}\n'
+                       '{"Service":"kaijuflow","State":"exited","Health":""}'), ''
+        if argv[:2] == ['docker', 'compose'] and 'logs' in argv:
+            return 0, '\n'.join(f'kaijuflow-1  | log line {i}' for i in range(1, 101)), ''
+        if argv[:2] == ['systemctl', 'is-enabled']:
+            return (0 if self.at_boot == 'enabled' else 1), self.at_boot + '\n', ''
+        if 'gsettings' in argv:
+            key = argv[-1]
+            return 0, (self.sleep_type if key.endswith('-type') else self.sleep_timeout) + '\n', ''
+        raise AssertionError(f'no stand-in for {argv}')
+
+
+def snapshot(folder):
+    """The folder as compose finds it: every file's text, every folder as None."""
+    found = {}
+    for root, dirs, files in os.walk(folder):
+        for d in dirs:
+            found[os.path.relpath(os.path.join(root, d), folder) + '/'] = None
+        for name in files:
+            with open(os.path.join(root, name)) as f:
+                found[os.path.relpath(os.path.join(root, name), folder)] = f.read()
+    return found
+
+
+class Install(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix='kf-install-')
+        self.addCleanup(shutil.rmtree, self.home)
+        self.laptop = FakeLaptop(self.home)
+
+    def install(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = kaijuflow.main(['install', TAG, *args], self.laptop)
+        return code, out.getvalue()
+
+    def made_nothing(self):
+        self.assertEqual(os.listdir(self.home), [])
+        self.assertFalse([a for a in self.laptop.ran if 'up' in a], 'compose was started')
+
+
+class WhoRunsIt(Install):
+    def test_without_sudo_it_stops_says_how_to_run_it_and_makes_nothing(self):
+        self.laptop.euid_ = 1000
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn('with sudo', out)
+        self.made_nothing()
+        self.assertEqual(self.laptop.ran, [])
+
+    def test_as_root_with_no_user_behind_sudo_it_stops_and_says_to_run_it_from_your_own_account(self):
+        for nobody in (None, 'root'):
+            self.laptop.sudo_user = nobody
+            code, out = self.install()
+            self.assertEqual(code, 1)
+            self.assertIn('from your own account', out)
+            self.made_nothing()
+
+
+class DockerChecks(Install):
+    """Each stops with upstream's auto-installers' words, made for Linux, and makes nothing (ADR 0016: never installs or
+    changes Docker)."""
+
+    def stops(self, words):
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn(words, out)
+        self.made_nothing()
+        self.assertFalse([u for u in self.laptop.asked if 'github.com' in u], 'it downloaded the Release')
+        return out
+
+    def test_docker_missing(self):
+        self.laptop.docker = False
+        out = self.stops('Docker is not installed.')
+        self.assertIn('https://docs.docker.com/engine/install/', out)
+
+    def test_compose_v2_missing(self):
+        self.laptop.compose = False
+        out = self.stops('Docker Compose not found.')
+        self.assertIn('https://docs.docker.com/compose/install/', out)
+
+    def test_docker_not_running(self):
+        self.laptop.daemon = False
+        out = self.stops("Can't connect to the Docker daemon.")
+        self.assertIn('sudo systemctl start docker', out)
+
+
+if __name__ == '__main__':
+    unittest.main()
