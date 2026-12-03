@@ -145,41 +145,59 @@ class Gatherer:
 
 # ---------------------------------------------------------------------------------------------------------- the page
 
-# the one palette (#501: light only; no orange, no yellow, no purple; gold only for what is done)
-PALETTE = {'bg': '#ffffff', 'ink': '#14181f', 'muted': '#56606b', 'rule': '#d5dbe1', 'panel': '#f4f7f9',
-           'gold': '#8a5a00', 'blue': '#1d4ed8', 'green': '#1b7a3a', 'magenta': '#b0168f', 'magenta-bg': '#fde6f5',
-           'red': '#c01f3e',
-           # the coin's, the lifted barrier's and the chest's golds (#507)
+# the one palette: the prototype's (page.html's :root), light only; no orange, no yellow, no purple; gold for what is
+# done, the coin, the chest and the ribbon (#501, #512); --magenta is the prototype's --you, the older parts' name
+PALETTE = {'bg': '#ffffff', 'ink': '#0f1419', 'muted': '#56606b', 'rule': '#d5dbe1', 'panel': '#f4f7f9',
+           'gold': '#8a5a00', 'gold-bg': '#fbf1dc', 'green': '#1b7a3a', 'green-bg': '#e6f5ea', 'blue': '#1d4ed8',
+           'blue-bg': '#e8eeff', 'you': '#b0168f', 'you-bg': '#fde6f5', 'red': '#c01f3e', 'red-bg': '#fde8ee',
+           'held': '#7d8792', 'held-bg': '#eef1f4', 'magenta': '#b0168f', 'magenta-bg': '#fde6f5',
+           'slate': '#2f3b4a',  # held back's skull (#512, item 11)
            'gold-deep': '#6b4500', 'gold-mid': '#d9a21b', 'gold-light': '#fbe7a1'}
-GOLDS = {'8a5a00', '6b4500', 'd9a21b', 'fbe7a1'}  # the gold hues (orange-yellow hue, kept for done things only)
+# the gold and brown hues (orange-yellow hue): the done gold, the coin, the chest, the ribbon, the treasure map's paper
+GOLDS = {'8a5a00', '6b4500', 'd9a21b', 'fbe7a1', 'fbf1dc', 'fff3b0', 'e8b923', '9c6b00', '7a5200', 'fff6c8', 'd9a62a',
+         'fffaf0', '4a2c0f', '8b5a2b', 'a0692f', 'f6ecd2', '8a6a3a', 'd9c49a'}
 
+# page.html's page styles, as they are (its top bar and switcher left out: the owner cut them, grill round 12)
 CSS = (':root{color-scheme:light;' + ''.join(f'--{k}:{v};' for k, v in PALETTE.items()) + '}' + '''
 *{box-sizing:border-box;min-width:0}html,body{margin:0;overflow-x:clip}
 body{background:var(--bg);color:var(--ink);font:18px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-a{color:inherit;text-decoration:underline;text-decoration-color:var(--muted);text-decoration-thickness:1px;text-underline-offset:3px}
-code{font:16px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--rule);
-border-radius:5px;padding:1px 6px;overflow-wrap:anywhere}
-.page{max-width:1320px;margin:0 auto;padding:20px max(3vw,16px) 64px}
-h2{font-size:28px;line-height:1.2;margin:0 0 10px;font-weight:800}h3{font-size:20px;margin:0 0 8px}
-small{font-size:.75em;color:var(--muted);font-weight:600;margin-left:.3em}
-.quiet{color:var(--muted);font-style:italic}.hint{display:block;color:var(--muted);margin-top:3px}
-.for{color:var(--ink);overflow-wrap:anywhere}.lede{color:var(--muted);margin:0 0 14px}
-.kicker{display:block;font-size:15px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.sec{margin-top:44px;border-top:2px solid var(--ink);padding-top:16px}.quest{margin-top:16px;border-top:0}
-.made{border-top:1px solid var(--rule);color:var(--muted);padding-top:12px;margin-top:56px}
+a{color:inherit;text-decoration:underline;text-decoration-color:var(--rule);text-decoration-thickness:2px;text-underline-offset:4px}
+a:hover{text-decoration-color:var(--ink)}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.wrap{max-width:1120px;margin:0 auto;padding:0 max(3vw,16px)}
+.muted,.quiet{color:var(--muted)}
+.kicker{font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h2{font-size:clamp(24px,3vw,30px);line-height:1.15;letter-spacing:-.01em;margin:0 0 12px}
+section{margin-block:44px}
+.log{display:grid;grid-template-columns:1fr;gap:28px;margin-top:28px;align-items:start}.log>section{margin:0}
+#tip{position:fixed;z-index:30;max-width:360px;background:var(--ink);color:var(--bg);border-radius:10px;padding:12px 14px;
+font-size:17px;line-height:1.45;box-shadow:0 8px 30px rgb(0 0 0 / .18);pointer-events:none;display:none}
+#tip b{font-size:16px}#tip div+div{margin-top:6px}#tip code{color:var(--ink);background:var(--panel);border-radius:4px;padding:0 4px}
+table{border-collapse:collapse;width:100%;font-size:17px}
+th,td{text-align:left;padding:8px 14px 8px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:14px;color:var(--muted)}td.n{font-variant-numeric:tabular-nums}
+.facts{font-size:14px;color:var(--muted);margin-top:30px}
 ''')
 PART_CSS = ''.join(p.CSS for p in (board_quest_page, board_now, board_asks, board_agents, board_checks, board_sources))
 
+# the gradients the icons and barriers fill with (page.html's defs), once on the page, outside the swapped contents
+DEFS = ('<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'
+        '<linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6dbe2"/>'
+        '<stop offset=".5" stop-color="#8b939e"/><stop offset="1" stop-color="#4b525c"/></linearGradient>'
+        '<linearGradient id="iron" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f7c8c"/>'
+        '<stop offset=".55" stop-color="#3a4554"/><stop offset="1" stop-color="#222a33"/></linearGradient>'
+        '<linearGradient id="goldm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/>'
+        '<stop offset=".5" stop-color="#e8b923"/><stop offset="1" stop-color="#9c6b00"/></linearGradient>'
+        '<radialGradient id="coin" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff3b0"/>'
+        '<stop offset=".45" stop-color="#e8b923"/><stop offset="1" stop-color="#9c6b00"/></radialGradient></defs></svg>')
+
 # the page asks for news every 10 s and, when the facts changed, swaps the board's contents in place, keeping the
-# scroll (#501, story 24); window.kfNews is the hook the tests call. Something that animates once ([data-once], class
-# fresh: a barrier just lifted, #507) and was already on the page does not play again after a swap
+# scroll (#501, story 24); window.kfNews is the hook the tests call. Nothing animates (#512, item 12)
 SCRIPT = '''<script>
 let stamp=%s;
 window.kfNews=async function(){try{const r=await fetch('/stamp',{cache:'no-store'});const s=await r.json();
 if(s.stamp===stamp)return false;const b=await fetch('/board',{cache:'no-store'});if(!b.ok)return false;const t=await b.text();
-const x=window.scrollX,y=window.scrollY,seen=new Set([...document.querySelectorAll('[data-once]')].map(e=>e.dataset.once));
-document.getElementById('board').innerHTML=t;window.scrollTo(x,y);stamp=s.stamp;tick();
-document.querySelectorAll('[data-once].fresh').forEach(e=>{if(seen.has(e.dataset.once))e.classList.remove('fresh')});
+const x=window.scrollX,y=window.scrollY;document.getElementById('board').innerHTML=t;window.scrollTo(x,y);stamp=s.stamp;tick();
 return true}catch(e){return false}};
 setInterval(window.kfNews,10000);
 function dur(s){const p=n=>String(n).padStart(2,'0');return s<60?s+' s':s<3600?Math.floor(s/60)+' min '+p(s%%60)+' s':
@@ -191,23 +209,37 @@ if(!isNaN(t))e.textContent=dur(Math.max(0,Math.floor((t-Date.now())/1000)))})}
 setInterval(tick,1000);
 </script>'''
 
+# the tooltip by the pointer (page.js's #tip): a step's hidden .tip shown in #tip, small, beside the pointer (or by the
+# step focused from the keyboard), never across the steps (#512, item 5)
+TIP_SCRIPT = '''<script>
+const T=document.getElementById('tip');
+function show(el){const s=el&&el.querySelector(':scope>.tip');if(!s){T.style.display='none';return false}
+T.innerHTML=s.innerHTML;T.style.display='block';return true}
+function place(x,y){const w=T.offsetWidth,h=T.offsetHeight;let a=x+16,b=y+16;if(a+w>innerWidth-8)a=x-w-16;
+if(b+h>innerHeight-8)b=y-h-16;T.style.left=Math.max(8,a)+'px';T.style.top=Math.max(8,b)+'px'}
+addEventListener('mouseover',ev=>show(ev.target.closest('.step')));
+addEventListener('mousemove',ev=>{if(T.style.display==='block')place(ev.clientX,ev.clientY)});
+addEventListener('focusin',ev=>{const el=ev.target.closest('.step');if(show(el)){const r=el.getBoundingClientRect();place(r.left+30,r.top+20)}});
+addEventListener('focusout',()=>{T.style.display='none'});
+</script>'''
+
 
 def board_html(snap):
-    """The board's contents (what the page swaps in): the strip, any source not read, the sections, the facts' time."""
-    return (board_asks.strip_html(snap) + '<div class="page">' + board_sources.errors_html(snap) + '<main>'
-            + board_quest_page.section(snap) + board_asks.section(snap) + board_agents.section(snap)
-            + board_checks.section(snap) + '</main>'
-            + f'<p class="made">Facts as of {e(clock(snap["taken"]))}; the page asks for news every 10 s. Drawn by '
-            'tools/brain/statusboard.py from gh, herdr and ~/kaijuflow-notes, with no AI usage. Served on this laptop only.'
-            '</p></div>')
+    """The board's contents (what the page swaps in): the strip, any source not read, the main quest and the row under
+    it, Agent activity, Checks, the facts' time (the prototype's page.js `render`)."""
+    return (board_asks.strip_html(snap) + '<main class="wrap">' + board_sources.errors_html(snap)
+            + '<div class="log">' + board_quest_page.section(snap) + board_asks.section(snap) + '</div>'
+            + board_agents.section(snap) + board_checks.section(snap)
+            + f'<p class="facts">Facts as of {e(clock(snap["taken"]))}: GitHub every 2 minutes; sessions, agents and checks '
+            'every 10 s. Drawn by tools/brain/statusboard.py with no AI usage. Served on this laptop only.</p></main>')
 
 
 def page(snap, stamp=''):
     """The whole page from one snapshot: one HTML document, no outside files; no I/O."""
     return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1"><title>KaijuFlow status board</title>'
-            f'<style>{CSS}{PART_CSS}</style></head><body><div id="board">{board_html(snap)}</div>'
-            + SCRIPT % json.dumps(stamp) + '</body></html>')
+            f'<style>{CSS}{PART_CSS}</style></head><body>{DEFS}<div id="board">{board_html(snap)}</div><div id="tip"></div>'
+            + SCRIPT % json.dumps(stamp) + TIP_SCRIPT + '</body></html>')
 
 
 # ---------------------------------------------------------------------------------------------------------- serving

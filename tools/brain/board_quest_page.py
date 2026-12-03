@@ -1,74 +1,81 @@
-"""The status board's main quest drawing (#501, #507): the "Main quest" banner, the milestone's name, the current
-objective (board_now) and the paths as columns side by side, up to four a row, flowing into one gold line that ends at a
-treasure chest with the milestone's name.
+"""The status board's main quest drawing (#501, #507; #512 ports the prototype the owner chose, branch
+`prototype/board-redesign`, its page.html and page.js's `quest`, `trackHtml`, `icon` and `tipHtml`): one framed card
+with the "Main quest" ribbon, the milestone's name, the current objective (board_now) and the paths as framed columns
+side by side, up to four a row, their lines flowing into one gold line that ends at the framed treasure chest.
 
-Each path is one trail, top to bottom: each step's icon (its own shape and colour, ICON) sits on a round seat, the line
-running icon centre to icon centre, gold where done; a barrier (a steel chain with a padlock) comes just before the steps
-behind it, and once lifted stays in place, gold, the chain fallen apart and the lock open, animating once when its step
-closed in the last 24 hours (the page script keeps it from playing again at each swap). Each step shows its number, full
-title and what to do; hovering or focusing it shows its tooltip. Everything is drawn inline: nothing is fetched.
+Each path is one trail, top to bottom: each step's icon sits on a round seat, the line running icon centre to icon
+centre, gold where done. A step shows its number and title, and, when not done, one short line: what to do ("Then: …"
+for a held step), or a piece's one line. A barrier is a slim band across the column (#512, item 10): a post at each
+edge, a chain strung between them, the padlock on the path's line where the path stops, its words beside the lock;
+lifted, the chain is broken at the lock, its halves hang from their posts and the open lock sits below, all gold. A
+lifted barrier shows only while something behind it is not done. Nothing moves (#512, item 12). Hovering or focusing a
+step shows its tooltip by the pointer (the page's script, statusboard.TIP_SCRIPT). Everything is drawn inline.
 
 Draws the snapshot's `quest` (board_snapshot.py; samples board_samples.QUEST and FOUR_PATHS).
 """
-import datetime
-import math
-
 import board_now
 import board_quest
 import board_snapshot as bs
-from board_words import e, say, when
-
-def _star(cx, cy, outer, inner):
-    """A five-pointed star's path, its first point up."""
-    pts = []
-    for i in range(10):
-        r, a = (outer, inner)[i % 2], math.radians(-90 + 36 * i)
-        pts.append(f'{cx + r * math.cos(a):.1f} {cy + r * math.sin(a):.1f}')
-    return 'M' + 'L'.join(pts) + 'Z'
+from board_words import e, say
 
 
 def _svg(body, cls='ic'):
     return f'<svg class="{cls}" viewBox="0 0 24 24" aria-hidden="true">{body}</svg>'
 
 
-_WHITE = 'stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none"'
+_W = 'stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"'
 
-# each state its own shape and colour, drawn inline (#501, story 20; nothing fetched, no web font, no emoji)
+# the prototype's icons (page.js `icon`, free = the treasure map, not a ticket yet = the question mark: the owner's
+# picks, grill round 13); held back is a skull and crossbones, a boss (#512, item 11); the gradients are the page's
+# (statusboard.DEFS)
 ICON = {
-    # a gold coin with a star, like a medal
-    bs.DONE: _svg('<circle cx="12" cy="12" r="11" fill="var(--gold-mid)" stroke="var(--gold-deep)" stroke-width="1.2"/>'
-                  '<circle cx="12" cy="12" r="8.6" fill="none" stroke="var(--gold-light)" stroke-width="1"/>'
-                  f'<path d="{_star(12, 12.4, 6.2, 2.6)}" fill="var(--gold-light)" stroke="var(--gold-deep)" '
-                  'stroke-width=".8" stroke-linejoin="round"/>'),
-    # a blue sword: blade, guard, grip and pommel
-    bs.WORKING: _svg('<path d="M20.6 3.4 19.9 7 10 16.9 7.1 14 17 4.1z" fill="var(--bg)" stroke="var(--blue)" '
-                     'stroke-width="1.4" stroke-linejoin="round"/>'
-                     '<path d="M5.3 12.2 11.8 18.7M8 16 4.3 19.7" stroke="var(--blue)" stroke-width="2.6" stroke-linecap="round"/>'
-                     '<circle cx="3.9" cy="20.1" r="1.7" fill="var(--blue)"/>'),
-    # a treasure map: a folded sheet, a dotted trail and an X
-    bs.FREE: _svg('<path d="M2.5 6 8.5 3.8 15.5 6 21.5 3.8V18L15.5 20.2 8.5 18 2.5 20.2z" fill="var(--bg)" '
-                  'stroke="var(--green)" stroke-width="1.4" stroke-linejoin="round"/>'
-                  '<path d="M8.5 3.8V18M15.5 6V20.2" stroke="var(--green)" stroke-width=".9" opacity=".45"/>'
-                  '<path d="M5 16.5C7.5 15 8 12.5 10.5 12.5S13.5 11 15 9.8" fill="none" stroke="var(--green)" '
-                  'stroke-width="1.5" stroke-dasharray="1.6 1.6" stroke-linecap="round"/>'
-                  '<path d="M16.3 6.5 19.3 9.5M19.3 6.5 16.3 9.5" stroke="var(--green)" stroke-width="2" stroke-linecap="round"/>'),
-    # needs you: a magenta "!"
-    bs.NEEDS_YOU: _svg('<circle cx="12" cy="12" r="11" fill="var(--magenta)"/>'
-                       f'<path d="M12 6.3V13.6" {_WHITE}/><circle cx="12" cy="17.4" r="1.7" fill="#ffffff"/>'),
-    # held back: a padlock
-    bs.HELD: _svg('<path d="M7.6 10.6V7.9a4.4 4.4 0 0 1 8.8 0v2.7" fill="none" stroke="var(--muted)" stroke-width="2.5"/>'
-                  '<rect x="4.4" y="10.2" width="15.2" height="11.6" rx="2.4" fill="var(--muted)"/>'
-                  '<circle cx="12" cy="15.2" r="1.8" fill="var(--bg)"/>'
-                  '<path d="M12 15.8V18.6" stroke="var(--bg)" stroke-width="1.8" stroke-linecap="round"/>'),
-    # stuck: a red ✕
-    bs.STUCK: _svg('<circle cx="12" cy="12" r="11" fill="var(--red)"/>'
-                   f'<path d="M8.4 8.4 15.6 15.6M15.6 8.4 8.4 15.6" {_WHITE}/>'),
-    # not a ticket yet: a question mark in a dotted circle
-    bs.NOT_A_TICKET: _svg('<circle cx="12" cy="12" r="10.4" fill="var(--bg)" stroke="var(--muted)" stroke-width="1.8" '
-                          'stroke-dasharray="2.4 2.2"/>'
-                          '<path d="M9.2 9.5a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.1.9-1.1 1.7v.5" fill="none" stroke="var(--muted)" '
-                          'stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="var(--muted)"/>'),
+    bs.DONE: _svg('<circle cx="12" cy="12" r="11" fill="url(#coin)" stroke="#7a5200" stroke-width="1.2"/>'
+                  '<circle cx="12" cy="12" r="9.6" fill="none" stroke="#9c6b00" stroke-width="1.1" stroke-dasharray="1.2 1.4"/>'
+                  '<circle cx="12" cy="12" r="7.6" fill="none" stroke="#fff6c8" stroke-opacity=".8" stroke-width="1"/>'
+                  '<path d="M12 6.6l1.6 3.4 3.7.4-2.8 2.5.8 3.7L12 14.7l-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" fill="#fff3b0" '
+                  'stroke="#9c6b00" stroke-width=".8"/>'),
+    bs.WORKING: _svg('<path d="M19.5 2.5l-1 4.2L9.3 15.9l-3.2-3.2L15.3 3.5z" fill="#cfd8ea" stroke="var(--blue)" stroke-width="1.3"/>'
+                     '<path d="M5 11.6l7.4 7.4M4.2 19.8l3.4-3.4" stroke="var(--blue)" stroke-width="2.6" stroke-linecap="round"/>'
+                     '<circle cx="3.8" cy="20.2" r="1.6" fill="var(--blue)"/>'),
+    bs.FREE: _svg('<path d="M3 5.5l5.5-2 7 2 5.5-2v15l-5.5 2-7-2-5.5 2z" fill="#f6ecd2" stroke="#8a6a3a" stroke-width="1.2" '
+                  'stroke-linejoin="round"/><path d="M8.5 3.5v15M15.5 5.5v15" stroke="#d9c49a" stroke-width="1"/>'
+                  '<path d="M5.5 15.5c2-1 3-4 5.5-4s3 2 5 0" stroke="var(--green)" stroke-width="1.6" stroke-dasharray="1.8 1.6" '
+                  'fill="none"/><path d="M16 6.5l3 3M19 6.5l-3 3" stroke="var(--green)" stroke-width="2.2" stroke-linecap="round"/>'),
+    bs.NEEDS_YOU: _svg(f'<circle cx="12" cy="12" r="11" fill="var(--you)"/><path d="M12 6.5v7" {_W}/>'
+                       '<circle cx="12" cy="17.3" r="1.7" fill="#ffffff"/>'),
+    # a skull and crossbones in slate: the bones behind, the skull with its eyes, nose and teeth cut out
+    bs.HELD: _svg('<g class="bones" stroke="var(--slate)" stroke-width="2.6" stroke-linecap="round">'
+                  '<path d="M4.6 14.2 19.4 21.4M19.4 14.2 4.6 21.4"/></g>'
+                  '<g class="bones" fill="var(--slate)"><circle cx="3.6" cy="13" r="1.7"/><circle cx="20.4" cy="13" r="1.7"/>'
+                  '<circle cx="3.6" cy="22.4" r="1.7"/><circle cx="20.4" cy="22.4" r="1.7"/></g>'
+                  '<g class="skull"><path d="M12 1.6c-4.6 0-7.8 3.1-7.8 7.4 0 2.4 1 4.2 2.7 5.2v2.9h10.2v-2.9c1.7-1 '
+                  '2.7-2.8 2.7-5.2 0-4.3-3.2-7.4-7.8-7.4z" fill="var(--slate)" stroke="var(--bg)" stroke-width=".9"/>'
+                  '<circle cx="8.9" cy="9.3" r="2.1" fill="var(--bg)"/><circle cx="15.1" cy="9.3" r="2.1" fill="var(--bg)"/>'
+                  '<path d="M12 11.6l-1.2 2h2.4z" fill="var(--bg)"/>'
+                  '<path d="M10.1 15v2.1M12 15v2.1M13.9 15v2.1" stroke="var(--bg)" stroke-width="1"/></g>'),
+    bs.STUCK: _svg(f'<circle cx="12" cy="12" r="11" fill="var(--red)"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" {_W}/>'),
+    bs.NOT_A_TICKET: _svg('<circle cx="12" cy="12" r="10.5" fill="var(--bg)" stroke="var(--held)" stroke-width="1.8" '
+                          'stroke-dasharray="2.6 2.2"/><path d="M9.3 9.4a2.8 2.8 0 1 1 3.8 2.6c-.8.3-1.1.9-1.1 1.7v.6" '
+                          'stroke="var(--held)" stroke-width="2" fill="none" stroke-linecap="round"/>'
+                          '<circle cx="12" cy="17.2" r="1.2" fill="var(--held)"/>'),
 }
+# the prototype's class for each state (page.html's .tpath .done, .held, .pending ...)
+CLS = {bs.DONE: 'done', bs.WORKING: 'working', bs.FREE: 'free', bs.NEEDS_YOU: 'you', bs.HELD: 'held', bs.STUCK: 'stuck',
+       bs.NOT_A_TICKET: 'pending'}
+
+# the milestone: the prototype's treasure chest
+CHEST = _svg('<path d="M3 11h18v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20.5z" fill="#8b5a2b" stroke="#4a2c0f" '
+             'stroke-width="1.1"/><path d="M3 11V9a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v2z" fill="#a0692f" stroke="#4a2c0f" '
+             'stroke-width="1.1"/><path d="M3 11h18M8 3.4V22M16 3.4V22" stroke="#e8b923" stroke-width="1.6"/>'
+             '<rect x="10" y="9.5" width="4" height="4.5" rx="1" fill="#e8b923" stroke="#7a5200" stroke-width=".8"/>'
+             '<path d="M5 2.5l1 1.5M19 2.5l-1 1.5M12 .8v1.6" stroke="#e8b923" stroke-width="1.2" stroke-linecap="round"/>',
+             cls='ic xl')
+
+
+def icon(state, size=''):
+    """A state's icon, at the trail's size or `sm` (Agent activity's)."""
+    svg = ICON.get(state, '')
+    return svg.replace('class="ic"', f'class="ic {size}"', 1) if size else svg
 
 
 def _then(text):
@@ -82,7 +89,8 @@ def _names(refs):
 
 
 def _tip(st, waiters):
-    """The tooltip: what it is, what it waits on (or what waits on it), how it got here, what to do; nothing more."""
+    """The tooltip (page.js `tipHtml`): what it is, what it waits on (or what waits on it), how it got here, what to
+    do; nothing more. Hidden in the step; the page's script shows it by the pointer."""
     lines = [f'<b>{e(st["purpose"] or st["title"])}</b>']
     if st['waits_on'] and st['state'] in (bs.HELD, bs.NOT_A_TICKET):
         lines.append(f'Waits on: {e(_names(st["waits_on"]))}.')
@@ -92,148 +100,190 @@ def _tip(st, waiters):
         lines.append(f'How it got here: {e(st["story"])}')
     if st['what_to_do'] and st['state'] != bs.DONE:
         held, words = _then(st['what_to_do'])
-        lines.append(f'{"Once it opens" if held else "What to do"}: {say(words)}')
-    return '<div class="tip" role="tooltip">' + ''.join(f'<span>{x}</span>' for x in lines) + '</div>'
+        lines.append(f'<b>{"Once it opens" if held else "What to do"}:</b> {say(words)}')
+    return '<div class="tip" role="tooltip">' + ''.join(f'<div>{x}</div>' for x in lines) + '</div>'
 
 
-def _step(st, waiters):
-    name = f'#{st["number"]} {st["title"]}' if st['number'] else st['title']
-    head = f'<a href="{e(st["url"])}" target="_blank" rel="noopener">{e(name)}</a>' if st['url'] else e(name)
-    todo = ''
-    if st['what_to_do'] and st['state'] != bs.DONE:
-        held, words = _then(st['what_to_do'])
-        todo = f'<p class="todo">{"<b>Then:</b>" if held else "▸"} {say(words)}</p>'
-    return (f'<li class="step" data-state="{e(st["state"])}" data-number="{st["number"] or "none"}" tabindex="0">'
-            f'<span class="seat">{ICON.get(st["state"], "")}</span>'
-            f'<div><b>{head}</b> <span class="hint">{e(bs.STATES.get(st["state"], st["state"]))}</span>'
-            + (f'<p class="waits">Waits on {e(_names(st["waits_on"]))}.</p>'
-               if st['waits_on'] and st['state'] in (bs.HELD, bs.NOT_A_TICKET) else '')
-            + todo + '</div>' + _tip(st, waiters) + '</li>')
+def _also(st, path_of, here):
+    """"Also waits on #n (Path k)." for what a step waits on that sits on another path (#512, item 1)."""
+    other = [w for w in st['waits_on'] if w['number'] in path_of and path_of[w['number']] != here]
+    if not other or st['state'] not in (bs.HELD, bs.NOT_A_TICKET):
+        return ''
+    said = ', '.join(f'#{w["number"]} (Path {path_of[w["number"]]})' for w in other)
+    return f'<div class="sub">Also waits on {e(said)}.</div>'
 
 
-# the milestone: a treasure chest (rather than a trophy), gold with its lid, bands, lock and a glint
-CHEST = _svg('<path d="M2.5 11.5h19v8.6a1.9 1.9 0 0 1-1.9 1.9H4.4a1.9 1.9 0 0 1-1.9-1.9z" fill="var(--gold)" '
-             'stroke="var(--gold-deep)" stroke-width="1.1" stroke-linejoin="round"/>'
-             '<path d="M2.5 11.5V9.6A5.6 5.6 0 0 1 8.1 4h7.8a5.6 5.6 0 0 1 5.6 5.6v1.9z" fill="var(--gold-mid)" '
-             'stroke="var(--gold-deep)" stroke-width="1.1" stroke-linejoin="round"/>'
-             '<path d="M2.5 11.5h19M7.5 4.3V22M16.5 4.3V22" stroke="var(--gold-light)" stroke-width="1.4"/>'
-             '<rect x="10" y="9.6" width="4" height="4.6" rx="1" fill="var(--gold-light)" stroke="var(--gold-deep)" stroke-width=".8"/>'
-             '<path d="M12 .6v2M4.6 1.6 5.8 3.2M19.4 1.6 18.2 3.2" stroke="var(--gold-mid)" stroke-width="1.2" stroke-linecap="round"/>',
-             cls='ic chest-ic')
-
-FRESH = datetime.timedelta(hours=24)  # a barrier lifted this recently animates once as it opens (#501, story 16)
-_STEEL, _STEEL_EDGE = '#9aa3ad', '#3d434b'
-
-
-def _chain(x0, x1, fill, edge):
-    """Chain links from x0 to x1, an oval seen flat then one seen side on, in turn."""
-    out, x, flat = [], x0, True
-    while x <= x1:
-        out.append(f'<rect x="{x - 9}" y="19" width="18" height="10" rx="5" fill="none" stroke="{fill}" stroke-width="3.4"/>'
-                   if flat else f'<rect x="{x - 2.2}" y="17.5" width="4.4" height="13" rx="2.2" fill="{fill}" '
-                   f'stroke="{edge}" stroke-width=".7"/>')
-        x, flat = x + 14, not flat
-    return ''.join(out)
+def _step(st, waiters, path_of, here):
+    """A step (page.js `trackHtml` and `subHtml`): done, its title alone; held, its title and "Then: …"; a piece, its
+    name and one short line; any other, its state and what to do (#512, item 4)."""
+    num = f'#{st["number"]} ' if st['number'] else ''
+    title = f'<a href="{e(st["url"])}" target="_blank" rel="noopener">{e(st["title"])}</a>' if st['url'] else e(st['title'])
+    sub = ''
+    if st['state'] == bs.NOT_A_TICKET:
+        sub = f'<div class="sub">{e(st["purpose"] or bs.STATES[bs.NOT_A_TICKET])}</div>'
+    elif st['state'] != bs.DONE:
+        held, words = _then(st['what_to_do'] or '')
+        if st['state'] != bs.HELD:
+            sub = f'<div class="sub">{e(bs.STATES.get(st["state"], st["state"]))}</div>'
+        if words:
+            sub += f'<div class="how">{"<b>Then:</b>" if held else "▸"} {say(words)}</div>'
+    return (f'<li class="step {CLS.get(st["state"], "")}" data-state="{e(st["state"])}" data-number="{st["number"] or "none"}" '
+            f'tabindex="0"><span class="seat">{ICON.get(st["state"], "")}</span><div class="ttl">{e(num)}{title}</div>'
+            + sub + _also(st, path_of, here) + _tip(st, waiters) + '</li>')
 
 
-def _barrier_art(lifted):
-    """A chain across the path with a padlock in its middle; lifted: gold, the chain fallen apart, the lock open and
-    glowing (where each part ends up is the CSS's, so a fresh one can move there)."""
-    fill, edge = ('var(--gold-mid)', 'var(--gold-deep)') if lifted else (_STEEL, _STEEL_EDGE)
-    glow = ('<g class="glow"><circle cx="120" cy="30" r="21" fill="var(--gold-light)" opacity=".75"/>'
-            '<path d="M120 1v6M105 6l4 4M135 6l-4 4" stroke="var(--gold-mid)" stroke-width="2" stroke-linecap="round"/></g>'
-            if lifted else '')
-    return (f'<svg class="chain" viewBox="0 0 240 50" preserveAspectRatio="xMidYMid meet" aria-hidden="true">{glow}'
-            f'<g class="left">{_chain(10, 94, fill, edge)}</g><g class="right">{_chain(146, 230, fill, edge)}</g>'
-            f'<g class="lock"><path class="shackle" d="M112 22v-8a8 8 0 0 1 16 0v8" fill="none" stroke="{fill}" '
-            f'stroke-width="4.2" stroke-linecap="round"/>'
-            f'<rect x="106" y="20" width="28" height="24" rx="5" fill="{fill}" stroke="{edge}" stroke-width="1.4"/>'
-            f'<circle cx="120" cy="30" r="3" fill="{edge}"/><path d="M120 31l-1.8 6h3.6z" fill="{edge}"/></g></svg>')
+# ------------------------------------------------------------------------------------------------ the barrier
+
+_STEEL, _IRON = ('url(#steel)', '#3d434b'), ('url(#iron)', '#22272e')
+_GOLD = ('url(#goldm)', '#7a5200')
+LINE_X = 16  # the path's line: the seats' centre (CSS .seat, .tpath>li::before)
+PAD = 14  # the column's side padding (CSS .track), which the band spans too
 
 
-def _barrier(it, taken):
+def _links(x0, y, n, fill, edge, vertical=False):
+    """`n` chain links from (x0, y) rightwards (or downwards): thick rings seen flat, each joined to the next by a link
+    seen side on that passes through both, so they read as one interlocking chain."""
+    out = []
+    for i in range(n):
+        x = x0 + 20 * i
+        ring = (f'<rect x="{x}" y="{y - 6.5}" width="17" height="13" rx="6.5" fill="none" stroke="{fill}" stroke-width="3.8"/>'
+                f'<rect x="{x}" y="{y - 6.5}" width="17" height="13" rx="6.5" fill="none" stroke="{edge}" stroke-width=".7"/>')
+        side = (f'<rect x="{x + 11}" y="{y - 2.6}" width="15" height="5.2" rx="2.6" fill="{fill}" stroke="{edge}" stroke-width=".8"/>'
+                if i < n - 1 else '')
+        out.append(ring + side)
+    g = ''.join(out)
+    return f'<g transform="rotate(90 {x0} {y})">{g}</g>' if vertical else g
+
+
+def _lock(fill, edge, open_):
+    """The padlock, centred on 0: its shackle round the chain, its body below; open: the shackle swung up and out."""
+    shackle = ('M-6 18V9a6 6 0 0 1 12 0' if open_ else 'M-6 18V9a6 6 0 0 1 12 0v9')
+    turn = ' transform="translate(0 -5) rotate(28 6 18)"' if open_ else ''
+    return (f'<path class="shackle" d="{shackle}" fill="none" stroke="{fill}" stroke-width="3.6" stroke-linecap="round"{turn}/>'
+            f'<rect x="-10.5" y="16" width="21" height="18" rx="4" fill="{fill}" stroke="{edge}" stroke-width="1.3"/>'
+            f'<rect x="-8" y="18.4" width="16" height="2.6" rx="1.3" fill="#ffffff" opacity=".35"/>'
+            f'<circle cx="0" cy="24.4" r="2.6" fill="{edge}"/><path d="M0 25.2l-1.6 5h3.2z" fill="{edge}"/>')
+
+
+def barrier_art(holder, lifted):
+    """The barrier's band (#512, item 10), drawn across the column's whole width (its padding too): a post at each
+    edge, the chain strung between them, the lock hung on it where it crosses the path's line. Lifted: the chain broken
+    at the lock, a short half hanging from each post, the lock open and lower, all gold."""
+    line = LINE_X + PAD  # the path's line in the band, which starts at the column's border
+    if not lifted:
+        fill, edge = _STEEL
+        chain = _links(4, 12, 64, fill, edge)  # past the widest column; the band cuts it at the right post
+        lock = f'<g class="lock" transform="translate({line} 0)">{_lock(_IRON[0], _IRON[1], False)}</g>'
+    else:
+        fill, edge = _GOLD
+        chain = (_links(15, 6, 2, fill, edge, vertical=True)
+                 + f'<svg x="100%" overflow="visible">{_links(-15, 6, 2, fill, edge, vertical=True)}</svg>')
+        lock = f'<g class="lock" transform="translate({line} 12)">{_lock(fill, edge, True)}</g>'
+    posts = (f'<rect class="post" x="1" y="0" width="7" height="26" rx="2.5" fill="{fill}" stroke="{edge}" stroke-width="1"/>'
+             f'<svg x="100%" overflow="visible"><rect class="post" x="-8" y="0" width="7" height="26" rx="2.5" fill="{fill}" '
+             f'stroke="{edge}" stroke-width="1"/></svg>')
+    return f'<svg class="chain" aria-hidden="true">{chain}{posts}{lock}</svg>'
+
+
+def _barrier(it):
     h, lifted = it['holder'], it['lifted']
-    closed, now = when(it.get('closed_at')), when(taken)
-    fresh = lifted and closed and now and datetime.timedelta(0) <= now - closed < FRESH
-    cls = 'barrier' + (' lifted' if lifted else '') + (' fresh' if fresh else '')
     words = (f'<b>Barrier lifted</b> · #{h["number"]} {e(h["title"])} is done' if lifted
              else f'<b>Barrier</b> · lifts when #{h["number"]} {e(h["title"])} is done')
-    return (f'<li class="{cls}" data-holder="{h["number"]}" data-once="barrier-{h["number"]}">{_barrier_art(lifted)}'
-            f'<p class="bar">{words}</p></li>')
+    return (f'<li class="gate{" open" if lifted else ""}" data-holder="{h["number"]}">{barrier_art(h["number"], lifted)}'
+            f'<div class="gl">{words}</div></li>')
 
 
-def _items(items, taken, waiters):
+def _all_done(items):
+    return all(st['state'] == bs.DONE for st in bs.steps(items))
+
+
+def _flat(items):
+    """A path's items in the order drawn: a lifted barrier with nothing behind it still to do is left out, its steps
+    joining the done steps above it (#512, item 4: lifted barriers only where they still say something)."""
+    done, rest = [], []
+    for it in items:
+        if it['kind'] == 'barrier' and it['lifted'] and _all_done(it['items']):
+            done += [x for x in _flat(it['items'])]
+        elif it['kind'] == 'step' and it['state'] == bs.DONE:
+            done.append(it)
+        else:
+            rest.append(it)
+    return done + rest
+
+
+def _items(items, waiters, path_of, here):
     """A path's items as one trail, top to bottom: a barrier comes just before the steps behind it."""
     out = []
-    for it in items:
+    for it in _flat(items):
         if it['kind'] == 'barrier':
-            out.append(_barrier(it, taken) + _items(it['items'], taken, waiters))
+            out.append(_barrier(it) + _items(it['items'], waiters, path_of, here))
         else:
-            out.append(_step(it, waiters))
+            out.append(_step(it, waiters, path_of, here))
     return ''.join(out)
 
 
 def section(snap):
     q = snap.get('quest')
-    head = '<section id="quest" class="sec quest"><span class="banner">Main quest</span>'
+    head = '<section id="quest" class="quest"><div class="banner"><span>Main quest</span></div>'
     tail = '</section><!--quest-->'
     if q is None:
         return head + board_now.objective_html(snap) + '<p class="quiet">The milestone is not read yet.</p>' + tail
     if not q['milestone']:
         return head + board_now.objective_html(snap) + f'<p class="quiet">{say(board_quest.NO_MILESTONE_SAY)}</p>' + tail
     m = q['milestone']
-    waiters = {}  # a step's number: the steps that wait on it
-    for st in (st for p in q['paths'] for st in bs.steps(p['items'])):
-        for w in st['waits_on']:
-            waiters.setdefault(w['number'], []).append(st)
-    paths = ''.join(f'<div class="path" data-path="{p["n"]}"><h3>Path {p["n"]}</h3>'
-                    f'<ol class="trail">{_items(p["items"], snap["taken"], waiters)}</ol></div>' for p in q['paths'])
-    cols = f'style="--n:{max(1, min(len(q["paths"]), 4))}"'  # up to four paths a row; more wrap
-    drops = '<i></i>' * max(1, min(len(q['paths']), 4))
-    return (head + f'<h2 class="qname"><a href="{e(m["url"])}" target="_blank" rel="noopener">{e(m["title"])}</a></h2>'
-            + board_now.objective_html(snap) + f'<div class="paths" {cols}>{paths}</div>'
-            + f'<div class="flow" {cols}>{drops}</div><!--flow-->'
-            + f'<div class="chest">{CHEST}<b>{e(m["title"])}</b></div>' + tail)
+    waiters, path_of = {}, {}  # a step's number: the steps that wait on it; and the path it is on
+    for p in q['paths']:
+        for st in bs.steps(p['items']):
+            path_of[st['number']] = p['n']
+            for w in st['waits_on']:
+                waiters.setdefault(w['number'], []).append(st)
+    path_of.pop(None, None)
+    tracks = ''.join(f'<div class="track" data-path="{p["n"]}"><div class="tn">Path {p["n"]}</div>'
+                     f'<ul class="tpath">{_items(p["items"], waiters, path_of, p["n"])}</ul></div>' for p in q['paths'])
+    n = max(1, min(len(q['paths']), 4))  # up to four paths a row; more wrap
+    return (head + f'<div class="qname"><a href="{e(m["url"])}" target="_blank" rel="noopener">{e(m["title"])}</a></div>'
+            + board_now.objective_html(snap) + f'<div class="tracks" style="--n:{n}">{tracks}</div>'
+            + f'<div class="converge" style="--n:{n}">{"<i></i>" * n}</div><!--converge-->'
+            + f'<div class="reward">{CHEST}<div><b>{e(m["title"])}</b><div class="muted">Every path ends here.</div></div></div>'
+            '<!--reward-->' + tail)
 
 
+# page.html's quest styles, as they are; the barrier's band and the tooltip's hidden copy are #512's
 CSS = '''
-.banner{display:inline-block;background:var(--ink);color:var(--bg);font-weight:800;letter-spacing:.14em;text-transform:uppercase;
-font-size:15px;padding:5px 26px;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 50%,100% 100%,0 100%,12px 50%)}
-.qname{margin-top:8px}
-.paths,.flow{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:20px}
-@media(max-width:900px){.paths,.flow{grid-template-columns:repeat(min(var(--n),2),minmax(0,1fr))}.flow i:nth-child(n+3){display:none}
-.flow i:nth-child(2)::after{display:none}}
-.path{border:1.5px solid var(--rule);border-radius:12px;padding:10px 14px 0}
-.path h3{font-size:14px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.flow i{position:relative;display:block;height:30px}
-.flow i::before{content:"";position:absolute;left:calc(50% - 2px);top:0;bottom:0;width:4px;background:var(--gold-mid)}
-.flow i::after{content:"";position:absolute;left:50%;right:calc(-50% - 20px);bottom:0;height:4px;background:var(--gold-mid)}
-.flow i:last-child::after{display:none}
-.chest{display:flex;flex-direction:column;align-items:center;font-size:22px;font-weight:800;color:var(--gold);text-align:center}
-.chest::before{content:"";width:4px;height:22px;background:var(--gold-mid)}
-.chest-ic{width:56px;height:56px;margin:2px 0 4px}
-.trail{list-style:none;padding:0;margin:0}
-.seat{position:relative;z-index:1;flex:none;width:34px;height:34px;border-radius:50%;background:var(--bg);display:grid;place-items:center}
-.ic{display:block;width:30px;height:30px}
-.trail>li::before{content:"";position:absolute;left:15px;top:17px;bottom:-17px;width:4px;border-radius:2px;background:var(--rule)}
-.trail>li:last-child::before{display:none}
-.trail>li[data-state=done]::before,.trail>li.lifted::before{background:var(--gold-mid)}
-.step{position:relative;display:flex;gap:10px;padding:0 0 18px}.step p{margin:2px 0}.step:focus{outline:none}
-.step:focus-visible .seat{outline:3px solid var(--blue);outline-offset:2px}
-.tip{display:none;position:absolute;z-index:20;top:calc(100% - 12px);left:0;right:0;background:var(--ink);color:var(--bg);
-border-radius:10px;padding:12px 14px;font-size:18px;line-height:1.45;box-shadow:0 8px 30px rgb(0 0 0 / .2);pointer-events:none}
-.tip span{display:block}.tip span+span{margin-top:6px}.tip code{color:var(--ink)}
-.step:hover>.tip,.step:focus-within>.tip{display:block}
-.barrier{position:relative;padding:0 0 18px}
-.chain{display:block;width:100%;height:50px;overflow:visible;position:relative}
-.chain .left,.chain .right,.chain .shackle{transform-box:fill-box}
-.chain .left{transform-origin:0 50%}.chain .right{transform-origin:100% 50%}.chain .shackle{transform-origin:100% 100%}
-.lifted .chain .left{transform:translate(-4px,10px) rotate(-10deg)}.lifted .chain .right{transform:translate(4px,10px) rotate(10deg)}
-.lifted .chain .shackle{transform:translateY(-5px) rotate(28deg)}
-.lifted .chain .lock{filter:drop-shadow(0 0 4px var(--gold-mid))}
-.barrier .bar{position:relative;margin:4px 0 0;padding-left:44px;font-size:16px}.lifted .bar{color:var(--gold)}
-.fresh .chain .left,.fresh .chain .right{animation:kf-fall 1.4s .6s ease-in backwards}
-.fresh .chain .shackle{animation:kf-fall .8s .6s ease-out backwards}
-.fresh .chain .glow{animation:kf-glow 1.2s 1.4s ease-out backwards}
-@keyframes kf-fall{from{transform:none}}@keyframes kf-glow{from{opacity:0}}
+.quest{border:2px solid var(--ink);border-radius:16px;padding:22px 24px;background:linear-gradient(180deg,#fffaf0 0,var(--bg) 160px)}
+.banner{display:inline-block;background:#4a2c0f;color:#fff3b0;font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:14px;padding:5px 18px;clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%,6% 50%)}
+.qname{font-size:38px;letter-spacing:-.01em;font-weight:800;line-height:1.15;margin:2px 0 0}
+.qname a{text-decoration:none}
+.tracks{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:16px;margin-top:18px}
+@media (max-width:900px){.tracks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.converge{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:16px;height:34px;border-bottom:4px solid #d9a62a;border-radius:0 0 14px 14px;margin:0}
+.converge i{display:block;width:4px;margin:0 auto;background:#d9a62a;opacity:.7;height:100%}
+.track{border:1.5px solid var(--rule);border-radius:12px;padding:10px 14px 4px;background:var(--bg)}
+.track .tn{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.tpath{list-style:none;margin:0;padding:0}
+.tpath>li{position:relative;padding:2px 0 20px 46px;min-height:52px}
+.tpath>li::before{content:"";position:absolute;left:14px;top:16px;bottom:-16px;width:4px;border-radius:2px;background:var(--rule);z-index:0}
+.tpath>li.done::before,.tpath>li.gate.open::before{background:#d9a62a}
+.tpath>li:last-child::before{display:none}
+.tpath .ttl{font-weight:700;line-height:1.3}
+.tpath .done .ttl{font-weight:600}
+.tpath .held .ttl,.tpath .pending .ttl{color:var(--muted)}
+.tpath .sub{font-size:15px;color:var(--muted);margin-top:2px}
+.tpath .how{font-size:15px;margin-top:4px}
+.how code{background:var(--panel);border:1px solid var(--rule);border-radius:5px;padding:0 5px;font-size:14px;white-space:nowrap}
+.seat{position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--bg);display:grid;place-items:center;z-index:1}
+.seat .ic{width:28px;height:28px}
+.step{cursor:help}.step:focus{outline:none}.step:focus-visible .seat{outline:3px solid var(--blue);outline-offset:2px}
+.step>.tip{display:none}
+.tpath>li.gate{padding:0 0 16px 0;min-height:0}
+.tpath>li.gate:not(.open)::before{display:none}
+.tpath>li.gate.open::before{top:0}
+.chain{position:absolute;left:-14px;top:0;display:block;width:calc(100% + 28px);height:56px;overflow:hidden;z-index:1}
+.gate .gl{position:relative;z-index:1;margin-left:46px;padding-top:22px;min-height:46px;font-size:16px;line-height:1.4}
+.gate .gl b{font-weight:800}
+.gate.open .gl{color:var(--gold);padding-top:24px;padding-right:22px}
+.reward{margin:14px auto 0;display:flex;gap:14px;align-items:center;font-size:24px;font-weight:800;width:max-content;max-width:100%;border:2.5px solid #d9a62a;background:var(--gold-bg);border-radius:14px;padding:10px 22px}
+.reward .muted{font-size:16px;font-weight:400}
+.ic{display:inline-block;width:28px;height:28px;flex:none;vertical-align:middle}
+.ic.sm{width:20px;height:20px}.ic.xl{width:52px;height:52px}
 '''

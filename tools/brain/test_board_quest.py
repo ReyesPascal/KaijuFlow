@@ -145,6 +145,11 @@ class ReadTheMap(unittest.TestCase):
         quest = bq.read_quest([node], {}, agents=[{'name': 'build-812', 'ticket': 812, 'status': 'idle'}])
         self.assertEqual((quest['objective']['number'], quest['objective']['state']), (812, bs.WORKING))
 
+    def test_a_piece_carries_its_one_line_from_the_map(self):
+        self.assertEqual(find(self.quest, 'The lamp fixes the release needs')['purpose'],
+                         'They hang on what the grilling finds.')
+        self.assertEqual(find(self.quest, 'The release notes')['purpose'], 'Written last.')
+
     def test_each_step_not_done_says_what_to_do(self):
         q = self.quest
         self.assertEqual(find(q, 812)['what_to_do'], 'An agent does it.')

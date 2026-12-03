@@ -123,16 +123,18 @@ def milestone_name(title):
 
 
 def pieces(body):
-    """The map body's "Not yet specified" pieces: [{'title', 'waits': [n]}], each waiting on the tickets its
-    "(waits on #n)" names."""
+    """The map body's "Not yet specified" pieces: [{'title', 'waits': [n], 'line'}], each waiting on the tickets its
+    "(waits on #n)" names, `line` its words after the name (the one line the page shows, #512)."""
     out = []
     for item in re.split(r'^[-*]\s+', section_of(body, 'Not yet specified'), flags=re.M)[1:]:
         text = ' '.join(item.split())
         bold = re.match(r'\*\*(.+?)\*\*', text)
         title = (bold.group(1) if bold else re.split(r'(?<=[.:])\s', text)[0]).strip().rstrip(':.').strip()
         waits = [int(n) for w in re.findall(r'\(waits on ([^)]*)\)', text, re.I) for n in re.findall(r'#(\d+)', w)]
+        rest = text[bold.end():] if bold else text[len(title):]
+        line = ' '.join(re.sub(r'\(waits on [^)]*\)', '', rest, flags=re.I).lstrip(' :.').split())
         if title:
-            out.append({'title': title, 'waits': waits})
+            out.append({'title': title, 'waits': waits, 'line': line[:1].upper() + line[1:]})
     return out
 
 
@@ -215,7 +217,8 @@ def read_quest(maps, extra=None, now=None, agents=()):
         waits = [{'number': b['number'], 'title': b['title']} for b in ([b for b in bl if b['open']] or bl)]
         if isinstance(key, str):
             own = f"Type in a new session: `/kf #{m['number']}` to make it a ticket."
-            return {'kind': 'step', 'number': None, 'title': key, 'purpose': '', 'url': '', 'state': st,
+            line = next(p['line'] for p in parts if p['title'] == key)
+            return {'kind': 'step', 'number': None, 'title': key, 'purpose': line, 'url': '', 'state': st,
                     'what_to_do': _then(own) if any(b['open'] for b in bl) else own,
                     'story': f'A piece of the map {road}, not a ticket yet.', 'waits_on': waits, 'closed_at': None}
         node = nodes[key]

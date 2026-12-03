@@ -1,5 +1,6 @@
-"""Tests for board_quest_page.py, the status board's main quest drawing (#501, #507): the paths side by side, each
-step's words and icon, each barrier and its art, the chest and the tooltips.
+"""Tests for board_quest_page.py, the status board's main quest drawing (#501, #507, #512: the prototype's page
+ported): the paths side by side in one framed card, each step's words and icon, each barrier's band, the chest and the
+tooltips.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_board_quest_page.py'
 """
@@ -11,127 +12,99 @@ import board_samples as s
 import statusboard as sb
 from test_statusboard import text_of
 
+TIP = r'<div class="tip" role="tooltip">(.*?)</div></li>'
 
-class Drawing(unittest.TestCase):
-    def setUp(self):
-        self.html = bqp.section(s.snapshot())
 
-    def test_steps_behind_a_barrier_come_after_it_on_the_path(self):
-        words = seen(self.html.split('<div class="paths"')[1])
-        self.assertLess(words.index('#812 The token bucket'), words.index('Barrier · lifts when #812 The token bucket is done'))
-        self.assertLess(words.index('Barrier · lifts when #812 The token bucket is done'), words.index('#813 Retry on a busy answer'))
-        self.assertIn('Waits on #812 The token bucket.', words)
-        self.assertLess(words.index('Barrier lifted · #801 A cache for the lookups is done'), words.index('#812 The token bucket'))
-
-    def barrier(self, html, number):
-        m = re.search(rf'<li class="barrier[^"]*"[^>]*data-holder="{number}"[^>]*>(.*?)</li>', html, re.S)
-        self.assertIsNotNone(m, f'no barrier held by #{number}')
-        return m.group(0)
-
-    def test_a_barrier_is_a_steel_chain_with_a_padlock_across_the_path(self):
-        closed = self.barrier(self.html, 812)
-        self.assertIn('<svg class="chain"', closed)
-        self.assertIn('class="lock"', closed)
-        self.assertNotIn('gold', closed)  # steel until it lifts
-        self.assertNotIn('lifted', closed)
-
-    def test_a_lifted_barrier_stays_gold_its_chain_fallen_apart_and_its_lock_open(self):
-        lifted = self.barrier(self.html, 801)
-        self.assertIn('class="barrier lifted"', lifted)
-        self.assertIn('var(--gold-mid)', lifted)
-        self.assertIn('class="shackle"', lifted)
-        self.assertIn('class="glow"', lifted)
-
-    def test_the_lifted_animation_runs_only_for_a_step_closed_in_the_last_24_hours(self):
-        self.assertNotIn('fresh', self.barrier(self.html, 801))  # closed 35 hours before the facts were taken
-        quest = s.snapshot()['quest']
-        quest['paths'][0]['items'][1]['closed_at'] = '2026-12-02T03:00:00Z'  # 23 h 14 min before
-        self.assertIn('class="barrier lifted fresh"', self.barrier(bqp.section(s.snapshot(quest=quest)), 801))
-        quest['paths'][0]['items'][1]['closed_at'] = '2026-12-02T02:00:00Z'  # 24 h 14 min before
-        self.assertNotIn('fresh', self.barrier(bqp.section(s.snapshot(quest=quest)), 801))
-        for rule in re.findall(r'([^{}]*)\{[^{}]*animation:', bqp.CSS):
-            self.assertIn('.fresh', rule)  # nothing else moves
-
-    def test_a_piece_not_a_ticket_yet_says_what_it_waits_on(self):
-        words = text_of(self.html)
-        self.assertIn('The lamp fixes the release needs not a ticket yet Waits on #820 Which lamps the release needs. '
-                      'Then: the map gets a ticket for it.', words)
-
-    def test_each_state_has_its_own_drawn_icon(self):
-        html = bqp.section(s.snapshot(quest=s.FOUR_PATHS))
-        drawn = {}
-        for state, svg in re.findall(r'<li class="step" data-state="([a-z-]+)"[^>]*>.*?(<svg class="ic[^"]*".*?</svg>)', html, re.S):
-            drawn.setdefault(state, svg)
-        self.assertEqual(set(drawn), {'done', 'working', 'needs-you', 'held', 'not-a-ticket', 'free', 'stuck'})
-        self.assertEqual(len(set(drawn.values())), 7)  # each its own shape
-        self.assertIn('stroke-dasharray', drawn['not-a-ticket'])  # the question mark's dotted circle
-        self.assertIn('var(--blue)', drawn['working'])
-        self.assertIn('var(--magenta)', drawn['needs-you'])
-        self.assertIn('var(--red)', drawn['stuck'])
-        self.assertIn('var(--green)', drawn['free'])
-
-    def test_nothing_is_fetched_from_outside(self):
-        page = sb.page(s.snapshot(quest=s.FOUR_PATHS))
-        for fetch in ('<img', '<link', '@import', 'url(http', 'src=', '<use'):
-            self.assertNotIn(fetch, page)
-
-    def test_the_line_runs_icon_centre_to_icon_centre_gold_where_done(self):
-        css = ' '.join(bqp.CSS.split())
-        seat = int(re.search(r'\.seat\{[^}]*height:(\d+)px', css).group(1))
-        line = re.search(r'\.trail>li::before\{([^}]*)\}', css).group(1)
-        self.assertIn(f'top:{seat // 2}px', line)  # from this icon's centre
-        self.assertIn(f'bottom:-{seat // 2}px', line)  # to the next one's
-        self.assertIn('.trail>li:last-child::before{display:none}', css)
-        gold = re.search(r'([^{}]*)\{background:var\(--gold-mid\)\}', css.split('.trail>li::before')[1]).group(1)
-        self.assertIn('.trail>li[data-state=done]::before', gold)
-        self.assertIn('.trail>li.lifted::before', gold)
-
-    def test_the_paths_flow_into_one_gold_line_ending_at_a_treasure_chest_with_the_milestone(self):
-        html = bqp.section(s.snapshot(quest=s.FOUR_PATHS))
-        flow = re.search(r'<div class="flow"[^>]*>(.*?)</div><!--flow-->', html, re.S)
-        self.assertIsNotNone(flow)
-        self.assertLess(html.index('<div class="paths"'), html.index('<div class="flow"'))
-        self.assertEqual(flow.group(1).count('<i></i>'), 4)  # one drop from each path
-        chest = re.search(r'<div class="chest">(.*?)</div>', html, re.S).group(1)
-        self.assertIn('<svg class="ic chest-ic"', chest)
-        self.assertEqual(text_of(chest), 'The Lantern release')
-        self.assertIn('var(--gold-mid)', chest)
-
-    def test_more_than_four_paths_wrap_and_still_flow_into_the_chest(self):
-        five = dict(s.FOUR_PATHS, paths=s.FOUR_PATHS['paths'] + [{'n': 5, 'items': [s.step(870, 'Wick lengths', 'free')]}])
-        html = bqp.section(s.snapshot(quest=five))
-        self.assertIn('style="--n:4"', html)  # four columns a row; the fifth wraps
-        self.assertEqual(re.search(r'<div class="flow"[^>]*>(.*?)</div><!--flow-->', html, re.S).group(1).count('<i></i>'), 4)
-        two = bqp.section(s.snapshot())
-        self.assertIn('style="--n:2"', two)
-
+def seen(html):
+    """The words on the page, tooltips left out."""
+    return text_of(re.sub(r'<div class="tip" role="tooltip">.*?</div>(?=</li>)', ' ', html, flags=re.S))
 
 
 def step_words(html, number):
     """What a step shows on its path (its tooltip left out)."""
-    m = re.search(rf'<li class="step"[^>]*data-number="{number}"[^>]*>(.*?)</li>', html, re.S)
-    return seen(m.group(1)) if m else None
+    m = re.search(rf'<li class="step[^"]*"[^>]*data-number="{number}"[^>]*>(.*?)</li>', html, re.S)
+    return seen(m.group(1) + '</li>').strip() if m else None
 
 
-class TheLook(unittest.TestCase):
-    """#512: the main quest as the prototype the owner chose: one framed card, a few words a step."""
+def tip_of(html, number):
+    m = re.search(rf'<li class="step[^"]*"[^>]*data-number="{number}"[^>]*>.*?{TIP}', html, re.S)
+    return text_of(m.group(1)) if m else None
+
+
+def barrier(html, number):
+    m = re.search(rf'<li class="gate[^"]*" data-holder="{number}">(.*?)</li>', html, re.S)
+    return m.group(0) if m else None
+
+
+class TheCard(unittest.TestCase):
+    """#512, item 3: the main quest is one framed card: the ribbon, the milestone's name, the objective, the paths as
+    framed columns flowing into one gold line that ends at the framed chest."""
 
     def setUp(self):
         self.html = bqp.section(s.snapshot())
         self.css = ' '.join(bqp.CSS.split())
 
-    def test_the_main_quest_is_one_framed_card_ending_at_a_framed_chest(self):
-        self.assertRegex(self.css, r'(^|\})\.quest\{[^}]*border:2px solid var\(--ink\)[^}]*border-radius:16px')
-        chest = re.search(r'<div class="chest">(.*?)</div><!--chest-->', self.html, re.S)
-        self.assertEqual(text_of(chest.group(1)), 'The Lantern release Every path ends here.')
-        self.assertRegex(self.css, r'\.chest\{[^}]*border:[^}]*var\(--gold-mid\)')
-        self.assertLess(self.html.index('<div class="chest">'), self.html.index('</section><!--quest-->'))
+    def test_one_framed_card_with_the_ribbon_and_the_milestones_name(self):
+        self.assertRegex(self.css, r'(^|\})\s*\.quest\{[^}]*border:2px solid var\(--ink\)[^}]*border-radius:16px')
+        self.assertTrue(self.html.startswith('<section id="quest" class="quest"><div class="banner"><span>Main quest'))
+        self.assertEqual(text_of(re.search(r'<div class="qname">(.*?)</div>', self.html).group(1)), 'The Lantern release')
+        self.assertLess(self.html.index('class="objective'), self.html.index('<div class="tracks"'))
+
+    def test_paths_are_framed_columns_up_to_four_a_row(self):
+        self.assertEqual(re.findall(r'<div class="track" data-path="(\d)"><div class="tn">Path \d</div>', self.html), ['1', '2'])
+        self.assertIn('style="--n:2"', self.html)
+        five = dict(s.FOUR_PATHS, paths=s.FOUR_PATHS['paths'] + [{'n': 5, 'items': [s.step(870, 'Wick lengths', 'free')]}])
+        html = bqp.section(s.snapshot(quest=five))
+        self.assertIn('style="--n:4"', html)  # four columns a row; the fifth wraps
+        self.assertEqual(re.search(r'<div class="converge"[^>]*>(.*?)</div><!--converge-->', html).group(1).count('<i></i>'), 4)
+
+    def test_the_paths_flow_into_one_gold_line_ending_at_the_framed_chest(self):
+        self.assertLess(self.html.index('<div class="tracks"'), self.html.index('<div class="converge"'))
+        self.assertRegex(self.css, r'\.converge\{[^}]*border-bottom:4px solid #d9a62a')
+        reward = re.search(r'<div class="reward">(.*?)</div><!--reward-->', self.html, re.S).group(1)
+        self.assertIn('<svg class="ic xl"', reward)
+        self.assertEqual(text_of(reward), 'The Lantern release Every path ends here.')
+        self.assertRegex(self.css, r'\.reward\{[^}]*border:2.5px solid #d9a62a')
+        self.assertLess(self.html.index('<div class="reward">'), self.html.index('</section><!--quest-->'))
+
+    def test_the_line_runs_icon_centre_to_icon_centre_gold_where_done(self):
+        seat = int(re.search(r'\.seat\{[^}]*height:(\d+)px', self.css).group(1))
+        line = re.search(r'\.tpath>li::before\{([^}]*)\}', self.css).group(1)
+        self.assertIn(f'top:{seat // 2}px', line)
+        self.assertIn(f'bottom:-{seat // 2}px', line)
+        self.assertIn('.tpath>li:last-child::before{display:none}', self.css)
+        self.assertIn('.tpath>li.done::before,.tpath>li.gate.open::before{background:#d9a62a}', self.css)
+
+    def test_nothing_is_fetched_from_outside_and_nothing_moves(self):
+        page = sb.page(s.snapshot(quest=s.FOUR_PATHS))
+        for fetch in ('<img', '<link', '@import', 'url(http', 'src=', '<use'):
+            self.assertNotIn(fetch, page)
+        for still in ('animation', '@keyframes', 'transition', 'fresh', 'data-once'):  # #512, item 12
+            self.assertNotIn(still, page)
+
+
+class Steps(unittest.TestCase):
+    """#512, item 4: a few words a step."""
+
+    def setUp(self):
+        self.html = bqp.section(s.snapshot())
+
+    def test_steps_behind_a_barrier_come_after_it_on_the_path(self):
+        words = seen(self.html.split('<div class="tracks"')[1])
+        self.assertLess(words.index('#812 The token bucket'), words.index('Barrier · lifts when #812 The token bucket is done'))
+        self.assertLess(words.index('Barrier · lifts when #812 The token bucket is done'), words.index('#813 Retry on a busy answer'))
+        self.assertLess(words.index('Barrier lifted · #801 A cache for the lookups is done'), words.index('#812 The token bucket'))
 
     def test_a_done_step_is_its_title_alone(self):
         self.assertEqual(step_words(self.html, 801), '#801 A cache for the lookups')
 
     def test_a_held_step_is_its_title_and_then(self):
         self.assertEqual(step_words(self.html, 813), '#813 Retry on a busy answer Then: an agent does it.')
+
+    def test_a_step_to_do_says_its_state_and_what_to_do(self):
+        self.assertEqual(step_words(self.html, 821), '#821 Lamp colours read from the file free to start ▸ Type in a new '
+                                                     'session: /kf #821')
+        self.assertIn('<code>/kf #821</code>', self.html)
 
     def test_a_piece_is_its_name_and_one_short_line(self):
         self.assertEqual(step_words(self.html, 'none'), 'The lamp fixes the release needs not a ticket yet')
@@ -147,15 +120,30 @@ class TheLook(unittest.TestCase):
         self.assertEqual(step_words(bqp.section(s.snapshot(quest=quest)), 813),
                          '#813 Retry on a busy answer Then: an agent does it. Also waits on #820 (Path 2).')
 
-    def test_the_tooltip_is_small_and_by_its_step(self):
-        tip = re.search(r'\.tip\{([^}]*)\}', self.css).group(1)
-        self.assertIn('max-width:380px', tip)
-        self.assertNotIn('right:0', tip)
+    def test_a_lifted_barrier_with_nothing_left_behind_it_is_left_out(self):
+        quest = s.snapshot()['quest']
+        lifted = quest['paths'][0]['items'][1]
+        for st in (lifted['items'][0], lifted['items'][1]['items'][0]):
+            st['state'] = 'done'
+        lifted['items'][1]['lifted'] = True
+        html = bqp.section(s.snapshot(quest=quest))
+        self.assertIsNone(barrier(html, 801))
+        self.assertIsNone(barrier(html, 812))
+        self.assertEqual(re.findall(r'data-number="(\d+)"', html.split('data-path="2"')[0]), ['801', '812', '813'])
 
-    def test_the_barrier_fits_its_path_column(self):
-        chain = re.search(r'\.chain\{([^}]*)\}', self.css).group(1)
-        self.assertIn('width:100%', chain)
-        self.assertIn('max-width:260px', chain)
+    def test_each_state_has_its_own_drawn_icon(self):
+        html = bqp.section(s.snapshot(quest=s.FOUR_PATHS))
+        drawn = {}
+        for state, svg in re.findall(r'<li class="step [a-z]+" data-state="([a-z-]+)"[^>]*><span class="seat">(<svg.*?</svg>)', html, re.S):
+            drawn.setdefault(state, svg)
+        self.assertEqual(set(drawn), {'done', 'working', 'needs-you', 'held', 'not-a-ticket', 'free', 'stuck'})
+        self.assertEqual(len(set(drawn.values())), 7)  # each its own shape
+        self.assertIn('url(#coin)', drawn['done'])  # the gold coin
+        self.assertIn('stroke-dasharray', drawn['not-a-ticket'])  # the question mark's dotted circle
+        self.assertIn('var(--blue)', drawn['working'])
+        self.assertIn('var(--you)', drawn['needs-you'])
+        self.assertIn('var(--red)', drawn['stuck'])
+        self.assertIn('#f6ecd2', drawn['free'])  # the treasure map's paper
 
     def test_held_back_is_a_skull_and_crossbones_the_padlock_only_on_barriers(self):
         held = bqp.ICON['held']
@@ -163,22 +151,48 @@ class TheLook(unittest.TestCase):
         self.assertIn('class="bones"', held)
         self.assertIn('var(--slate)', held)
         self.assertNotIn('var(--red)', held)  # not stuck's colour
-        self.assertIn('viewBox="0 0 24 24"', held)  # same size as the others
+        self.assertIn('viewBox="0 0 24 24"', held)  # the others' size
         self.assertNotIn('<rect', held)  # no padlock body
-
-def tip_of(html, number):
-    m = re.search(rf'<li class="step"[^>]*data-number="{number}"[^>]*>.*?<div class="tip" role="tooltip">(.*?)</div>', html, re.S)
-    return text_of(m.group(1)) if m else None
+        self.assertIn('class="lock"', barrier(self.html, 812))
 
 
-def seen(html):
-    """The words on the page, tooltips left out."""
-    return text_of(re.sub(r'<div class="tip" role="tooltip">.*?</div>', ' ', html, flags=re.S))
+class Barriers(unittest.TestCase):
+    """#512, item 10: a slim band across the column: posts at its edges, the chain between them, the lock on the
+    path's line; lifted, the chain broken, its halves hanging, the lock open below, all gold."""
+
+    def setUp(self):
+        self.html = bqp.section(s.snapshot())
+
+    def test_a_barrier_is_a_steel_chain_between_two_posts_with_a_padlock_on_the_line(self):
+        closed = barrier(self.html, 812)
+        self.assertIn('<svg class="chain"', closed)
+        self.assertEqual(closed.count('class="post"'), 2)
+        self.assertIn('class="lock" transform="translate(30 0)"', closed)  # the line: the seat's centre and the padding
+        self.assertIn('url(#steel)', closed)
+        self.assertNotIn('goldm', closed)
+        self.assertGreater(closed.count('stroke-width="3.8"'), 20)  # a chain of links the whole width
+        self.assertEqual(text_of(re.search(r'<div class="gl">(.*?)</div>', closed).group(1)),
+                         'Barrier · lifts when #812 The token bucket is done')
+
+    def test_a_lifted_barrier_is_gold_its_chain_broken_and_its_lock_open(self):
+        lifted = barrier(self.html, 801)
+        self.assertIn('class="gate open"', lifted)
+        self.assertNotIn('url(#steel)', lifted)
+        self.assertIn('url(#goldm)', lifted)
+        self.assertIn('class="shackle"', lifted)
+        self.assertIn('rotate(28', lifted)  # the shackle swung open
+        self.assertEqual(lifted.count('stroke-width="3.8"'), 4)  # two links hang from each post
+
+    def test_the_band_spans_the_column_and_the_path_stops_at_a_closed_one(self):
+        css = ' '.join(bqp.CSS.split())
+        chain = re.search(r'\.chain\{([^}]*)\}', css).group(1)
+        self.assertIn('width:calc(100% + 28px)', chain)
+        self.assertIn('.tpath>li.gate:not(.open)::before{display:none}', css)
 
 
 class Tooltips(unittest.TestCase):
     """#501, story 29: hovering a step shows, in large plain text, what it is, what it waits on (or what waits on it),
-    how it got here and what to do, and nothing more."""
+    how it got here and what to do, and nothing more; #512, item 5: small, by the pointer, never across the steps."""
 
     def setUp(self):
         self.html = bqp.section(s.snapshot())
@@ -191,11 +205,6 @@ class Tooltips(unittest.TestCase):
         self.assertEqual(tip_of(self.html, 813), 'A busy answer is asked again later. Waits on: #812 The token bucket. '
                                                  'Once it opens: an agent does it.')
 
-    def test_a_piece_waiting_on_a_step_is_named_without_a_number(self):
-        tip = tip_of(self.html, 820)
-        self.assertIn('Waiting on it: The lamp fixes the release needs.', tip)
-        self.assertNotIn('#None', self.html)
-
     def test_a_done_step_says_what_it_is_and_how_it_got_here(self):
         self.assertEqual(tip_of(self.html, 801), 'Lookups are kept for a day. How it got here: Grilled on Monday.')
 
@@ -203,19 +212,25 @@ class Tooltips(unittest.TestCase):
         self.assertEqual(tip_of(self.html, 'none'), 'The lamp fixes the release needs Waits on: #820 Which lamps the '
                                                     'release needs. Once it opens: the map gets a ticket for it.')
 
-    def test_the_tip_shows_on_hover_and_keyboard_focus_in_large_text(self):
-        css = ' '.join(bqp.CSS.split())
-        self.assertIn('.step:hover>.tip,.step:focus-within>.tip{display:block}', css)
-        self.assertRegex(css, r'\.tip\{[^}]*font-size:18px')
-        self.assertIn('tabindex="0"', re.search(r'<li class="step"[^>]*data-number="813"[^>]*>', self.html).group(0))
+    def test_a_piece_waiting_on_a_step_is_named_without_a_number(self):
+        self.assertIn('Waiting on it: The lamp fixes the release needs.', tip_of(self.html, 820))
+        self.assertNotIn('#None', self.html)
 
     def test_the_purpose_is_in_the_tooltip_not_on_the_path(self):
         self.assertNotIn('Requests wait their turn.', seen(self.html))
 
-    def test_what_to_do_reads_with_a_mark_and_a_held_step_says_then(self):
-        words = seen(self.html)
-        self.assertIn('▸ Type in a new session: /kf #821', words)
-        self.assertIn('<b>Then:</b> an agent does it.', self.html)
+    def test_the_tip_is_shown_small_by_the_pointer_or_the_focused_step(self):
+        page = sb.page(s.snapshot())
+        self.assertIn('.step>.tip{display:none}', ' '.join(bqp.CSS.split()))
+        tip = re.search(r'#tip\{([^}]*)\}', ' '.join(sb.CSS.split())).group(1)
+        self.assertIn('position:fixed', tip)
+        self.assertIn('max-width:360px', tip)
+        self.assertIn('font-size:17px', tip)  # large plain text
+        self.assertIn('<div id="tip"></div>', page)
+        script = re.findall(r'<script>(.*?)</script>', page, re.S)[1]
+        for hook in ("addEventListener('mouseover'", "addEventListener('mousemove'", "addEventListener('focusin'"):
+            self.assertIn(hook, script)
+        self.assertIn('tabindex="0"', re.search(r'<li class="step[^"]*"[^>]*data-number="813"[^>]*>', self.html).group(0))
 
 
 if __name__ == '__main__':

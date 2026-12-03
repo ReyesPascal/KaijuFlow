@@ -95,23 +95,29 @@ def objective(snap):
 
 
 def objective_html(snap):
+    """The current objective box (the prototype's page.js `quest`): its ticket, one line under it, How you got here,
+    What to do; magenta when it needs the owner."""
     o = objective(snap)
     if not o:
-        return '<div class="objective" data-state="objective"><p class="quiet">No session is leading, and no step is open.</p></div>'
+        return ('<div class="objective" data-state="objective"><div class="kicker">Current objective</div>'
+                '<div class="muted">No session is leading, and no step is open.</div></div>')
     name = f'#{o["number"]} {o["title"]}'.strip() if o['number'] else o['title']
     head = f'<a href="{e(o["url"])}" target="_blank" rel="noopener">{e(name)}</a>' if o['url'] else e(name)
-    lead = '' if o['lead'] else '<p class="hint">No session is leading.</p>'
-    return (f'<div class="objective" data-state="objective"{" data-you" if o["needs_owner"] else ""}>'
-            f'<span class="kicker">Current objective</span><p class="big">{head}</p>'
-            + (f'<p class="doing">{e(o["doing"])}</p>' if o['doing'] else '')
-            + (f'<p class="paused"><b>Paused by you:</b> {e(o["lead"]["paused"])}. Say <code>go</code> to carry on.</p>'
+    sub = ' '.join(x for x in ('' if o['lead'] else 'No session is leading.', o['doing']) if x)
+    return (f'<div class="objective{" you" if o["needs_owner"] else ""}" data-state="objective"{" data-you" if o["needs_owner"] else ""}>'
+            f'<div class="kicker">Current objective</div><div class="big">{head}</div>'
+            + (f'<div class="muted">{e(sub)}</div>' if sub else '')
+            + (f'<div class="story paused"><b>Paused by you:</b> {e(o["lead"]["paused"])}. Say <code>go</code> to carry on.</div>'
                if o['lead'] and o['lead'].get('paused') else '')
-            + (f'<p><b>How you got here:</b> {e(o["story"])}</p>' if o['story'] else '')
-            + (f'<p><b>What to do:</b> {say(o["how"])}</p>' if o['how'] else '') + lead + '</div>')
+            + (f'<div class="story"><b>How you got here:</b> {e(o["story"])}</div>' if o['story'] else '')
+            + (f'<div class="story"><b>What to do:</b> {say(o["how"])}</div>' if o['how'] else '') + '</div>')
 
 
+# page.html's objective box, as it is
 CSS = '''
-.objective{margin:16px 0 18px;border-left:6px solid var(--blue);padding:10px 16px;background:var(--panel);border-radius:0 10px 10px 0}
-.objective[data-you]{border-left-color:var(--magenta)}.objective p{margin:4px 0}
-.objective .paused{color:var(--magenta);font-weight:600}.objective .big{font-size:24px;font-weight:800;line-height:1.3}
+.objective{margin:16px 0 6px;border-left:6px solid var(--blue);padding:10px 14px 10px 16px;background:var(--panel);border-radius:0 10px 10px 0}
+.objective.you{border-color:var(--you);background:var(--you-bg)}
+.objective .big{font-size:24px;font-weight:800;line-height:1.25}
+.story{font-size:17px;margin-top:6px}.story code{background:var(--bg);border:1px solid var(--rule);border-radius:5px;padding:0 5px;font-size:14px;white-space:nowrap}
+.objective .paused{color:var(--you);font-weight:600}
 '''
