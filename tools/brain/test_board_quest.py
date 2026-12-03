@@ -134,6 +134,12 @@ class ReadTheMap(unittest.TestCase):
         self.assertEqual((quest['objective']['number'], quest['objective']['state']), (812, bs.FREE))
         self.assertEqual(quest['paths'][0]['items'][0]['number'], 801)
 
+    def test_with_nothing_free_the_objective_is_the_step_being_worked_on(self):
+        # #812 has an agent on it and #813 waits on it: the box is never empty while work exists (#501, story 7)
+        node = dict(s.MAP_NODE, body='', subIssues={'nodes': s.MAP_NODE['subIssues']['nodes'][:3]})
+        quest = bq.read_quest([node], {}, agents=[{'name': 'build-812', 'ticket': 812, 'status': 'idle'}])
+        self.assertEqual((quest['objective']['number'], quest['objective']['state']), (812, bs.WORKING))
+
     def test_each_step_not_done_says_what_to_do(self):
         q = self.quest
         self.assertEqual(find(q, 812)['what_to_do'], 'An agent does it.')

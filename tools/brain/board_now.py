@@ -66,6 +66,15 @@ def _title(snap, number):
     return '', f"https://github.com/{snap['repo']}/issues/{number}" if snap.get('repo') else ''
 
 
+def _next(snap, number):
+    """The first step behind a step's barrier (what comes after it), or None."""
+    for path in (snap.get('quest') or {}).get('paths') or []:
+        for b in bs.barriers(path['items']):
+            if number is not None and b['holder']['number'] == number:
+                return next(bs.steps(b['items']), None)
+    return None
+
+
 def objective(snap):
     """The current objective: the lead's now-file when one leads, else the paths' first step that needs the owner or
     an agent can do; None when neither. {'number', 'title', 'url', 'doing', 'story', 'how', 'needs_owner', 'lead'}"""
@@ -77,7 +86,11 @@ def objective(snap):
     st = (snap.get('quest') or {}).get('objective')
     if not st:
         return None
-    return {'number': st['number'], 'title': st['title'], 'url': st['url'], 'doing': '', 'story': st['story'],
+    after = _next(snap, st['number'])
+    doing = bs.STATES.get(st['state'], st['state']).capitalize() + '.' + (
+        f" Next: #{after['number']} {after['title']}." if after and after['number'] else
+        f" Next: {after['title']}." if after else '')
+    return {'number': st['number'], 'title': st['title'], 'url': st['url'], 'doing': doing, 'story': st['story'],
             'how': st['what_to_do'], 'needs_owner': st['state'] == bs.NEEDS_YOU, 'lead': None}
 
 

@@ -173,6 +173,12 @@ class Objective(unittest.TestCase):
         self.assertIn('<code>/kf #820</code>', html)
         self.assertIn('No session is leading.', text_of(html))
 
+    def test_with_no_lead_the_box_says_the_steps_state_and_what_comes_next(self):
+        quest = dict(s.QUEST, objective=s.PATH_1['items'][1]['items'][0])  # #812, being worked on; #813 behind it
+        box = text_of(bn.objective_html(s.snapshot(now=None, quest=quest)))
+        self.assertIn('Current objective #812 The token bucket Being worked on. Next: #813 Retry on a busy answer. '
+                      'How you got here: The cache merged, so it could start. What to do: An agent does it.', box)
+
     def test_a_lead_waiting_on_the_owner_or_a_pause_needs_the_owner(self):
         self.assertTrue(bn.objective(s.snapshot(now=s.NOW_WAITS))['needs_owner'])
         self.assertTrue(bn.objective(s.snapshot(now=s.NOW_PAUSED))['needs_owner'])
