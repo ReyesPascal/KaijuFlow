@@ -111,7 +111,7 @@ class NowFiles(unittest.TestCase):
                            test_dir=os.path.join(self.notes, 'td'))()  # every part, as the service runs it
         self.assertEqual(snap['errors'], [])
         page = sb.page(snap)
-        self.assertIn('Current objective #812 Waiting on your go for the review How you got here: The token bucket was '
+        self.assertIn('Current objective #812 The token bucket Waiting on your go for the review How you got here: The token bucket was '
                       'built. What to do: Say go in the lead session.', text_of(section(page, 'quest')))
         self.assertNotIn('No session is leading', text_of(page))
         self.assertIn('<code>go</code>', section(page, 'quest'))
