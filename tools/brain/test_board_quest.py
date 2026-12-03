@@ -3,6 +3,7 @@ barriers, each step's state and words.
 
     python3 -I -m unittest discover -s tools/brain -p 'test_board_quest.py'
 """
+import copy
 import json
 import types
 import unittest
@@ -222,7 +223,7 @@ class ReadTheMap(unittest.TestCase):
                          ('A cache for the lookups', 'Lookups are kept for a day.', '2026-12-01T15:00:00Z'))
         self.assertEqual(find(self.quest, 812)['story'], "On the Lantern release's map (#800), after #801.")
 
-    def test_a_now_file_or_a_live_agent_makes_a_step_worked_on_never_an_assignee(self):
+    def test_a_now_file_or_a_live_agent_makes_a_step_worked_on(self):
         now = dict(s.NOW, ticket=812, how='Wait for the builder.')
         agents = [dict(s.AGENTS[0], ticket=813, status='asking', name='build-813'),
                   dict(s.AGENTS[2], ticket=870, status='finished')]
@@ -233,6 +234,21 @@ class ReadTheMap(unittest.TestCase):
         self.assertEqual(find(q, 870)['state'], bs.FREE)  # its agent finished
         self.assertEqual(find(q, 820)['state'], bs.FREE)  # a session leads: the fallback objective is not marked
         self.assertEqual(q['paths'][0]['items'][0]['number'], 801)  # the path holding the lead's ticket first
+
+    def test_a_claimed_step_is_started_held_or_not_and_its_agent_or_lead_says_more(self):
+        # #540 (it reverses #506's "never an assignee"): an open assigned step is never free to start
+        node = copy.deepcopy(s.MAP_NODE)
+        for sub in node['subIssues']['nodes']:
+            if sub['number'] in (801, 812, 813):
+                sub['assignees'] = {'nodes': [{'login': 'lamplighter'}]}
+        now = dict(s.NOW, ticket=812, how='Wait for the builder.')
+        q = bq.read_quest([node], s.MAP_EXTRA, now=now, agents=[dict(s.AGENTS[0], ticket=813, name='build-813')])
+        self.assertEqual(find(q, 801)['state'], bs.DONE)
+        self.assertEqual(find(q, 812)['what_to_do'], 'Wait for the builder.')
+        self.assertEqual(find(q, 813)['what_to_do'], 'An agent (build-813) is on it.')
+        q = bq.read_quest([node], s.MAP_EXTRA)
+        self.assertEqual((find(q, 813)['state'], find(q, 813)['what_to_do']),
+                         (bs.WORKING, 'Claimed: waits for its session.'))  # held behind #812, claimed all the same
 
     def test_a_session_idle_on_a_step_says_to_go_on_in_it(self):
         # #512: Agent activity leaves an idle session out, so the step says where it is and what to do
@@ -285,6 +301,21 @@ class Gather(unittest.TestCase):
                          board_agents: ({'agents': [dict(s.AGENTS[0], ticket=813)]}, 1.0)}
         got = bq.gather(self.ctx)['quest']
         self.assertEqual((find(got, 821)['state'], find(got, 813)['state']), (bs.WORKING, bs.WORKING))
+
+    def test_a_claimed_step_with_no_one_on_it_shows_as_started_on_the_page(self):
+        # #540: a claimed (assigned) ticket waiting its turn was shown "free to start", read as nothing happening
+        import statusboard as sb
+        from test_board_quest_page import step_words
+        self.assertIn('assignees(', bq.graphql('o/r'))  # within the tracker's one read
+        page = sb.page(s.snapshot(quest=bq.gather(self.ctx)['quest']))
+        self.assertEqual(step_words(page, 812), '#812 The token bucket free to start ▸ An agent does it.')
+        claimed = copy.deepcopy(s.MAP_NODE)
+        claimed['subIssues']['nodes'][1]['assignees'] = {'nodes': [{'login': 'lamplighter'}]}  # #812
+        self.ctx.tracker = {'quest': {'issues': {'nodes': [claimed]}}}
+        page = sb.page(s.snapshot(quest=bq.gather(self.ctx)['quest']))
+        self.assertEqual(step_words(page, 812), '#812 The token bucket Requests wait their turn. ▸ Claimed: waits for '
+                                                'its session.')
+        self.assertIn('<li class="step working" data-state="working" data-number="812"', page)
 
     def test_not_read_yet_keeps_what_the_snapshot_has(self):
         self.ctx.tracker = None
