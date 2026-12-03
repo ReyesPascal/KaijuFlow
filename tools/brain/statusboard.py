@@ -10,8 +10,10 @@ itself when the facts change.
 
 It reads only: `gh` (one GraphQL batch every two minutes: the build map #183 and the Road #484 with their sub-issues and
 blocking links, open specs, open PRs and their CI, today's merges and closings), `herdr agent list`, the running
-processes' command lines, and ~/kaijuflow-notes (the handoff note, progress files, check folders). No model, no Claude
-session. Served on 127.0.0.1 only; the page holds tracker titles and the note's lines, never a key or a login.
+processes' command lines and start times, ~/kaijuflow-notes (the handoff note, progress files, check folders with a
+running check's progress.log, #496, and the stand-in's logs), and in the test folder the key file's daily limits and
+KaijuFlow's indexer switches (the allowance, as `brainrun.py usage` reads it: never a request to an indexer, never a
+key on the page). No model, no Claude session. Served on 127.0.0.1 only; the page holds tracker titles and the note's lines, never a key or a login.
 When a source cannot be read the page says so and keeps that source's last good facts.
 """
 import argparse
@@ -931,7 +933,8 @@ def _check_html(m):
         return ''
     name = checkkinds.NAMES.get(c['kind'], c['kind'] or 'A check')
     lines = ''.join(f'<li>{_e(ln)}</li>' for ln in c['lines'])
-    lines = f'<ol class="lines">{lines}</ol>' if lines else ''
+    lines = (f'<p class="hint">What it printed, newest first (its clock is UTC):</p><ol class="lines">{lines}</ol>'
+             if lines else '')
     folder = f'<span class="hint">Folder {_e(c["folder"])}</span>' if c.get('folder') else ''
     if c['state'] == 'ended':
         took = ''
@@ -995,7 +998,7 @@ def _allowance_html(m):
             c = r[kind]
             low = ' data-low' if c['limit'] and c['left'] < c['limit'] / 10 else ''
             rows.append(f'<tr{low}>' + (f'<th rowspan="2">{name}<span class="hint">{_e(r["reset"])}</span></th>' if i == 0 else '')
-                        + f'<td>{allowance.KIND_NAMES[kind]}</td><td>{c["used"]}</td><td>{c["limit"]}</td><td>{c["left"]}</td>'
+                        + f'<td>{allowance.KIND_NAMES[kind]}</td><td class="n">{c["used"]}</td><td class="n">{c["limit"]}</td><td class="n">{c["left"]}</td>'
                         + f'<td><div class="meter" aria-hidden="true"><i style="width:{min(100, round(100 * c["used"] / c["limit"])) if c["limit"] else 100}%">'
                         '</i></div></td></tr>')
     table = ('<table class="allow"><thead><tr><th>Indexer</th><th>What</th><th>Used</th><th>Limit</th><th>Left</th><th></th></tr>'
@@ -1213,7 +1216,7 @@ margin-right:8px;text-transform:uppercase;letter-spacing:.04em}
 .lines li{border-bottom:1px solid var(--rule);padding:2px 0;overflow-wrap:anywhere}
 .allow{border-collapse:collapse;width:100%;max-width:820px;font-variant-numeric:tabular-nums}
 .allow th,.allow td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
-.allow td:nth-child(n+2):not(:last-child){text-align:right}.allow thead th{font-size:13px;color:var(--muted)}
+.allow td.n{text-align:right}.allow thead th{font-size:13px;color:var(--muted)}.allow th .hint{font-weight:400}
 .allow tr[data-low] td{color:var(--warn);font-weight:700}.allow .meter{margin:6px 0 0;width:140px}
 .needs{list-style:none;padding:0;margin:14px 0 6px}.needs li{padding:6px 0 6px 12px;border-left:3px solid var(--ok);margin-bottom:6px}
 .needs li[data-fits=no]{border-left-color:var(--warn)}

@@ -16,7 +16,8 @@
 A check starts the indexer stand-in in record mode on the check's own empty store, so every answer comes from the live
 indexer and the cap rule and the allowance count it, resets the test copies with testbed.py, plays each title once (its
 list, the Browse pause, one press of Best), reads KaijuFlow's [KF-STEP] lines and AltMount's imports from the test
-containers' logs, and writes a check folder, one INDEX.md row and report.md (quickcheck.py). The first "limit reached"
+containers' logs, and writes a check folder, one INDEX.md row and report.md (quickcheck.py); as it goes, every line it
+prints goes into the folder's progress.log too (#496, for the status board). The first "limit reached"
 from any indexer stops the check with no verdict. Ctrl-C or SIGTERM (what `timeout` sends) stops it too: the titles that
 finished are kept, and a second stop is ignored until the ending is written. Only test containers are touched; secrets
 never reach the check folder.
