@@ -2401,6 +2401,37 @@ export const scrambledSetScenarios = [
     },
   },
   {
+    // A 430 that lasts a moment (#463: An Officer and a Spy, full check 2026-12-02T135955Z-full-check): part .133's
+    // first article answered 430 twice back to back on one connection, Unscramble called it missing and dropped the
+    // Source, and 45 minutes later it read intact. Here part .19's first article answers 430 on its first two asks and is
+    // served after. Before calling it missing, Unscramble asks once more after a short pause (1 s,
+    // MISSING_ASK_AGAIN_PAUSE_MS) on another connection: the set is put in order and plays, with no Regeneration.
+    id: 'a-first-article-that-is-430-for-a-moment-is-asked-again-and-the-set-plays',
+    async run(w) {
+      const top = offerCaptured(w, 'pans-moment');
+      const next = healthyBelow(w, 'pans-moment-next', 10);
+      w.indexer.offer(top.id, [top.item, next]);
+      const brief = top.firstIdOf('.19');
+      w.news.body(brief, '430 no such article', 2);
+      try {
+        const { result: r, lines } = await withLogs(async () => play((await w.list('movie', top.id))[0].url));
+        assert.equal(r.status, 200, 'The Play entry plays');
+        assertBytes(r.body, top.item.media, 'the Scrambled RAR set plays, not the next Source');
+        const mine = stepsOf(lines).filter(s => s.title === top.item.title);
+        assert.deepEqual(mine.filter(s => s.step === 'unscramble').map(s => s.result), ['unscrambled'], 'Unscramble puts the set in order');
+        assert.deepEqual(mine.filter(s => s.step === 'play_failed'), [], 'no Regeneration: the Source did not fail');
+        assert.equal(w.backend.uploadedNzbs(next.tag).length, 0, 'the next Source is not prepared');
+        const asks = w.news.state.asks.filter(a => a.kind === 'BODY' && a.id === brief);
+        assert.equal(asks.length, 3, `asked three times (${asks.length})`);
+        assert.equal(asks[1].conn, asks[0].conn, 'the second ask is on the same connection, back to back');
+        assert.notEqual(asks[2].conn, asks[1].conn, 'the third ask is on another connection');
+        assert.ok(asks[2].asked - asks[1].answered >= 1000, `the third ask comes after the pause (${asks[2].asked - asks[1].answered} ms)`);
+      } finally {
+        w.news.body(brief, undefined);
+      }
+    },
+  },
+  {
     // The ticket's other case: part .19's first article comes back with no data (222 and an empty body; AltMount's
     // "First segment has no data"). It cannot give its volume's header, so Unscramble counts it missing, as a 430: the
     // check passes the set, nothing is uploaded, and the next Healthy Source plays.
