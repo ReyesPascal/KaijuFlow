@@ -2,7 +2,9 @@
  * The address the Install page builds the manifest link from (spec #323, #328): the link a player on another device
  * adds, so it must be one that device reaches.
  *
- * 1. The configured base URL (BASE_URL), when one is set; else the address saved on the Install page (below).
+ * 1. The configured base URL (BASE_URL), when one is set; else the address saved on the Install page (below); else, on
+ *    an installed laptop, the laptop's address and KaijuFlow's port as the Installer's helper wrote them (#567,
+ *    src/setup/helperFile.ts): the helper runs outside Docker, so it sees the network KaijuFlow's container cannot.
  * 2. Else the address the viewer opened these settings at, when that is a network address: the browser reached it, and
  *    the port is the one published to the network (the compose file may map KaijuFlow's 1337 to another).
  * 3. Else, opened at localhost on the machine itself, the machine's LAN address with that port.
@@ -19,6 +21,8 @@ export interface AddressFacts {
   baseUrl?: string;
   /** The address saved on the Install page (config's `baseUrl`). */
   savedUrl?: string;
+  /** The helper's address with its port (the helper's file), such as "http://192.168.1.20:1337". */
+  helperUrl?: string;
   /** The Host the viewer's browser asked for, such as "192.168.1.20:1337". */
   requestHost?: string;
   protocol: string;
@@ -29,7 +33,7 @@ export interface AddressFacts {
 }
 
 export type InstallAddress =
-  | { base: string; from: 'base-url' | 'saved' | 'browser' | 'lan' }
+  | { base: string; from: 'base-url' | 'saved' | 'helper' | 'browser' | 'lan' }
   | { base: null; why: string };
 
 const isLoopback = (host: string) =>
@@ -63,6 +67,7 @@ function lanAddress(interfaces: AddressFacts['interfaces']): string | undefined 
 export function installAddress(f: AddressFacts): InstallAddress {
   if (f.baseUrl) return { base: f.baseUrl.replace(/\/+$/, ''), from: 'base-url' };
   if (f.savedUrl) return { base: f.savedUrl.replace(/\/+$/, ''), from: 'saved' };
+  if (f.helperUrl) return { base: f.helperUrl, from: 'helper' };
   const asked = f.requestHost ? splitHost(f.requestHost) : undefined;
   if (asked && !isLoopback(asked.host) && !(f.inContainer && ownAddresses(f.interfaces).includes(asked.host))) {
     const host = asked.host.includes(':') ? `[${asked.host}]` : asked.host;

@@ -1,7 +1,7 @@
 /**
  * Install routes — /api/install/* (#328), behind the login.
  *   GET  /api/install/link — the manifest link a player on another device adds, and the address it was built from
- *     { url, address, from: 'base-url' | 'saved' | 'browser' | 'lan' }, or { url: null, why, askAddress: true } when no
+ *     { url, address, from: 'base-url' | 'saved' | 'helper' | 'browser' | 'lan' }, or { url: null, why, askAddress: true } when no
  *     address other devices reach is known (src/setup/installAddress.ts).
  *   POST /api/install/address { address } — the address typed on the Install page when it couldn't tell (owner,
  *     2026-12-01): checked, tested (KaijuFlow must answer its /health there) and only then saved as the base URL.
@@ -17,6 +17,8 @@ interface InstallDeps {
   /** The address saved on this page (config's `baseUrl`). */
   savedAddress: () => string | undefined;
   saveAddress: (base: string) => void;
+  /** The laptop's address and port from the Installer's helper (its file, read fresh), when there is one (#567). */
+  helperAddress: () => string | undefined;
 }
 
 /** Whether a KaijuFlow answers at `base` (its public /health), within 5 s. */
@@ -40,6 +42,7 @@ export function createInstallRoutes(deps: InstallDeps): Router {
     const a = installAddress({
       baseUrl: process.env.BASE_URL,
       savedUrl: deps.savedAddress(),
+      helperUrl: deps.helperAddress(),
       requestHost: req.get('host'),
       protocol: req.protocol,
       port: Number(process.env.PORT) || 1337,
