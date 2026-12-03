@@ -235,7 +235,8 @@ class FromTheService(unittest.TestCase):
         brief = next(c for c in self.herdr_calls() if c[:2] == ['agent', 'prompt'])[3]
         for words in ("cannot read the PRs since 8:14 PM: KeyError: 'nodes'", 'tools/brain/statusboard.py',
                       'tools/brain/board_*.py', 'journalctl --user -u kf-statusboard', 'touch nothing else',
-                      'never restart, stop or move', 'a red test first'):
+                      'never restart, stop or move', 'a red test first', f'Report: {report}',
+                      f'{report[:-3]}-progress.md', '`DONE <branch> <sha>`'):
             self.assertIn(words, brief)
 
     def test_when_it_cannot_start_one_the_board_says_so_plainly(self):

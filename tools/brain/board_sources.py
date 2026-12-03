@@ -178,8 +178,9 @@ BRIEF = (
     "service, never run brainrun.py, testbed.py or docker, never change settings. Find the cause. If it is in the "
     "board's reading code, fix it in a new worktree on a new branch from origin/main, a red test first, run "
     "`npm run check:brain`, push the branch and open a draft PR (never merge it). If the cause is outside the board, "
-    "say what it is and what would fix it. Write what you found and did to {report}, ending with one line: "
-    "`DONE <branch>` or `BLOCKED: <why>`.")
+    "say what it is and what would fix it. Report: {report}. From your first step keep {progress} beside it, "
+    "updated after each step (what is done, what is next). End the report with one line, written after the push: "
+    "`DONE <branch> <sha>` (the pushed head) or `BLOCKED: <why>`.")
 
 
 class NotStarted(Exception):
@@ -197,7 +198,7 @@ def kf_agent(problem, run=subprocess.run, logs=LOGS, repo=REPO_DIR, notes=NOTES,
     name = problem['agent']
     report = os.path.join(notes, 'board-fixes', f'{name}.md')
     brief = BRIEF.format(source=problem['source'], since=clock(problem['since']), error=problem['error'], repo=repo,
-                         report=report)
+                         report=report, progress=report[:-3] + '-progress.md')
     os.makedirs(logs, exist_ok=True)
     cmd = [kf_agent, name, '--workspace', WORKSPACE, '--cwd', repo, '--model', 'sonnet', '--effort', 'medium',
            '--report', report, brief]
