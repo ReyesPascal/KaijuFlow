@@ -867,6 +867,45 @@ def segment_crc_bad(evidence, failure, usenet):
     return (NO if read == len(picks) else CANT), facts
 
 
+POSTED = re.compile(r'^\s*\[(\d+)/(\d+)\]')
+PART_NAME = re.compile(r'\.part(\d+)\.rar$', re.I)
+BAD_VOLUME = 'rardecode: bad volume number'
+
+
+def _ordinal(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+@clue('rar-part-names-out-of-posting-order', "Did AltMount stop the Source's RAR set at 'bad volume number' while its NZB "
+      'posts the .partN.rar parts in an order their names disagree with (the poster misnamed parts, whose names AltMount '
+      'follows)?')
+def rar_part_names_out_of_posting_order(evidence, failure):
+    said, facts = _altmount_said(evidence, failure, re.escape(BAD_VOLUME), "rardecode's 'bad volume number'")
+    if said != YES:
+        return said, facts
+    body = evidence.nzb(failure['release'])
+    if body is None:
+        return CANT, facts + [f"no NZB of {failure['release']} was kept, so its parts' posting order is unknown"]
+    import xml.etree.ElementTree as ET  # an NZB is the indexer's XML: parsed only when this Clue gets that far
+    parts = []
+    for f in ET.fromstring(body).iter(NZB_NS + 'file'):
+        subject = f.get('subject') or ''
+        name, posted, number = SUBJECT_NAME.search(subject), POSTED.match(subject), None
+        if name and posted and (number := PART_NAME.search(name.group(1))):
+            parts.append((int(posted.group(1)), int(posted.group(2)), int(number.group(1)), name.group(1)))
+    if len(parts) < 2:
+        return CANT, facts + [f"the NZB of {failure['release']} posts no .partN.rar set under [n/total] subjects"]
+    by_name = sorted(parts, key=lambda p: p[2])
+    by_posting = sorted(parts, key=lambda p: p[0])
+    moved = [p for p, q in zip(by_name, by_posting) if p is not q]
+    if not moved:
+        return CANT, facts + [f'the {len(parts)} .partN.rar parts are posted in the order of their names, so the NZB '
+                              'cannot tell a misnamed part']
+    facts.append(f'{len(moved)} of the {len(parts)} .partN.rar parts are posted out of the order of their names:')
+    facts += [f'{name} posted {_ordinal(at)} of {total}' for at, total, _, name in sorted(moved)[:6]]
+    return YES, facts
+
+
 # --------------------------------------------------------------------------- live indexer Clues (#287)
 #
 # A play with nothing to play has no Source and no NZB, so the Usenet Clues have nothing to ask; what fades is what the

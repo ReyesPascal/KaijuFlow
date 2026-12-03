@@ -25,7 +25,7 @@ import nntp
 import yenc
 from test_evidence import CHECK, FailedPlayWorld
 from test_quickcheck import DRAWN, CheckWorld, check_cfg, read, run_check
-from test_diagnosis import (BLOOM, CTRLHD, IVY, RENT_EXTRAS, STAR_WARS_ONE_FILE, TRASH, DEAD_PACK, GHOST, HEAVENS, HHWEB, IMPORT_STALL, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
+from test_diagnosis import (BLOOM, CTRLHD, IVY, RENT_EXTRAS, STAR_WARS_ONE_FILE, TRASH, DEAD_PACK, GHOST, HEAVENS, HHWEB, IMPORT_STALL, IRON_GIANT, POF, READ_ERROR, SIC, SOUL_MATE, TWILIGHT, TWO_REFUSALS,
                             WIRE_S0407, casebook_copy)
 from test_search_ping import WRONG_KEY, captured, free_port
 from test_settings import SECRET, make_copies, put_limits, tempdir
@@ -298,6 +298,55 @@ class ImportStalledOnStatsTest(unittest.TestCase):
     def test_a_source_whose_import_did_not_time_out_cannot_tell(self):
         got = self.ask(release='The.Closer.2005.S04E04.1080p.AMZN.Webrip.DDP5.1.x265.Vialle')
         self.assertEqual(got['answer'], "can't tell", got['facts'])
+
+
+class RarPartNamesOutOfPostingOrderTest(unittest.TestCase):
+    """rar-part-names-out-of-posting-order on The Iron Giant's capture (fixtures/2026-12-03-rar-part-names/): AltMount
+    stopped the PoF set at 'rardecode: bad volume number', and its NZB posts part054 52nd, before part051 to part053 (read
+    live, part054 holds volume 51). The NZB and the log changed to the edge cases the capture does not hold."""
+    NZB = os.path.join(IRON_GIANT, 'nzbs', POF + '.nzb')
+
+    def ask(self, nzb=None, drop=(), release=POF):
+        ev = evidence.read(IRON_GIANT)
+        ev.am_lines = [line for line in ev.am_lines if not any(d in line for d in drop)]
+        if nzb is not None:
+            ev.nzb = lambda r: nzb
+        return clues.run('rar-part-names-out-of-posting-order', ev, {'release': release})
+
+    def nzb_in_name_order(self):
+        """The capture's NZB with each part's posting number put back in its name's place."""
+        with open(self.NZB, 'rb') as f:
+            body = f.read().decode()
+        for posted, name in (('052', 'part054'), ('053', 'part051'), ('054', 'part052'), ('055', 'part053')):
+            right = {'part051': '052', 'part052': '053', 'part053': '054', 'part054': '055'}[name]
+            body = body.replace(f'[{posted}/148] - &quot;{POF}.{name}.rar', f'[{right}/148] - &quot;{POF}.{name}.rar')
+        return body.encode()
+
+    def test_the_misnamed_parts_and_altmounts_stop_are_given(self):
+        got = self.ask()
+        self.assertEqual(got['answer'], 'yes', got['facts'])
+        text = '\n'.join(got['facts'])
+        self.assertIn('rardecode: bad volume number', text)
+        self.assertIn(f'{POF}.part054.rar posted 52nd of 148', text)
+        self.assertIn('4 of the 129 .partN.rar parts', text)
+
+    def test_parts_posted_in_name_order_cannot_tell(self):
+        got = self.ask(nzb=self.nzb_in_name_order())
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+        self.assertIn('posted in the order of their names', '\n'.join(got['facts']))
+
+    def test_no_bad_volume_number_answers_no(self):
+        got = self.ask(drop=('bad volume number',))
+        self.assertEqual(got['answer'], 'no', got['facts'])
+
+    def test_no_kept_nzb_cannot_tell(self):
+        ev = evidence.read(IRON_GIANT)
+        ev.nzb = lambda r: None
+        got = clues.run('rar-part-names-out-of-posting-order', ev, {'release': POF})
+        self.assertEqual(got['answer'], "can't tell", got['facts'])
+
+    def test_a_failure_with_no_source_cannot_tell(self):
+        self.assertEqual(self.ask(release=None)['answer'], "can't tell")
 
 
 class PackLacksEpisodeTest(unittest.TestCase):
