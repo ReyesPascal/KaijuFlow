@@ -231,7 +231,8 @@ def after(numbers):
 def read_quest(maps, extra=None, now=None, agents=()):
     """The Quest from the tracker's answer: `maps` the open issues labelled `milestone:current` (the lowest number is
     the milestone), `extra` {n: issue} the tickets its pieces wait on that are on no path, `now` the lead's now-file,
-    `agents` the agents (a live one names the ticket it works on)."""
+    `agents` the agents (a live one names the ticket it works on). A ticket the lead, a live agent or an assignee has
+    claimed is being worked on."""
     if not maps:
         return {'milestone': None, 'paths': [], 'objective': None}
     m = sorted(maps, key=lambda x: x['number'])[0]
@@ -272,13 +273,15 @@ def read_quest(maps, extra=None, now=None, agents=()):
     on_it = {a['ticket']: a['name'] for a in agents or () if a.get('ticket') and a.get('status') != 'finished'}
     # a session idle on it and not building: Agent activity leaves it out, so the step says where to go (#512)
     idle = {a['ticket'] for a in agents or () if a.get('ticket') and a.get('status') == 'idle' and not a.get('report')}
+    # claimed (assigned: rules.md "Ticket first, order in the tracker") with no one on it now: it waits its turn (#540)
+    claimed = {n for n, node in nodes.items() if (node.get('assignees') or {}).get('nodes')}
 
     def state(key):
         if isinstance(key, str):
             return bs.NOT_A_TICKET
         if key in done:
             return bs.DONE
-        if key == lead or key in on_it:
+        if key == lead or key in on_it or key in claimed:
             return bs.WORKING
         return bs.HELD if any(b['open'] for b in blockers(key)) else bs.FREE
 
@@ -297,7 +300,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
         if st == bs.WORKING:
             todo = ((now.get('how') or own) if key == lead else
                     f'Say `go` in the `{on_it[key]}` session, or type `/kf #{key}` in a new one.' if key in idle else
-                    f'An agent ({on_it[key]}) is on it.')
+                    f'An agent ({on_it[key]}) is on it.' if key in on_it else 'Claimed: waits for its session.')
         else:
             todo = '' if st == bs.DONE else own
         done_bl = [b['number'] for b in bl if not b['open']]
@@ -338,7 +341,7 @@ def read_quest(maps, extra=None, now=None, agents=()):
             'objective': steps[pick] if pick is not None else None}
 
 
-ISSUE = 'number title url state closedAt body labels(first:20){nodes{name}}'
+ISSUE = 'number title url state closedAt body labels(first:20){nodes{name}} assignees(first:5){nodes{login}}'
 MAP = (f'{ISSUE} subIssues(first:100){{nodes{{{ISSUE} blockedBy(first:20){{nodes{{{ISSUE} '
        f'blockedBy(first:20){{nodes{{number title state}}}}}}}}}}}}')
 
