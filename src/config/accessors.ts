@@ -16,6 +16,7 @@ import { DEFAULT_INDEXER_TIMEOUT_SECONDS } from '../types.js';
 import { configData } from './schema.js';
 import { PLAY_WAIT_DEFAULTS } from '../play/timeoutDefaults.js';
 import { DEFAULT_HEALTH_CHECK_CONNECTION_CAP } from '../health/nntpConnection.js';
+import { tuningEnv, tuningInt, type TuningNumber } from './tuning.js';
 
 /** Parse a 'true'/'false' env var string. Returns undefined if not set. */
 function envBool(name: string): boolean | undefined {
@@ -30,18 +31,26 @@ function envStr(name: string): string | undefined {
   return v !== undefined && v !== '' ? v : undefined;
 }
 
-/** Parse an env var as an integer. Returns undefined if not set or invalid. */
-function envInt(name: string): number | undefined {
-  const v = process.env[name];
+/** Parse a value as an integer. Returns undefined if not set or invalid. */
+function intOf(v: string | undefined): number | undefined {
   if (v === undefined || v === '') return undefined;
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** Parse an env var as an integer. Returns undefined if not set or invalid. */
+function envInt(name: string): number | undefined {
+  return intOf(process.env[name]);
+}
+
+/** Validate a value against a list of allowed values. */
+function oneOf<T extends string>(v: string | undefined, allowed: T[]): T | undefined {
+  return v !== undefined && (allowed as string[]).includes(v) ? v as T : undefined;
+}
+
 /** Validate an env var against a list of allowed values. */
 function envEnum<T extends string>(name: string, allowed: T[]): T | undefined {
-  const v = envStr(name);
-  return v !== undefined && (allowed as string[]).includes(v) ? v as T : undefined;
+  return oneOf(envStr(name), allowed);
 }
 
 // Export config in the format expected by the rest of the app
@@ -62,8 +71,8 @@ export const config: Config = {
     return envStr('ALTMOUNT_CATEGORY') || configData.altmountCategory || 'kaijuflow';
   },
   get altmountPrepareTimeout() {
-    // Env only (#332): owner-only tuning stays out of the release UI.
-    return Math.max(1, envInt('ALTMOUNT_PREPARE_TIMEOUT') ?? 300);
+    // A tuning number (#332, #556): env only, with the dev switch on.
+    return Math.max(1, tuningInt('ALTMOUNT_PREPARE_TIMEOUT', 300));
   },
   get proxyMode() {
     return envEnum('PROXY_MODE', ['disabled', 'http']) || configData.proxyMode || 'disabled';
@@ -156,11 +165,12 @@ export const config: Config = {
   },
   get play(): PlayConfig {
     const saved = configData.play;
-    const whenToResolve = envEnum('PLAY_WHEN_TO_RESOLVE', ['on-results', 'on-tile-selection']) ?? saved?.whenToResolve ?? 'on-results';
-    // The rest is env only (#332): owner-only tuning stays out of the release UI.
+    // The env override is a tuning number (tuning.ts, #556): with the dev switch off the saved setting applies.
+    const whenToResolve = oneOf(tuningEnv('PLAY_WHEN_TO_RESOLVE'), ['on-results', 'on-tile-selection']) ?? saved?.whenToResolve ?? 'on-results';
+    // The rest are tuning numbers (#332, #556): env only, with the dev switch on.
     // How many Sources the Play-time check checks at once, from the top of the list down (#190, default 3).
-    const candidateCount = Math.max(1, Math.min(10, envInt('PLAY_CANDIDATE_COUNT') ?? 3));
-    const wait = (name: string, fallback: number) => Math.max(0, Math.min(90, envInt(name) ?? fallback));
+    const candidateCount = Math.max(1, Math.min(10, tuningInt('PLAY_CANDIDATE_COUNT', 3)));
+    const wait = (name: TuningNumber, fallback: number) => Math.max(0, Math.min(90, tuningInt(name, fallback)));
     return {
       whenToResolve,
       candidateCount,

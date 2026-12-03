@@ -1,6 +1,6 @@
 {
   "name": "kaijuflow",
-  "version": "1.4.1",
+  "version": "0.1.0",
   "description": "Self-hosted Usenet streaming for Stremio and other players",
   "main": "dist/server.js",
   "type": "module",
@@ -17,9 +17,6 @@
     "check": "npm run build && npm run build:ui && npm run check:upstream && npm run test:unit && npm run typecheck:tests && npm run check:brain",
     "test:integration": "npm run build && npm run build:ui && bash tests/integration/run-ci.sh",
     "test:a4": "npm run build && bash tests/a4/run-ci.sh",
-    "release:patch": "bash release.sh patch",
-    "release:minor": "bash release.sh minor",
-    "release:major": "bash release.sh major",
     "docker:clean": "bash scripts/docker-clean.sh"
   },
   "keywords": [

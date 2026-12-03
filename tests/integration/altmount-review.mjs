@@ -18,6 +18,8 @@ try {
   const fake = await createFakeAltmount(listen);
   const { configData } = await import(root + '/dist/config/index.js');
   fake.configure(configData);
+  // The fake's prepare cap (20 s) is a tuning number: it works with the dev switch on, as in a test copy (#556).
+  configData.devDiagnostics = true;
   const { createAltmountBackend, buildAltmountSettings } = await import(root + '/dist/backends/altmount.js');
   const { isSourceFailure } = await import(root + '/dist/backends/types.js');
   const backend = createAltmountBackend(buildAltmountSettings());

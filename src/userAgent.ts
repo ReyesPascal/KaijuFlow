@@ -1,13 +1,11 @@
 /**
- * The one User-Agent KaijuFlow sends (#334): its own name and version on every request it makes (indexers, NZB grabs,
+ * The one User-Agent KaijuFlow sends (#334): its own name and Version (src/version.ts) on every request it makes (indexers, NZB grabs,
  * AltMount, the rest). The env var KAIJUFLOW_USER_AGENT replaces it. There is no setting.
  */
-import { createRequire } from 'module';
-
-const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
+import { KAIJUFLOW_VERSION } from './version.js';
 
 /** KaijuFlow's own User-Agent. */
-export const DEFAULT_USER_AGENT = `KaijuFlow/${version}`;
+export const DEFAULT_USER_AGENT = `KaijuFlow/${KAIJUFLOW_VERSION}`;
 
 /** The User-Agent of every request KaijuFlow makes, read afresh so the env override always applies. */
 export function userAgent(): string {
