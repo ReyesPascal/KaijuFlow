@@ -862,6 +862,7 @@ export async function handleStream(
     return true;
   };
 
+  const firstOfHunt = candidateOrder[0];
   for (let k = 0; k <= candidateOrder.length; k++) {
     // The order's end: the backups may still be asked there, when the last Source is sure.
     const i = k < candidateOrder.length ? candidateOrder[k] : maxCandidates;
@@ -906,7 +907,8 @@ export async function handleStream(
       // The first-Source switch (#192): on a play's first request, the first Source with a next one behind it
       // (candidateOrder holds one entry when the user's mode doesn't walk on) is waited for up to
       // FIRST_SOURCE_SWITCH_MS, then the next is tried; the first keeps preparing in the stream cache.
-      const switchAtMs = redirectCount === 0 && FIRST_SOURCE_SWITCH_MS > 0 && i === candidateOrder[0] && candidateOrder.length > 1
+      // Only the hunt's own first Source: not the first of the order the backups' Sources rebuilt (#530 review).
+      const switchAtMs = redirectCount === 0 && FIRST_SOURCE_SWITCH_MS > 0 && i === firstOfHunt && candidateOrder.length > 1
         ? Math.max(0, FIRST_SOURCE_SWITCH_MS - (Date.now() - streamStartTime))
         : undefined;
       const waited = await keep.wait(getOrCreateStream(candidate, play, { verbose, walk }), switchAtMs);
