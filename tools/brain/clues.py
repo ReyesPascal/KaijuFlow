@@ -705,10 +705,10 @@ def _kaijuflow_blocked(evidence):
     handed it. That line carries no play key, so the play's own line of the same block is read, `▶️ Play entry [<play
     key>] ❌ #2 not healthy (No file of the pack is S01E71: ...) — <release>`, by its play key (own_lines). Yes when
     every Source the check stopped for this play was blocked so."""
-    key = play_key(evidence.meta)
+    key = session_key_title_part(evidence)
     if key is None:
         return CANT, ['the failure names no Source and the evidence names no title, so no line can be tied to this play']
-    stopped = own_lines(evidence, [line for line in evidence.kf_lines if NOT_HEALTHY.search(line)])
+    stopped = [line for line in own_lines(evidence.kf_lines, key) if NOT_HEALTHY.search(line)]
     blocked = [line for line in stopped if PACK_BLOCKED.search(line)]
     if not blocked:
         return CANT, [f'the failure names no Source, and KaijuFlow blocked no Source of this play ({key}) as a pack '
