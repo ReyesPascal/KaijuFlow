@@ -64,16 +64,45 @@ ICON = {
 }
 
 
-def _step(st):
+def _then(text):
+    """A held step's "Then: …" split off its words: (True, the words), or (False, the words as they are)."""
+    held = text.startswith('Then:')
+    return held, text[len('Then:'):].strip() if held else text
+
+
+def _names(refs):
+    return ', '.join(f'#{w["number"]} {w["title"]}' for w in refs)
+
+
+def _tip(st, waiters):
+    """The tooltip: what it is, what it waits on (or what waits on it), how it got here, what to do; nothing more."""
+    lines = [f'<b>{e(st["purpose"] or st["title"])}</b>']
+    if st['waits_on'] and st['state'] in (bs.HELD, bs.NOT_A_TICKET):
+        lines.append(f'Waits on: {e(_names(st["waits_on"]))}.')
+    elif waiters.get(st['number']) and st['state'] != bs.DONE:
+        lines.append(f'Waiting on it: {e(_names(waiters[st["number"]]))}.')
+    if st['story']:
+        lines.append(f'How it got here: {e(st["story"])}')
+    if st['what_to_do'] and st['state'] != bs.DONE:
+        held, words = _then(st['what_to_do'])
+        lines.append(f'{"Once it opens" if held else "What to do"}: {say(words)}')
+    return '<div class="tip" role="tooltip">' + ''.join(f'<span>{x}</span>' for x in lines) + '</div>'
+
+
+def _step(st, waiters):
     name = f'#{st["number"]} {st["title"]}' if st['number'] else st['title']
     head = f'<a href="{e(st["url"])}" target="_blank" rel="noopener">{e(name)}</a>' if st['url'] else e(name)
-    waits = ', '.join(f'#{w["number"]} {w["title"]}' for w in st['waits_on'])
-    return (f'<li class="step" data-state="{e(st["state"])}"><span class="seat">{ICON.get(st["state"], "")}</span>'
+    todo = ''
+    if st['what_to_do'] and st['state'] != bs.DONE:
+        held, words = _then(st['what_to_do'])
+        todo = f'<p class="todo">{"<b>Then:</b>" if held else "▸"} {say(words)}</p>'
+    return (f'<li class="step" data-state="{e(st["state"])}" data-number="{st["number"] or "none"}" tabindex="0">'
+            f'<span class="seat">{ICON.get(st["state"], "")}</span>'
             f'<div><b>{head}</b> <span class="hint">{e(bs.STATES.get(st["state"], st["state"]))}</span>'
-            + (f'<p class="for">{e(st["purpose"])}</p>' if st['purpose'] and st['state'] != bs.DONE else '')
-            + (f'<p class="waits">Waits on {e(waits)}.</p>' if waits and st['state'] in (bs.HELD, bs.NOT_A_TICKET) else '')
-            + (f'<p class="todo">{say(st["what_to_do"])}</p>' if st['what_to_do'] and st['state'] != bs.DONE else '')
-            + '</div></li>')
+            + (f'<p class="waits">Waits on {e(_names(st["waits_on"]))}.</p>'
+               if st['waits_on'] and st['state'] in (bs.HELD, bs.NOT_A_TICKET) else '')
+            + todo + '</div>' + _tip(st, waiters) + '</li>')
+
 
 # the milestone: a treasure chest (rather than a trophy), gold with its lid, bands, lock and a glint
 CHEST = _svg('<path d="M2.5 11.5h19v8.6a1.9 1.9 0 0 1-1.9 1.9H4.4a1.9 1.9 0 0 1-1.9-1.9z" fill="var(--gold)" '
@@ -126,14 +155,14 @@ def _barrier(it, taken):
             f'<p class="bar">{words}</p></li>')
 
 
-def _items(items, taken):
+def _items(items, taken, waiters):
     """A path's items as one trail, top to bottom: a barrier comes just before the steps behind it."""
     out = []
     for it in items:
         if it['kind'] == 'barrier':
-            out.append(_barrier(it, taken) + _items(it['items'], taken))
+            out.append(_barrier(it, taken) + _items(it['items'], taken, waiters))
         else:
-            out.append(_step(it))
+            out.append(_step(it, waiters))
     return ''.join(out)
 
 
@@ -146,8 +175,12 @@ def section(snap):
     if not q['milestone']:
         return head + board_now.objective_html(snap) + '<p class="quiet">No milestone is set.</p>' + tail
     m = q['milestone']
-    paths = ''.join(f'<div class="path" data-path="{p["n"]}"><h3>Path {p["n"]}</h3><ol class="trail">{_items(p["items"], snap["taken"])}</ol></div>'
-                    for p in q['paths'])
+    waiters = {}  # a step's number: the steps that wait on it
+    for st in (st for p in q['paths'] for st in bs.steps(p['items'])):
+        for w in st['waits_on']:
+            waiters.setdefault(w['number'], []).append(st)
+    paths = ''.join(f'<div class="path" data-path="{p["n"]}"><h3>Path {p["n"]}</h3>'
+                    f'<ol class="trail">{_items(p["items"], snap["taken"], waiters)}</ol></div>' for p in q['paths'])
     cols = f'style="--n:{max(1, min(len(q["paths"]), 4))}"'  # up to four paths a row; more wrap
     drops = '<i></i>' * max(1, min(len(q['paths']), 4))
     return (head + f'<h2 class="qname"><a href="{e(m["url"])}" target="_blank" rel="noopener">{e(m["title"])}</a></h2>'
@@ -178,7 +211,12 @@ font-size:15px;padding:4px 16px;border-radius:4px}
 .trail>li::before{content:"";position:absolute;left:15px;top:17px;bottom:-17px;width:4px;border-radius:2px;background:var(--rule)}
 .trail>li:last-child::before{display:none}
 .trail>li[data-state=done]::before,.trail>li.lifted::before{background:var(--gold-mid)}
-.step{position:relative;display:flex;gap:10px;padding:0 0 18px}.step p{margin:2px 0}
+.step{position:relative;display:flex;gap:10px;padding:0 0 18px}.step p{margin:2px 0}.step:focus{outline:none}
+.step:focus-visible .seat{outline:3px solid var(--blue);outline-offset:2px}
+.tip{display:none;position:absolute;z-index:20;top:calc(100% - 12px);left:0;right:0;background:var(--ink);color:var(--bg);
+border-radius:10px;padding:12px 14px;font-size:18px;line-height:1.45;box-shadow:0 8px 30px rgb(0 0 0 / .2);pointer-events:none}
+.tip span{display:block}.tip span+span{margin-top:6px}.tip code{color:var(--ink)}
+.step:hover>.tip,.step:focus-within>.tip{display:block}
 .barrier{position:relative;padding:0 0 18px}
 .chain{display:block;width:100%;height:50px;overflow:visible;position:relative}
 .chain .left,.chain .right,.chain .shackle{transform-box:fill-box}

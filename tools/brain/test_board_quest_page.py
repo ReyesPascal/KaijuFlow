@@ -17,7 +17,7 @@ class Drawing(unittest.TestCase):
         self.html = bqp.section(s.snapshot())
 
     def test_steps_behind_a_barrier_come_after_it_on_the_path(self):
-        words = text_of(self.html.split('<div class="paths"')[1])
+        words = seen(self.html.split('<div class="paths"')[1])
         self.assertLess(words.index('#812 The token bucket'), words.index('Barrier · lifts when #812 The token bucket is done'))
         self.assertLess(words.index('Barrier · lifts when #812 The token bucket is done'), words.index('#813 Retry on a busy answer'))
         self.assertIn('Waits on #812 The token bucket.', words)
@@ -104,6 +104,53 @@ class Drawing(unittest.TestCase):
         self.assertEqual(re.search(r'<div class="flow"[^>]*>(.*?)</div><!--flow-->', html, re.S).group(1).count('<i></i>'), 4)
         two = bqp.section(s.snapshot())
         self.assertIn('style="--n:2"', two)
+
+
+def tip_of(html, number):
+    m = re.search(rf'<li class="step"[^>]*data-number="{number}"[^>]*>.*?<div class="tip" role="tooltip">(.*?)</div>', html, re.S)
+    return text_of(m.group(1)) if m else None
+
+
+def seen(html):
+    """The words on the page, tooltips left out."""
+    return text_of(re.sub(r'<div class="tip" role="tooltip">.*?</div>', ' ', html, flags=re.S))
+
+
+class Tooltips(unittest.TestCase):
+    """#501, story 29: hovering a step shows, in large plain text, what it is, what it waits on (or what waits on it),
+    how it got here and what to do, and nothing more."""
+
+    def setUp(self):
+        self.html = bqp.section(s.snapshot())
+
+    def test_a_step_says_what_it_is_what_waits_on_it_how_it_got_here_and_what_to_do(self):
+        self.assertEqual(tip_of(self.html, 812), 'Requests wait their turn. Waiting on it: #813 Retry on a busy answer. '
+                                                 'How it got here: The cache merged, so it could start. What to do: An agent does it.')
+
+    def test_a_held_step_says_what_it_waits_on_and_what_to_do_once_it_opens(self):
+        self.assertEqual(tip_of(self.html, 813), 'A busy answer is asked again later. Waits on: #812 The token bucket. '
+                                                 'Once it opens: an agent does it.')
+
+    def test_a_done_step_says_what_it_is_and_how_it_got_here(self):
+        self.assertEqual(tip_of(self.html, 801), 'Lookups are kept for a day. How it got here: Grilled on Monday.')
+
+    def test_a_step_with_no_purpose_says_its_title(self):
+        self.assertEqual(tip_of(self.html, 'none'), 'The lamp fixes the release needs Waits on: #820 Which lamps the '
+                                                    'release needs. Once it opens: the map gets a ticket for it.')
+
+    def test_the_tip_shows_on_hover_and_keyboard_focus_in_large_text(self):
+        css = ' '.join(bqp.CSS.split())
+        self.assertIn('.step:hover>.tip,.step:focus-within>.tip{display:block}', css)
+        self.assertRegex(css, r'\.tip\{[^}]*font-size:18px')
+        self.assertIn('tabindex="0"', re.search(r'<li class="step"[^>]*data-number="813"[^>]*>', self.html).group(0))
+
+    def test_the_purpose_is_in_the_tooltip_not_on_the_path(self):
+        self.assertNotIn('Requests wait their turn.', seen(self.html))
+
+    def test_what_to_do_reads_with_a_mark_and_a_held_step_says_then(self):
+        words = seen(self.html)
+        self.assertIn('▸ Type in a new session: /kf #821', words)
+        self.assertIn('<b>Then:</b> an agent does it.', self.html)
 
 
 if __name__ == '__main__':
