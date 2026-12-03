@@ -311,6 +311,7 @@ class Saved:
 
     def __init__(self, folder):
         self.folder = folder
+        self._nzbs = {}  # release -> the NZBs of the name in answers/ (_nzbs_of), read on the first nzb(release)
         with open(os.path.join(folder, 'evidence.json')) as f:
             self.meta = json.load(f)
         if self.meta.get('format') != FORMAT:
@@ -347,14 +348,18 @@ class Saved:
     def nzb(self, release):
         """The bytes of the NZB of the failed Source `release`, or None. When the folder keeps NZBs of the name in its
         answers they are told apart by failed_nzb, the rule `save` keeps by, so a folder saved before #467 (which kept
-        the name's first NZB, maybe the Source that played) gives the failed one too; else the one in nzbs/."""
+        the name's first NZB, maybe the Source that played) gives the failed one too; else the one in nzbs/. When
+        neither gives one, AltMount's copy of its failed import named after the release."""
         for s in self.meta.get('failed_sources') or []:
             if s.get('release') != release:
                 continue
-            bodies = _nzbs_of(self.folder, release)
-            if bodies:
-                return failed_nzb(bodies, release, self.steps, '\n'.join(self.am_lines))
-            if s.get('nzb'):
+            if release not in self._nzbs:  # read once: a folder's answers can hold tens of MB of NZBs
+                self._nzbs[release] = _nzbs_of(self.folder, release)
+            if self._nzbs[release]:
+                body = failed_nzb(self._nzbs[release], release, self.steps, '\n'.join(self.am_lines))
+                if body is not None:
+                    return body
+            elif s.get('nzb'):
                 return _read_bytes(os.path.join(self.folder, s['nzb']))
         for a in self.meta.get('altmount_nzbs') or []:  # else AltMount's copy of its failed import, named after the release
             if a.get('nzb') and os.path.basename(a.get('from') or '') == release + '.nzb':

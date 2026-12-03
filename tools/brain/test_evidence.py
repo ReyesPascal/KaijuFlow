@@ -416,6 +416,25 @@ class SameNameNzbsTest(unittest.TestCase):
             f.writelines(json.dumps({k: v for k, v in s.items() if k != 'why'}) + '\n' for s in steps)
         self.assertTrue(evidence.read(folder).nzb(ROCCAT) is None)
 
+    def test_a_shared_name_nothing_tells_apart_gives_altmounts_copy_of_its_failed_import(self):
+        """AltMount's copy of a failed import named after the release is the post that failed, when the step lines and
+        AltMount's log tell none of the name's NZBs apart."""
+        folder = os.path.join(tempdir(self), '07')
+        shutil.copytree(os.path.join(SAME_NAME, '07-an-officer-and-a-spy'), folder)
+        with open(os.path.join(folder, 'steps.jsonl')) as f:
+            steps = [json.loads(line) for line in f if line.strip()]
+        with open(os.path.join(folder, 'steps.jsonl'), 'w') as f:
+            f.writelines(json.dumps({k: v for k, v in s.items() if k != 'why'}) + '\n' for s in steps)
+        with open(os.path.join(folder, 'evidence.json')) as f:
+            meta = json.load(f)
+        meta['altmount_nzbs'] = [{'from': f'/config/.nzbs/failed/kaijuflow/{ROCCAT}.nzb', 'nzb': f'nzbs/altmount/{ROCCAT}.nzb'}]
+        with open(os.path.join(folder, 'evidence.json'), 'w') as f:
+            json.dump(meta, f)
+        os.makedirs(os.path.join(folder, 'nzbs', 'altmount'))
+        with open(os.path.join(folder, 'nzbs', 'altmount', ROCCAT + '.nzb'), 'wb') as f:
+            f.write(b'<nzb>AltMount copy of ' + SCRAMBLED + b'</nzb>')
+        self.assertEqual(self.nzb(folder, ROCCAT), {SCRAMBLED.decode()})
+
 
 if __name__ == '__main__':
     unittest.main()
