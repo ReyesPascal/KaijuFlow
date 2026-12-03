@@ -17,6 +17,13 @@ TITLES = [
 ]
 
 
+def session_key_title_part(title_type, vid):
+    """The title's part of KaijuFlow's session key, `:<type>:<imdb id>:<season>:<episode>` (season and episode empty for
+    a film): the key is `<manifest key>:<type>:<imdb id>:<season>:<episode>` (src/play/playContext.ts, sessionKeyOf)."""
+    imdb, season, episode = (vid.split(':') + ['', ''])[:3]
+    return f':{title_type}:{imdb}:{season}:{episode}'
+
+
 def get(url, rng=None, timeout=330, limit=70000):
     """status, headers, body, timings {ready, first_byte (when a body is read), total} in seconds.
 

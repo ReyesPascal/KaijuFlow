@@ -285,6 +285,10 @@ const entryTitle = s => JSON.parse(Buffer.from(new URL(s.url).searchParams.get('
 
 /** How long the slow indexer takes to answer a search in the list deadline's scenarios (#301). */
 const SLOW_INDEXER_MS = 1500;
+// Unscramble's pause runs on Node's monotonic timer clock while the fake news server stamps its asks with Date.now()
+// in whole milliseconds, so a 1000 ms pause can measure 999 ms between two stamps (PR #545's CI). The pause asserts
+// allow this much.
+const CLOCK_SLACK_MS = 2;
 
 /** The searches an indexer was asked since `from` (its `searches.length` before), and whether any was answered: the
  *  order of the list and the slow indexer's answer, not their times (#354). */
@@ -2455,7 +2459,7 @@ export const scrambledSetScenarios = [
         assert.equal(asks[1].conn, asks[0].conn, 'the second ask is on the same connection, back to back');
         assert.notEqual(asks[2].conn, asks[1].conn, 'the last ask is on another connection');
         const paused = asks[2].asked - asks[1].answered;
-        assert.ok(paused >= pause, `the last ask comes after the pause (${paused} ms)`);
+        assert.ok(paused >= pause - CLOCK_SLACK_MS, `the last ask comes after the pause (${paused} ms)`);
         const added = Date.parse(unscrambles[0].t) - asks[1].answered;
         assert.ok(added < pause + 4000, `the extra ask added ${added} ms: the pause and one ask`);
         const again = (await w.list('movie', top.id)).filter(s => !isPlayEntry(s)).map(entryTitle);
@@ -2492,7 +2496,7 @@ export const scrambledSetScenarios = [
         assert.equal(asks.length, 3, `asked three times (${asks.length})`);
         assert.equal(asks[1].conn, asks[0].conn, 'the second ask is on the same connection, back to back');
         assert.notEqual(asks[2].conn, asks[1].conn, 'the third ask is on another connection');
-        assert.ok(asks[2].asked - asks[1].answered >= pause, `the third ask comes after the pause (${asks[2].asked - asks[1].answered} ms)`);
+        assert.ok(asks[2].asked - asks[1].answered >= pause - CLOCK_SLACK_MS, `the third ask comes after the pause (${asks[2].asked - asks[1].answered} ms)`);
       } finally {
         w.news.body(comesBack, undefined);
       }
@@ -2539,7 +2543,7 @@ export const scrambledSetScenarios = [
         const checks = w.news.state.asks.filter(a => a.id.startsWith('pans-slot-below'));
         assert.ok(checks.some(a => a.asked > at), 'a check of the Sources below waited for a slot past that answer');
         const waited = asks[2].asked - at;
-        assert.ok(waited >= pause && waited < pause + 4000, `the third ask came after the pause and one connection's opening, not behind a check (${waited} ms)`);
+        assert.ok(waited >= pause - CLOCK_SLACK_MS && waited < pause + 4000, `the third ask came after the pause and one connection's opening, not behind a check (${waited} ms)`);
       } finally {
         clearTimeout(backstop);
         w.news.slow('pans-slot-below', 0);

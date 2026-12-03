@@ -122,7 +122,7 @@ What a failed or regenerated play leaves for Diagnosis (#280, spec #279), writte
 | Field | Meaning |
 |---|---|
 | `dev_switch` | `setting`: KaijuFlow's `devDiagnostics` in `settings.json` was `true`; `step_lines`: how many of the play's step lines carry `dev: true`, `of`: how many it has. A folder made with the switch off (or with a build from before it) lacks the diagnostic lines and fields: never read it as complete |
-| `failed_sources` | one entry per Source that failed, in the order it first failed: `release`, `failed` (`check`: its Play-time check did not pass, with its `status`; `play`: a `play_failed` line; `import`: a failed `import_wait`, in builds from before `play_failed`), `nzb` (its file in `nzbs/`, or null when no answer the play kept holds it) |
+| `failed_sources` | one entry per release name that failed, in the order the name first failed (several Sources can share a name): `release`, `failed` (`check`: its Health check did not pass, with its `status`; `play`: a `play_failed` line; `import`: a failed `import_wait`, in builds from before `play_failed`), `nzb` (its file in `nzbs/`, or null when no answer the play kept holds it; until #467 it may be another Source's of the name). A name first blocked by its check that then failed as `play` or `import` (another post of it) says that later failure, the block dropped (#423). `evidence.read` brings a folder saved before #423 up to that when it reads it (in memory: `evidence.json` is not written) |
 | `altmount_nzbs` | one entry per failed import AltMount moved: `from` (the path in its container), `nzb` (its file in `nzbs/altmount/`, or null when the file was gone) |
 | `answers` | `list` (`answers`), `kept` (how many answers were copied), `not_stored` (the request lines whose answer the store did not hold: a `MISS`, an `ERROR`, a limit) |
 
@@ -130,7 +130,7 @@ What a failed or regenerated play leaves for Diagnosis (#280, spec #279), writte
 
 What Diagnosis (#283, spec #279; `tools/brain/diagnosis.py`) makes of an [evidence folder](#evidence-folder), and the files it keeps. One call, `diagnosis.diagnose(<evidence folder>)`, answers every failure of the play; a quick check runs it by itself at its end when a play left an evidence folder (`diagnosis.after_check`), and `diagnosis.py diagnose <folder>` runs it by hand.
 
-**The failures of a play.** None for a play that went fine (`kept_because` null: a Drill-down's). One per Source that failed for the play (an `evidence.json` `failed_sources` entry that is `play` or `import`: AltMount refused it, or it failed after its check), in the order they failed; a Source its Play-time check stopped is the check working, not a failure. A play with no such Source (nothing to play, a fail before any Source, a slow play) has one failure, the play's.
+**The failures of a play.** None for a play that went fine (`kept_because` null: a Drill-down's). One per Source that failed for the play (an `evidence.json` `failed_sources` entry that is `play` or `import`: AltMount refused it, or it failed after its check), in the order they failed; a Source its Health check stopped is the check working, not a failure, and does not hide a later failure of another Source of the same name (#423). A play with no such Source (nothing to play, a fail before any Source, a slow play) has one failure, the play's.
 
 **The fingerprint**: `<kind> | <where> | <reason>`, for example `check miss | import_wait not ok | AltMount could not process the Source: {...all files failed validation...}`.
 
