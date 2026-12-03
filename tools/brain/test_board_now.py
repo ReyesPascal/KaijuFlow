@@ -127,11 +127,11 @@ class NowFiles(unittest.TestCase):
         self.assertEqual(len(snap['errors']), 1)
         self.assertTrue(snap['errors'][0].startswith('The now-file lead-x.json: could not read ('), snap['errors'])
 
-    def test_with_no_live_now_file_the_page_says_no_session_is_leading(self):
+    def test_with_no_live_now_file_the_page_shows_the_paths_objective(self):
         self.listing = agents()
         self.kf_now('A step of a session now gone')
         quest = s.snapshot(now=self.snap()['now'])
-        self.assertIn('No session is leading.', text_of(sb.page(quest)))
+        self.assertNotIn('No session is leading', text_of(sb.page(quest)))  # review-owner-2-1: bookkeeping, not the owner's
         self.assertIn('/kf #820', text_of(bn.objective_html(quest)))  # the paths' objective
 
     def test_a_bad_ticket_or_wait_is_refused(self):
@@ -172,12 +172,12 @@ class Objective(unittest.TestCase):
         self.assertEqual((o['number'], o['needs_owner'], o['how']), (820, True, 'Type in a new session: `/kf #820` (a grilling)'))
         html = bn.objective_html(s.snapshot(now=None))
         self.assertIn('<code>/kf #820</code>', html)
-        self.assertIn('No session is leading.', text_of(html))
+        self.assertNotIn('No session is leading', text_of(html))  # review-owner-2-1
 
     def test_with_no_lead_the_box_says_the_steps_state_and_what_comes_next(self):
         quest = dict(s.QUEST, objective=s.PATH_1['items'][1]['items'][0])  # #812, being worked on; #813 behind it
         box = text_of(bn.objective_html(s.snapshot(now=None, quest=quest)))
-        self.assertIn('Current objective #812 The token bucket No session is leading. Being worked on. Next: #813 Retry on a busy answer. '
+        self.assertIn('Current objective #812 The token bucket Being worked on. Next: #813 Retry on a busy answer. '
                       'How you got here: The cache merged, so it could start. What to do: An agent does it.', box)
 
     def test_a_now_file_naming_no_ticket_leaves_the_objective_to_the_paths(self):
@@ -244,7 +244,9 @@ class Objective(unittest.TestCase):
 
     def test_nothing_to_lead(self):
         self.assertIsNone(bn.objective(s.snapshot(now=None, quest=s.NO_MILESTONE)))
-        self.assertIn('No session is leading', text_of(bn.objective_html(s.snapshot(now=None, quest=None))))
+        empty = text_of(bn.objective_html(s.snapshot(now=None, quest=None)))
+        self.assertEqual(empty, 'Current objective No step is open.')
+        self.assertNotIn('No session is leading', empty)
 
 
 if __name__ == '__main__':

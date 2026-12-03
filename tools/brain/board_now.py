@@ -130,11 +130,11 @@ def objective_html(snap):
     o = objective(snap)
     if not o:
         return ('<div class="objective" data-state="objective"><div class="kicker">Current objective</div>'
-                '<div class="muted">No session is leading, and no step is open.</div></div>')
+                '<div class="muted">No step is open.</div></div>')
     name = (f'#{o["number"]} {o["title"]}'.strip() if o['number'] else o['title']) or o['doing']  # never an empty title
     head = f'<a href="{e(o["url"])}" target="_blank" rel="noopener">{e(name)}</a>' if o['url'] else e(name)
     lead = o.get('session')
-    sub = ' '.join(x for x in ('' if lead else 'No session is leading.', o['doing'] if name != o['doing'] else '') if x)
+    sub = o['doing'] if name != o['doing'] else ''  # whether a session leads is the board's, not the owner's (review-owner-2-1)
     return (f'<div class="objective{" you" if o["needs_owner"] else ""}" data-state="objective"{" data-you" if o["needs_owner"] else ""}>'
             f'<div class="kicker">Current objective</div><div class="big">{head}</div>'
             + (f'<div class="muted">{e(sub)}</div>' if sub else '')
