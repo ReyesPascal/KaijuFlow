@@ -6,6 +6,7 @@ repo. Every fingerprint, commit and pull request here is made up.
     python3 -I -m unittest discover -s tools/brain -p 'test_publishversion.py'
 """
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -55,6 +56,8 @@ class FakeGitHub:
     """GitHub's Releases (through `gh`) and the registry (through `docker buildx imagetools`), as they answer.
 
     `releases`: dicts {id, tag_name, name, draft, prerelease, body, assets: {name: text}}; `registry`: {image tag: digest}.
+    Its `imagetools create` copies the image as it is only with `--prefer-index=false`, as buildx does (v0.39's help: the
+    default wraps a single image in a new index, so the new tag would name another fingerprint).
     Every command is kept in `calls`; one it does not know fails the test (a build is one: a publish builds nothing).
     `git` runs for real."""
 
@@ -149,6 +152,8 @@ class FakeGitHub:
         image, _, digest = source.partition('@')
         assert image == IMAGE and new.startswith(IMAGE + ':'), args
         assert digest in self.registry.values(), f'no image with {digest} in the registry'
+        if '--prefer-index=false' not in args:  # buildx's default: a new image index around it, a new fingerprint
+            digest = 'sha256:' + hashlib.sha256(digest.encode()).hexdigest()
         self.registry[new.split(':', 2)[-1]] = digest
         return done()
 

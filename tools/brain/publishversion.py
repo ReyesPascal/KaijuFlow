@@ -225,7 +225,9 @@ def published_image(number, env, command):
 def step_publish(env, root, command):
     number, _ = version_of_tag(env['GITHUB_REF_NAME'], root)
     image = published_image(number, env, command)
-    r = command(['docker', 'buildx', 'imagetools', 'create', '--tag', f'{IMAGE}:{number}', image])
+    # --prefer-index=false: a carbon copy, so the number tag names the checked fingerprint itself; buildx's default
+    # would wrap the single image in a new index with another fingerprint (spec #554: "the same fingerprint")
+    r = command(['docker', 'buildx', 'imagetools', 'create', '--prefer-index=false', '--tag', f'{IMAGE}:{number}', image])
     if r.returncode != 0:
         raise Failed(f'the registry could not tag {image} as {IMAGE}:{number}: {r.stderr.strip()}')
     print(f'Version {number} published: {IMAGE}:{number} is {image}, the image its draft named; nothing was built.')
