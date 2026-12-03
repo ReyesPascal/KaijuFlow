@@ -380,6 +380,20 @@ class RunningCheck(unittest.TestCase):
                 f.write(b'docker\0build\0-t\0' + brainrun.IMAGE.encode() + b'-old\0-\0')
             self.assertEqual(sb.read_check(runs, proc)['step'], 'preflight')
 
+    def test_a_folder_whose_start_time_cannot_be_read_is_the_running_checks_while_it_has_no_ending(self):
+        with tempfile.TemporaryDirectory() as d:
+            runs = os.path.join(d, 'runs')
+            write_progress(runs, '2026-13-45T100000Z-full-check', [  # its name's time is no date
+                '10:00:00 [0/?] full check started', '10:00:00 [0/?] > draw', '10:00:09 [0/25] > reset'])
+            proc = fake_proc(d, {4242: (FULL_CMD, epoch('2026-12-02T23:40:00Z'))})
+            now = sb.read_check(runs, proc, now=epoch('2026-12-02T23:50:00Z'))
+            self.assertEqual({k: now[k] for k in ('state', 'folder', 'step', 'step_at', 'folder_started', 'started')},
+                             {'state': 'running', 'folder': '2026-13-45T100000Z-full-check', 'step': 'reset', 'step_at': None,
+                              'folder_started': None, 'started': '2026-12-02T23:40:00Z'})
+            write_progress(runs, '2026-13-45T100000Z-full-check', [
+                '10:00:00 [0/?] full check started', '10:00:05 [0/?] ' + brainrun.ended_line('failed', 1, 'The draw could not be made.')])
+            self.assertEqual(sb.read_check(runs, proc)['state'], 'starting')  # one that ended is an earlier check's
+
     def test_the_ending_line_is_read_as_brainrun_writes_it(self):
         line = brainrun.ended_line('NULL', 2, 'No verdict: drunkenslug: limit reached at 10:00')
         self.assertEqual(brainrun.read_ended(line), ('NULL', 2, 'No verdict: drunkenslug: limit reached at 10:00'))

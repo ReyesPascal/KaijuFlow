@@ -170,6 +170,10 @@ def read_list(got):
     return out, streams
 
 
+def no_step(name):
+    """The step function of a visit nobody follows (#496): told each step's name, it does nothing."""
+
+
 # --------------------------------------------------------------------------- the real world
 
 class RealIO:
@@ -320,10 +324,9 @@ class RealIO:
         self._compose('stop')
 
 
-    def check_visit(self, kind, vid, browse_pause_s, watch=None, step=None):
+    def check_visit(self, kind, vid, browse_pause_s, watch=None, step=no_step):
         """One title's list and press of Best (check_visit_answer), the press watched when `watch` (a full check's,
         fullcheck.watched_press). `step(name)` is told the Browse pause, the press and the watch as each starts (#496)."""
-        step = step or (lambda name: None)
         got = common.get(f'{list_base(self.cfg)}/stream/{kind}/{vid}.json', timeout=180, limit=0)
         return check_visit_answer(got, lambda s: fullcheck.watched_press(
             common.play_stream(s, timeout=quickcheck.PLAY_TIMEOUT_S), s, kind, watch,
@@ -1500,12 +1503,11 @@ EXIT_FAILS, EXIT_NO_VERDICT = 4, 2  # check --quick: a play failed; the cap rule
 VISIT_STEPS = {'list': 'list', 'pause': 'Browse pause', 'press': 'press of Best', 'watch': 'watch'}
 
 
-def check_visit_answer(got, play, pause_s=0, sleep=time.sleep, step=None):
+def check_visit_answer(got, play, pause_s=0, sleep=time.sleep, step=no_step):
     """What a check saw of one title: its list (one common.get() of the list address), then, when the list has the Best
     entry, the Browse pause and one press of Best (`play(stream)`, common.play_stream's result), nothing else played.
     The real world and the fakes both build a visit here, so a copy that is down looks the same. `step(name)` is told
     the Browse pause and the press as each starts (#496)."""
-    step = step or (lambda name: None)
     out, streams = read_list(got)
     best = next((s for s in streams if is_best_entry(s)), None)
     out.update(play=None, browse_pause_s=0, best=best is not None)
@@ -1558,7 +1560,7 @@ def played_log(io, vid, since, wait):
     return read_while(text, lambda text: _search_pending(text, vid, since), SEARCH_WAIT_S)
 
 
-def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None, step=None):
+def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=None, watch=None, pool=None, step=no_step):
     """One title of a check: its list, the Browse pause, one press of Best; then KaijuFlow's play step lines for it
     (quickcheck.visit_steps), the Releases each indexer's search found (quickcheck.found_by_indexer) and each way of
     searching found (quickcheck.found_by_way, #380), how many of its step lines could not be read (`unread_steps`, #419:
@@ -1575,7 +1577,6 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     keeps their peak (`altmount_pool`, #379; None with no pool). `step(name)` is told each step of the visit as it starts
     (#496): `list` here, the others by io.check_visit (check_visit_answer, RealIO.check_visit)."""
     kind, vid, label = title[:3]
-    step = step or (lambda name: None)
     t0 = io.now()
     poller = peaks.Poller(pool, cfg.get('altmount_poll_s', peaks.POLL_S)).start() if pool else None
     try:

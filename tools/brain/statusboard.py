@@ -328,8 +328,12 @@ def _iso(t):
 
 
 def _folder_start(name):
+    """When a check folder was made, from its name (an aware datetime); None when its name's time is no date."""
     m = FOLDER_START.match(name)
-    return datetime.datetime.strptime(m.group(1), '%Y-%m-%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc) if m else None
+    try:
+        return datetime.datetime.strptime(m.group(1), '%Y-%m-%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc) if m else None
+    except ValueError:
+        return None
 
 
 def read_progress_log(folder):
@@ -359,7 +363,7 @@ def read_progress_log(folder):
                 at += datetime.timedelta(days=1)
             day = at
         out['done'], out['planned'] = int(done), None if planned == '?' else int(planned)
-        when_ = _iso(at.timestamp()) if at else None
+        line_at = _iso(at.timestamp()) if at else None
         started = ' ' + brainrun.STARTED
         if text.endswith(started) and text[:-len(started)] in checkkinds.NAMES:
             out['kind'] = text[:-len(started)]
@@ -367,10 +371,10 @@ def read_progress_log(folder):
             rest = text[len(brainrun.STEP):]
             name = next((n for n in STEPS if rest == n or rest.startswith(n + ': ')), None)
             out['step'], out['title'] = (name, rest[len(name) + 2:] or None) if name else (rest, None)
-            out['step_at'] = when_
+            out['step_at'] = line_at
         elif ending := brainrun.read_ended(text):
             out['result'], out['exit'], out['ended'] = ending
-            out['ended_at'], out['step'], out['title'], out['step_at'] = when_, None, None, None
+            out['ended_at'], out['step'], out['title'], out['step_at'] = line_at, None, None, None
         else:
             out['lines'].insert(0, line)
     return out
@@ -398,8 +402,10 @@ def read_check(runs=RUNS, proc='/proc', now=None):
         began = started_at(proc, pid)
         args = m.group(2).split()
         kind = checkkinds.DRILL if m.group(1) == 'drill' else checkkinds.FULL if '--full' in args else checkkinds.QUICK
-        mine = newest and (newest['ended'] is None if began is None or not newest['folder_started']
-                           else epoch_of(newest['folder_started']) >= began - 5)
+        # the newest folder is this check's when it was made after the command started; when either time cannot be read,
+        # when it has no ending yet
+        made = newest and _folder_start(newest['folder'])
+        mine = newest and (newest['ended'] is None if began is None or made is None else made.timestamp() >= began - 5)
         if not mine:
             building = any(IMAGE_BUILD.search(c) for _, c in procs)
             return {'state': 'starting', 'kind': kind, 'folder': None, 'started': _iso(began) if began else None,
@@ -416,11 +422,6 @@ def read_check(runs=RUNS, proc='/proc', now=None):
     if now - changed > ENDED_SHOWN:
         return None
     return dict(newest, state='ended' if newest['ended'] is not None else 'cut off', started=newest['folder_started'])
-
-
-def epoch_of(iso):
-    t = when(iso)
-    return t.timestamp() if t else 0
 
 
 # --------------------------------------------------------------------------- the indexer allowance (#496)
