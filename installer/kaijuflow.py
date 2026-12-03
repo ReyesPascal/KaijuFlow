@@ -272,7 +272,7 @@ PYTHON = '/usr/bin/python3'  # Ubuntu's own, never a python the user could chang
 
 
 def set_up_helper(laptop, folder, port):
-    print('Setting up the helper, which tells KaijuFlow this laptop\'s address')
+    print('Setting up the helper, which tells KaijuFlow this laptop\'s address and keeps it awake while a video plays')
     place = laptop.system_path(HELPER_PLACE)
     os.makedirs(place, exist_ok=True)
     laptop.chown(place, 0, 0)
@@ -282,7 +282,7 @@ def set_up_helper(laptop, folder, port):
     program = f'{HELPER_PLACE}/kaijuflow.py'
     write_as_root(laptop, os.path.join(laptop.system_path(UNIT_PLACE), HELPER_UNIT), (
         '[Unit]\n'
-        "Description=KaijuFlow's helper: tells KaijuFlow this laptop's address (spec #565, ADR 0017)\n"
+        "Description=KaijuFlow's helper: tells KaijuFlow this laptop's address, keeps it awake while a video plays (spec #565, ADR 0017)\n"
         'After=docker.service network-online.target\n'
         'Wants=network-online.target\n\n'
         '[Service]\n'
