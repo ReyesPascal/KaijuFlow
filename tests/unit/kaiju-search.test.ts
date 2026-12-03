@@ -261,17 +261,18 @@ test('with the dev switch on, a search line per indexer and way of asking, each 
   assert.deepEqual(lines, [
     // The title's other names as the search received them (spec #369): none here.
     { step: 'search', ok: true, title: 'The Matrix', dev: true, other_names: [], at_once: false },
-    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'id:imdb', asked: ['imdb'], count: 2, kept: 2, sure: 2, maybe: 0, results: [
+    // `flow_sure` and `flow_maybe` count Search Flow's marks of what the way found, not what the list keeps (#449).
+    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'id:imdb', asked: ['imdb'], count: 2, kept: 2, flow_sure: 2, flow_maybe: 0, results: [
       { release: BOTH, size: 4000000000, flow: 'sure', why: 'the name and year fit' },
       // A maybe by its name the loose rule keeps, which the ID search returned: sure by extra proof (#286).
       { release: ID_ONLY, size: 4000000000, flow: 'sure', proof: 'id', why: 'the ID search returned it too; by its name alone: the name "The Matrix" is not in it' },
     ] },
-    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'name:main', asked: ['name'], count: 2, kept: 2, sure: 2, maybe: 0, results: [
+    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'name:main', asked: ['name'], count: 2, kept: 2, flow_sure: 2, flow_maybe: 0, results: [
       { release: BOTH, size: 4000000000, flow: 'sure', why: 'the name and year fit' },
       { release: NAME_ONLY, size: 4000000000, flow: 'sure', why: 'the name and year fit' },
     ] },
     // What the name filter dropped: which name's query brought it is not known, so it goes on a plain `name` line.
-    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'name', asked: ['name'], count: 1, kept: 0, sure: 0, maybe: 0, results: [
+    { step: 'search', source: 'Ninja', ok: true, title: 'The Matrix', dev: true, way: 'name', asked: ['name'], count: 1, kept: 0, flow_sure: 0, flow_maybe: 0, results: [
       { release: WRONG, flow: 'dropped', why: 'the name "The Matrix" is not followed by a year (1999 wanted)' },
     ] },
   ]);

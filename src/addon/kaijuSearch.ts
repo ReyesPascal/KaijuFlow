@@ -224,8 +224,8 @@ const entry = (r: Marked) => ({ release: r.title, ...(r.size ? { size: r.size } 
 /**
  * Write a `search` step line per indexer and exact way (dev switch only; the caller checks it, #285, #380): the way
  * (`id:imdb`, `name:main:season`, ...; FoundBy), what it was asked (`asked`: the ID, or `name`), how many results came
- * back that way (`count`), how many stayed (`kept`, `sure`, `maybe`) and each result with its Search Flow mark and why
- * (`results`; a kept one with its size). One line per ID asked, even when it found nothing, and one per name way that
+ * back that way (`count`), how many stayed (`kept`; `flow_sure`, `flow_maybe`: Search Flow's marks, not what the list
+ * keeps) and each result with its Search Flow mark and why (`results`; a kept one with its size). One line per ID asked, even when it found nothing, and one per name way that
  * found something. What the indexer's name filter dropped (`droppedBy`) goes on a plain `name` line, as which name's
  * query brought it is not known; that line is written too when no name way found anything, so an indexer asked by
  * name always has one. `marked` is the search's merged results marked by Search Flow. Names and numbers only: no URL
@@ -255,9 +255,11 @@ export function logSearchLines(
 function line(log: (fields: Record<string, unknown>) => void, source: string, way: FoundBy, asked: string[], kept: Marked[], dropped: Map<string, string>): void {
   const keptNames = new Set(kept.map(r => r.title));
   const gone = [...dropped].filter(([release]) => !keptNames.has(release)).map(([release, why]) => ({ release, flow: 'dropped', why }));
+  // Search Flow's marks of what this way found (`flow_`), not what the list keeps of them (`listRule`, #449): a sure
+  // Source here can be dead or hidden, and the backups asked for "no sure Source".
   log({
     source, way, asked, count: kept.length + gone.length, kept: kept.length,
-    sure: kept.filter(r => r.flow === 'sure').length, maybe: kept.filter(r => r.flow === 'maybe').length,
+    flow_sure: kept.filter(r => r.flow === 'sure').length, flow_maybe: kept.filter(r => r.flow === 'maybe').length,
     results: [...kept.map(entry), ...gone],
   });
 }
