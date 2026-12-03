@@ -163,7 +163,8 @@ class EverySignCanMatchTest(unittest.TestCase):
         folder = variant(self, LOG_CUT, {'outcome': 'nothing to play', 'why': why, 'sources': 0}, keep='list')
         [f] = diagnosis.diagnose(folder)['failures']
         self.assertEqual((f['kind'], f['where']), ('nothing to play', 'indexer_page ok'))  # the search lines come after
-        self.assertEqual({t['id'] for t in f['leads']}, signs_of('nothing to play'))
+        # all but the one whose sign names another reason: every Source KaijuFlow looked at failed its check
+        self.assertEqual({t['id'] for t in f['leads']}, signs_of('nothing to play') - {'episode-not-on-indexers-namesake-packs'})
 
 
 class RegenerationTest(unittest.TestCase):
@@ -262,6 +263,11 @@ RECIPE_CAPTURES = [
     ('provider-slow-fast-fail-stats', IMPORT_STALL, CLOSER_NTB, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
     ('misnamed-rar-parts-name-order', IRON_GIANT, POF, READ_ERROR, HHWEB),
     ('check-passed-pack-lacking-episode', STAR_WARS_ONE_FILE, IVY, WIRE_S0407, CTRLHD),  # The Wire's is the SSEE cause
+    ('episode-not-on-indexers-namesake-packs', DOCTORS, None, WIRE_S0407, CTRLHD),  # The Wire's pack holds its episode
+    ('damaged-rar-post-set-excluded', LION_KING, LION_4K4U, IRON_GIANT, POF),  # PoF's articles are all there
+    ('damaged-7z-post-part-dropped', MONTY, MONTY_7Z, IRON_GIANT, POF),
+    ('yearless-maybe-film-judged-strictly', BATTLE_DRILL, None, FALLON, None),  # Fallon's is an episode, kept as sure
+    ('check-misses-searched-short-name', FALLON, None, LION_KING, LION_4K4U),  # HDH fits the label's own name
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).
@@ -297,6 +303,11 @@ class Dec03CasesTest(unittest.TestCase):
                                ('01-battle-through-the-heavens-drill', 'right-by-search-name'): "can't tell",
                                ('21-the-tonight-show-s03e41', 'played-maybe-is-the-film'): 'no',
                                ('21-the-tonight-show-s03e41', 'right-by-search-name'): 'yes'})
+
+    def test_doctors_is_found_as_the_episode_no_indexer_holds(self):
+        [f] = diagnosis.diagnose(DOCTORS)['failures']
+        self.assertIn('episode-not-on-indexers-namesake-packs', {t['id'] for t in f['leads']})
+        self.assertEqual((f['verdict'], f['cause']), ('found', 'episode-not-on-indexers-namesake-packs'))
 
     def test_the_short_name_that_mends_fallon_is_named(self):
         got = clues.run('right-by-search-name', *failure_of(FALLON, None))
