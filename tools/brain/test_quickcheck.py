@@ -1198,6 +1198,7 @@ class ProgressLogTest(unittest.TestCase):
         first = [ln for ln in lines if 'First Film' in ln]
         self.assertEqual(first, ['10:00:20 [0/5] > list: First Film', '10:00:22 [0/5] > Browse pause: First Film',
                                  '10:00:27 [0/5] > press of Best: First Film',
+                                 '10:00:30 [0/5] > log wait: First Film',  # its lines read once KaijuFlow wrote them
                                  '10:00:30 [1/5] First Film: video list 2.0 s start 3.0 s'])
         self.assertEqual(lines[-2:], ['10:01:10 [5/5] > the ending: report, Diagnosis',
                                       '10:01:10 [5/5] ended: pass, exit 0: Pass: 0 fails in 5 titles.'])

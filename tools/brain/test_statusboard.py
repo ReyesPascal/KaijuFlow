@@ -409,20 +409,21 @@ class RunningCheck(unittest.TestCase):
                 '00:07:35 [3/25] > browse: Show 104 S01E02',
                 '00:07:36 [3/25] opened Show 104 S01E02 and left it: its list had 2 Sources in 1.0 s',
                 '00:07:36 [3/25] > list: Film 3', '00:07:39 [3/25] > Browse pause: Film 3',
-                '00:07:44 [3/25] > press of Best: Film 3', '00:10:05 [3/25] > watch: Film 3'])
+                '00:07:44 [3/25] > press of Best: Film 3', '00:10:05 [3/25] > watch: Film 3',
+                '00:12:05 [3/25] > log wait: Film 3'])
             proc = fake_proc(d, {4242: (FULL_CMD, epoch('2026-12-02T23:45:00Z'))})
-            now = sb.read_check(runs, proc, now=epoch('2026-12-03T00:10:30Z'))
+            now = sb.read_check(runs, proc, now=epoch('2026-12-03T00:12:30Z'))
             self.assertEqual({k: now[k] for k in ('state', 'kind', 'done', 'planned', 'title', 'step', 'step_at')},
                              {'state': 'running', 'kind': 'full check', 'done': 3, 'planned': 25, 'title': 'Film 3',
-                              'step': 'watch', 'step_at': '2026-12-03T00:10:05Z'})
+                              'step': 'log wait', 'step_at': '2026-12-03T00:12:05Z'})
             self.assertEqual(now['lines'][:2], ['00:07:36 [3/25] opened Show 104 S01E02 and left it: its list had 2 Sources in 1.0 s',
                                                 '00:07:35 [3/25] Film 12: video list 2.0 s start 3.0 s; watched 120 s'])
-            page = sb.page(sb.board(dict(SNAPSHOT, taken='2026-12-03T00:10:30Z', check=now)))
+            page = sb.page(sb.board(dict(SNAPSHOT, taken='2026-12-03T00:12:30Z', check=now)))
             words = text_of(section(page, 'now'))
-            for said in ('Full check', '3 of 25 plays done', 'Film 3', 'watch', '2026-12-02T235000Z-full-check',
+            for said in ('Full check', '3 of 25 plays done', 'Film 3', 'log wait', '2026-12-02T235000Z-full-check',
                          'Film 12: video list 2.0 s start 3.0 s; watched 120 s'):
                 self.assertIn(said, words)
-            self.assertIn('data-since="2026-12-03T00:10:05Z"', section(page, 'now'))  # the step's time ticks in the page
+            self.assertIn('data-since="2026-12-03T00:12:05Z"', section(page, 'now'))  # the step's time ticks in the page
             shutil.rmtree(os.path.join(proc, '4242'))  # killed: no ending was written
             gone = sb.read_check(runs, proc, now=epoch('2026-12-03T00:11:00Z'))
             self.assertEqual((gone['state'], gone['title']), ('cut off', 'Film 3'))

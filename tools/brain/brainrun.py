@@ -1499,8 +1499,9 @@ CHECK_STORE_DIR = 'check-answers'  # in the test folder: never in the run folder
 EXIT_FAILS, EXIT_NO_VERDICT = 4, 2  # check --quick: a play failed; the cap rule stopped it (0 pass, 1 setup problem or failure)
 
 
-# a visit's steps as its progress lines name them (#496): list, Browse pause, press of Best, watch (a full check's)
-VISIT_STEPS = {'list': 'list', 'pause': 'Browse pause', 'press': 'press of Best', 'watch': 'watch'}
+# a visit's steps as its progress lines name them (#496): list, Browse pause, press of Best, watch (a full check's), then
+# the wait for its lines in the containers' logs (played_log: up to PLAYED_WAIT_S and SEARCH_WAIT_S)
+VISIT_STEPS = {'list': 'list', 'pause': 'Browse pause', 'press': 'press of Best', 'watch': 'watch', 'logs': 'log wait'}
 
 
 def check_visit_answer(got, play, pause_s=0, sleep=time.sleep, step=no_step):
@@ -1575,7 +1576,7 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     check's play is then watched (`watch`, fullcheck.WATCHED or STOPPED_EARLY: RealIO.check_visit).
     While it runs, AltMount's pool metrics are read (`pool`, peaks.Poller, every cfg['altmount_poll_s']) and the visit
     keeps their peak (`altmount_pool`, #379; None with no pool). `step(name)` is told each step of the visit as it starts
-    (#496): `list` here, the others by io.check_visit (check_visit_answer, RealIO.check_visit)."""
+    (#496): `list` and the log wait here, the others by io.check_visit (check_visit_answer, RealIO.check_visit)."""
     kind, vid, label = title[:3]
     t0 = io.now()
     poller = peaks.Poller(pool, cfg.get('altmount_poll_s', peaks.POLL_S)).start() if pool else None
@@ -1589,6 +1590,7 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
     if after:
         lo = max(lo, br.parse_ts(after) + datetime.timedelta(milliseconds=1))
     since = br.iso(lo)
+    step(VISIT_STEPS['logs'])
     kf_text = played_log(io, vid, since, wait=bool((http.get('play') or {}).get('plays')))
     be_text = io.logs(ALTMOUNT_CONTAINER, since)
     for c, text in ((KF_CONTAINER, kf_text), (ALTMOUNT_CONTAINER, be_text)):
@@ -1609,8 +1611,9 @@ def collect_check_visit(cfg, io, title, logbuf, plays=None, secrets=(), after=No
 FULL_CHECK = fullcheck.FULL_CHECK
 # the progress line's name of a step between plays (#496), and of the ending
 VIEWER_STEPS = {'browse': 'browse', 'search': 'search by name', 'next': 'next episode after'}
+REPLACE = 'draw a replacement'  # a full check's hard case with nothing to play (replace_hard_case)
 ENDING = 'the ending: report, Diagnosis'
-PROGRESS_STEPS = (DRAW, RESET, *VISIT_STEPS.values(), *VIEWER_STEPS.values(), ENDING)  # every step a `> ` line names
+PROGRESS_STEPS = (DRAW, RESET, *VISIT_STEPS.values(), *VIEWER_STEPS.values(), REPLACE, ENDING)  # every step a `> ` line names
 STEP_ROLES = {'next': fullcheck.NEXT_EPISODE, 'stop': fullcheck.STOPPED_EARLY}  # a play's role in the report, by its step
 
 
@@ -1752,7 +1755,7 @@ def play_check(cfg, io, kind, steps):
                 left = []
                 if kind == FULL_CHECK and step['do'] == 'play':
                     replaced = len(check['replaced'])
-                    replace_hard_case(io, check, run_dir, v, lambda new: play(new, step.get('watch'), None))
+                    replace_hard_case(io, check, run_dir, v, lambda new: play(new, step.get('watch'), None), say)
                     judged = quickcheck.judge(v, indexers=check['indexers'])['outcome']
                     if judged != quickcheck.PLAYED:
                         not_watched_on[title[1]] = ('it failed' if judged == quickcheck.FAIL else 'it had nothing to play'
@@ -1800,14 +1803,16 @@ def play_check(cfg, io, kind, steps):
     return check
 
 
-def replace_hard_case(io, check, run_dir, v, play):
+def replace_hard_case(io, check, run_dir, v, play, say):
     """A full check's drawn title played (`v`, its visit): while it is a hard case with nothing to play, another title
     of its kind is drawn and played in its place (`play(title)` -> its visit), REPLACE_TRIES times at most
     (fullcheck.replacement). Each replacement goes into the check's titles, titles.json, its plays planned and its
-    `replaced`; a kind with no new title left keeps its nothing to play, with why."""
+    `replaced`; a kind with no new title left keeps its nothing to play, with why. Each draw is said as a step (`say`,
+    check_say, #496)."""
     tries = 0
     while instead := fullcheck.replacement(quickcheck.judge(v, indexers=check['indexers']), tries):
         tries += 1
+        say(f"{STEP}{REPLACE}: {v['label']}")
         try:
             new = [list(t) for t in io.draw_titles(f"{check['kind']} {check['folder']}", {instead: 1})][0]
         except (draw.Refused, pool.TmdbError) as e:  # no title of the kind: its nothing to play stands

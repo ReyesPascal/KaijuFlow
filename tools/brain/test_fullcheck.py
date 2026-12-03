@@ -499,10 +499,11 @@ class FullCheckProgressTest(unittest.TestCase):
         code, out = run_full(cfg, FullWorld())
         self.assertEqual(code, 0, out)
         lines = progress_lines(os.path.join(cfg['runs_root'], FOLDER))
-        self.assertEqual(lines[:11], [
+        self.assertEqual(lines[:12], [
             '10:00:00 [0/?] full check started', '10:00:00 [0/?] > draw', '10:00:00 [0/25] > reset',
             '10:00:20 [0/25] > list: Show 18 S01E02', '10:00:22 [0/25] > Browse pause: Show 18 S01E02',
             '10:00:27 [0/25] > press of Best: Show 18 S01E02', '10:00:30 [0/25] > watch: Show 18 S01E02',
+            '10:03:00 [0/25] > log wait: Show 18 S01E02',
             '10:03:00 [1/25] Show 18 S01E02: video list 2.0 s start 3.0 s; watched 120 s, 30 s after the skip',
             '10:03:00 [1/25] > browse: Show 104 S01E02',
             '10:03:01 [1/25] opened Show 104 S01E02 and left it: its list had 2 Sources in 1.0 s',
@@ -678,6 +679,10 @@ class FullCheckRunTest(unittest.TestCase):
         report = read(folder, 'report.md')
         self.assertIn(f'- {DAILY[2]} (daily): nothing to play; replaced by {spare[2]}.', report)
         self.assertIn(f'- {DAILY[2]}: every Source KaijuFlow looked at failed its check', report)
+        from test_quickcheck import progress_lines  # #496: the replacement's draw is a step of its own
+        steps = [ln.split(' ', 2)[2] for ln in progress_lines(folder) if ' > ' in ln]
+        at = steps.index(f'> draw a replacement: {DAILY[2]}')
+        self.assertEqual(steps[at - 1:at + 2], [f'> log wait: {DAILY[2]}', f'> draw a replacement: {DAILY[2]}', f'> list: {spare[2]}'])
 
     def test_a_replacement_with_nothing_to_play_is_replaced_again_a_few_times_at_most(self):
         spares = [['series', f'tt000050{i}:3:120', f'Late Show {i} S03E120', 'daily', '2020-02-02'] for i in range(3)]
