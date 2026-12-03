@@ -21,6 +21,7 @@ from unittest import mock
 import board_checks
 import board_samples as s
 import board_snapshot as bs
+import kf_agent_record
 import statusboard as sb
 
 
@@ -185,13 +186,18 @@ class GatherTheWholeBoard(unittest.TestCase):
         os.makedirs(os.path.join(d, 'proc', '4243'))
         with open(os.path.join(d, 'proc', '4243', 'cmdline'), 'wb') as f:
             f.write(b'vim\0tools/brain/brainrun.py\0')  # an editor on the file is not a check
-        with open(os.path.join(d, 'review-1-progress.md'), 'w') as f:
+        os.makedirs(os.path.join(d, 'build', 'wt-1'))
+        with open(os.path.join(d, 'build', 'review-1-progress.md'), 'w') as f:
             f.write('- read the PR\n- second pass: two findings\n')
+        kf_agent_record.write(d, {'name': 'review-1', 'ticket': 831, 'report': os.path.join(d, 'build', 'review-1.md'),
+                                  'cwd': os.path.join(d, 'build', 'wt-1'), 'started': '2026-12-03T02:00:00Z'})
         self.clock = [1796264040.0]  # 2026-12-03T02:14:00Z, 8:14 PM US Central
         self.gh = FakeGh()
-        self.listing = {'result': {'agents': [{'name': 'review-1', 'agent_status': 'blocked', 'cwd': '/x',
+        wt = os.path.join(d, 'build', 'wt-1')
+        self.listing = {'result': {'agents': [{'name': 'review-1', 'agent_status': 'blocked', 'cwd': wt,
                                                'terminal_title_stripped': 'Reviewing PR #831'}]}}
         self.gather = sb.Gatherer(run_gh=self.gh, clock=lambda: self.clock[0], list_agents=lambda: self.listing,
+                                  list_worktrees=lambda: [wt],
                                   test_dir=os.path.join(d, 'td'), notes=d, runs=os.path.join(d, 'runs'),
                                   proc=os.path.join(d, 'proc'))
 

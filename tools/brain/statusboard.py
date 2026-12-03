@@ -104,11 +104,12 @@ class Gatherer:
     """gather(): one snapshot (board_snapshot.py) of everything the board shows. gh is asked at most once every
     TRACKER_EVERY seconds; a source that fails keeps its last good facts and adds one line to `errors`. Each part's
     gather(ctx) reads this object: `tracker` (the last GraphQL answer, None before the first), `clock`, `list_agents`,
-    `notes`, `runs`, `proc`, `test_dir`, and `kept` (a dict a part may keep its own last facts in)."""
+    `list_worktrees` (the KaijuFlow repo's checkouts), `notes`, `runs`, `proc`, `test_dir`, and `kept` (a dict a part may keep its own last facts in)."""
 
     def __init__(self, run_gh=gh, clock=time.time, list_agents=None, notes=NOTES, runs=RUNS, proc='/proc',
-                 test_dir=DEFAULT_TEST_DIR, parts=PARTS):
+                 test_dir=DEFAULT_TEST_DIR, parts=PARTS, list_worktrees=None):
         self.run_gh, self.clock, self.list_agents = run_gh, clock, list_agents or board_agents.herdr_agents
+        self.list_worktrees = list_worktrees or board_agents.worktrees
         self.notes, self.runs, self.proc, self.test_dir, self.parts = notes, runs, proc, test_dir, parts
         self.repo, self.tracker, self.tried_at, self.read_at, self.tracker_error = None, None, None, None, None
         self.kept, self.last = {}, {}
