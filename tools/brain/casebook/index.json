@@ -428,7 +428,7 @@
     {
       "id": "misnamed-rar-parts-name-order",
       "file": "misnamed-rar-parts-name-order.md",
-      "title": "A properly named RAR5 set whose poster misnamed some parts was refused by AltMount, which orders volumes by name.",
+      "title": "A RAR5 set named .partNN.rar with some parts' names rotated against their volume numbers was refused by AltMount, which orders volumes by name.",
       "kind": "check miss",
       "step": "import_wait",
       "whose": "AltMount",

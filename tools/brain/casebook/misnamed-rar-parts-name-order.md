@@ -1,6 +1,6 @@
 ---
 id: misnamed-rar-parts-name-order
-title: A properly named RAR5 set whose poster misnamed some parts was refused by AltMount, which orders volumes by name.
+title: A RAR5 set named .partNN.rar with some parts' names rotated against their volume numbers was refused by AltMount, which orders volumes by name.
 kind: check miss
 step: import_wait
 whose: AltMount
@@ -15,7 +15,7 @@ confirm:
     answer: no
   - clue: segment-crc-bad
     answer: no
-fix: none yet
+fix: "Workaround to weigh: KaijuFlow could read a .partNN.rar set's RAR5 volume numbers when its NZB posts parts out of name order, and rename them in volume order before upload, as Unscramble does for number-named sets (an ADR 0005 amendment, the owner's)"
 seen:
   - check: 2026-12-03T061151Z-full-check
     title: The Iron Giant
@@ -31,7 +31,7 @@ seen:
 
 ## What the viewer saw
 
-Nothing wrong: the play fell back to the next Source (SALMON) and played, about 10 s later than it would have; the check counted a check miss.
+Nothing wrong: the showing regenerated to the next Source (SALMON) and played, 10 to 15 s later than it would have; the check counted a check miss.
 
 ## Signs
 
@@ -44,7 +44,7 @@ The fingerprint: `check miss | import_wait not ok | AltMount could not process t
 
 ## Cause
 
-The PoF REMUX set's parts part051 to part054 carry names rotated by one against their RAR5 volume numbers (part054, posted 52nd, holds the 51st volume), while the NZB's posting order is the volume order. AltMount v0.4.0 puts volumes in order by name, so rardecode opened part051 as the 51st volume, read a header naming the 52nd and stopped: 'bad volume number'. KaijuFlow's Play-time check samples 3 parts and Unscramble (ADR 0005) reorders only number-named sets, so neither caught it. The workaround, as for Scrambled RAR sets: read a named set's RAR5 volume numbers when its NZB posts parts out of name order, and rename them in volume order before upload.
+The PoF REMUX set's parts part051 to part054 carry names rotated by one against their RAR5 volume numbers (part054, posted 52nd, holds the 51st volume), while the NZB's posting order is the volume order. AltMount v0.4.0 puts volumes in order by name, so rardecode opened part051 as the 51st volume, read a header naming the 52nd and stopped: 'bad volume number'. KaijuFlow's Health check samples 3 parts and Unscramble (ADR 0005) reorders only number-named sets, so neither caught it. The workaround, as for Scrambled RAR sets: read a named set's RAR5 volume numbers when its NZB posts parts out of name order, and rename them in volume order before upload.
 
 ## How it was proved
 
@@ -58,7 +58,7 @@ Written up from Case log `check-miss-import-wait-b153a7c9` (the notes repo, `dia
 
 ## Fix
 
-None yet. A cause that is AltMount's gets a workaround, no ticket.
+Not KaijuFlow's to fix (AltMount's ordering by name; NzbDAV reads the headers), so no ticket. The workaround to weigh: when a `.partNN.rar` set's NZB posts parts out of the order of their names (the Clue `rar-part-names-out-of-posting-order` reads it from the subjects alone), read each part's RAR5 volume number from its first article, as Unscramble does, and rename the parts in volume order before upload. That extends [ADR 0005](../../../docs/adr/0005-unscramble-rar-sets-before-upload.md), which reorders number-named sets only: the owner's call. Until then the showing regenerates to the next Source, as here. Proof would wait on a Drill-down of The Iron Giant (`python3 -I tools/brain/brainrun.py drill --title tt0129167`).
 
 ## History
 
