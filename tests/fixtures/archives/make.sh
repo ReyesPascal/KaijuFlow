@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuilds the archive fixtures for tests/unit/health-pass-rule.test.ts (#184).
+# Rebuilds the archive fixtures for tests/unit/health-pass-rule.test.ts (#184; RAR4 sets that pass, #536).
 # Real archives from 7-Zip (p7zip 16.02), RAR 7.23 for RAR5 and RAR 6.24 for
 # RAR4 (RAR 7 no longer writes RAR4; both from rarlab.com, on Brain under
 # ~/.local/share/rarlab, or set RAR / RAR4) and Info-ZIP, holding a small
@@ -39,5 +39,8 @@ here=$PWD
   "$RAR" a -idq -ma5 -m0 -hpsecret "$here/rar5-encrypted-names.rar" Movie.mkv # headers encrypted too
   "$RAR" a -idq -ma5 -m0 "$here/rar5-nested.rar" Movie.rar
   "$RAR4" a -idq -ma4 -m0 -v1k -vn "$here/rar4-stored.rar" Movie.mkv # old style: .rar, .r00, .r01 ...
+  "$RAR4" a -idq -ma4 -m0 "$here/rar4-stored-single.rar" Movie.mkv     # one part, no volumes (#536)
+  "$RAR4" a -idq -ma4 -m3 "$here/rar4-compressed.rar" Packable.mkv
+  "$RAR4" a -idq -ma4 -m0 -psecret "$here/rar4-encrypted.rar" Movie.mkv     # data encrypted, names readable
 ) > /dev/null
 ls -l
