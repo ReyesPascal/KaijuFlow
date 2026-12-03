@@ -601,10 +601,20 @@ class TheEnd(Install):
 ALTMOUNT_IMAGE = 'ghcr.io/kipsilabs/altmount@sha256:2cf1660dcd19a453608a5111edb9dcbe3f7071c4f2d8b018bc3c685f9e89bcf3'
 
 
-class Remove(Install):
-    """The second line (#570): it takes off the compose project kaijuflow (containers, network), the two images its
-    compose file names by fingerprint, the icon and the helper, keeps ~/kaijuflow with the settings and says where, and
-    touches nothing else of Docker's."""
+def tree(folder):
+    """Every file under the folder, its bytes, and every folder as None."""
+    found = {}
+    for root, dirs, files in os.walk(folder):
+        for d in dirs:
+            found[os.path.relpath(os.path.join(root, d), folder) + '/'] = None
+        for name in files:
+            with open(os.path.join(root, name), 'rb') as f:
+                found[os.path.relpath(os.path.join(root, name), folder)] = f.read()
+    return found
+
+
+class DockerWorld(Install):
+    """A laptop whose Docker holds the user's own things beside KaijuFlow's (#570)."""
 
     def setUp(self):
         super().setUp()
@@ -637,6 +647,12 @@ class Remove(Install):
 
     def assert_only_kaijuflow_is_gone(self):
         self.assertEqual((self.laptop.containers, self.laptop.networks, self.laptop.images), self.others)
+
+
+class Remove(DockerWorld):
+    """The second line (#570): it takes off the compose project kaijuflow (containers, network), the two images its
+    compose file names by fingerprint, the icon and the helper, keeps ~/kaijuflow with the settings and says where, and
+    touches nothing else of Docker's."""
 
     def assert_icon_and_helper_gone(self):
         for path in ('.local/share/applications/kaijuflow.desktop', '.local/share/icons/kaijuflow.png'):
@@ -725,6 +741,24 @@ class Remove(Install):
         self.assertIn('KaijuFlow removes with sudo', out)
         self.assertEqual(self.laptop.ran, [])
         self.assertTrue(os.path.exists(os.path.join(self.home, '.local/share/applications/kaijuflow.desktop')))
+
+
+class SecondInstall(DockerWorld):
+    """The install line run again (#570): refused while KaijuFlow runs; after a remove, a put-back with the kept settings
+    and port."""
+
+    def test_with_kaijuflow_running_it_refuses_says_where_and_changes_nothing(self):
+        self.installed()
+        before = (tree(self.home), tree(self.laptop.root), [dict(c) for c in self.laptop.containers],
+                  list(self.laptop.networks), set(self.laptop.images))
+        self.laptop.ran.clear(), self.laptop.asked.clear()
+        code, out = self.install()
+        self.assertEqual(code, 1)
+        self.assertIn(f'KaijuFlow is already installed and running, in {self.folder}', out)
+        self.assertEqual((tree(self.home), tree(self.laptop.root), self.laptop.containers, self.laptop.networks,
+                          self.laptop.images), before)
+        self.assertEqual(self.laptop.asked, [])  # not even the Release asked
+        self.assertFalse([a for a in self.laptop.ran if a[0] == 'systemctl' or 'up' in a or 'rm' in a])
 
 
 class Run(unittest.TestCase):

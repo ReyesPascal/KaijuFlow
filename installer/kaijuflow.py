@@ -140,6 +140,7 @@ class Laptop:
 def install(laptop, tag):
     owner = owner_behind_sudo(laptop, 'installs')
     check_docker(laptop)
+    not_running_already(laptop, os.path.join(owner[2], FOLDER))
     compose = download_compose(laptop, tag)
     port = pick_port(laptop)
     folder = make_folder(laptop, owner, compose, port)
@@ -182,6 +183,16 @@ def check_docker(laptop):
     if laptop.run(['docker', 'info'])[0] != 0:
         raise Stop("Can't connect to the Docker daemon. Start Docker and copy the line again:\n"
                    '  sudo systemctl start docker')
+
+
+# --- A second run (#570): refused, changing nothing, while the compose project kaijuflow has a running container.
+def not_running_already(laptop, folder):
+    running = project_containers(laptop, every=False)
+    if running:
+        where = next((c[2] for c in running if c[2]), folder)
+        raise Stop(f'KaijuFlow is already installed and running, in {where}. Nothing was changed.\n'
+                   'To install it again, first remove it with the second line on its Release page, which keeps your\n'
+                   'settings, then copy this line again.')
 
 
 # --- 2. The Version's compose file, from the Version's own Release (the tag is in the line).
