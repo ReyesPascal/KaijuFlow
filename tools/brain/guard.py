@@ -160,19 +160,67 @@ REFUSE_FORCE_PUSH = ('A force push rewrites a branch the lead may already have f
                      'with `git merge` and push normally, keeping your commits as they are.')
 
 
+def _git(words):
+    """(the `-c` settings, the subcommand, its arguments) of `git [-C dir] [-c k=v] <subcommand> ...`, or None."""
+    if words[:1] != ['git']:
+        return None
+    rest, settings = words[1:], []
+    while rest[:1] and rest[0].startswith('-'):
+        if rest[0] == '-c':
+            settings.append(rest[1] if len(rest) > 1 else '')
+        rest = rest[2:] if rest[0] in ('-C', '-c') else rest[1:]
+    return (settings, rest[0], rest[1:]) if rest else None
+
+
 def _force_push(words):
     """`git [-C dir] push` with a force flag or a `+refspec`."""
-    if words[:1] != ['git']:
+    git = _git(words)
+    if not git or git[1] != 'push':
         return False
-    rest = words[1:]
-    while rest[:1] and rest[0].startswith('-'):
-        rest = rest[2:] if rest[0] in ('-C', '-c') else rest[1:]
-    if rest[:1] != ['push']:
-        return False
-    for word in rest[1:]:
+    for word in git[2]:
         if word == '--force' or word.startswith('--force-with-lease'):
             return True
         if re.fullmatch(r'-[a-zA-Z0-9]*f[a-zA-Z0-9]*', word) or (word.startswith('+') and len(word) > 1):
+            return True
+    return False
+
+
+REFUSE_PUBLISH = ('Only the owner publishes a Version (tools/brain/docs/rules.md, "Only the owner publishes a Version"; '
+                  'ADR 0018): pushing a Version tag, publishing a release or starting the publishing workflow is the '
+                  "owner's alone. Ask the owner to do it.")
+VERSION_NAME = re.compile(r'v\d')  # a bare name in a push that is a Version tag's (v0.1.0); `voice-test-next` is a branch
+PUSH_ALL_TAGS = {'--tags', '--follow-tags', '--mirror'}
+PUSH_VALUE_OPTIONS = {'-o', '--push-option', '--repo', '--receive-pack', '--exec'}
+
+
+def _version_ref(ref):
+    """Whether a refspec's destination is a Version tag: `refs/tags/v*` (or a `refs/tags/*` glob), or a bare `v<digit>...`."""
+    dst = ref.lstrip('+').rpartition(':')[2]
+    if dst.startswith('refs/tags/'):
+        return dst[len('refs/tags/'):].startswith(('v', '*'))
+    return bool(VERSION_NAME.match(dst))
+
+
+def _pushes_version_tag(words):
+    """`git push` of a Version tag (`v0.1.0`, `refs/tags/v0.1.0`, `tag v0.1.0`, also deleting one) or of every tag
+    (`--tags`, `--follow-tags`, `--mirror`, `-c push.followTags=true`)."""
+    git = _git(words)
+    if not git or git[1] != 'push':
+        return False
+    if any(re.fullmatch(r'(?i)push\.followtags(?:=(?:true|yes|on|1))?', setting) for setting in git[0]):
+        return True
+    args, skip = git[2], False
+    for i, word in enumerate(args):
+        if skip:
+            skip = False
+        elif word in PUSH_VALUE_OPTIONS:
+            skip = True
+        elif word in PUSH_ALL_TAGS:
+            return True
+        elif word == 'tag' and i + 1 < len(args):
+            if args[i + 1].startswith('v'):
+                return True
+        elif not word.startswith('-') and _version_ref(word):
             return True
     return False
 
@@ -236,6 +284,8 @@ def check_command(command, cwd):
         words = _words(segment)
         if _force_push(words):
             return REFUSE_FORCE_PUSH
+        if _pushes_version_tag(words):
+            return REFUSE_PUBLISH
         if _ci_by_commit(words):
             return REFUSE_CI_BY_COMMIT
         if BRAIN_TOOL.match(segment):

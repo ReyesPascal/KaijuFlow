@@ -328,8 +328,44 @@ class ForcePushTest(GuardCase):
 
     def test_allows_plain_pushes(self):
         for cmd in ('git push', 'git push -u origin retro-323', 'git push origin HEAD:refs/heads/x', 'git commit -m "no --force here"',
-                    'git push --tags', 'git push --dry-run origin b'):
+                    'git push --dry-run origin b'):
             self.assertIsNone(self.bash(cmd), cmd)
+
+
+class PublishVersionTest(GuardCase):
+    """Only the owner publishes a Version (rules.md; ADR 0018, #525): agents push with the owner's GitHub account, so
+    GitHub's own permissions do not stop an agent publishing; the guard refuses each way to publish one."""
+
+    RULE = 'Only the owner publishes a Version'
+
+    def hook(self, command):
+        payload = copy.deepcopy(captured('Bash'))
+        payload['tool_input']['command'] = command
+        return run_hook(payload)
+
+    def assert_refused(self, commands):
+        for cmd in commands:
+            code, err = self.hook(cmd)
+            self.assertEqual(code, 2, cmd)
+            self.assertIn(self.RULE, err, cmd)
+
+    def assert_allowed(self, commands):
+        for cmd in commands:
+            self.assertEqual(self.hook(cmd), (0, ''), cmd)
+
+    def test_pushing_a_version_tag_is_refused(self):
+        self.assert_refused(('git push origin v0.1.0', 'git push --tags', 'git push origin --tags', 'git push --follow-tags',
+                             'git push --mirror', 'git push origin refs/tags/v0.1.0', 'git push origin tag v0.1.0',
+                             'git push origin HEAD:refs/tags/v0.1.0', 'git push origin v1.0.0-rc1:v1.0.0',
+                             'git push origin "refs/tags/*:refs/tags/*"', 'git push origin --delete v0.1.0',
+                             'git push origin :refs/tags/v0.1.0', 'cd x && git -C ../wt push -u origin v0.1.0',
+                             'git -c push.followTags=true push', 'git push origin refs/tags/vnext'))
+
+    def test_pushes_that_look_alike_pass(self):
+        self.assert_allowed(('git push', 'git push -u origin fix-525', 'git push origin voice-test-next',
+                             'git push origin HEAD:refs/heads/v2-board', 'git push --no-tags origin b', 'git push --no-follow-tags',
+                             'git commit -m "never git push --tags or git push origin v0.1.0"', 'git fetch --tags',
+                             'git log v0.1.0..HEAD', 'git push --dry-run origin fix-525'))
 
 
 class HookTest(GuardCase):
