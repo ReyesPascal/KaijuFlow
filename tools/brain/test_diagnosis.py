@@ -243,6 +243,7 @@ RECIPE_CAPTURES = [
     ('check-counts-sources-by-name', BY_NAME, None, SOUL_MATE, BLOOM),
     ('native-name-keeps-bare-episode', WEEKLY_IDOL, 'E118', SOUL_MATE, BLOOM),
     ('provider-slow-fast-fail-stats', IMPORT_STALL, None, READ_ERROR, HHWEB),  # HHWEB's import was refused, not slow
+    ('misnamed-rar-parts-name-order', IRON_GIANT, POF, READ_ERROR, HHWEB),  # HHWEB: refused for missing volumes
 ]
 # A confirming recipe that runs but has no capture to rule it out yet (its Clue is in NO_ABSENT_CAPTURE_YET): (cause, the
 # capture it is proved on, its Source, a capture where it can only say can't tell, why none rules it out).

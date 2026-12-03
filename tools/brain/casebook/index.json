@@ -426,6 +426,38 @@
       "last_seen": "2026-11-09"
     },
     {
+      "id": "misnamed-rar-parts-name-order",
+      "file": "misnamed-rar-parts-name-order.md",
+      "title": "A properly named RAR5 set whose poster misnamed some parts was refused by AltMount, which orders volumes by name.",
+      "kind": "check miss",
+      "step": "import_wait",
+      "whose": "AltMount",
+      "status": "open",
+      "match": [
+        {
+          "rules": 2,
+          "sign": "check miss | import_wait not ok | AltMount could not process the Source: {\"error\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"details\":\"\",\"message\":\"failed to iterate RAR archive \\\"<release>."
+        }
+      ],
+      "confirm": [
+        {
+          "clue": "rar-part-names-out-of-posting-order",
+          "answer": "yes"
+        },
+        {
+          "clue": "articles-missing",
+          "answer": "no"
+        },
+        {
+          "clue": "segment-crc-bad",
+          "answer": "no"
+        }
+      ],
+      "occurrences": 2,
+      "first_seen": "2026-12-03",
+      "last_seen": "2026-12-03"
+    },
+    {
       "id": "mkv-name-folder-first-byte",
       "file": "mkv-name-folder-first-byte.md",
       "title": "A release name ending in .mkv made AltMount store a folder, and the first byte was refused.",
