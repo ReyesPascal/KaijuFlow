@@ -501,7 +501,7 @@ def build_image(commit, repo, popen=subprocess.Popen, run=subprocess.run):
 VERSION_FILE = 'kaijuflow-version.json'
 VERSION_NUMBER = re.compile(r'^\d+\.\d+\.\d+(?:-test\.\d+)?$')  # 0.1.0, or a Test Version's 0.1.0-test.1
 # An image named by its fingerprint: repository, an optional tag, and the digest (`ghcr.io/x/y:v1@sha256:<64 hex>`)
-FINGERPRINT = re.compile(r'^([a-z0-9][a-z0-9._/-]*?)(?::[\w.-]+)?@(sha256:[0-9a-f]{64})$')
+FINGERPRINT = re.compile(r'^([a-z0-9][a-z0-9._/-]*?)(?::[\w.-]+)?@(sha256:[0-9a-f]{64})$')  # (repository, digest)
 
 
 def version_tag(number):
@@ -551,13 +551,14 @@ def version_file_fault(v, number):
 
 
 def fingerprint_of(ref):
-    """(repository, digest) of an image named by its fingerprint, or None when `ref` names none."""
+    """The fingerprint (`sha256:<64 hex>`, the digest) of an image named by it, or None when `ref` names none."""
     m = FINGERPRINT.match(ref or '')
-    return (m.group(1), m.group(2)) if m else None
+    return m.group(2) if m else None
 
 
 def holds_fingerprint(ref, fingerprints):
-    """Whether an image whose fingerprints (RepoDigests) are `fingerprints` is the image `ref` names."""
+    """Whether an image whose fingerprints (RepoDigests) are `fingerprints` is the image `ref` names: the digest names
+    the image's content, whichever repository holds it."""
     want = fingerprint_of(ref)
     return want is not None and any(fingerprint_of(f) == want for f in fingerprints or ())
 
