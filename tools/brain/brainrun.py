@@ -11,6 +11,8 @@
     python3 -I tools/brain/brainrun.py preflight [--for check [--full [--standing-go]]] [--rebuild-image] [--fix]
            [--provider-limit 100] [--key-file PATH]   (the setup check alone; a check starts with it; every refusal names its
            fix, --fix runs the safe ones and the preflight again, #303)
+    any of the three with --version 0.1.0 (or 0.1.0-test.1) in place of --rebuild-image: on that Version's image, downloaded
+           by its fingerprint from its GitHub Release's Version file, never built here (#558, ADR 0018)
     python3 -I tools/brain/brainrun.py usage   (the indexer allowance: used, limit and left per indexer)
     python3 -I tools/brain/brainrun.py stop --by-owner   (the owner stops the running check on purpose: its folder is marked
            "stopped by the owner", and the status board leaves it out, #508)
@@ -2334,6 +2336,10 @@ def build_parser():
     ap.add_argument('--tickets-dry-run', action='store_true',
                     help='check --quick and drill: write the fix tickets of proved KaijuFlow causes into the check folder, file none (#288)')
     ap.add_argument('--ledger', help='check --quick only: the titles already played (default <runs root>/titles-played.json)')
+    ap.add_argument('--version', help="check, drill and preflight: run on this Version's image (#558, ADR 0018), 0.1.0 or "
+                    '0.1.0-test.1: its Version file read from its GitHub Release (draft or published), its image downloaded by '
+                    "its fingerprint and made the test image, never built here; refused when the test copy's AltMount is not "
+                    "the Version's")
     return ap
 
 
@@ -2375,6 +2381,13 @@ def main(argv):
             drill.title_id(a.drill_title, a.episode)
         except ValueError as e:
             ap.error(str(e))
+    if a.version is not None:
+        a.version = a.version[1:] if a.version.startswith('v') else a.version  # the Version's tag names it too
+        if not VERSION_NUMBER.match(a.version):
+            ap.error("--version takes a Version's number, 0.1.0 or 0.1.0-test.1 (a Test Version)")
+        if a.rebuild_image:
+            ap.error('--rebuild-image builds the test image from a commit, and --version downloads a Version\'s image, '
+                     'never built here: use one of them')
     if a.cmd == 'stop':
         if not a.by_owner:
             ap.error('stop needs --by-owner: it marks the check stopped by the owner on purpose, and the status board leaves it out')
@@ -2386,7 +2399,7 @@ def main(argv):
                browse_pause=BROWSE_PAUSE_S, rebuild_image=a.rebuild_image, limit=a.provider_limit,
                key_file=a.key_file, standin_port=testbed.STANDIN_PORT, cases=a.cases, tickets_dry_run=a.tickets_dry_run,
                casebook=a.casebook, ledger=a.ledger or os.path.join(a.runs_root, 'titles-played.json'), fix=a.fix,
-               standing_go=a.standing_go, full_check=a.cmd in ('preflight', 'check') and a.full)
+               standing_go=a.standing_go, full_check=a.cmd in ('preflight', 'check') and a.full, version=a.version)
     if a.cmd == 'usage':
         print('\n'.join(allowance.usage_lines(cfg)))
         return 0

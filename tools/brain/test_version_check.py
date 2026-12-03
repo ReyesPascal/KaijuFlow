@@ -6,15 +6,18 @@ Release, KaijuFlow's image is downloaded by its fingerprint and made the test im
 by its fingerprint. The sample fingerprints are made up.
     python3 -I -m unittest discover -s tools/brain -p 'test_version_check.py'
 """
+import contextlib
+import io
 import json
 import os
 import subprocess
 import unittest
+from unittest import mock
 
 import brainrun
 from test_preflight import PLENTY, FakeWorld, make_cfg, run_command
 from test_quickcheck import CheckWorld, check_cfg, read, run_check
-from test_settings import make_copies
+from test_settings import make_copies, tempdir
 
 NUMBER = '0.1.0-test.1'
 TAG = 'v' + NUMBER
@@ -293,6 +296,48 @@ class VersionCheckTest(unittest.TestCase):
         meta = json.loads(read(os.path.join(self.folder, 'meta.json')))
         self.assertEqual((meta['status'], meta['verdict']), ('failed', None))
         self.assertIn(f"has the fingerprint {OTHER_AM}, not Version {NUMBER}'s {AM}", meta['error'])
+
+
+class VersionCommandTest(unittest.TestCase):
+    """`--version <number>` on every check command and the preflight."""
+
+    def parsed(self, argv):
+        seen = {}
+        root, td = tempdir(self), make_copies(self)
+
+        def took(cfg, world, run=None):
+            seen.update(cfg, run=run)
+            return 0
+        with mock.patch.object(brainrun, 'quick_check_command', side_effect=took), \
+                mock.patch.object(brainrun, 'preflight_command', side_effect=took):
+            brainrun.main([argv[0], '--test-dir', td, '--runs-root', root] + argv[1:])
+        return seen
+
+    def refused(self, argv):
+        err = io.StringIO()
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(err):
+            self.parsed(argv)
+        return err.getvalue()
+
+    def test_every_check_command_and_the_preflight_take_the_version(self):
+        for argv in (['check', '--quick'], ['check', '--full'], ['drill', '--title', 'tt5180504'], ['preflight'],
+                     ['preflight', '--full']):
+            with self.subTest(argv):
+                self.assertEqual(self.parsed(argv + ['--version', NUMBER])['version'], NUMBER)
+                self.assertIsNone(self.parsed(argv)['version'])
+
+    def test_the_version_may_be_named_by_its_tag(self):
+        self.assertEqual(self.parsed(['check', '--quick', '--version', 'v0.1.0'])['version'], '0.1.0')
+
+    def test_a_number_that_is_not_a_versions_is_refused(self):
+        for bad in ('0.1', 'latest', '0.1.0-rc.1', '0.1.0-test'):
+            with self.subTest(bad):
+                self.assertIn("--version takes a Version's number, 0.1.0 or 0.1.0-test.1", self.refused(
+                    ['check', '--quick', '--version', bad]))
+
+    def test_a_version_is_never_built_so_rebuild_image_is_refused_with_it(self):
+        self.assertIn('--rebuild-image builds the test image from a commit, and --version downloads a Version', self.refused(
+            ['check', '--quick', '--version', NUMBER, '--rebuild-image']))
 
 if __name__ == '__main__':
     unittest.main()
