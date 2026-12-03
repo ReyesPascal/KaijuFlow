@@ -65,7 +65,7 @@ Code is cited as `file:line`. KaijuFlow at the working tree of branch `quick-che
 
 `isHealthy` passes `verified`, `verified_stored` and `verified_archive` (`src/play/playTimeCheck.ts:39-41`); nothing in the pipeline produces `verified_archive` any more.
 
-**The pass rule for archives** (ADR 0009, `src/health/altmountPassRule.ts:19-32`), decided from the header before any STAT: blocked when the header could not be read, encrypted (with or without a password), nested archive, ZIP, RAR4, unknown format or no file list, compressed, or no video file inside. So RAR5 and 7z pass only when stored and holding a video.
+**The pass rule for archives** (ADR 0009, `src/health/altmountPassRule.ts:19-32`), decided from the header before any STAT: blocked when the header could not be read, encrypted (with or without a password), nested archive, ZIP, a RAR4 set not properly named (#536: `.partNN.rar`, or `.rar` + `.rNN`, or one `.rar`, pass), a video cut into plain pieces (`.mkv.001` with no archive header, #536), unknown format or no file list, compressed, or no video file inside. So RAR5, a properly named RAR4 set and 7z pass only when stored and holding a video.
 
 **What KaijuFlow does about** ...
 

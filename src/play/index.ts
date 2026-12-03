@@ -21,6 +21,9 @@ export { getCacheStats, clearStreamCache, clearReadyCache, forgetDeadSources, de
 // The Play entry: its sessions and the adapter that runs its Walk
 export { headStart, listAsked, playEntryFromCandidates, cancelAllPlayEntryWalks, getSessionPromise, hasAnySessions, clearResolvedSessions } from './playEntry.js';
 
+// The backups asked when every sure Source fails (#537)
+export { offerBackups, backupsOf, clearBackupAsks } from './backupAsk.js';
+
 // Shared utilities
 export { isPlayEntryActive } from './utils.js';
 

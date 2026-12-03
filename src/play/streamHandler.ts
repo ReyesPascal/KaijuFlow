@@ -17,7 +17,8 @@ import { recall, keyOf, sourcesOf } from './sourceMemory.js';
 import { logPlayed, logPlayFailed } from '../utils/stepTiming.js';
 import { playedFrom, failedFor } from './searchMemory.js';
 import { pressOf, type Press } from '../status/plays.js';
-import { getRegenerationGroup } from './regeneration.js';
+import { getRegenerationGroup, addToRegenerationGroup } from './regeneration.js';
+import { backupsOf } from './backupAsk.js';
 import { getDeliveryLog, WebDav404Error, isPlayEntryActive } from './utils.js';
 import { episodeOf, episodeForTile, playContextOfTile, type PlayContext } from './playContext.js';
 import { claimSession, getSessionPromise, getSessionBackups, playEntryFromCandidates, walkFoundNothing, type PlayBackupStream } from './playEntry.js';
@@ -29,7 +30,7 @@ import { serveVideo } from './delivery.js';
 import { keepAlive } from './keepAlive.js';
 import { ProxyCircuitAbortError } from '../proxy.js';
 import { resolveBaseUrl } from '../utils/urlHelpers.js';
-import type { StreamData, RegenerationCandidate, ReleaseSource } from './types.js';
+import type { StreamData, RegenerationCandidate, RegenerationGroup, ReleaseSource } from './types.js';
 
 const pipelineAsync = promisify(pipeline);
 
@@ -408,6 +409,28 @@ function endWalkOn(limits: WalkLimits): void {
   for (const [k, w] of walkOns) if (w.limits === limits) walkOns.delete(k);
 }
 
+/**
+ * A clicked entry's hunt order (#255): from the clicked Source down the list to its end, then from the top to the Source
+ * above it (all the list's Sources after `sentinel` when the clicked one is not in the list). The backups asked when
+ * every sure Source failed (#537): their Sources, once they joined the list (`backupsFrom`), go after the order's last
+ * sure Source, never before the clicked one, and their maybes last. `askAt`: where the hunt asks them, before they have.
+ */
+function walkOnOrder(group: RegenerationGroup, clicked: { nzbUrl: string; title: string }, sentinel?: RegenerationCandidate): { order: RegenerationCandidate[]; askAt: number } {
+  const clickedIdx = group.candidates.findIndex(c => c.nzbUrl === clicked.nzbUrl && c.title === clicked.title);
+  const from = group.backupsFrom !== undefined && clickedIdx < group.backupsFrom ? group.backupsFrom : group.candidates.length;
+  const listed = group.candidates.slice(0, from), backups = group.candidates.slice(from);
+  const rotation = clickedIdx >= 0
+    ? [...listed.slice(clickedIdx), ...listed.slice(0, clickedIdx)]
+    : [...(sentinel ? [sentinel] : []), ...listed];
+  const sure = (c: RegenerationCandidate) => c.flow !== 'maybe';
+  let askAt = rotation.length;
+  while (askAt > 1 && !sure(rotation[askAt - 1])) askAt--;
+  return {
+    order: [...rotation.slice(0, askAt), ...backups.filter(sure), ...rotation.slice(askAt), ...backups.filter(c => !sure(c))],
+    askAt,
+  };
+}
+
 /** Key for Stremio request dedup: the Backend, and the Source as the play asks for it (the Source memory's key). */
 function dedupKey(backend: Backend, candidate: { nzbUrl: string; title: string }, play?: PlayContext): string {
   return `${backend.id}|${keyOf(candidate, play)}`;
@@ -521,30 +544,25 @@ export async function handleStream(
   // first request and then emits a compact summary every 30 s.
   const verbose = shouldLogStreamRequest(title, 'request');
 
+  // Where a clicked entry's hunt asks the backups the list's search did not need, once every sure Source failed (#537).
+  let backupsAt: number | undefined;
+  // Walk from clicked index through end of group, then wrap to top through clicked-1 — every untried candidate gets a
+  // turn. Clicked NZB not found in group: the sentinel (skipped for Play entry requests) + all group candidates, so the
+  // chain still has something to walk.
+  const orderOf = (group: RegenerationGroup) => walkOnOrder(group, { nzbUrl, title },
+    nzbUrl && title ? { nzbUrl, title, indexerName, isSeasonPack: isSeasonPackRequest, searchExitIp: tPackSearchExitIp, sources: clickedSources } : undefined);
   if (regenerationGroupId && regenerationOn) {
     const group = getRegenerationGroup(regenerationGroupId);
     if (group) {
-      // Walk from clicked index through end of group, then wrap to top through
-      // clicked-1 — every untried candidate gets a turn.
-      candidates.length = 0;
-      const clickedIdx = group.candidates.findIndex(
-        c => c.nzbUrl === nzbUrl && c.title === title
-      );
-      if (clickedIdx >= 0) {
-        candidates.push(...group.candidates.slice(clickedIdx));
-        candidates.push(...group.candidates.slice(0, clickedIdx));
-      } else {
-        // Clicked NZB not found in group — push sentinel (skip empty for Play entry
-        // requests) + all group candidates so the chain still has something to walk.
-        if (nzbUrl && title) candidates.push({ nzbUrl, title, indexerName, isSeasonPack: isSeasonPackRequest, searchExitIp: tPackSearchExitIp, sources: clickedSources });
-        candidates.push(...group.candidates);
-      }
+      const { order, askAt } = orderOf(group);
+      candidates.splice(0, candidates.length, ...order);
+      if (group.backupsFrom === undefined && play && backupsOf(play.sessionKey)) backupsAt = askAt;
       if (verbose) console.log(`🔄 Regeneration group loaded: ${candidates.length} candidates`);
     }
   }
 
   // A failed list entry walks on down the whole list (#190), a Walk whose limits (30 grabs) bound it (#255).
-  const maxCandidates = regenerationOn ? candidates.length : 1;
+  let maxCandidates = regenerationOn ? candidates.length : 1;
   // rc/ci are read first from the in-`t` envelope (so they survive iOS handoff
   // truncation). safeNum guards against NaN leaking from a malformed in-`t`
   // value (parseTilePayload drops non-numbers, but defense-in-depth here).
@@ -792,7 +810,68 @@ export async function handleStream(
   const selfRedirect = (i: number) => { walkGoesOn = true; keep.redirect(res, i); };
   res.once('close', () => { if (!walkGoesOn && walk) endWalkOn(walk); });
 
-  for (const i of candidateOrder) {
+  // The go-back (#192): in walk-on mode, the first Source the first-Source switch left preparing (or ready meanwhile),
+  // waited for in this request's time, else a self-redirect resumes at it. 'unusable' when it is dead, or neither
+  // preparing nor ready; 'stopped' when it was served, the play redirected or the player left.
+  let wentBack = false;
+  const goBack = async (why: string): Promise<'stopped' | 'failed' | 'unusable'> => {
+    if (wentBack || !userPick || !(candidateStart > 0 || warming !== undefined)) return 'unusable';
+    const first = candidates[0];
+    const recalled = recall(first, play);
+    if (recalled.dead || !(isPreparing(first, play) || (recalled.ready && !isVideoPathBroken(recalled.ready.videoPath)))) return 'unusable';
+    wentBack = true;
+    console.log(`↩️ ${why}: back to the first Source, still usable [1/${maxCandidates}]: ${first.title}`);
+    try {
+      const waited = await keep.wait(getOrCreateStream(first, play, { verbose, walk }));
+      if (!waited.done) {
+        if (!req.socket.destroyed) selfRedirect(0);
+        return 'stopped';
+      }
+      await deliver(first, waited.value);
+      return 'stopped';
+    } catch (error) {
+      if (isClientDisconnect(error)) return 'stopped';
+      console.error(`❌ Stream failed [1/${maxCandidates}] ${first.title}: ${(error as Error).message}`);
+      logPlayFailed(first.title, first.indexerName, error);
+      failedFor(play, first);
+      return 'failed';
+    }
+  };
+
+  // The backups asked when no sure Source is left (#537), before the maybes: their Sources join the list's group and this
+  // hunt's order from here on. A sure first Source still warming has not failed: the hunt goes back to it first, and
+  // asks only if it fails (#530 review). True when the hunt goes on in this request (else it played or self-redirected).
+  const askBackupsAt = async (i: number): Promise<boolean> => {
+    backupsAt = undefined;
+    const ask = play ? backupsOf(play.sessionKey) : undefined;
+    if (!ask || !regenerationGroupId) return true;
+    if (i > 0 && candidates[0].flow !== 'maybe' && await goBack('No sure Source left but the first, still warming') === 'stopped') return false;
+    console.log(`🛟 No sure Source left [${i + 1}/${maxCandidates}]: asking the backup indexers before the maybes`);
+    const waited = await keep.wait(ask());
+    if (!waited.done) {
+      if (!req.socket.destroyed) selfRedirect(i);
+      return false;
+    }
+    addToRegenerationGroup(regenerationGroupId, waited.value, { backups: true });
+    const group = getRegenerationGroup(regenerationGroupId);
+    if (group) candidates.splice(0, candidates.length, ...orderOf(group).order);
+    console.log(`🛟 ${candidates.length - maxCandidates} Source(s) from the backup indexers joined the hunt`);
+    maxCandidates = candidates.length;
+    candidateOrder.splice(0, candidateOrder.length);
+    for (let next = i; next < maxCandidates; next++) candidateOrder.push(next);
+    return true;
+  };
+
+  const firstOfHunt = candidateOrder[0];
+  for (let k = 0; k <= candidateOrder.length; k++) {
+    // The order's end: the backups may still be asked there, when the last Source is sure.
+    const i = k < candidateOrder.length ? candidateOrder[k] : maxCandidates;
+    if (i === backupsAt) {
+      if (!await askBackupsAt(i)) return;
+      if (candidateOrder[0] === i) k = 0;
+    }
+    if (k >= candidateOrder.length) break;
+
     // Stop processing if the client disconnected (user backed out)
     if (req.socket.destroyed) {
       console.log(`🔌 Client disconnected — stopping Regeneration at [${i + 1}/${maxCandidates}]`);
@@ -828,7 +907,8 @@ export async function handleStream(
       // The first-Source switch (#192): on a play's first request, the first Source with a next one behind it
       // (candidateOrder holds one entry when the user's mode doesn't walk on) is waited for up to
       // FIRST_SOURCE_SWITCH_MS, then the next is tried; the first keeps preparing in the stream cache.
-      const switchAtMs = redirectCount === 0 && FIRST_SOURCE_SWITCH_MS > 0 && i === candidateOrder[0] && candidateOrder.length > 1
+      // Only the hunt's own first Source: not the first of the order the backups' Sources rebuilt (#530 review).
+      const switchAtMs = redirectCount === 0 && FIRST_SOURCE_SWITCH_MS > 0 && i === firstOfHunt && candidateOrder.length > 1
         ? Math.max(0, FIRST_SOURCE_SWITCH_MS - (Date.now() - streamStartTime))
         : undefined;
       const waited = await keep.wait(getOrCreateStream(candidate, play, { verbose, walk }), switchAtMs);
@@ -889,28 +969,7 @@ export async function handleStream(
   // In walk-on mode, every Source after the first-Source switch failed while the clicked Source is still preparing
   // (or became ready meanwhile): go back to it instead of the failure video. Wait for it in this request's time,
   // else a self-redirect resumes at it.
-  if (userPick && (candidateStart > 0 || warming !== undefined)
-    && !circuitAborted && !res.headersSent && !req.socket.destroyed) {
-    const first = candidates[0];
-    const recalled = recall(first, play);
-    if (!recalled.dead && (isPreparing(first, play) || (recalled.ready && !isVideoPathBroken(recalled.ready.videoPath)))) {
-      console.log(`↩️ Every later Source failed: back to the first Source, still usable [1/${maxCandidates}]: ${first.title}`);
-      try {
-        const waited = await keep.wait(getOrCreateStream(first, play, { verbose, walk }));
-        if (!waited.done) {
-          if (!req.socket.destroyed) selfRedirect(0);
-          return;
-        }
-        await deliver(first, waited.value);
-        return;
-      } catch (error) {
-        if (isClientDisconnect(error)) return;
-        console.error(`❌ Stream failed [1/${maxCandidates}] ${first.title}: ${(error as Error).message}`);
-        logPlayFailed(first.title, first.indexerName, error);
-        failedFor(play, first);
-      }
-    }
-  }
+  if (!circuitAborted && !res.headersSent && !req.socket.destroyed && await goBack('Every later Source failed') === 'stopped') return;
 
   // All candidates exhausted -- serve the 3-hour failure video. The long duration
   // ensures Stremio never considers the episode "completed", so it won't mark it

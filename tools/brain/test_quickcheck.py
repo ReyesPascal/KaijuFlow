@@ -510,6 +510,28 @@ class RealCheckTest(unittest.TestCase):
         self.assertIsNone(qc.backup_line(qc.judged(real_check())))  # no backup indexer: the lines say nothing of one
         self.assertNotIn('backup', qc.render_report(real_check(), self.outcomes(real_check())))
 
+    def test_the_table_counts_the_titles_whose_hunt_asked_the_backups_when_every_sure_source_failed(self):
+        # #537: the list line says the backups were not needed; every sure Source then failed, so the hunt asked them,
+        # and the search line it wrote says so (`every sure Source failed`), apart from the indexers' own search lines
+        late = {'tt36583977'}
+
+        def lines(steps):
+            out = [dict(s, backup='asked', backup_why='nothing found') if s['step'] == 'list' and s.get('ref') == 'tt0804503:4:5'
+                   else dict(s, backup='not needed') if s['step'] == 'list' else s for s in steps]
+            said = [{'step': 'search', 'ms': 0, 'ok': True, 't': s['t'], 'ref': s['ref'], 'backup': 'not needed', 'backups': ['DrunkenSlug']}
+                    for s in out if s['step'] == 'list']
+            asked = [{'step': 'search', 'ms': 0, 'ok': True, 't': s['t'], 'ref': s['ref'], 'backup': 'asked',
+                      'backup_why': 'every sure Source failed', 'backups': ['DrunkenSlug']} for s in out if s['step'] == 'list' and s.get('ref') in late]
+            plain = [{'step': 'search', 'ms': 0, 'ok': True, 't': s['t'], 'ref': s['ref'], 'source': 'NinjaCentral', 'way': 'imdb'}
+                     for s in out if s['step'] == 'list']
+            return out + said + asked + plain
+        check = real_check(lines)
+        kept = [s for v in qc.judged(check) for s in v['steps'] if s['step'] == 'search']
+        self.assertTrue(kept and all('backup' in s for s in kept), 'only the search lines that say the backups are kept')
+        # tt0804503:4:5's list asked them (Kaiju Search, `nothing found`), tt36583977's hunt did
+        self.assertEqual(qc.backup_line(qc.judged(check)),
+                         'The backup indexers were asked for 2 of 5 titles (nothing found 1, every sure Source failed 1).')
+
     def test_lists_sent_without_an_indexer_are_read_from_the_list_lines_not_waited_for(self):
         # a check after #301: Mad Men's list says it went out without DrunkenSlug, and a late NinjaCentral page (its own
         # name search, after the list) does not count NinjaCentral as left out
