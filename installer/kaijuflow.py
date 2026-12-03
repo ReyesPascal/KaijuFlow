@@ -1,0 +1,325 @@
+"""KaijuFlow's Installer (spec #565, ADR 0016): one small program, Python 3's standard library only, shipped as a file on
+each Version's Release and run by the Release page's line with sudo.
+
+    sudo python3 kaijuflow.py install v0.1.0
+
+Commands: install (#566). Every question to the laptop goes through Laptop, which the tests replace with stand-ins.
+"""
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+USAGE = 'usage: sudo python3 kaijuflow.py install <version tag, such as v0.1.0>'
+TAG = re.compile(r'^v\d+\.\d+\.\d+(-test\.\d+)?$')  # a Version's tag, or a Test Version's (ADR 0018)
+RELEASES = 'https://github.com/ReyesPascal/KaijuFlow/releases/download'
+# The Version's compose file as its Release holds it (made by the publishing script, #559), and its name in the folder.
+COMPOSE_ASSET, COMPOSE_FILE = 'kaijuflow-compose.yml', 'docker-compose.yml'
+FOLDER = 'kaijuflow'  # in the home folder of the user behind sudo (ADR 0016)
+
+
+class Stop(Exception):
+    """The program stops here; the message says why in plain words."""
+
+
+class Unreachable(Exception):
+    """A download got no answer, or an error; the message says which."""
+
+
+class Laptop:
+    """Everything the program asks of the laptop it runs on."""
+
+    proc = '/proc'
+
+    def euid(self):
+        return os.geteuid()
+
+    def sudo_user_name(self):
+        return os.environ.get('SUDO_USER')
+
+    def user(self, name):
+        """(user number, group number, home folder) of the account, or None when there is none."""
+        try:
+            p = pwd.getpwnam(name)
+        except KeyError:
+            return None
+        return p.pw_uid, p.pw_gid, p.pw_dir
+
+    def which(self, name):
+        return shutil.which(name)
+
+    def run(self, argv, cwd=None):
+        """(exit code, output, errors) of a program; a program that cannot start answers 127."""
+        try:
+            r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=600)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return 127, '', str(e)
+        return r.returncode, r.stdout, r.stderr
+
+    def chown(self, path, uid, gid):
+        os.chown(path, uid, gid)
+
+    def now(self):
+        return time.monotonic()
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
+    def listening_ports(self):
+        """The TCP ports something on the laptop listens on, from the kernel's own tables."""
+        ports = set()
+        for table in ('tcp', 'tcp6'):
+            try:
+                with open(os.path.join(self.proc, 'net', table)) as f:
+                    rows = f.read().splitlines()[1:]
+            except OSError:
+                continue
+            for row in rows:
+                fields = row.split()
+                if len(fields) > 3 and fields[3] == '0A':  # LISTEN
+                    ports.add(int(fields[1].rsplit(':', 1)[1], 16))
+        return ports
+
+    def download(self, url, timeout):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as r:
+                return r.read()
+        except (OSError, ValueError) as e:
+            raise Unreachable(str(getattr(e, 'reason', None) or e)) from e
+
+
+def install(laptop, tag):
+    if laptop.euid() != 0:
+        raise Stop('KaijuFlow installs with sudo: copy the whole line from the Release page, which starts it with sudo,\n'
+                   'and type your password when asked.')
+    name = laptop.sudo_user_name()
+    owner = laptop.user(name) if name and name != 'root' else None
+    if owner is None:
+        raise Stop('Run the line with sudo from your own account, not as root: KaijuFlow goes in your home folder and\n'
+                   'belongs to you.')
+    check_docker(laptop)
+    compose = download_compose(laptop, tag)
+    port = pick_port(laptop)
+    folder = make_folder(laptop, owner, compose, port)
+    start(laptop, folder, port)
+    add_icon(laptop, owner, port)
+    notes = [docker_at_boot(laptop), desktop_sleep(laptop, owner, folder)]
+    print(f'\nKaijuFlow is running.\n'
+          f'  On this laptop: http://localhost:{port} (or the KaijuFlow icon among your apps), where first-time setup starts\n'
+          f'  Port: {port}\n'
+          f'  Settings: {folder}\n'
+          'To remove KaijuFlow, copy the second line on its Release page: it keeps this folder and your settings.')
+    for note in filter(None, notes):
+        print(f'\n{note}')
+
+
+# --- 1. Docker checks: worded as upstream's auto-installers worded them, for Linux. Docker is never installed or changed.
+def check_docker(laptop):
+    print('Checking Docker')
+    if not laptop.which('docker'):
+        raise Stop('Docker is not installed. Install Docker Engine: https://docs.docker.com/engine/install/\n'
+                   'then copy the line again.')
+    if laptop.run(['docker', 'compose', 'version'])[0] != 0:
+        raise Stop('Docker Compose not found. Install the Compose plugin: https://docs.docker.com/compose/install/\n'
+                   'then copy the line again.')
+    if laptop.run(['docker', 'info'])[0] != 0:
+        raise Stop("Can't connect to the Docker daemon. Start Docker and copy the line again:\n"
+                   '  sudo systemctl start docker')
+
+
+# --- 2. The Version's compose file, from the Version's own Release (the tag is in the line).
+def download_compose(laptop, tag):
+    url = f'{RELEASES}/{tag}/{COMPOSE_ASSET}'
+    print(f'Downloading KaijuFlow {tag}')
+    try:
+        return laptop.download(url, timeout=60)
+    except Unreachable as e:
+        raise Stop(f"Could not download KaijuFlow {tag}'s compose file from its Release page ({e}):\n  {url}\n"
+                   'Check the laptop is online and the line was copied whole, then copy it again.') from e
+
+
+# --- 3. The folder: the compose file untouched, the folder's own values the compose file reads, empty settings folders,
+# all belonging to the user behind sudo.
+def make_folder(laptop, owner, compose, port):
+    uid, gid, home = owner
+    folder = os.path.join(home, FOLDER)
+    print(f'Making {folder}')
+    for path in (folder, os.path.join(folder, 'config'), os.path.join(folder, 'altmount')):
+        make_dirs(laptop, owner, path)
+    write(laptop, owner, os.path.join(folder, COMPOSE_FILE), compose)
+    write(laptop, owner, os.path.join(folder, '.env'), (
+        "# KaijuFlow's own values for this folder, read by docker-compose.yml (written by the install line).\n"
+        f'KAIJUFLOW_PORT={port}\nKAIJUFLOW_UID={uid}\nKAIJUFLOW_GID={gid}\n').encode())
+    return folder
+
+
+def make_dirs(laptop, owner, path):
+    """Makes the folder and any missing folders above it, each the user's; folders already there are left as they are."""
+    if os.path.isdir(path):
+        return
+    make_dirs(laptop, owner, os.path.dirname(path))
+    os.mkdir(path)
+    laptop.chown(path, owner[0], owner[1])
+
+
+def write(laptop, owner, path, data):
+    with open(path, 'wb') as f:
+        f.write(data)
+    laptop.chown(path, owner[0], owner[1])
+
+
+# --- 4. The port: 1337 when nothing listens there and no container publishes it, else the next free one up.
+PORT = 1337
+
+
+def pick_port(laptop):
+    taken = laptop.listening_ports() | published_ports(laptop)
+    port = PORT
+    while port in taken:
+        port += 1
+    print(f'Port {PORT} is taken, so KaijuFlow uses port {port}.' if port != PORT else f'KaijuFlow uses port {port}.')
+    return port
+
+
+def published_ports(laptop):
+    """The host ports Docker's running containers publish, as `docker ps` shows them (0.0.0.0:8000-8001->80-81/tcp)."""
+    ports = set()
+    for low, high in re.findall(r':(\d+)(?:-(\d+))?->', laptop.run(['docker', 'ps', '--format', '{{.Ports}}'])[1]):
+        ports.update(range(int(low), int(high or low) + 1))
+    return ports
+
+
+# --- 5. Start: compose up in the folder, then wait until KaijuFlow answers on its port (after AltMount is healthy). When
+# it does not, say what is not running and the log's last lines, and leave things as they are for the removal line.
+WAIT, EVERY, LOG_LINES = 180, 2, 30
+
+
+def start(laptop, folder, port):
+    print('Starting KaijuFlow (the first start downloads it, which can take a few minutes)')
+    code, _, errors = laptop.run(['docker', 'compose', '--project-directory', folder, 'up', '-d'], cwd=folder)
+    if code != 0:
+        raise Stop(f'KaijuFlow did not start:\n  {errors.strip()}\n' + not_running(laptop, folder))
+    print(f'Waiting for KaijuFlow to answer on port {port}')
+    until = laptop.now() + WAIT
+    while not answers(laptop, f'http://localhost:{port}/health'):
+        if laptop.now() >= until:
+            raise Stop(f'KaijuFlow did not answer on port {port} within {WAIT // 60} minutes.\n'
+                       + not_running(laptop, folder))
+        laptop.sleep(EVERY)
+
+
+def answers(laptop, url):
+    try:
+        laptop.download(url, timeout=5)
+    except Unreachable:
+        return False
+    return True
+
+
+def not_running(laptop, folder):
+    """What of the folder's compose project is not running, and the last lines of its log."""
+    compose = ['docker', 'compose', '--project-directory', folder]
+    out = laptop.run([*compose, 'ps', '-a', '--format', 'json'], cwd=folder)[1].strip()
+    try:
+        found = json.loads(out) if out.startswith('[') else [json.loads(line) for line in out.splitlines() if line]
+    except ValueError:
+        found = []
+    down = [f"{c.get('Service')} ({', '.join(x for x in (c.get('State'), c.get('Health')) if x)})" for c in found
+            if c.get('State') != 'running' or c.get('Health') == 'unhealthy']
+    words = f"Not running: {', '.join(down)}." if down else 'Its containers are running, but KaijuFlow does not answer.'
+    log = laptop.run([*compose, 'logs', '--no-color', '--tail', str(LOG_LINES)], cwd=folder)[1].rstrip()
+    return (f'{words}\nThe last lines of its log:\n{log}\n'
+            f'KaijuFlow is left as it is in {folder}; the removal line on the Release page takes it off.')
+
+
+# --- 7. The icon: a desktop entry for the user, with KaijuFlow's icon as the image serves it, opening KaijuFlow.
+def add_icon(laptop, owner, port):
+    home = owner[2]
+    icon = os.path.join(home, '.local', 'share', 'icons', 'kaijuflow.png')
+    entry = os.path.join(home, '.local', 'share', 'applications', 'kaijuflow.desktop')
+    lines = ['[Desktop Entry]', 'Type=Application', 'Name=KaijuFlow', 'Comment=Open KaijuFlow in the browser',
+             f'Exec=xdg-open http://localhost:{port}', 'Terminal=false', 'Categories=AudioVideo;Video;']
+    try:
+        png = laptop.download(f'http://localhost:{port}/icon-512.png', timeout=10)
+    except Unreachable:
+        png = None  # the entry still opens KaijuFlow, with the desktop's own icon
+    if png:
+        make_dirs(laptop, owner, os.path.dirname(icon))
+        write(laptop, owner, icon, png)
+        lines.append(f'Icon={icon}')
+    make_dirs(laptop, owner, os.path.dirname(entry))
+    write(laptop, owner, entry, ('\n'.join(lines) + '\n').encode())
+    print('Added a KaijuFlow icon to your apps')
+
+
+# --- 8. Two checks that change nothing (ADR 0016): each says what to do, and neither is changed.
+def docker_at_boot(laptop):
+    if laptop.run(['systemctl', 'is-enabled', 'docker.service'])[1].strip() == 'enabled':
+        return None
+    return ('Docker does not start when the laptop starts, so KaijuFlow will not come back by itself after a restart.\n'
+            'To turn it on, run:\n  sudo systemctl enable docker.service containerd.service')
+
+
+SLEEP_SCHEMA = 'org.gnome.settings-daemon.plugins.power'
+HELPER_FILE = 'helper.json'  # in KaijuFlow's settings folder: the laptop's facts KaijuFlow reads (#567, #569)
+
+
+def desktop_sleep(laptop, owner, folder):
+    """Whether the user's desktop sleeps by itself when plugged in, asked as the user; the fact goes in the helper's file,
+    where KaijuFlow's first-time setup reads it (#569)."""
+    sleeps = desktop_sleeps(laptop, owner)
+    if sleeps is None:
+        return ('Could not tell whether this laptop sleeps by itself when plugged in. If it does, the TV loses KaijuFlow\n'
+                'while it sleeps: look in Settings → Power, under Automatic Suspend.')
+    path = os.path.join(folder, 'config', HELPER_FILE)
+    try:
+        with open(path) as f:
+            facts = json.load(f)
+    except (OSError, ValueError):
+        facts = {}
+    facts['desktopSleepsWhenPluggedIn'] = sleeps
+    write(laptop, owner, path, (json.dumps(facts, indent=2) + '\n').encode())
+    if not sleeps:
+        return None
+    return ('This laptop goes to sleep by itself when plugged in, and the TV loses KaijuFlow while it sleeps.\n'
+            'To turn it off: Settings → Power → Automatic Suspend, and turn off "When Plugged In".')
+
+
+def desktop_sleeps(laptop, owner):
+    uid, _, home = owner
+    name = laptop.sudo_user_name()
+    as_user = ['runuser', '-u', name, '--', 'env', f'HOME={home}', f'XDG_RUNTIME_DIR=/run/user/{uid}',
+               f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus', 'gsettings', 'get', SLEEP_SCHEMA]
+    kind = laptop.run([*as_user, 'sleep-inactive-ac-type'])
+    timeout = laptop.run([*as_user, 'sleep-inactive-ac-timeout'])
+    if kind[0] != 0 or timeout[0] != 0:
+        return None
+    try:
+        seconds = int(timeout[1].split()[-1])  # '1200', or 'uint32 1200'
+    except (ValueError, IndexError):
+        return None
+    return kind[1].strip() != "'nothing'" and seconds > 0
+
+
+def main(argv=None, laptop=None):
+    argv = sys.argv[1:] if argv is None else argv
+    laptop = laptop or Laptop()
+    if len(argv) != 2 or argv[0] != 'install' or not TAG.match(argv[1]):
+        print(USAGE, file=sys.stderr)
+        return 2
+    try:
+        install(laptop, argv[1])
+    except Stop as stop:
+        sys.stdout.flush()
+        print(f'\n{stop}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

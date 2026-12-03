@@ -18,72 +18,18 @@ It started from an upstream MIT-licensed release (v1.4.1): the backend, React UI
 
 ## Getting started
 
-### 1. Build it
-
-<details>
-<summary><strong>Node.js 20, from the preserved lockfiles</strong></summary>
-
-Use an isolated development environment with Node.js 20, as used by the upstream Docker build.
-
-```sh
-npm ci
-npm run build
-cd ui
-npm ci
-npm run build
-```
-
-</details>
-
-### 2. Test it
-
-<details>
-<summary><strong>Unit, integration and brain-tool tests</strong></summary>
-
-```sh
-npm run test:unit
-npm run test:integration   # commit first: it rebuilds dist/ from committed code
-npm run test:a4
-npm run check:brain        # the speed-check tools: compile, lint, tests
-```
-
-Use fabricated credentials and synthetic fixtures for testing. The things the scripts don't tell you are in [docs/agents/testing.md](docs/agents/testing.md).
-
-</details>
-
-### 3. Set it up
-
 <details>
 <summary><strong>Installation and setup</strong></summary>
 
-Setup and deployment details remain in the original [INSTALLATION.md](INSTALLATION.md) and [SETUP.md](SETUP.md); the original release README is preserved [verbatim](docs/upstream/README.v1.4.1.md).
+A Version installs from its Release page on Linux with Docker already installed: [INSTALLATION.md](INSTALLATION.md) and [SETUP.md](SETUP.md) say how. Upstream's old install guides and auto-installers are archived in [docs/upstream/install/](docs/upstream/install/README.md); the original release README is preserved [verbatim](docs/upstream/README.v1.4.1.md).
 
 Keep provider credentials, indexer keys, private configuration, logs, and runtime data out of Git.
 
 </details>
 
-## The speed check
+## Developing KaijuFlow
 
-<details>
-<summary><strong>How KaijuFlow is measured</strong></summary>
-
-- What a run is and how it is judged, and the words it uses: [tools/brain/docs/rules.md](tools/brain/docs/rules.md) and [GLOSSARY.md](GLOSSARY.md), "Measuring"; spec #183 replaced most of [ADR 0007](docs/adr/0007-speed-tests-play-as-at-home.md) (its amendment of 2026-11-20).
-- How a run is made: [tools/brain/RUNBOOK.md](tools/brain/RUNBOOK.md); the tools: [tools/brain/README.md](tools/brain/README.md).
-- The plan: spec [#58](https://github.com/ReyesPascal/KaijuFlow/issues/58); the speed-test build: spec [#159](https://github.com/ReyesPascal/KaijuFlow/issues/159); KaijuFlow with AltMount, fast and lean: spec [#183](https://github.com/ReyesPascal/KaijuFlow/issues/183) (the map since 2026-11-20).
-- The latest results: the [Speed Check page](https://claude.ai/artifact/VUydiLAYH9gbJ63FtXk3qD).
-
-</details>
-
-## Working on it
-
-<details>
-<summary><strong>Where to start a session</strong></summary>
-
-- [CLAUDE.md](CLAUDE.md) points at everything an agent needs; [docs/agents/resume.md](docs/agents/resume.md) is how a session resumes.
-- What can start now: `python3 -I tools/brain/frontier.py` (the tickets of spec #58 with no open blocker).
-- Decisions: [docs/adr](docs/adr/).
-
-</details>
+Building it, testing it, the speed and real-use checks, the dev switch and the owner's tuning numbers: [DEVELOPING.md](DEVELOPING.md).
 
 ## Project records
 

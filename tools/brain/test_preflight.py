@@ -51,6 +51,9 @@ class FakeWorld(brainrun.RealIO):
     def git_info(self):
         return self.head, self.dirty
 
+    def everyday_containers(self):  # no everyday KaijuFlow runs in this world (test_everyday.py has one, #560)
+        return []
+
     def allowance_left(self):
         return (self.allowance, None) if self.allowance is not None else super().allowance_left()
 

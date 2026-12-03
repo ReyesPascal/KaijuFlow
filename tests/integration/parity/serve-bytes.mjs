@@ -21,3 +21,15 @@ export function serveBytes(req, res, media) {
   res.writeHead(206, { ...base, 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${media.length}` });
   res.end(req.method === 'HEAD' ? undefined : media.subarray(start, end + 1));
 }
+
+/** Serve a byte buffer as serveBytes does, but drop the connection halfway through the bytes asked for: a stream that
+ *  breaks mid-play (#556's reconnect limit). */
+export function serveHalfThenDrop(req, res, media) {
+  const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+  const start = m ? Number(m[1]) : 0;
+  const end = m && m[2] !== '' ? Math.min(Number(m[2]), media.length - 1) : media.length - 1;
+  const base = { 'Content-Type': 'video/x-matroska', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 };
+  res.writeHead(m ? 206 : 200, m ? { ...base, 'Content-Range': `bytes ${start}-${end}/${media.length}` } : base);
+  const half = start + Math.ceil((end - start + 1) / 2);
+  res.write(media.subarray(start, half), () => setTimeout(() => req.socket.destroy(), 20));
+}
