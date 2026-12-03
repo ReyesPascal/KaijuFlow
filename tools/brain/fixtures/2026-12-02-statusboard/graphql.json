@@ -26,7 +26,7 @@
       {
        "number": 184,
        "title": "Health check: pass only what AltMount streams (ADR 0009)",
-       "body": "## Parent\n\n#183\n\n## What to build\nKaijuFlow's health check passes a Source only when AltMount is shown to stream it, and blocks the rest before any segment is sampled where the file names already decide it.\n\n- **Verified:** plain video (as today); stored RAR5, in volume order, hash-named, or put in order by Unscramble; stored 7z.\n- **Blocked**, each with its own message: compressed archives (7z or RAR); encrypted archives, with or without a password; nested archives; ZIP; a Scrambled RAR4 set (Unscramble reads RAR5 only); an NZB with no file named as video or archive; a bare disc image (as tod",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/184",
        "closedAt": "2026-11-20T18:02:25Z",
@@ -47,7 +47,7 @@
       {
        "number": 185,
        "title": "Brain tools: record and run KaijuFlow alone",
-       "body": "## Parent\n\n#183\n\n## What to build\n`record` and `run` take one setup, KaijuFlow with AltMount, and `check` reports it alone.\n\n- The stand-in passes every answer on as the indexer sent it: no trimming to the first 100, later pages answered from the indexer (recorded like any other request), no size-cap or disc-image filter. KaijuFlow's own filters do that, as at home.\n- KaijuFlow's fallback is on in its expected settings: a fallback counts as played, and `check` and the report show \"played after N fallbacks\" and its extra seconds in title to video.\n- `check` reports per list: fails (titles and p",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/185",
        "closedAt": "2026-11-20T21:42:21Z",
@@ -68,7 +68,7 @@
       {
        "number": 186,
        "title": "Brain tools: judge a run against KaijuFlow's previous run",
-       "body": "## Parent\n\n#183\n\n## What to build\n`check` shows, per list, this run against the previous run of KaijuFlow on the same recording: fails, and median cold title to video, each with better, same or worse. More fails than the previous run says the change is not kept; with as few fails, a faster cold title to video says it is.\n\nThe previous run is the newest earlier run on the same recording that is not archived and not marked never compared with.\n\n## Acceptance criteria\n\n- [ ] Brain tests on two fixture runs: one faster with the same fails (kept), one faster with one more fail (not kept), one on a ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/186",
        "closedAt": "2026-11-20T21:42:22Z",
@@ -95,7 +95,7 @@
       {
        "number": 187,
        "title": "Brain tools: delete the comparison machinery",
-       "body": "## Parent\n\n#183\n\n## What to build\nLean: the brain tools lose what only served comparing setups. Delete, not switch off (git history keeps it): like for like per title, targets held against other setups (and `targets.json` entries for them), the other setups' sides in record/run/preflight/apply, their expected settings and test-copy set-up in `testbed`, and their tests. The Speed Check page code stays until the page ticket.\n\n## Acceptance criteria\n\n- [ ] No brain tool or test names Usenet Ultimate or AltMount direct as a side, apart from the page code and reading archived runs.\n- [ ] `npm run c",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/187",
        "closedAt": "2026-11-20T21:42:24Z",
@@ -122,7 +122,7 @@
       {
        "number": 188,
        "title": "Remove the NzbDAV Backend",
-       "body": "## Parent\n\n#183\n\n## What to build\nAltMount becomes KaijuFlow's only Backend. Removed: the NzbDAV Backend and its client code, the `backend` choice (AltMount is the only one), the NzbDAV-only features (library search and pre-check, the NZB database card, history and delete routes, WebDAV), their settings UI, and NzbDAV's Parity and fake.\n\nKept: the shared stream handling and Ultimate Fallback's engine (play-time health checks in parallel, handing the first healthy Source to the Backend), which the play-time check ticket turns on for AltMount.\n\nIts own ticket, after the health check, so a remova",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/188",
        "closedAt": "2026-11-20T21:42:25Z",
@@ -149,7 +149,7 @@
       {
        "number": 200,
        "title": "Rename the NzbDAV leftovers to \"play\"; delete the streaming-mode choice",
-       "body": "## Parent\n\n#183\n\n## What to build\nThe code stops saying NzbDAV. #188 removed the NzbDAV Backend; what is left is its name (about 650 mentions in 42 files) and a streaming-mode choice with one working option.\n\n- **Rename to \"play\":** the `src/nzbdav/` folder, function and variable names, comments and logs; the routes (`/nzbdav/stream`, `/nzbdav/v`, `/api/nzbdav/*` \u2192 `/play/...`, `/api/play/*`); the `nzbdav*` settings (delivery method, buffers, cache timeouts \u2192 `play*`). Exact names are the builder's call. The brain tools and expected settings (`tools/brain/`) follow.\n- **Old configs** are migra",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/200",
        "closedAt": "2026-11-20T22:09:32Z",
@@ -181,7 +181,7 @@
       {
        "number": 189,
        "title": "Measure: the baseline of KaijuFlow with AltMount",
-       "body": "## Parent\n\n#183\n\n## What to build\nThe first run of KaijuFlow with AltMount alone, the run every tuning change is judged against. It runs the current design (health check before the list) with the new pass rule.\n\n## Steps (runbook; each live step with the owner's go)\n\n1. Rebuild `kaijuflow:test` from `main`; check Newshosting DNS (`dig +short news.newshosting.com @192.168.4.1`: a 10.x answer is the router's sinkhole).\n2. Draw the fixed lists once from the pool (easy and hard), marked used.\n3. Apply KaijuFlow's and its AltMount copy's expected settings (fallback on).\n4. Preflight, record the fix",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/189",
        "closedAt": "2026-11-20T23:35:26Z",
@@ -233,7 +233,7 @@
       {
        "number": 205,
        "title": "Brain tools: a 5 s Browse pause between list and play; re-run the baseline with it",
-       "body": "## Parent\n\n#183\n\n## What to build\nEvery run waits a fixed **Browse pause** (GLOSSARY) of 5 s between a title's list arriving and its play, standing for a viewer reading the page. Title to video stays the list plus the start and leaves the pause out. Today `visit_answer` presses play the moment the list arrives (`tools/brain/brainrun.py`), so work begun when the list is asked for (today's Auto-queue, the Head start later) gets only milliseconds before the play and cannot show.\n\n- The pause is the run's default; `meta.json` and the report say its length.\n- `check` judges a run only against a pre",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/205",
        "closedAt": "2026-11-21T00:49:50Z",
@@ -254,7 +254,7 @@
       {
        "number": 217,
        "title": "Preflight refuses a busy machine, a stale address or sinkholed DNS",
-       "body": "## Parent\n\n#183\n\n## What to build\nThe preflight (`preflight --for run`) refuses a timed run, naming why, when:\n- **the machine is busy**: the 1-minute load average is 1.0 or more (owner: \"all test idle\"; a busy laptop made the #205 re-run's cold lists 30\u201370% slower, see #205);\n- **the pinned address is stale**: `HOST_IP` in `~/kaijuflow-test/.env` or KaijuFlow's `altmountUrl` is not an address the machine has now (on 2026-11-20 a stale `altmountUrl` made every play fail while the preflight passed);\n- **Newshosting's DNS is sinkholed**: the router (192.168.4.1) answers `news.newshosting.com` wi",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/217",
        "closedAt": "2026-11-21T03:02:14Z",
@@ -275,7 +275,7 @@
       {
        "number": 193,
        "title": "Unscramble skips a set with no RAR names",
-       "body": "## Parent\n\n#183\n\n## What to build\nUnscramble decides from file names alone when an NZB holds no RAR-named or number-named parts (a 7z set, a plain video), without reading first articles. Test 1: about 1 s on each 7z set (\"not-rar5\").\n\n## Acceptance criteria\n\n- [ ] Unit tests: a 7z set and a plain video make no article reads; a number-named RAR5 set is still Unscrambled.\n- [ ] A run against the previous one (owner's go) shows no more fails; the result is on this ticket.\n- [ ] CI green, PR merged.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/193",
        "closedAt": "2026-11-23T19:31:55Z",
@@ -312,7 +312,7 @@
       {
        "number": 190,
        "title": "Play-time check: list at once, check what is played",
-       "body": "## Parent\n\n#183\n\n## What to build\nThe stream list goes out at once, sorted and unchecked, with a **Best entry** on top (\"KaijuFlow \u25b6 Best\") and the full list below. Clicking Best checks the top 3 Sources in parallel and hands AltMount the first healthy one in list order (3 is a setting); clicking a list entry checks that Source when clicked. A failure falls back to the next Source. Owner's decisions of 2026-11-20 (comment below) add the four criteria after the first. Built on Ultimate Fallback's engine, turned on for AltMount.\n\nWhy: in Test 1 KaijuFlow's cold list took 7.1 s, about 5.8 s of it",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/190",
        "closedAt": "2026-11-21T03:09:27Z",
@@ -339,7 +339,7 @@
       {
        "number": 211,
        "title": "Health check reads segments in number order",
-       "body": "## Parent\n\n#183\n\n## What to build\nThe health check reads an NZB's segments in segment-number order, not file order, so an NZB that lists them out of order still has its archive header read (today such a Source is blocked as \"Archive header unreadable\"). The fix was written during #190 (`src/health/nzbParser.ts`, commit 71e8e16 on `play-time-check-190`) and moved out by its review: it changes every health check, so it gets its own run (spec #183, one change per run).\n\n## Acceptance criteria\n\n- [ ] Unit test on an NZB whose segments are listed out of order: the archive header is read.\n- [ ] A ru",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/211",
        "closedAt": "2026-11-23T19:31:56Z",
@@ -366,7 +366,7 @@
       {
        "number": 203,
        "title": "Health check: sample the wanted episode's file in a season pack",
-       "body": "## Parent\n\n#183\n\n## What to build\nFor an episode, the health check samples the file AltMount will be asked to play, not the first video file of the NZB. Today `performHealthCheck` (`src/health/healthCheckPipeline.ts`) is not told the episode and checks `videoFiles[0]`: in a season pack of loose videos that is whichever episode comes first in NZB order, so a pack whose wanted episode is dead can pass and one whose wanted episode is fine can be blocked. KaijuFlow already builds the episode selector it sends AltMount; the check uses the same selector to choose its file, and falls back to today's ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/203",
        "closedAt": "2026-11-23T19:31:58Z",
@@ -393,7 +393,7 @@
       {
        "number": 191,
        "title": "Delete the list-time Smart and Fixed checks",
-       "body": "## Parent\n\n#183\n\n## What to build\nOnce the play-time check has shown no extra fails, the list-time health checks go: Smart and Fixed modes, the coordinator's batches and budget, their settings and UI. The health check runs only at play time.\n\n## Acceptance criteria\n\n- [ ] No list-time health check remains; unit, integration and A4 suites green.\n- [ ] CI green, PR merged.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/191",
        "closedAt": "2026-11-23T19:31:59Z",
@@ -420,7 +420,7 @@
       {
        "number": 192,
        "title": "Prepare only the Source being played",
-       "body": "## Parent\n\n#183\n\n## What to build\nKaijuFlow stops queueing the next Sources into AltMount alongside the one being played (Test 1: about 35 imports for 20 cold plays). The next Source is prepared only when the one being played fails.\n\n## Acceptance criteria\n\n- [ ] A Parity scenario: one play makes one AltMount import; a failure makes the next.\n- [ ] A run against the previous one (owner's go) shows no more fails; the result is on this ticket.\n- [ ] CI green, PR merged.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/192",
        "closedAt": "2026-11-23T19:32:01Z",
@@ -447,7 +447,7 @@
       {
        "number": 226,
        "title": "Delete Auto-queue (split from #206)",
-       "body": "## Parent\n\n#183\n\n## What to build\nDelete **Auto-queue** (GLOSSARY): the `autoQueueMode` setting (off/top/all), its code, its UI control and its docs go (lean). Head start (#206) replaces it; since #192 it is already off whenever the Play-time check is on. Split out of #206 so the two parts build side by side (owner, 2026-11-20, below).\n\n## Acceptance criteria\n\n- [ ] `autoQueueMode` and its code are gone; old configs that hold it still load.\n- [ ] Glossary, code map and brain docs no longer describe Auto-queue as a live setting.\n- [ ] CI green; merged into `tuning-183`, judged in grouped run #2",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/226",
        "closedAt": "2026-11-23T19:32:04Z",
@@ -474,7 +474,7 @@
       {
        "number": 206,
        "title": "Head start: check and prepare Best's Source when the list is asked for",
-       "body": "## Parent\n\n#183\n\n## What to build\nA **Head start** (GLOSSARY): as soon as any player asks KaijuFlow for a title's stream list, the list goes out at once and, in the background, KaijuFlow runs the Play-time check on the Best entry's Sources and prepares the first Healthy one on AltMount. A press of Best then finds the check done and the video ready, so a cold play starts like a warm one (baseline: about 2.5 s to first byte cold, 0.1 s warm).\n\n- **Any player**: the trigger is the stream-list request itself, whoever sends it. Stremio asks for a film's list when its page opens (catalog click) and ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/206",
        "closedAt": "2026-11-23T19:32:02Z",
@@ -501,7 +501,7 @@
       {
        "number": 218,
        "title": "Official baseline on Wi-Fi, idle machine",
-       "body": "## Parent\n\n#183\n\n## What to build\nThe official baseline: one replay of recording `kf-189` (`--store ~/kaijuflow-test/store --list kf-189 --titles-file tools/brain/fixed-list.json`) from `main` with #190 and the preflight ticket in, on Wi-Fi, on an idle machine (nothing building, no test suites). Owner's words: \"i want to do the rest of the tests on wifi and also not do official baseline until the fix is in for the failures\"; \"no tests until 190 is in\". The ethernet runs (#189 baseline, #205 re-run) are marked never compared with, so `check` says this run is not compared; it becomes the previou",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/218",
        "closedAt": "2026-11-23T19:08:29Z",
@@ -533,7 +533,7 @@
       {
        "number": 219,
        "title": "Grouped run: the six tuning changes against the baseline",
-       "body": "## Parent\n\n#183\n\n## What to build\nOne grouped run of the six built changes against the official baseline: #193 (Unscramble skip), #211 (segment order), #203 (sample the wanted episode), #191 (delete list-time checks), #192 (prepare only what is played), #206 (Head start), all merged into integration branch `tuning-183`. Owner's decision (2026-11-20 grilling): not one run per change (\"no\"), but all six in one run (\"a\"). Same recording, titles and steps as the baseline, idle machine.\n\n- **Kept:** the six tickets' results are this run's; mark `tuning-183`'s PR ready; the owner merges it.\n- **Not ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/219",
        "closedAt": "2026-11-23T19:32:07Z",
@@ -595,7 +595,7 @@
       {
        "number": 194,
        "title": "Tune AltMount's settings for KaijuFlow",
-       "body": "## Parent\n\n#183\n\n## What to build\nAltMount's own settings in the copy KaijuFlow uses, one change per run, each kept only when fails do not rise: its import-time article checks (KaijuFlow has already checked), the import queue interval (5 s today), its connections. Each change is a live change with the owner's go; the expected settings file holds every kept value.\n\n## Done when\n\n- [ ] Each change tried is on this ticket with its run and kept or not kept.\n- [ ] The kept values are in the expected settings and applied.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/194",
        "closedAt": "2026-11-24T07:57:28Z",
@@ -632,7 +632,7 @@
       {
        "number": 195,
        "title": "Speed Check page for KaijuFlow alone",
-       "body": "## Parent\n\n#183\n\n## What to build\nThe Speed Check page shows KaijuFlow with AltMount, each run against the previous one: fails and title to video per list, and what changed. The three-lane page code goes.\n\n## Acceptance criteria\n\n- [ ] Page tests on fixture runs; the page built from the baseline.\n- [ ] Publishing stays the runbook's \"Publish the page\" (owner's go).\n- [ ] CI green, PR merged.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/195",
        "closedAt": "2026-11-24T03:26:04Z",
@@ -669,7 +669,7 @@
       {
        "number": 229,
        "title": "Retro fixes from #218: preflight refuses a recording the last run missed, distinct NZB misses, guard, docs",
-       "body": "## Parent\n\n#183\n\n## What to build\nFrom the retro on baseline run #218 (2026-11-23). Owner's words: \"do everything\".\n\n- **Preflight:** `preflight --for run` refuses when the newest run on the same recording missed requests and no `record` has topped the recording up since. One sentence names the run, the count and the `record` command. On 2026-11-21 and again on 2026-11-23, `kf-189` could not serve what the fallback (since #190) asks for, and the preflight said \"the recording is complete\".\n- **Stand-in:** a missed NZB is logged by a name of its own, not `token[:12]`: the first 12 characters of ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/229",
        "closedAt": "2026-11-23T18:17:18Z",
@@ -690,7 +690,7 @@
       {
        "number": 231,
        "title": "prwatch.py: tell when a PR is ready to merge; guard refuses gh pr checks --json",
-       "body": "## Parent\n\n#183\n\n## What to build\nOwner, 2026-11-23: \"make sure it knows when things are ready to merge i had to ask\", then \"do 1-3\". PR #230 went green in about 2\u00bd minutes, but my one-off watcher used `gh pr checks --json`, which gh 2.46 doesn't have. Its error went to `/dev/null`, so the watcher looked pending and never fired.\n\n1. `tools/brain/prwatch.py <n>`: reads `gh pr view <n> --json headRefOid,isDraft,statusCheckRollup`, prints one line at once (checks and how many are pending), then exits on the first final state with `PR #n GREEN at <sha>` or `PR #n RED at <sha>: <failed checks>`. A ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/231",
        "closedAt": "2026-11-23T18:25:29Z",
@@ -711,7 +711,7 @@
       {
        "number": 233,
        "title": "Fresh session at stopping points: hand off with kf-next, no owner typing",
-       "body": "## Parent\n\n#183\n\n## What to build\nOwner, 2026-11-23: \"i want it to give me logical places it clears and starts a new session automatically instead of always asking me at logical places to help usage\"; \"can you start the next session when you open the pane if we have an automatic plan\"; \"i dont want to have to type or hit enter\".\n\n`~/.local/bin/kf-next \"<task>\"` (built and tested 2026-11-23, outside the repo like `kf-alert`): it refuses with uncommitted changes or a handoff note that isn't on `origin/main`; splits a herdr pane in the repo; starts `claude --dangerously-skip-permissions` there wi",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/233",
        "closedAt": "2026-11-23T18:32:25Z",
@@ -732,7 +732,7 @@
       {
        "number": 235,
        "title": "check: a miss on a release that was never played doesn't make a run unusable",
-       "body": "## Parent\n\n#183\n\n## What to build\nOwner's decision on #218 (2026-11-23): \"Ignore unplayed misses\". In baseline #218's re-run, AltMount refused The Witcher S01E01's health-checked top pick, so the fallback's replacement walk grabbed 81 releases the recording doesn't hold. None of them was played, but `check` called the run unusable. A top-up can't reliably store them, because the walk runs only when AltMount refuses the top pick during the replay.\n\n`check` sorts each visit's misses into two kinds:\n- **unplayed release:** an NZB grab whose release isn't the Source the visit played. It is listed ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/235",
        "closedAt": "2026-11-23T19:08:25Z",
@@ -753,7 +753,7 @@
       {
        "number": 255,
        "title": "A clicked list entry's walk-on follows the Walk's rules",
-       "body": "## What to build\n\nA clicked list entry that fails walks on down the list (#190). That walk-on should follow the Walk's rules (GLOSSARY: **Walk**; ADR 0004 \"The walk's grabs\"), as Best's Walk does since #228 and #243:\n\n- a failed grab is replaced once;\n- an indexer that refuses a grab (429, 5xx, 401/403, a network error, a timeout, or a 200 whose `<error>` code is a refusal) is skipped for the rest of the walk, Source untouched;\n- a Source the indexer says is gone is marked dead;\n- the walk stops after 30 grabs and ends as if the list had run out, logged once.\n\nToday it has none of these: each ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/255",
        "closedAt": "2026-11-24T05:09:52Z",
@@ -780,7 +780,7 @@
       {
        "number": 265,
        "title": "Grouped run with new titles: a second recording",
-       "body": "## Parent\n\n#183\n\n## What to build\n\nOne grouped run on titles no run has played: 20 new titles drawn from the pool (`pool.py draw`, 6 films and 4 episodes per list, easy and hard, the fixed list's shape; marked used), recorded as a new recording, then four rounds of KaijuFlow on it (main at 931c08a), idle machine, plugged in, Wi-Fi.\n\nA new recording has no previous run, so this run is the first on its list and is judged against nothing; its report says so. It shows how KaijuFlow does on titles it was not tuned on.\n\nOwner's decision (2026-11-24): \"start a new sesson and then do a new grouped run",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/265",
        "closedAt": "2026-11-24T06:07:29Z",
@@ -822,7 +822,7 @@
       {
        "number": 269,
        "title": "Draw new titles from the catalog for every check",
-       "body": "Spec: #268 (real-use checks, ADR 0010). Stories 1, 2, 14.\n\n## What to build\nA title draw for real-use checks. It asks TMDB (the metadata keys `tools/brain/pool.py` already uses) for new titles by kind: popular or rare/older, film or TV, and the four hard search kinds (a foreign or alternate name, an anime, a title shared with a remake, a daily show). It skips every title in a ledger of titles already played, and writes the check's title list. Titles are chosen by kind only, never by hand and never by whether they will play. A draw can also hand back one more title of a given kind, used when a ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/269",
        "closedAt": "2026-11-24T07:19:05Z",
@@ -843,7 +843,7 @@
       {
        "number": 270,
        "title": "Quick check: 5 new titles, live, one cold press of Best, judged on fails",
-       "body": "Spec: #268 (real-use checks, ADR 0010). Stories 3, 4, 7 to 11, 13, 15, 18.\n\n## What to build\n`brainrun.py check --quick`: reset the test copies, draw 5 new titles (previous ticket), ask the live indexer (no recording replay), and press Best once per title, cold, after the Browse pause; stop at the first video.\n\nVerdict: **pass on zero fails**. A fail is no video, or the wrong title or episode (the played file's name matched against the title, its year and its episode).\n\n`report.md` opens with pass or fail and the fails, then: slow plays (video later than 60 s after the press), check misses (a ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/270",
        "closedAt": "2026-11-24T08:47:07Z",
@@ -870,7 +870,7 @@
       {
        "number": 279,
        "title": "Spec: Diagnosis \u2014 find, prove and learn why plays fail, with Kaiju Search (2026-11-24)",
-       "body": "Part of the map #183, before #272 (the Drill-down, which becomes this spec's last ticket) and after #270 (the Quick check, PR #278). Every decision below was settled with the owner in a grilling session on 2026-11-24 (`/mattpocock-skills:grill-with-docs`, Q1\u2013Q30, put one at a time in plain words, each with a recommendation the owner accepted or changed). The full record, with the owner's answers: `~/kaijuflow-notes/diagnosis/GRILLING.md`, \"Answers\". Terms: `GLOSSARY.md` (Fail, Check miss, Slow play, Quick check, Full check, Drill-down, Walk, Best entry, Play-time check, Unscramble, Stand-in); ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/279",
        "closedAt": "2026-11-24T13:41:11Z",
@@ -891,7 +891,7 @@
       {
        "number": 271,
        "title": "Full check: 20 titles, watched with a skip, with a viewer's browsing",
-       "body": "Spec: #268 (real-use checks, ADR 0010). Stories 5, 6, 12, 14.\n\n## What to build\n`brainrun.py check --full`: 20 new titles, 10 popular and 10 rare or older (the rare half includes one of each hard search kind), about half TV episodes. Same verdict and report as the quick check, plus:\n\n- **Watching:** each video read for a few minutes at about its bitrate, with one skip into the middle (`common.seek_reads`). A read that stalls past the limit set in rules.md, or errors, is a fail; a Source that passed the health check and froze is also a check miss.\n- **Viewer behaviour between plays:** list requ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/271",
        "closedAt": "2026-12-01T00:32:55Z",
@@ -965,7 +965,7 @@
       {
        "number": 295,
        "title": "Check tool: a visit waits for its press's played line before reading the log (Girlfriends S04E04 race)",
-       "body": "Part of #183.\n\n## What happened\nQuick check `2026-11-24T122253Z-quick-check` (commit 198e843): pressing Best on **Girlfriends S04E04** (`tt0247102:4:4`) was counted as a fail (\"video came, no release named in the log\"). Diagnosis (Case log `fail-first-byte-b5a55130`, Clue `log-cut-at-press`, PR #296) found **not a KaijuFlow fail: a race in the check tool.** KaijuFlow played the right release (\u2026WEB-DL.DDP2.0.H.264-squalor, NinjaCentral, flow sure) and wrote its `played` line before serving; Docker stored the line 17 ms later, 14 ms after the visit ended, and the check had already read the log.\n",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/295",
        "closedAt": "2026-12-01T00:32:56Z",
@@ -986,7 +986,7 @@
       {
        "number": 297,
        "title": "Kaiju Search: fetch each indexer's caps so it asks by every ID it supports",
-       "body": "Part of #183. Found in #279's spec review (story 60: \"whichever IDs each indexer supports\").\n\n## What to build\nKaiju Search asks each indexer by the IDs its caps list (`src/addon/kaijuSearch.ts` `idWaysOf`), but nothing fetches a newznab indexer's caps by itself: unknown caps mean IMDb only. #286's quick check (2026-11-24, DrunkenSlug and NinjaCentral) asked both `imdb, text` only, though DrunkenSlug's caps list `imdbid` for films and `tvdbid, tvmazeid, tmdbid, imdbid` for TV. Fetch each indexer's `t=caps` (once, kept), so the ID ways follow what it supports.\n\n## Acceptance criteria\n- [ ] An i",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/297",
        "closedAt": "2026-12-01T00:32:58Z",
@@ -1007,7 +1007,7 @@
       {
        "number": 298,
        "title": "Spec: more than one indexer (Releases, a list that doesn't wait on a slow indexer, one-command indexer setup) and the rules rewritten and audited",
-       "body": "Part of #183. From the grilling of 2026-11-24 (session after #279's build), when the owner switched DrunkenSlug on beside NinjaCentral.\n\n## Problem Statement\n\nThe owner uses two indexers: NinjaCentral, fast and finding almost everything, and DrunkenSlug, slower but holding rarer and older releases. Adding DrunkenSlug to the test setup took four hand edits that agents are blocked from making (KaijuFlow's config, the test copy of AltMount's config, the indexer stand-in's key file and the limits file), a stale runbook rule (\"only NinjaCentral\"), and a preflight rule that could never pass with Dru",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/298",
        "closedAt": "2026-11-27T20:53:19Z",
@@ -1028,7 +1028,7 @@
       {
        "number": 315,
        "title": "Check miss: The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD",
-       "body": "Quick check `2026-12-01T004045Z-quick-check` (commit 5f14a52, 2026-12-01T00:40:45.406Z): the health check passed **The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD** for The Wire S04E07 (`tt0306414:4:7`), and AltMount then refused it: AltMount returned no ready file for this Source. The play still came, after a fallback.\n\nA check miss counts even when a fallback saved the play (tools/brain/docs/rules.md, \"What is reported but is not a fail\"). The fix is proven by a drill-down on this title.\n\nFrom #274's first quick check; folder `~/kaijuflow-notes/brain-runs/2026-12-01T004045Z-quick-check`.\n",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/315",
        "closedAt": "2026-12-01T02:56:39Z",
@@ -1049,7 +1049,7 @@
       {
        "number": 316,
        "title": "Quick check fail: Soul Mate S01E71",
-       "body": "Quick check `2026-12-01T004045Z-quick-check` (commit 5f14a52, 2026-12-01T00:40:45.406Z): pressing Best on **Soul Mate S01E71** (`tt0476078:1:71`, rare-episode) failed: no video (failure video); AltMount refused Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM: AltMount returned no ready file for this Source.\n\nRelease played: none. Sources in the list: 2; checked: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM (verified_stored), Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM (verified_stored).\n\nA fail is no video, the wrong title or episode, or video that froze while watched (tools/brain/docs/",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/316",
        "closedAt": "2026-12-01T08:42:11Z",
@@ -1070,7 +1070,7 @@
       {
        "number": 317,
        "title": "Check miss: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM",
-       "body": "Quick check `2026-12-01T004045Z-quick-check` (commit 5f14a52, 2026-12-01T00:40:45.406Z): the health check passed **Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM** for Soul Mate S01E71 (`tt0476078:1:71`), and AltMount then refused it: AltMount returned no ready file for this Source. The play gave no video.\n\nA check miss counts even when a fallback saved the play (tools/brain/docs/rules.md, \"What is reported but is not a fail\"). The fix is proven by a drill-down on this title.\n\nFrom #274's first quick check; folder `~/kaijuflow-notes/brain-runs/2026-12-01T004045Z-quick-check`.\n",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/317",
        "closedAt": "2026-12-01T08:42:16Z",
@@ -1091,7 +1091,7 @@
       {
        "number": 322,
        "title": "Allowance: a request that hit an indexer's limit is not counted",
-       "body": "Found by the review of #320 (owner's pick, 2026-11-30: \"yes\" to filing it).\n\n## What is wrong\nThe stand-in logs a \"limit reached\" answer only as `LIMIT_REACHED` (and writes `<store>/LIMIT_REACHED.json`, exits 3). `allowance.py` counts only the `RECORD` and `ERROR` lines of a stand-in log (`allowance.py`, the regex at line ~106), so the request that hit the limit is never counted: Used reads one low, and the preflight can think a request is left that is not.\n\n## What to do\n- Red test first in `test_allowance.py`: a stand-in log whose last line is the `LIMIT_REACHED` line for a search (and one f",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/322",
        "closedAt": "2026-12-01T08:51:45Z",
@@ -1116,7 +1116,7 @@
       {
        "number": 345,
        "title": "Fix: KaijuFlow's movie search misses a film posted with no year, no IMDb id and in TV > Anime (5070) (Casebook film-posted-yearless-as-anime)",
-       "body": "## Parent\n#183 (the map). Filed by Diagnosis (spec #279) after the check `2026-12-01T004045Z-quick-check`: a proved KaijuFlow cause, `ready-for-agent`. Build it and review it the usual way; it merges on green.\n\n## The cause\n\nKaijuFlow's movie search misses a film posted with no year, no IMDb id and in TV > Anime (5070)\n\nDrunkenSlug holds 15 releases of the film posted as '[Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [...]': no year in the name, no IMDb id, category TV > Anime (5070). KaijuFlow's three searches each excluded them: the id search (no IMDb id on the hit",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/345",
        "closedAt": "2026-12-01T03:59:39Z",
@@ -1137,7 +1137,7 @@
       {
        "number": 346,
        "title": "Fix: KaijuFlow's name search keeps a yearless season pack of a same-named other show, which does not hold the episode (Casebook yearless-pack-of-another-show)",
-       "body": "## Parent\n#183 (the map). Filed by Diagnosis (spec #279) after the check `2026-12-01T004045Z-quick-check`: a proved KaijuFlow cause, `ready-for-agent`. Build it and review it the usual way; it merges on green.\n\n## The cause\n\nKaijuFlow's name search keeps a yearless season pack of a same-named other show, which does not hold the episode\n\nNo indexer had the 2005 title by id, so the name search ran; it dropped the 2026 Netflix Soul Mate's year-tagged episodes but kept two yearless S01 packs as sure because 'the name and season fit', and the remake filter only moves yearless packs to the end. The ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/346",
        "closedAt": "2026-12-01T04:29:36Z",
@@ -1158,7 +1158,7 @@
       {
        "number": 359,
        "title": "Quick check judge: count checked Sources per Source, and accept a maybe film the yearless film rule fits",
-       "body": "## Parent\n#183 (the map). Test-only (the quick check's judge, `tools/brain/quickcheck.py`); owner's go 2026-11-30 (\"ok\"), built in build-fix-1130 before its quick check.\n\n## What is wrong\nTwo Drill-downs after the fixes of #345 and #346 were judged fails although KaijuFlow did the right thing:\n\n1. **Sources counted by name** (proved: Case log `fail-play-check-2a72e9d4`, Casebook `check-counts-sources-by-name`, PR #358). `judge` counts the checked Sources by distinct release name (`looked = len({c['release'] for c in checked})`). Soul Mate S01E71's two Sources share one name (the BLOOM pack fro",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/359",
        "closedAt": "2026-12-01T04:54:40Z",
@@ -1183,7 +1183,7 @@
       {
        "number": 362,
        "title": "Drill-down marker: a fix whose acceptance counts nothing to play as a pass is marked reopened",
-       "body": "Part of #183.\n\n## What is wrong\nA Drill-down marks a suspected Casebook entry `proved fixed` only when the title played with no failure (`tools/brain/drill.py` `mark`). \"Nothing to play\" counts as a failure there, so an entry is marked `reopened` even when its fix ticket's acceptance says nothing to play is a pass.\n\nSeen on #346: Drill-down `brain-runs/2026-12-01T045653Z-drill-down` (Soul Mate S01E71). Both BLOOM packs of the other show were blocked by the Play-time check, 0 AltMount imports, report verdict Pass, and that is exactly #346's acceptance (\"ends with no failed AltMount import; noth",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/362",
        "closedAt": "2026-12-01T05:21:46Z",
@@ -1208,7 +1208,7 @@
       {
        "number": 392,
        "title": "prwatch.py can say GREEN for the commit before a fresh push",
-       "body": "## What happened\n\nOn 2026-12-01 the lead pushed 8769132 to `settings-ui-323` and ran `prwatch.py 343` straight away. GitHub hadn't moved PR #343's head yet, so `prwatch.py` read the old head ae025e3 (already green) and printed `PR #343 GREEN at ae025e3` at once. A lead that merges on GREEN (rules.md, \"Every pushed PR is watched, and plan PRs merge on green\", and since #390 the integration-branch merge routine) would have merged an untested commit.\n\n## What to build\n\n`prwatch.py <pr> --sha <commit>` waits until the PR's head is that commit before judging its checks (TIMEOUT if it never gets the",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/392",
        "closedAt": "2026-12-01T10:43:38Z",
@@ -1256,7 +1256,7 @@
       {
        "number": 409,
        "title": "Fix: KaijuFlow's absolute-numbering name search keeps a release named only the episode tag when the name searched by has no Latin letter or digit (Casebook native-name-keeps-bare-episode)",
-       "body": "## Parent\n#183 (the map). Filed by Diagnosis (spec #279) after the check `2026-12-01T151700Z-drill-down`: a proved KaijuFlow cause, `ready-for-agent`. Build it and review it the usual way; it merges on green.\n\n## The cause\n\nKaijuFlow's absolute-numbering name search keeps a release named only the episode tag when the name searched by has no Latin letter or digit\n\nNo search by ID or by the name Weekly Idol kept anything, so KaijuFlow retried with TVDB's native name \uc8fc\uac04 \uc544\uc774\ub3cc numbered absolutely (\uc8fc\uac04 \uc544\uc774\ub3cc E118); the indexer matched on E118 alone, and the absolute filter (src/parsers/usenetSearcher.ts",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/409",
        "closedAt": "2026-12-02T18:34:41Z",
@@ -1281,7 +1281,7 @@
       {
        "number": 416,
        "title": "Check report blames the dev switch when the search had not ended at played (found-by lost)",
-       "body": "Part of #183\n\n## What is wrong\n\nA check's report says a title's found-by is \"not known (no search lines: the dev switch was off)\" when the dev switch was **on** and the search simply had not ended when the check stopped reading KaijuFlow's log. Two faults in the brain tools:\n\n1. **The message.** `tools/brain/quickcheck.py` `way_lines` (line 556) and `indexer_cells` (line 631) print \"the dev switch was off\" whenever there are no `search` lines. Neither looks at the switch: the visit's step lines carry `\"dev\":true`.\n2. **The check does not wait for the search.** `tools/brain/brainrun.py` `played",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/416",
        "closedAt": "2026-12-02T18:35:07Z",
@@ -1302,7 +1302,7 @@
       {
        "number": 417,
        "title": "Search Flow and the brain's right-title check: a name inside a longer name is sure (Call Me by Your Name played for Your Name)",
-       "body": "Part of #183. Found while diagnosing Your Name's \"196 \u2192 159 sure Sources\" (report: `~/kaijuflow-notes/diagnosis/notes/2026-12-01-your-name-sure.md`).\n\n## What goes wrong\n\nThe strict rule finds the title's name **anywhere** in a release name. It never checks what comes before the name. So `Call.Me.by.Your.Name.2017\u2026` is a **sure** Source for *Your Name.* (tt5311514). This happens with year 2017 and also with 2016, because 2017 is within one year of 2016.\n\nBoth copies of the rule have the bug:\n- `strictMatch`, `src/parsers/searchFlow.ts:175`. Its `after()` (`:133`) returns every place the name o",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/417",
        "closedAt": "2026-12-02T18:35:03Z",
@@ -1323,7 +1323,7 @@
       {
        "number": 418,
        "title": "Brain summary: \"Sure Sources (floor)\" is not a floor on distinct sure Sources (Your Name 196 \u2192 159 was really ~108 \u2192 168)",
-       "body": "Part of #183. Found while diagnosing Your Name's \"196 \u2192 159 sure Sources\" (report: `~/kaijuflow-notes/diagnosis/notes/2026-12-01-your-name-sure.md`).\n\n`~/kaijuflow-notes/build-369/before381_summary.py` reports a \"Sure Sources (floor)\" column. It takes each indexer's largest `sure` from any one way's `search` line and adds them up. That number is not a floor on distinct sure Sources, and the two runs cannot be compared with it:\n- Sources found only by a second name way (`name:anilist \u2026`) are never counted. Sources found by several ways are only counted once per way's maximum.\n- Wrong-title Sour",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/418",
        "closedAt": "2026-12-02T04:57:48Z",
@@ -1392,7 +1392,7 @@
       {
        "number": 443,
        "title": "Rename upstream's fallback to Regeneration",
-       "body": "## What\n\nRename upstream's **fallback** to **Regeneration** everywhere KaijuFlow uses it (GLOSSARY: Regeneration, added 2026-12-01 in the owner's grilling: \"it's just a rename\"). The behaviour does not change.\n\nRegeneration is a play coming back on another Source after an import failed (the played entry's own, or with Play a checked Source that AltMount refused), instead of ending. Play keeps its name: the Play entry, the `play` config key and `PLAY_*` env stay as they are.\n\n## In scope\n\n- The play path's code: `src/play/fallbackManager.ts` (to `regeneration.ts`), its \"fallback groups\", types ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/443",
        "closedAt": "2026-12-02T06:48:34Z",
@@ -1413,7 +1413,7 @@
       {
        "number": 444,
        "title": "The last of upstream's names: delete the old-name readers, and the guard catches a split name",
-       "body": "## What\n\nThe last of upstream's names, from the owner's grilling of 2026-12-01: KaijuFlow has no users yet, so the code that reads upstream's old names on every start goes (\"I don't want it to keep happening over and over\"), and the upstream guard catches a name split over two lines.\n\n## In scope\n\n1. **Delete the old-name readers.** `src/config/upstreamNames.ts` (`ultimateFallback` \u2192 `play`, `ULTIMATE_FALLBACK_*` \u2192 `PLAY_*`, the old sessions file name) and its callers in `src/config/migrations.ts`, the `ULTIMATE_FALLBACK_*` names in `src/config/deletedSettingsMigration.ts`, and the tests that ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/444",
        "closedAt": "2026-12-02T06:16:12Z",
@@ -1671,7 +1671,7 @@
       {
        "number": 462,
        "title": "Check miss: The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb",
-       "body": "Full check `2026-12-02T135955Z-full-check` (commit 0f07716, 2026-12-02T13:59:55.862Z): the health check passed **The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb** for The Closer S04E04 (`tt0458253:4:4`), and AltMount then refused it: AltMount did not finish preparing within 15s. The play still came, after a Regeneration.\n\nA check miss counts even when a Regeneration saved the play (tools/brain/docs/rules.md, \"What is reported but is not a fail\"). The fix is proven by a drill-down on this title.\n\nFrom #369's full check on 0f07716; folder `~/kaijuflow-notes/brain-runs/2026-12-02T13",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/462",
        "closedAt": "2026-12-02T16:32:52Z",
@@ -1779,7 +1779,7 @@
       {
        "number": 477,
        "title": "Casebook entry and Clue: a title posted under its native name files a ticket (Latin-only, #369)",
-       "body": "Part of #183. From the Latin-only grilling of 2026-12-02 (`~/kaijuflow-notes/grill-latin-only.md`, Q3\u2013Q4) and the rule [Names are searched in Latin letters only](tools/brain/docs/rules.md#names-are-searched-in-latin-letters-only) (branch `grill-latin-only`). Built now, in #369's fix-up 3, at the owner's word: \"just fix it now in the session\".\n\n## What\n\nKaijuFlow never asks an indexer by a native-script name. If a title is ever posted under its native name, that must surface as a ticket for the owner, never as a silent exception.\n\n1. **Casebook entry `posted-under-native-name`** (`tools/brain/c",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/477",
        "closedAt": "2026-12-02T18:35:14Z",
@@ -1828,7 +1828,7 @@
       {
        "number": 480,
        "title": "Check for rule \"Grillings live in the notes repo\"",
-       "body": "Rule: `tools/brain/docs/rules.md#grillings-live-in-the-notes-repo` (PR #478; the owner's \"Yes\" to item 5 of the retro of #394, `~/kaijuflow-notes/build-369/retro-394-picks.md`).\n\n**What the check reads:** the KaijuFlow repo's tracked files (`git ls-files`).\n**What it refuses:** any tracked file whose name matches `grill-*.md`, anywhere in the repo, naming each one and saying grillings go in `~/kaijuflow-notes/`.\n**Where it goes:** a brain test run by `npm run check:brain` (under a second). Red first: a test of the check on a file list holding `grill-x.md` and `docs/grill-y.md`, then the check ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/480",
        "closedAt": "2026-12-02T22:18:56Z",
@@ -1901,7 +1901,7 @@
       {
        "number": 485,
        "title": "The install pieces left from Ultimate: keep, fix or rebuild?",
-       "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nIs each install piece KaijuFlow still carries from upstream worth keeping, fixing, or rebuilding from scratch? The pieces: the four auto-installers (`auto-installers/`), `INSTALLATION.md`, `SETUP.md`, `release.sh`, the `Dockerfile` and `scripts/docker-*.sh`, and the compose file (already rewritten for the built-in AltMount, ADR 0011). Judge each by its quality and fit for KaijuFlow today, not by where it came from.\n\nAnd: what can a Linux Installer that needs no terminal be (a file you double-click, a package, an AppImage, a desktop entry,",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/485",
        "closedAt": "2026-12-02T23:00:39Z",
@@ -1926,7 +1926,7 @@
       {
        "number": 486,
        "title": "How self-hosted Docker apps update themselves safely",
-       "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nHow do self-hosted Docker apps let their users update to a new Version **safely**? KaijuFlow runs as one compose file with two containers: KaijuFlow and AltMount's official image, pinned to a tested version (ADR 0011). Safely means: settings are never lost, a failed update goes back to the Version before, an update never lands in the middle of a showing, and only a genuine image is ever installed.\n\nWhich ways exist (a notice in the app's own UI and one click, fully automatic, a Watchtower-style helper, the app pulling its own image, a hel",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/486",
        "closedAt": "2026-12-02T23:00:21Z",
@@ -1951,7 +1951,7 @@
       {
        "number": 487,
        "title": "What a public app's GitHub carries, and what of ours stays on this laptop",
-       "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhat does a public, self-hosted app's GitHub repo carry for the people who use it (README, install and setup docs, numbered Versions with their notes, a changelog, published images, licence and credits), and which of KaijuFlow's files and settings today are for development on the owner's laptop only (`tools/brain/` and its docs, `evidence/`, owner-only tuning behind the dev switch, `docs/agents/`, `CLAUDE.md`, the GLOSSARY and ADRs, test fixtures)? Put together: what should a Version and the public repo carry, and what not.\n\nOwner, 2026-1",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/487",
        "closedAt": "2026-12-02T22:59:45Z",
@@ -1976,7 +1976,7 @@
       {
        "number": 488,
        "title": "Sort every open issue: Beta needs, after the Beta, drop, or merge",
-       "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhere does each open issue and spec stand against the Beta? A draft sort of every open issue, spec and PR into **Beta needs**, **after the Beta**, **drop** (old or no longer needed) or **merge with \u2026** (overlaps), with one plain line why for each, grouped so that \"Which open work the Beta needs\" can decide it with the owner group by group.\n\nOwner, 2026-12-02: \"read every open issue, spec and ticket ... and reorganize them, almost from scratch: drop what is old or no longer needed, combine what overlaps, and sort the rest into tidy specs. ",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/488",
        "closedAt": "2026-12-02T23:01:17Z",
@@ -2001,7 +2001,7 @@
       {
        "number": 489,
        "title": "Look over closed issues: closed but not done, dropped but needed, decisions that bind",
-       "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhat in the closed issues still matters for the Beta? Look over every closed issue and spec for three things: work that was closed but never actually landed on `main`; work closed as \"not planned\" or dropped that the Beta needs after all; and decisions in closed specs that the sort of open work must respect.\n\nOwner, 2026-12-02: \"what about another agent that looks at stuff that's been closed? What about that?\"\n",
+       "body": "",
        "state": "CLOSED",
        "url": "https://github.com/ReyesPascal/KaijuFlow/issues/489",
        "closedAt": "2026-12-02T23:01:58Z",
@@ -2244,7 +2244,7 @@
        {
         "number": 485,
         "title": "The install pieces left from Ultimate: keep, fix or rebuild?",
-        "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nIs each install piece KaijuFlow still carries from upstream worth keeping, fixing, or rebuilding from scratch? The pieces: the four auto-installers (`auto-installers/`), `INSTALLATION.md`, `SETUP.md`, `release.sh`, the `Dockerfile` and `scripts/docker-*.sh`, and the compose file (already rewritten for the built-in AltMount, ADR 0011). Judge each by its quality and fit for KaijuFlow today, not by where it came from.\n\nAnd: what can a Linux Installer that needs no terminal be (a file you double-click, a package, an AppImage, a desktop entry,",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/485",
         "closedAt": "2026-12-02T23:00:39Z",
@@ -2269,7 +2269,7 @@
        {
         "number": 486,
         "title": "How self-hosted Docker apps update themselves safely",
-        "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nHow do self-hosted Docker apps let their users update to a new Version **safely**? KaijuFlow runs as one compose file with two containers: KaijuFlow and AltMount's official image, pinned to a tested version (ADR 0011). Safely means: settings are never lost, a failed update goes back to the Version before, an update never lands in the middle of a showing, and only a genuine image is ever installed.\n\nWhich ways exist (a notice in the app's own UI and one click, fully automatic, a Watchtower-style helper, the app pulling its own image, a hel",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/486",
         "closedAt": "2026-12-02T23:00:21Z",
@@ -2294,7 +2294,7 @@
        {
         "number": 487,
         "title": "What a public app's GitHub carries, and what of ours stays on this laptop",
-        "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhat does a public, self-hosted app's GitHub repo carry for the people who use it (README, install and setup docs, numbered Versions with their notes, a changelog, published images, licence and credits), and which of KaijuFlow's files and settings today are for development on the owner's laptop only (`tools/brain/` and its docs, `evidence/`, owner-only tuning behind the dev switch, `docs/agents/`, `CLAUDE.md`, the GLOSSARY and ADRs, test fixtures)? Put together: what should a Version and the public repo carry, and what not.\n\nOwner, 2026-1",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/487",
         "closedAt": "2026-12-02T22:59:45Z",
@@ -2319,7 +2319,7 @@
        {
         "number": 488,
         "title": "Sort every open issue: Beta needs, after the Beta, drop, or merge",
-        "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhere does each open issue and spec stand against the Beta? A draft sort of every open issue, spec and PR into **Beta needs**, **after the Beta**, **drop** (old or no longer needed) or **merge with \u2026** (overlaps), with one plain line why for each, grouped so that \"Which open work the Beta needs\" can decide it with the owner group by group.\n\nOwner, 2026-12-02: \"read every open issue, spec and ticket ... and reorganize them, almost from scratch: drop what is old or no longer needed, combine what overlaps, and sort the rest into tidy specs. ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/488",
         "closedAt": "2026-12-02T23:01:17Z",
@@ -2344,7 +2344,7 @@
        {
         "number": 489,
         "title": "Look over closed issues: closed but not done, dropped but needed, decisions that bind",
-        "body": "Part of #484 (Map: the Road to the Beta).\n\n## Question\n\nWhat in the closed issues still matters for the Beta? Look over every closed issue and spec for three things: work that was closed but never actually landed on `main`; work closed as \"not planned\" or dropped that the Beta needs after all; and decisions in closed specs that the sort of open work must respect.\n\nOwner, 2026-12-02: \"what about another agent that looks at stuff that's been closed? What about that?\"\n",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/489",
         "closedAt": "2026-12-02T23:01:58Z",
@@ -2522,7 +2522,7 @@
        {
         "number": 419,
         "title": "Brain: step lines over 16 KiB are split by docker --timestamps and dropped without a word (found-by loses the biggest searches)",
-        "body": "Part of #183. Found in the retro of the after run (#389). Needed before the full check: #389's cut rule reads found-by, and found-by can quietly lose lines.\n\n## What goes wrong\n\n`brainrun.py:437` reads KaijuFlow's log with `docker logs --timestamps`. Docker splits any line over 16 KiB, and the timestamp lands in the middle of the JSON:\n\n```\n\u2026\"flow\":\"sure\",\"why\":2026-12-01T13:38:06.573201074Z \"the name and year fit\"\u2026\n```\n\n`parse_step_lines` (`tools/brain/brainreport.py:140`) then skips the broken line with `except ValueError: continue`. Nothing reports it. The lines that get dropped are always ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/419",
         "closedAt": "2026-12-02T02:42:22Z",
@@ -2547,7 +2547,7 @@
        {
         "number": 420,
         "title": "Brain report: distinct sure Sources and the queries asked, per title",
-        "body": "Part of #183. Found in the retro of the after run (#389). The before/after comparison used numbers worked out by hand in notes scripts, and two of them were wrong:\n- \"Your Name 196 \u2192 159 sure Sources\" came from the floor measure (#418).\n- \"Your Name: same search\" came from a grep, `q=[^& ]+`, that stops at the first space, so both runs showed `q=Your`. The real queries were `Your Name. 2017` and `Your Name. 2016`.\n\n## What the report should give per title\n\n1. **Sure Sources:** the distinct sure Sources, counted as (indexer, release, size) across all of that indexer's ways, and also how many ma",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/420",
         "closedAt": "2026-12-02T04:57:50Z",
@@ -2572,7 +2572,7 @@
        {
         "number": 426,
         "title": "Checks keep every search answer and log every request (spec #425)",
-        "body": "Part of spec #425 (\"Implementation Decisions\", measuring first). Brain tools, on main.\n\n## What\n\nEvery check, quick or full, and every Drill-down keeps the stand-in's search answers for **every** play in its check folder, not only for failed plays (`tools/brain/docs/formats.md`, \"Check folder\": today the store is deleted unless a play failed).\n- **What is kept:** search answers only, no NZBs, compressed.\n- **Per request, also logged:** indexer, ingredient, exact query, page or offset, sent and answered ms, HTTP status, newznab error, timeout or limit reached, and whether it counted against the",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/426",
         "closedAt": "2026-12-02T14:56:58Z",
@@ -3274,7 +3274,7 @@
        {
         "number": 324,
         "title": "Settings UI: new foundation, page addresses and the browser test seam",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nThe base every new page builds on, with the old app still usable meanwhile.\n\n- **New stack in the settings app:** React 19, Vite 8, Tailwind 4; Base UI parts copied in through the shadcn CLI and restyled; Radix Colors; Public Sans and Bricolage Grotesque self-hosted; Lucide icons; React Router 8; React Hook Form with Zod. The UI image builds on Node 22.\n- **Design tokens from prototype K** (#323 \"Tokens\"): one block for light and one for dark, following the system. Components may use only role tokens; a che",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/324",
         "closedAt": "2026-12-01T10:40:09Z",
@@ -3299,7 +3299,7 @@
        {
         "number": 325,
         "title": "AltMount built in: the compose file runs it and KaijuFlow sets it up on first start",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nADR 0011. KaijuFlow's compose file runs AltMount's official image, pinned to v0.4.0, beside KaijuFlow on a private network. AltMount is not published to the LAN.\n\n**On first start, KaijuFlow sets AltMount up through AltMount's HTTP API:**\n- registers AltMount's only user, with a password it generates and keeps\n- reads the user's API key and logs in for a token\n- switches the Stremio integration on (it is off by default)\n- writes the Usenet provider once KaijuFlow has one, and again whenever it changes\n\nFact",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/325",
         "closedAt": "2026-12-01T10:40:05Z",
@@ -3324,7 +3324,7 @@
        {
         "number": 326,
         "title": "Setup: the three steps, and the Usenet provider entered once",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nFirst-time setup as three steps (Create login, Connect, Try it and install), shown in the sidebar (\"Setup 2 of 3\") and in K's setup rail.\n\n- **State:** kept server-side, so a reload or a later visit resumes at the first unfinished step.\n- **Create login:** uses the existing account creation, and says it is the login for this KaijuFlow.\n- **Connect, part 1, the Usenet provider:** server, port, TLS, username, password, connections. Save and test checks the login and says the result in words (\"Connected, 50 co",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/326",
         "closedAt": "2026-12-01T10:40:10Z",
@@ -3360,7 +3360,7 @@
        {
         "number": 327,
         "title": "Setup: Connect the TMDB and TVDB keys and the first indexer",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nThe rest of Connect:\n\n- **TMDB key:** numbered steps with links (sign up, Settings then API, agree, copy the long \"API Read Access Token\"); test on Save.\n- **TVDB key:** marked optional, with honest steps (\"free for personal use if TVDB approves it\") and a PIN field. KaijuFlow's TVDB login now sends `pin` when one is set, so subscriber keys work. Facts: `~/kaijuflow-notes/research/apikey-facts.md`.\n- **First indexer:** a searchable list of the popular presets with their addresses filled in. The user pastes ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/327",
         "closedAt": "2026-12-01T10:40:12Z",
@@ -3391,7 +3391,7 @@
        {
         "number": 328,
         "title": "Setup: Try it and install, and the Install page",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\n- **The lock:** \"Try it and install\" stays locked until the provider, the TMDB key and one indexer have passed, with the reason in words (\"Add an indexer first\").\n- **Try it:** KaijuFlow searches a well-known title by itself and shows what it found and that the top Source checked healthy.\n- **Install page** (also the setup's last screen): only the manifest link. It is built from the configured base URL if one is set, else this machine's LAN address and port, never `localhost` or a container-internal address",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/328",
         "closedAt": "2026-12-01T10:40:13Z",
@@ -3422,7 +3422,7 @@
        {
         "number": 329,
         "title": "Status page",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nK's Status page:\n\n- **Verdict strip:** one line in words with its one action.\n- **Connections:** AltMount, Usenet provider, indexers and title lookups, each with its state in words and last check.\n- **Recent plays:** played in N s, or why it did not play, from the play step lines.\n- **Rail:** Today (plays, did not play, median title to video) and This KaijuFlow (version, Clear cache).\n- **States:** empty, error and loading each say what is going on.\n- **Phone:** one column, as a phone opens on Status.\n\n## A",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/329",
         "closedAt": "2026-12-01T10:40:15Z",
@@ -3453,7 +3453,7 @@
        {
         "number": 330,
         "title": "Indexers page",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nK's Indexers page:\n\n- **The table:** failing first, each indexer with its state in words, downloads and searches used of today's limit, what Kaiju Search asks it by, and an on/off switch that saves at once.\n- **Fixes and removal:** a failing indexer's message and \"Update API key\" in its row. Removing offers \"Removed. Undo\".\n- **Add indexer:** the rail's preset search and manual entry, shared with setup.\n- **Title lookups:** TMDB, and TVDB with its PIN.\n- **Advanced:** the indexer proxy, closed by default.\n-",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/330",
         "closedAt": "2026-12-01T10:40:17Z",
@@ -3484,7 +3484,7 @@
        {
         "number": 331,
         "title": "Usenet page",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nThe provider form: edit, then Save and test, written to KaijuFlow and the built-in AltMount. \"Verify TLS certificates\" sits under Advanced with its warning, and the AltMount status line reads \"Connected, built in\".\n\n## Acceptance criteria\n\n- [ ] Browser test: a changed password is tested, saved and reaches the fake AltMount; a wrong one is refused with the reason and nothing is written\n- [ ] TLS check off shows its warning\n- [ ] Design check done\n",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/331",
         "closedAt": "2026-12-01T10:40:18Z",
@@ -3514,8 +3514,8 @@
        },
        {
         "number": 332,
-        "title": "Delete the old Ultimate Fallback settings: the Play entry is just how KaijuFlow plays",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nRemove every setting of the old group:\n- **The main switch:** the Play entry, Head start and walking on are always on.\n- **The presets.**\n- **\"When a clicked entry fails\":** walking on down the list is the only way.\n- **Prefer Priority / Prefer Speed:** one set of wait times, today's priority values (30 / 15 / 30 s).\n- **\"Sources checked at once\":** fixed at 3.\n- **\"Articles to sample\":** fixed at 3.\n- **The archive inspection switch.**\n\nWait times, the check count and the 300 s AltMount prepare cap stay as",
+        "title": "Delete the old [upstream name] settings: the Play entry is just how KaijuFlow plays",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/332",
         "closedAt": "2026-12-01T10:40:20Z",
@@ -3540,7 +3540,7 @@
        {
         "number": 333,
         "title": "Playback page: the Head start switch and \"KaijuFlow \u25b6 Play\"",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\n- **The Playback page:** one Head start switch, worded by its cost (\"Start checking when a title is opened: about N indexer downloads each time\"), saving at once.\n- **The Play entry in a player's list:** reads \"KaijuFlow \u25b6 Play\" with the line \"Plays the first release that is checked and ready\".\n- **Auto play:** no control on this page. Its behaviour stays as it is today (on hold).\n\n## Acceptance criteria\n\n- [ ] Seam 2: with Head start off, a stream-list request makes no NZB grab before a press, and a press ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/333",
         "closedAt": "2026-12-01T10:40:02Z",
@@ -3562,7 +3562,7 @@
          "nodes": [
           {
            "number": 332,
-           "title": "Delete the old Ultimate Fallback settings: the Play entry is just how KaijuFlow plays",
+           "title": "Delete the old [upstream name] settings: the Play entry is just how KaijuFlow plays",
            "state": "CLOSED"
           },
           {
@@ -3576,7 +3576,7 @@
        {
         "number": 334,
         "title": "Fixed values: one delivery, a fixed User-Agent, fixed cache and Source memory limits",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\n- **Delivery:** proxy is the only way. Pipe and direct and their code are deleted, along with both buffer settings. The UI never names the delivery.\n- **User-Agent:** the page goes. KaijuFlow sends one fixed User-Agent, with an env override.\n- **Search cache and Source memory:** their settings (TTLs, time-or-storage modes, sizes, remember timed-out NZBs, hide dead NZBs) become fixed values. The Clear cache action stays.\n\nOld configs lose all these keys, and the old app's controls for them go.\n\n## Acceptance",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/334",
         "closedAt": "2026-12-01T10:40:22Z",
@@ -3601,7 +3601,7 @@
        {
         "number": 335,
         "title": "Search with nothing to set: search switches fixed, Zyclops deleted",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\n- **Search switches:** every one is fixed at today's default. The dead anime title switch is deleted. There is no Search page, and old configs lose the keys.\n- **Zyclops:** deleted entirely, from the UI, config, routes, marks and search code, with everything it touches. Kaiju Search must work exactly as before without it.\n\nWaits for build-1130's #297 (indexer caps), which touches the same search code.\n\n## Acceptance criteria\n\n- [ ] Seam 2: an old config with search switches and Zyclops settings loads and se",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/335",
         "closedAt": "2026-12-01T10:40:24Z",
@@ -3632,7 +3632,7 @@
        {
         "number": 336,
         "title": "Results page",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nK's Results page, with three settings edited as a draft and saved together from an \"Unsaved changes\" bar:\n- which resolutions to show (tick boxes)\n- what to prefer: resolution, size, source, HDR and audio, reordered with up/down buttons or by dragging, never drag only\n- how many entries per resolution\n\n**Removed:**\n- the movie and TV overrides: one set for everything\n- the remake detection, multi-episode, packs and editions switches: fixed at today's behaviour\n- regex rules and the SEL scoring language: rem",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/336",
         "closedAt": "2026-12-01T10:40:07Z",
@@ -3663,7 +3663,7 @@
        {
         "number": 337,
         "title": "Results: ready-made entry styles with a preview",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nReplace the drag-to-build entry layout with two or three ready-made styles. Each has a real-size preview of how an entry reads in a player's list, in the neutral player mock from the prototype. An old custom layout maps to the nearest style.\n\n## Acceptance criteria\n\n- [ ] Browser test: picking a style saves and the stream list's entries use it\n- [ ] Seam 2: an old custom display config loads as a style\n- [ ] Design check done\n",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/337",
         "closedAt": "2026-12-01T10:40:25Z",
@@ -3694,7 +3694,7 @@
        {
         "number": 338,
         "title": "Account page with the credits TMDB and TVDB require",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nThe Account page: change the login, and the minimum credits TMDB's and TVDB's terms require (TMDB's sentence and logo, a link to TheTVDB.com), shown once.\n\n## Acceptance criteria\n\n- [ ] Browser test: changing the password works and the old one stops working\n- [ ] The credits match the terms' required wording\n- [ ] Design check done\n",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/338",
         "closedAt": "2026-12-01T10:40:04Z",
@@ -3725,7 +3725,7 @@
        {
         "number": 339,
         "title": "The search box: pages, indexers, settings and actions",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nThe search box at the top of the content: \"Search pages, indexers, settings\u2026\". Clicking it, `/` or Ctrl+K focuses it. Results are grouped (Pages, Indexers, Settings, Actions), and Enter or a click goes to the page and focuses the setting. Each page registers its own entries, so later page tickets add theirs. There are no other keyboard-first extras: no key hints in the UI, no G-then-letter shortcuts.\n\n## Acceptance criteria\n\n- [ ] Browser test: `/` focuses the search; typing \"proxy\" and Enter lands on the i",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/339",
         "closedAt": "2026-12-01T10:40:27Z",
@@ -3755,8 +3755,8 @@
        },
        {
         "number": 340,
-        "title": "Remove the upstream names: Best and Ultimate Fallback in code, and the Usenet Ultimate branding",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\n- **Code renames** to the glossary: Best becomes the Play entry; \"Ultimate Fallback\" module and function names go.\n- **The config key** `ultimateFallback` is renamed, with a one-time migration.\n- **The `ULTIMATE_FALLBACK_*` env names** are renamed. The old names are still read, with a log line saying the new name.\n- **The binge-group label** `usenetultimate` becomes `kaijuflow`.\n- **The branding:** \"Usenet Ultimate\", the crown, the upstream icons and app colour, and the GitHub, Discord and Ko-fi links go fr",
+        "title": "Remove the upstream names: Best and [upstream name] in code, and the [upstream name] branding",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/340",
         "closedAt": "2026-12-01T10:40:00Z",
@@ -3783,7 +3783,7 @@
           },
           {
            "number": 332,
-           "title": "Delete the old Ultimate Fallback settings: the Play entry is just how KaijuFlow plays",
+           "title": "Delete the old [upstream name] settings: the Play entry is just how KaijuFlow plays",
            "state": "CLOSED"
           }
          ]
@@ -3792,7 +3792,7 @@
        {
         "number": 341,
         "title": "Retire the old UI",
-        "body": "## Parent\n\n#323 (Spec: rebuild the settings UI and first-time setup)\n\n## What to build\n\nDelete the old app, its fallback address, its cards and overlays, and the code only they used. Every page is now the new UI. No `alert()` or `confirm()` remains.\n\n## Acceptance criteria\n\n- [ ] The fallback address is gone and its route returns the new app's page or a 404 page\n- [ ] No old overlay or card code remains; the UI build is smaller\n- [ ] The browser test passes over every page\n",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/341",
         "closedAt": "2026-12-01T10:40:29Z",
@@ -3939,7 +3939,7 @@
        {
         "number": 184,
         "title": "Health check: pass only what AltMount streams (ADR 0009)",
-        "body": "## Parent\n\n#183\n\n## What to build\nKaijuFlow's health check passes a Source only when AltMount is shown to stream it, and blocks the rest before any segment is sampled where the file names already decide it.\n\n- **Verified:** plain video (as today); stored RAR5, in volume order, hash-named, or put in order by Unscramble; stored 7z.\n- **Blocked**, each with its own message: compressed archives (7z or RAR); encrypted archives, with or without a password; nested archives; ZIP; a Scrambled RAR4 set (Unscramble reads RAR5 only); an NZB with no file named as video or archive; a bare disc image (as tod",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/184",
         "closedAt": "2026-11-20T18:02:25Z",
@@ -3960,7 +3960,7 @@
        {
         "number": 185,
         "title": "Brain tools: record and run KaijuFlow alone",
-        "body": "## Parent\n\n#183\n\n## What to build\n`record` and `run` take one setup, KaijuFlow with AltMount, and `check` reports it alone.\n\n- The stand-in passes every answer on as the indexer sent it: no trimming to the first 100, later pages answered from the indexer (recorded like any other request), no size-cap or disc-image filter. KaijuFlow's own filters do that, as at home.\n- KaijuFlow's fallback is on in its expected settings: a fallback counts as played, and `check` and the report show \"played after N fallbacks\" and its extra seconds in title to video.\n- `check` reports per list: fails (titles and p",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/185",
         "closedAt": "2026-11-20T21:42:21Z",
@@ -3981,7 +3981,7 @@
        {
         "number": 186,
         "title": "Brain tools: judge a run against KaijuFlow's previous run",
-        "body": "## Parent\n\n#183\n\n## What to build\n`check` shows, per list, this run against the previous run of KaijuFlow on the same recording: fails, and median cold title to video, each with better, same or worse. More fails than the previous run says the change is not kept; with as few fails, a faster cold title to video says it is.\n\nThe previous run is the newest earlier run on the same recording that is not archived and not marked never compared with.\n\n## Acceptance criteria\n\n- [ ] Brain tests on two fixture runs: one faster with the same fails (kept), one faster with one more fail (not kept), one on a ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/186",
         "closedAt": "2026-11-20T21:42:22Z",
@@ -4008,7 +4008,7 @@
        {
         "number": 187,
         "title": "Brain tools: delete the comparison machinery",
-        "body": "## Parent\n\n#183\n\n## What to build\nLean: the brain tools lose what only served comparing setups. Delete, not switch off (git history keeps it): like for like per title, targets held against other setups (and `targets.json` entries for them), the other setups' sides in record/run/preflight/apply, their expected settings and test-copy set-up in `testbed`, and their tests. The Speed Check page code stays until the page ticket.\n\n## Acceptance criteria\n\n- [ ] No brain tool or test names Usenet Ultimate or AltMount direct as a side, apart from the page code and reading archived runs.\n- [ ] `npm run c",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/187",
         "closedAt": "2026-11-20T21:42:24Z",
@@ -4035,7 +4035,7 @@
        {
         "number": 188,
         "title": "Remove the NzbDAV Backend",
-        "body": "## Parent\n\n#183\n\n## What to build\nAltMount becomes KaijuFlow's only Backend. Removed: the NzbDAV Backend and its client code, the `backend` choice (AltMount is the only one), the NzbDAV-only features (library search and pre-check, the NZB database card, history and delete routes, WebDAV), their settings UI, and NzbDAV's Parity and fake.\n\nKept: the shared stream handling and Ultimate Fallback's engine (play-time health checks in parallel, handing the first healthy Source to the Backend), which the play-time check ticket turns on for AltMount.\n\nIts own ticket, after the health check, so a remova",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/188",
         "closedAt": "2026-11-20T21:42:25Z",
@@ -4062,7 +4062,7 @@
        {
         "number": 200,
         "title": "Rename the NzbDAV leftovers to \"play\"; delete the streaming-mode choice",
-        "body": "## Parent\n\n#183\n\n## What to build\nThe code stops saying NzbDAV. #188 removed the NzbDAV Backend; what is left is its name (about 650 mentions in 42 files) and a streaming-mode choice with one working option.\n\n- **Rename to \"play\":** the `src/nzbdav/` folder, function and variable names, comments and logs; the routes (`/nzbdav/stream`, `/nzbdav/v`, `/api/nzbdav/*` \u2192 `/play/...`, `/api/play/*`); the `nzbdav*` settings (delivery method, buffers, cache timeouts \u2192 `play*`). Exact names are the builder's call. The brain tools and expected settings (`tools/brain/`) follow.\n- **Old configs** are migra",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/200",
         "closedAt": "2026-11-20T22:09:32Z",
@@ -4094,7 +4094,7 @@
        {
         "number": 189,
         "title": "Measure: the baseline of KaijuFlow with AltMount",
-        "body": "## Parent\n\n#183\n\n## What to build\nThe first run of KaijuFlow with AltMount alone, the run every tuning change is judged against. It runs the current design (health check before the list) with the new pass rule.\n\n## Steps (runbook; each live step with the owner's go)\n\n1. Rebuild `kaijuflow:test` from `main`; check Newshosting DNS (`dig +short news.newshosting.com @192.168.4.1`: a 10.x answer is the router's sinkhole).\n2. Draw the fixed lists once from the pool (easy and hard), marked used.\n3. Apply KaijuFlow's and its AltMount copy's expected settings (fallback on).\n4. Preflight, record the fix",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/189",
         "closedAt": "2026-11-20T23:35:26Z",
@@ -4146,7 +4146,7 @@
        {
         "number": 205,
         "title": "Brain tools: a 5 s Browse pause between list and play; re-run the baseline with it",
-        "body": "## Parent\n\n#183\n\n## What to build\nEvery run waits a fixed **Browse pause** (GLOSSARY) of 5 s between a title's list arriving and its play, standing for a viewer reading the page. Title to video stays the list plus the start and leaves the pause out. Today `visit_answer` presses play the moment the list arrives (`tools/brain/brainrun.py`), so work begun when the list is asked for (today's Auto-queue, the Head start later) gets only milliseconds before the play and cannot show.\n\n- The pause is the run's default; `meta.json` and the report say its length.\n- `check` judges a run only against a pre",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/205",
         "closedAt": "2026-11-21T00:49:50Z",
@@ -4167,7 +4167,7 @@
        {
         "number": 217,
         "title": "Preflight refuses a busy machine, a stale address or sinkholed DNS",
-        "body": "## Parent\n\n#183\n\n## What to build\nThe preflight (`preflight --for run`) refuses a timed run, naming why, when:\n- **the machine is busy**: the 1-minute load average is 1.0 or more (owner: \"all test idle\"; a busy laptop made the #205 re-run's cold lists 30\u201370% slower, see #205);\n- **the pinned address is stale**: `HOST_IP` in `~/kaijuflow-test/.env` or KaijuFlow's `altmountUrl` is not an address the machine has now (on 2026-11-20 a stale `altmountUrl` made every play fail while the preflight passed);\n- **Newshosting's DNS is sinkholed**: the router (192.168.4.1) answers `news.newshosting.com` wi",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/217",
         "closedAt": "2026-11-21T03:02:14Z",
@@ -4188,7 +4188,7 @@
        {
         "number": 193,
         "title": "Unscramble skips a set with no RAR names",
-        "body": "## Parent\n\n#183\n\n## What to build\nUnscramble decides from file names alone when an NZB holds no RAR-named or number-named parts (a 7z set, a plain video), without reading first articles. Test 1: about 1 s on each 7z set (\"not-rar5\").\n\n## Acceptance criteria\n\n- [ ] Unit tests: a 7z set and a plain video make no article reads; a number-named RAR5 set is still Unscrambled.\n- [ ] A run against the previous one (owner's go) shows no more fails; the result is on this ticket.\n- [ ] CI green, PR merged.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/193",
         "closedAt": "2026-11-23T19:31:55Z",
@@ -4225,7 +4225,7 @@
        {
         "number": 190,
         "title": "Play-time check: list at once, check what is played",
-        "body": "## Parent\n\n#183\n\n## What to build\nThe stream list goes out at once, sorted and unchecked, with a **Best entry** on top (\"KaijuFlow \u25b6 Best\") and the full list below. Clicking Best checks the top 3 Sources in parallel and hands AltMount the first healthy one in list order (3 is a setting); clicking a list entry checks that Source when clicked. A failure falls back to the next Source. Owner's decisions of 2026-11-20 (comment below) add the four criteria after the first. Built on Ultimate Fallback's engine, turned on for AltMount.\n\nWhy: in Test 1 KaijuFlow's cold list took 7.1 s, about 5.8 s of it",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/190",
         "closedAt": "2026-11-21T03:09:27Z",
@@ -4252,7 +4252,7 @@
        {
         "number": 211,
         "title": "Health check reads segments in number order",
-        "body": "## Parent\n\n#183\n\n## What to build\nThe health check reads an NZB's segments in segment-number order, not file order, so an NZB that lists them out of order still has its archive header read (today such a Source is blocked as \"Archive header unreadable\"). The fix was written during #190 (`src/health/nzbParser.ts`, commit 71e8e16 on `play-time-check-190`) and moved out by its review: it changes every health check, so it gets its own run (spec #183, one change per run).\n\n## Acceptance criteria\n\n- [ ] Unit test on an NZB whose segments are listed out of order: the archive header is read.\n- [ ] A ru",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/211",
         "closedAt": "2026-11-23T19:31:56Z",
@@ -4279,7 +4279,7 @@
        {
         "number": 203,
         "title": "Health check: sample the wanted episode's file in a season pack",
-        "body": "## Parent\n\n#183\n\n## What to build\nFor an episode, the health check samples the file AltMount will be asked to play, not the first video file of the NZB. Today `performHealthCheck` (`src/health/healthCheckPipeline.ts`) is not told the episode and checks `videoFiles[0]`: in a season pack of loose videos that is whichever episode comes first in NZB order, so a pack whose wanted episode is dead can pass and one whose wanted episode is fine can be blocked. KaijuFlow already builds the episode selector it sends AltMount; the check uses the same selector to choose its file, and falls back to today's ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/203",
         "closedAt": "2026-11-23T19:31:58Z",
@@ -4306,7 +4306,7 @@
        {
         "number": 191,
         "title": "Delete the list-time Smart and Fixed checks",
-        "body": "## Parent\n\n#183\n\n## What to build\nOnce the play-time check has shown no extra fails, the list-time health checks go: Smart and Fixed modes, the coordinator's batches and budget, their settings and UI. The health check runs only at play time.\n\n## Acceptance criteria\n\n- [ ] No list-time health check remains; unit, integration and A4 suites green.\n- [ ] CI green, PR merged.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/191",
         "closedAt": "2026-11-23T19:31:59Z",
@@ -4333,7 +4333,7 @@
        {
         "number": 192,
         "title": "Prepare only the Source being played",
-        "body": "## Parent\n\n#183\n\n## What to build\nKaijuFlow stops queueing the next Sources into AltMount alongside the one being played (Test 1: about 35 imports for 20 cold plays). The next Source is prepared only when the one being played fails.\n\n## Acceptance criteria\n\n- [ ] A Parity scenario: one play makes one AltMount import; a failure makes the next.\n- [ ] A run against the previous one (owner's go) shows no more fails; the result is on this ticket.\n- [ ] CI green, PR merged.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/192",
         "closedAt": "2026-11-23T19:32:01Z",
@@ -4360,7 +4360,7 @@
        {
         "number": 226,
         "title": "Delete Auto-queue (split from #206)",
-        "body": "## Parent\n\n#183\n\n## What to build\nDelete **Auto-queue** (GLOSSARY): the `autoQueueMode` setting (off/top/all), its code, its UI control and its docs go (lean). Head start (#206) replaces it; since #192 it is already off whenever the Play-time check is on. Split out of #206 so the two parts build side by side (owner, 2026-11-20, below).\n\n## Acceptance criteria\n\n- [ ] `autoQueueMode` and its code are gone; old configs that hold it still load.\n- [ ] Glossary, code map and brain docs no longer describe Auto-queue as a live setting.\n- [ ] CI green; merged into `tuning-183`, judged in grouped run #2",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/226",
         "closedAt": "2026-11-23T19:32:04Z",
@@ -4387,7 +4387,7 @@
        {
         "number": 206,
         "title": "Head start: check and prepare Best's Source when the list is asked for",
-        "body": "## Parent\n\n#183\n\n## What to build\nA **Head start** (GLOSSARY): as soon as any player asks KaijuFlow for a title's stream list, the list goes out at once and, in the background, KaijuFlow runs the Play-time check on the Best entry's Sources and prepares the first Healthy one on AltMount. A press of Best then finds the check done and the video ready, so a cold play starts like a warm one (baseline: about 2.5 s to first byte cold, 0.1 s warm).\n\n- **Any player**: the trigger is the stream-list request itself, whoever sends it. Stremio asks for a film's list when its page opens (catalog click) and ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/206",
         "closedAt": "2026-11-23T19:32:02Z",
@@ -4414,7 +4414,7 @@
        {
         "number": 218,
         "title": "Official baseline on Wi-Fi, idle machine",
-        "body": "## Parent\n\n#183\n\n## What to build\nThe official baseline: one replay of recording `kf-189` (`--store ~/kaijuflow-test/store --list kf-189 --titles-file tools/brain/fixed-list.json`) from `main` with #190 and the preflight ticket in, on Wi-Fi, on an idle machine (nothing building, no test suites). Owner's words: \"i want to do the rest of the tests on wifi and also not do official baseline until the fix is in for the failures\"; \"no tests until 190 is in\". The ethernet runs (#189 baseline, #205 re-run) are marked never compared with, so `check` says this run is not compared; it becomes the previou",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/218",
         "closedAt": "2026-11-23T19:08:29Z",
@@ -4446,7 +4446,7 @@
        {
         "number": 219,
         "title": "Grouped run: the six tuning changes against the baseline",
-        "body": "## Parent\n\n#183\n\n## What to build\nOne grouped run of the six built changes against the official baseline: #193 (Unscramble skip), #211 (segment order), #203 (sample the wanted episode), #191 (delete list-time checks), #192 (prepare only what is played), #206 (Head start), all merged into integration branch `tuning-183`. Owner's decision (2026-11-20 grilling): not one run per change (\"no\"), but all six in one run (\"a\"). Same recording, titles and steps as the baseline, idle machine.\n\n- **Kept:** the six tickets' results are this run's; mark `tuning-183`'s PR ready; the owner merges it.\n- **Not ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/219",
         "closedAt": "2026-11-23T19:32:07Z",
@@ -4508,7 +4508,7 @@
        {
         "number": 194,
         "title": "Tune AltMount's settings for KaijuFlow",
-        "body": "## Parent\n\n#183\n\n## What to build\nAltMount's own settings in the copy KaijuFlow uses, one change per run, each kept only when fails do not rise: its import-time article checks (KaijuFlow has already checked), the import queue interval (5 s today), its connections. Each change is a live change with the owner's go; the expected settings file holds every kept value.\n\n## Done when\n\n- [ ] Each change tried is on this ticket with its run and kept or not kept.\n- [ ] The kept values are in the expected settings and applied.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/194",
         "closedAt": "2026-11-24T07:57:28Z",
@@ -4545,7 +4545,7 @@
        {
         "number": 195,
         "title": "Speed Check page for KaijuFlow alone",
-        "body": "## Parent\n\n#183\n\n## What to build\nThe Speed Check page shows KaijuFlow with AltMount, each run against the previous one: fails and title to video per list, and what changed. The three-lane page code goes.\n\n## Acceptance criteria\n\n- [ ] Page tests on fixture runs; the page built from the baseline.\n- [ ] Publishing stays the runbook's \"Publish the page\" (owner's go).\n- [ ] CI green, PR merged.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/195",
         "closedAt": "2026-11-24T03:26:04Z",
@@ -4582,7 +4582,7 @@
        {
         "number": 229,
         "title": "Retro fixes from #218: preflight refuses a recording the last run missed, distinct NZB misses, guard, docs",
-        "body": "## Parent\n\n#183\n\n## What to build\nFrom the retro on baseline run #218 (2026-11-23). Owner's words: \"do everything\".\n\n- **Preflight:** `preflight --for run` refuses when the newest run on the same recording missed requests and no `record` has topped the recording up since. One sentence names the run, the count and the `record` command. On 2026-11-21 and again on 2026-11-23, `kf-189` could not serve what the fallback (since #190) asks for, and the preflight said \"the recording is complete\".\n- **Stand-in:** a missed NZB is logged by a name of its own, not `token[:12]`: the first 12 characters of ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/229",
         "closedAt": "2026-11-23T18:17:18Z",
@@ -4603,7 +4603,7 @@
        {
         "number": 231,
         "title": "prwatch.py: tell when a PR is ready to merge; guard refuses gh pr checks --json",
-        "body": "## Parent\n\n#183\n\n## What to build\nOwner, 2026-11-23: \"make sure it knows when things are ready to merge i had to ask\", then \"do 1-3\". PR #230 went green in about 2\u00bd minutes, but my one-off watcher used `gh pr checks --json`, which gh 2.46 doesn't have. Its error went to `/dev/null`, so the watcher looked pending and never fired.\n\n1. `tools/brain/prwatch.py <n>`: reads `gh pr view <n> --json headRefOid,isDraft,statusCheckRollup`, prints one line at once (checks and how many are pending), then exits on the first final state with `PR #n GREEN at <sha>` or `PR #n RED at <sha>: <failed checks>`. A ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/231",
         "closedAt": "2026-11-23T18:25:29Z",
@@ -4624,7 +4624,7 @@
        {
         "number": 233,
         "title": "Fresh session at stopping points: hand off with kf-next, no owner typing",
-        "body": "## Parent\n\n#183\n\n## What to build\nOwner, 2026-11-23: \"i want it to give me logical places it clears and starts a new session automatically instead of always asking me at logical places to help usage\"; \"can you start the next session when you open the pane if we have an automatic plan\"; \"i dont want to have to type or hit enter\".\n\n`~/.local/bin/kf-next \"<task>\"` (built and tested 2026-11-23, outside the repo like `kf-alert`): it refuses with uncommitted changes or a handoff note that isn't on `origin/main`; splits a herdr pane in the repo; starts `claude --dangerously-skip-permissions` there wi",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/233",
         "closedAt": "2026-11-23T18:32:25Z",
@@ -4645,7 +4645,7 @@
        {
         "number": 235,
         "title": "check: a miss on a release that was never played doesn't make a run unusable",
-        "body": "## Parent\n\n#183\n\n## What to build\nOwner's decision on #218 (2026-11-23): \"Ignore unplayed misses\". In baseline #218's re-run, AltMount refused The Witcher S01E01's health-checked top pick, so the fallback's replacement walk grabbed 81 releases the recording doesn't hold. None of them was played, but `check` called the run unusable. A top-up can't reliably store them, because the walk runs only when AltMount refuses the top pick during the replay.\n\n`check` sorts each visit's misses into two kinds:\n- **unplayed release:** an NZB grab whose release isn't the Source the visit played. It is listed ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/235",
         "closedAt": "2026-11-23T19:08:25Z",
@@ -4666,7 +4666,7 @@
        {
         "number": 255,
         "title": "A clicked list entry's walk-on follows the Walk's rules",
-        "body": "## What to build\n\nA clicked list entry that fails walks on down the list (#190). That walk-on should follow the Walk's rules (GLOSSARY: **Walk**; ADR 0004 \"The walk's grabs\"), as Best's Walk does since #228 and #243:\n\n- a failed grab is replaced once;\n- an indexer that refuses a grab (429, 5xx, 401/403, a network error, a timeout, or a 200 whose `<error>` code is a refusal) is skipped for the rest of the walk, Source untouched;\n- a Source the indexer says is gone is marked dead;\n- the walk stops after 30 grabs and ends as if the list had run out, logged once.\n\nToday it has none of these: each ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/255",
         "closedAt": "2026-11-24T05:09:52Z",
@@ -4693,7 +4693,7 @@
        {
         "number": 265,
         "title": "Grouped run with new titles: a second recording",
-        "body": "## Parent\n\n#183\n\n## What to build\n\nOne grouped run on titles no run has played: 20 new titles drawn from the pool (`pool.py draw`, 6 films and 4 episodes per list, easy and hard, the fixed list's shape; marked used), recorded as a new recording, then four rounds of KaijuFlow on it (main at 931c08a), idle machine, plugged in, Wi-Fi.\n\nA new recording has no previous run, so this run is the first on its list and is judged against nothing; its report says so. It shows how KaijuFlow does on titles it was not tuned on.\n\nOwner's decision (2026-11-24): \"start a new sesson and then do a new grouped run",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/265",
         "closedAt": "2026-11-24T06:07:29Z",
@@ -4735,7 +4735,7 @@
        {
         "number": 269,
         "title": "Draw new titles from the catalog for every check",
-        "body": "Spec: #268 (real-use checks, ADR 0010). Stories 1, 2, 14.\n\n## What to build\nA title draw for real-use checks. It asks TMDB (the metadata keys `tools/brain/pool.py` already uses) for new titles by kind: popular or rare/older, film or TV, and the four hard search kinds (a foreign or alternate name, an anime, a title shared with a remake, a daily show). It skips every title in a ledger of titles already played, and writes the check's title list. Titles are chosen by kind only, never by hand and never by whether they will play. A draw can also hand back one more title of a given kind, used when a ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/269",
         "closedAt": "2026-11-24T07:19:05Z",
@@ -4756,7 +4756,7 @@
        {
         "number": 270,
         "title": "Quick check: 5 new titles, live, one cold press of Best, judged on fails",
-        "body": "Spec: #268 (real-use checks, ADR 0010). Stories 3, 4, 7 to 11, 13, 15, 18.\n\n## What to build\n`brainrun.py check --quick`: reset the test copies, draw 5 new titles (previous ticket), ask the live indexer (no recording replay), and press Best once per title, cold, after the Browse pause; stop at the first video.\n\nVerdict: **pass on zero fails**. A fail is no video, or the wrong title or episode (the played file's name matched against the title, its year and its episode).\n\n`report.md` opens with pass or fail and the fails, then: slow plays (video later than 60 s after the press), check misses (a ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/270",
         "closedAt": "2026-11-24T08:47:07Z",
@@ -4783,7 +4783,7 @@
        {
         "number": 279,
         "title": "Spec: Diagnosis \u2014 find, prove and learn why plays fail, with Kaiju Search (2026-11-24)",
-        "body": "Part of the map #183, before #272 (the Drill-down, which becomes this spec's last ticket) and after #270 (the Quick check, PR #278). Every decision below was settled with the owner in a grilling session on 2026-11-24 (`/mattpocock-skills:grill-with-docs`, Q1\u2013Q30, put one at a time in plain words, each with a recommendation the owner accepted or changed). The full record, with the owner's answers: `~/kaijuflow-notes/diagnosis/GRILLING.md`, \"Answers\". Terms: `GLOSSARY.md` (Fail, Check miss, Slow play, Quick check, Full check, Drill-down, Walk, Best entry, Play-time check, Unscramble, Stand-in); ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/279",
         "closedAt": "2026-11-24T13:41:11Z",
@@ -4804,7 +4804,7 @@
        {
         "number": 271,
         "title": "Full check: 20 titles, watched with a skip, with a viewer's browsing",
-        "body": "Spec: #268 (real-use checks, ADR 0010). Stories 5, 6, 12, 14.\n\n## What to build\n`brainrun.py check --full`: 20 new titles, 10 popular and 10 rare or older (the rare half includes one of each hard search kind), about half TV episodes. Same verdict and report as the quick check, plus:\n\n- **Watching:** each video read for a few minutes at about its bitrate, with one skip into the middle (`common.seek_reads`). A read that stalls past the limit set in rules.md, or errors, is a fail; a Source that passed the health check and froze is also a check miss.\n- **Viewer behaviour between plays:** list requ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/271",
         "closedAt": "2026-12-01T00:32:55Z",
@@ -4878,7 +4878,7 @@
        {
         "number": 295,
         "title": "Check tool: a visit waits for its press's played line before reading the log (Girlfriends S04E04 race)",
-        "body": "Part of #183.\n\n## What happened\nQuick check `2026-11-24T122253Z-quick-check` (commit 198e843): pressing Best on **Girlfriends S04E04** (`tt0247102:4:4`) was counted as a fail (\"video came, no release named in the log\"). Diagnosis (Case log `fail-first-byte-b5a55130`, Clue `log-cut-at-press`, PR #296) found **not a KaijuFlow fail: a race in the check tool.** KaijuFlow played the right release (\u2026WEB-DL.DDP2.0.H.264-squalor, NinjaCentral, flow sure) and wrote its `played` line before serving; Docker stored the line 17 ms later, 14 ms after the visit ended, and the check had already read the log.\n",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/295",
         "closedAt": "2026-12-01T00:32:56Z",
@@ -4899,7 +4899,7 @@
        {
         "number": 297,
         "title": "Kaiju Search: fetch each indexer's caps so it asks by every ID it supports",
-        "body": "Part of #183. Found in #279's spec review (story 60: \"whichever IDs each indexer supports\").\n\n## What to build\nKaiju Search asks each indexer by the IDs its caps list (`src/addon/kaijuSearch.ts` `idWaysOf`), but nothing fetches a newznab indexer's caps by itself: unknown caps mean IMDb only. #286's quick check (2026-11-24, DrunkenSlug and NinjaCentral) asked both `imdb, text` only, though DrunkenSlug's caps list `imdbid` for films and `tvdbid, tvmazeid, tmdbid, imdbid` for TV. Fetch each indexer's `t=caps` (once, kept), so the ID ways follow what it supports.\n\n## Acceptance criteria\n- [ ] An i",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/297",
         "closedAt": "2026-12-01T00:32:58Z",
@@ -4920,7 +4920,7 @@
        {
         "number": 298,
         "title": "Spec: more than one indexer (Releases, a list that doesn't wait on a slow indexer, one-command indexer setup) and the rules rewritten and audited",
-        "body": "Part of #183. From the grilling of 2026-11-24 (session after #279's build), when the owner switched DrunkenSlug on beside NinjaCentral.\n\n## Problem Statement\n\nThe owner uses two indexers: NinjaCentral, fast and finding almost everything, and DrunkenSlug, slower but holding rarer and older releases. Adding DrunkenSlug to the test setup took four hand edits that agents are blocked from making (KaijuFlow's config, the test copy of AltMount's config, the indexer stand-in's key file and the limits file), a stale runbook rule (\"only NinjaCentral\"), and a preflight rule that could never pass with Dru",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/298",
         "closedAt": "2026-11-27T20:53:19Z",
@@ -4941,7 +4941,7 @@
        {
         "number": 315,
         "title": "Check miss: The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD",
-        "body": "Quick check `2026-12-01T004045Z-quick-check` (commit 5f14a52, 2026-12-01T00:40:45.406Z): the health check passed **The.Wire.S04.1080p.BluRay.DD5.1.x264-CtrlHD** for The Wire S04E07 (`tt0306414:4:7`), and AltMount then refused it: AltMount returned no ready file for this Source. The play still came, after a fallback.\n\nA check miss counts even when a fallback saved the play (tools/brain/docs/rules.md, \"What is reported but is not a fail\"). The fix is proven by a drill-down on this title.\n\nFrom #274's first quick check; folder `~/kaijuflow-notes/brain-runs/2026-12-01T004045Z-quick-check`.\n",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/315",
         "closedAt": "2026-12-01T02:56:39Z",
@@ -4962,7 +4962,7 @@
        {
         "number": 316,
         "title": "Quick check fail: Soul Mate S01E71",
-        "body": "Quick check `2026-12-01T004045Z-quick-check` (commit 5f14a52, 2026-12-01T00:40:45.406Z): pressing Best on **Soul Mate S01E71** (`tt0476078:1:71`, rare-episode) failed: no video (failure video); AltMount refused Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM: AltMount returned no ready file for this Source.\n\nRelease played: none. Sources in the list: 2; checked: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM (verified_stored), Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM (verified_stored).\n\nA fail is no video, the wrong title or episode, or video that froze while watched (tools/brain/docs/",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/316",
         "closedAt": "2026-12-01T08:42:11Z",
@@ -4983,7 +4983,7 @@
        {
         "number": 317,
         "title": "Check miss: Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM",
-        "body": "Quick check `2026-12-01T004045Z-quick-check` (commit 5f14a52, 2026-12-01T00:40:45.406Z): the health check passed **Soul.Mate.S01.720p.NF.WEB-DL.DDP5.1.H.264-BLOOM** for Soul Mate S01E71 (`tt0476078:1:71`), and AltMount then refused it: AltMount returned no ready file for this Source. The play gave no video.\n\nA check miss counts even when a fallback saved the play (tools/brain/docs/rules.md, \"What is reported but is not a fail\"). The fix is proven by a drill-down on this title.\n\nFrom #274's first quick check; folder `~/kaijuflow-notes/brain-runs/2026-12-01T004045Z-quick-check`.\n",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/317",
         "closedAt": "2026-12-01T08:42:16Z",
@@ -5004,7 +5004,7 @@
        {
         "number": 322,
         "title": "Allowance: a request that hit an indexer's limit is not counted",
-        "body": "Found by the review of #320 (owner's pick, 2026-11-30: \"yes\" to filing it).\n\n## What is wrong\nThe stand-in logs a \"limit reached\" answer only as `LIMIT_REACHED` (and writes `<store>/LIMIT_REACHED.json`, exits 3). `allowance.py` counts only the `RECORD` and `ERROR` lines of a stand-in log (`allowance.py`, the regex at line ~106), so the request that hit the limit is never counted: Used reads one low, and the preflight can think a request is left that is not.\n\n## What to do\n- Red test first in `test_allowance.py`: a stand-in log whose last line is the `LIMIT_REACHED` line for a search (and one f",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/322",
         "closedAt": "2026-12-01T08:51:45Z",
@@ -5029,7 +5029,7 @@
        {
         "number": 345,
         "title": "Fix: KaijuFlow's movie search misses a film posted with no year, no IMDb id and in TV > Anime (5070) (Casebook film-posted-yearless-as-anime)",
-        "body": "## Parent\n#183 (the map). Filed by Diagnosis (spec #279) after the check `2026-12-01T004045Z-quick-check`: a proved KaijuFlow cause, `ready-for-agent`. Build it and review it the usual way; it merges on green.\n\n## The cause\n\nKaijuFlow's movie search misses a film posted with no year, no IMDb id and in TV > Anime (5070)\n\nDrunkenSlug holds 15 releases of the film posted as '[Shridhuu] Battle Through the Heavens Movie - Battle of the Two Emperors [...]': no year in the name, no IMDb id, category TV > Anime (5070). KaijuFlow's three searches each excluded them: the id search (no IMDb id on the hit",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/345",
         "closedAt": "2026-12-01T03:59:39Z",
@@ -5050,7 +5050,7 @@
        {
         "number": 346,
         "title": "Fix: KaijuFlow's name search keeps a yearless season pack of a same-named other show, which does not hold the episode (Casebook yearless-pack-of-another-show)",
-        "body": "## Parent\n#183 (the map). Filed by Diagnosis (spec #279) after the check `2026-12-01T004045Z-quick-check`: a proved KaijuFlow cause, `ready-for-agent`. Build it and review it the usual way; it merges on green.\n\n## The cause\n\nKaijuFlow's name search keeps a yearless season pack of a same-named other show, which does not hold the episode\n\nNo indexer had the 2005 title by id, so the name search ran; it dropped the 2026 Netflix Soul Mate's year-tagged episodes but kept two yearless S01 packs as sure because 'the name and season fit', and the remake filter only moves yearless packs to the end. The ",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/346",
         "closedAt": "2026-12-01T04:29:36Z",
@@ -5071,7 +5071,7 @@
        {
         "number": 359,
         "title": "Quick check judge: count checked Sources per Source, and accept a maybe film the yearless film rule fits",
-        "body": "## Parent\n#183 (the map). Test-only (the quick check's judge, `tools/brain/quickcheck.py`); owner's go 2026-11-30 (\"ok\"), built in build-fix-1130 before its quick check.\n\n## What is wrong\nTwo Drill-downs after the fixes of #345 and #346 were judged fails although KaijuFlow did the right thing:\n\n1. **Sources counted by name** (proved: Case log `fail-play-check-2a72e9d4`, Casebook `check-counts-sources-by-name`, PR #358). `judge` counts the checked Sources by distinct release name (`looked = len({c['release'] for c in checked})`). Soul Mate S01E71's two Sources share one name (the BLOOM pack fro",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/359",
         "closedAt": "2026-12-01T04:54:40Z",
@@ -5096,7 +5096,7 @@
        {
         "number": 362,
         "title": "Drill-down marker: a fix whose acceptance counts nothing to play as a pass is marked reopened",
-        "body": "Part of #183.\n\n## What is wrong\nA Drill-down marks a suspected Casebook entry `proved fixed` only when the title played with no failure (`tools/brain/drill.py` `mark`). \"Nothing to play\" counts as a failure there, so an entry is marked `reopened` even when its fix ticket's acceptance says nothing to play is a pass.\n\nSeen on #346: Drill-down `brain-runs/2026-12-01T045653Z-drill-down` (Soul Mate S01E71). Both BLOOM packs of the other show were blocked by the Play-time check, 0 AltMount imports, report verdict Pass, and that is exactly #346's acceptance (\"ends with no failed AltMount import; noth",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/362",
         "closedAt": "2026-12-01T05:21:46Z",
@@ -5121,7 +5121,7 @@
        {
         "number": 392,
         "title": "prwatch.py can say GREEN for the commit before a fresh push",
-        "body": "## What happened\n\nOn 2026-12-01 the lead pushed 8769132 to `settings-ui-323` and ran `prwatch.py 343` straight away. GitHub hadn't moved PR #343's head yet, so `prwatch.py` read the old head ae025e3 (already green) and printed `PR #343 GREEN at ae025e3` at once. A lead that merges on GREEN (rules.md, \"Every pushed PR is watched, and plan PRs merge on green\", and since #390 the integration-branch merge routine) would have merged an untested commit.\n\n## What to build\n\n`prwatch.py <pr> --sha <commit>` waits until the PR's head is that commit before judging its checks (TIMEOUT if it never gets the",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/392",
         "closedAt": "2026-12-01T10:43:38Z",
@@ -5169,7 +5169,7 @@
        {
         "number": 409,
         "title": "Fix: KaijuFlow's absolute-numbering name search keeps a release named only the episode tag when the name searched by has no Latin letter or digit (Casebook native-name-keeps-bare-episode)",
-        "body": "## Parent\n#183 (the map). Filed by Diagnosis (spec #279) after the check `2026-12-01T151700Z-drill-down`: a proved KaijuFlow cause, `ready-for-agent`. Build it and review it the usual way; it merges on green.\n\n## The cause\n\nKaijuFlow's absolute-numbering name search keeps a release named only the episode tag when the name searched by has no Latin letter or digit\n\nNo search by ID or by the name Weekly Idol kept anything, so KaijuFlow retried with TVDB's native name \uc8fc\uac04 \uc544\uc774\ub3cc numbered absolutely (\uc8fc\uac04 \uc544\uc774\ub3cc E118); the indexer matched on E118 alone, and the absolute filter (src/parsers/usenetSearcher.ts",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/409",
         "closedAt": "2026-12-02T18:34:41Z",
@@ -5194,7 +5194,7 @@
        {
         "number": 416,
         "title": "Check report blames the dev switch when the search had not ended at played (found-by lost)",
-        "body": "Part of #183\n\n## What is wrong\n\nA check's report says a title's found-by is \"not known (no search lines: the dev switch was off)\" when the dev switch was **on** and the search simply had not ended when the check stopped reading KaijuFlow's log. Two faults in the brain tools:\n\n1. **The message.** `tools/brain/quickcheck.py` `way_lines` (line 556) and `indexer_cells` (line 631) print \"the dev switch was off\" whenever there are no `search` lines. Neither looks at the switch: the visit's step lines carry `\"dev\":true`.\n2. **The check does not wait for the search.** `tools/brain/brainrun.py` `played",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/416",
         "closedAt": "2026-12-02T18:35:07Z",
@@ -5215,7 +5215,7 @@
        {
         "number": 417,
         "title": "Search Flow and the brain's right-title check: a name inside a longer name is sure (Call Me by Your Name played for Your Name)",
-        "body": "Part of #183. Found while diagnosing Your Name's \"196 \u2192 159 sure Sources\" (report: `~/kaijuflow-notes/diagnosis/notes/2026-12-01-your-name-sure.md`).\n\n## What goes wrong\n\nThe strict rule finds the title's name **anywhere** in a release name. It never checks what comes before the name. So `Call.Me.by.Your.Name.2017\u2026` is a **sure** Source for *Your Name.* (tt5311514). This happens with year 2017 and also with 2016, because 2017 is within one year of 2016.\n\nBoth copies of the rule have the bug:\n- `strictMatch`, `src/parsers/searchFlow.ts:175`. Its `after()` (`:133`) returns every place the name o",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/417",
         "closedAt": "2026-12-02T18:35:03Z",
@@ -5236,7 +5236,7 @@
        {
         "number": 418,
         "title": "Brain summary: \"Sure Sources (floor)\" is not a floor on distinct sure Sources (Your Name 196 \u2192 159 was really ~108 \u2192 168)",
-        "body": "Part of #183. Found while diagnosing Your Name's \"196 \u2192 159 sure Sources\" (report: `~/kaijuflow-notes/diagnosis/notes/2026-12-01-your-name-sure.md`).\n\n`~/kaijuflow-notes/build-369/before381_summary.py` reports a \"Sure Sources (floor)\" column. It takes each indexer's largest `sure` from any one way's `search` line and adds them up. That number is not a floor on distinct sure Sources, and the two runs cannot be compared with it:\n- Sources found only by a second name way (`name:anilist \u2026`) are never counted. Sources found by several ways are only counted once per way's maximum.\n- Wrong-title Sour",
+        "body": "",
         "state": "CLOSED",
         "url": "https://github.com/ReyesPascal/KaijuFlow/issues/418",
         "closedAt": "2026-12-02T04:57:48Z",
