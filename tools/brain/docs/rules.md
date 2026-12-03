@@ -333,6 +333,13 @@ A ticket is closed in the session its work is done, with a done comment, and a p
 - **Why:** written in issue-tracker.md without its incident; an open ticket whose work is done stays on the frontier (`frontier.py`).
 - **Enforced by:** by hand (a PR's closing keywords).
 
+### Only the owner sets the Milestone
+
+Only the owner sets or changes the current Milestone, and only when they say so explicitly: no session, agent or tool picks it or moves the `milestone:current` label.
+
+- **Why:** "No, you don't get to change the milestone. I'm the one who has to do that explicitly." (owner, 2026-12-02, after a session labelled map #484 as the current milestone while writing spec #501; the label was taken off).
+- **Enforced by:** no tool; by hand.
+
 ## Secrets and the guard
 
 ### The guard
