@@ -3,11 +3,8 @@
 # KaijuFlow Docker Multi-Arch Build Script
 # ============================================================================
 #
-# NOTE: For full release workflow (version bump + build + git tag + GitHub
-# release), use release.sh instead:
-#
-#   ./release.sh patch       # bump, build, tag — all in one
-#   ./release.sh --help      # see all options
+# NOTE: A Version is never built here: GitHub's publishing workflow builds it once, on the owner's
+# tag (DEVELOPING.md, "How a Version is made"; ADR 0018).
 #
 # This script is kept for standalone Docker builds without versioning.
 #

@@ -829,7 +829,8 @@ def check_name(check):
 def ticket_texts(check, outcomes):
     """One ready-to-file ticket per fail and per check miss: [(title, body)]."""
     name = check_name(check)
-    where = f"{name} `{check['folder']}` (commit {str(check.get('commit') or '?')[:7]}, {check['started']})"
+    version = f"Version {check['version']['version']}, " if check.get('version') else ''  # #558
+    where = f"{name} `{check['folder']}` ({version}commit {str(check.get('commit') or '?')[:7]}, {check['started']})"
     out = []
     for o in outcomes:
         tid, kind = o['id'], o['kind']
@@ -912,6 +913,9 @@ def render_report(check, outcomes):
     play, the typical title to video, the allowed words offered (#286), and a ticket text for each fail and check miss.
     Totals only: no title by title, no comparison with an earlier check."""
     lines = [f"# {check_name(check)} {check['started']}", '', headline(check, outcomes), '']
+    v = check.get('version')
+    if v:  # #558: a check on a Version's image names it, its commit and both fingerprints
+        lines += [f"Version {v['version']}, commit {v['commit']}: KaijuFlow {v['kaijuflow']}, AltMount {v['altmount']}.", '']
     if check.get('tvdb') == 'off':  # #399: a check may play without TVDB on purpose (testbed.py tvdb off)
         lines += ['TVDB was off for this check (testbed.py tvdb off): its plays looked titles up without TVDB; '
                   f'`{testbed.TVDB_ON}` puts the key back.', '']

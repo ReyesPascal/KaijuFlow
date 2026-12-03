@@ -163,17 +163,14 @@ if (!fs.existsSync(CONFIG_FILE)) {
   }
 }
 
-// Log active environment variable overrides at startup
+// Log active environment variable overrides at startup: the user settings env can set. The owner's tuning numbers have
+// their own line (tuning.ts, config/index.ts), since they follow the dev switch (#556).
 const ENV_OVERRIDES: readonly string[] = [
   'KAIJUFLOW_USER_AGENT',
-  'PLAY_STREAM_MAX_RECONNECTS', 'STREAM_MAX_RECONNECTS', 'PLAY_MAX_SELF_REDIRECTS',
   'SEARCH_TIMEOUT',
   'PROXY_MODE', 'PROXY_URL',
   'HEALTH_CHECK_NNTP_HOST', 'HEALTH_CHECK_NNTP_PORT',
   'HEALTH_CHECK_NNTP_TLS', 'HEALTH_CHECK_NNTP_USER', 'HEALTH_CHECK_NNTP_PASS',
-  'PLAY_CANDIDATE_COUNT', 'PLAY_WHEN_TO_RESOLVE',
-  'PLAY_MOVIES_TIMEOUT', 'PLAY_TV_TIMEOUT', 'PLAY_SEASON_PACK_TIMEOUT',
-  'ALTMOUNT_PREPARE_TIMEOUT',
 ] as const;
 const active = ENV_OVERRIDES.filter(name => process.env[name] !== undefined && process.env[name] !== '');
 if (active.length > 0) {

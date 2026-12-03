@@ -30,6 +30,7 @@ import { serveVideo } from './delivery.js';
 import { keepAlive } from './keepAlive.js';
 import { ProxyCircuitAbortError } from '../proxy.js';
 import { resolveBaseUrl } from '../utils/urlHelpers.js';
+import { tuningEnv } from '../config/tuning.js';
 import type { StreamData, RegenerationCandidate, RegenerationGroup, ReleaseSource } from './types.js';
 
 const pipelineAsync = promisify(pipeline);
@@ -58,11 +59,12 @@ const STREAM_LOG_STATE_TTL_MS = 3_600_000; // 1 hour — evict stale entries to 
 // played fails" (#192, owner's decision on #192, 2026-11-20: keep it): a first
 // Source still loading after 25 s gets the next one beside it, and whichever is
 // ready first plays.
-const FIRST_SOURCE_SWITCH_MS = (() => {
-  const raw = process.env.PLAY_FIRST_SOURCE_SWITCH_MS;
-  const n = raw === undefined || raw === '' ? NaN : Number(raw);
+// A tuning number (PLAY_FIRST_SOURCE_SWITCH_MS, #556): set with the dev switch on.
+const firstSourceSwitchMs = (): number => {
+  const raw = tuningEnv('PLAY_FIRST_SOURCE_SWITCH_MS');
+  const n = raw === undefined ? NaN : Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : 25_000;
-})();
+};
 const DEDUP_CACHE_TTL_MS = 600_000;      // 10 min — covers a typical play session's seeks/probes without library-check overhead; eviction mid-session self-heals via the broken-path marker + live videoPathExists gate
 const LOBBY_LOG_THROTTLE_MS = 15_000; // Suppress repeat "Lobby: serving" lines for one video within this window (matches /stream hit throttle)
 // Self-redirects (keepAlive.ts) carry inside the `t` envelope:
@@ -906,10 +908,11 @@ export async function handleStream(
 
       // The first-Source switch (#192): on a play's first request, the first Source with a next one behind it
       // (candidateOrder holds one entry when the user's mode doesn't walk on) is waited for up to
-      // FIRST_SOURCE_SWITCH_MS, then the next is tried; the first keeps preparing in the stream cache.
+      // firstSourceSwitchMs, then the next is tried; the first keeps preparing in the stream cache.
       // Only the hunt's own first Source: not the first of the order the backups' Sources rebuilt (#530 review).
-      const switchAtMs = redirectCount === 0 && FIRST_SOURCE_SWITCH_MS > 0 && i === firstOfHunt && candidateOrder.length > 1
-        ? Math.max(0, FIRST_SOURCE_SWITCH_MS - (Date.now() - streamStartTime))
+      const switchMs = firstSourceSwitchMs();
+      const switchAtMs = redirectCount === 0 && switchMs > 0 && i === firstOfHunt && candidateOrder.length > 1
+        ? Math.max(0, switchMs - (Date.now() - streamStartTime))
         : undefined;
       const waited = await keep.wait(getOrCreateStream(candidate, play, { verbose, walk }), switchAtMs);
       if (!waited.done) {
@@ -919,7 +922,7 @@ export async function handleStream(
           return;
         }
         // Not a failure: leave it warming, don't mark it dead, try the next.
-        console.log(`⏩ Still preparing after ${Math.round(FIRST_SOURCE_SWITCH_MS / 1000)}s, trying next source (kept warming) [${i + 1}/${maxCandidates}]: ${candidate.title}`);
+        console.log(`⏩ Still preparing after ${Math.round(switchMs / 1000)}s, trying next source (kept warming) [${i + 1}/${maxCandidates}]: ${candidate.title}`);
         warming = i;
         continue;
       }

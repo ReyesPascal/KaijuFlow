@@ -570,7 +570,7 @@ class CheckPassedEpisodeNotInPackTest(unittest.TestCase):
         with mock.patch.object(kaijuflow_code, 'call', recorded):
             self.assertEqual(self.ask(SOUL_MATE, BLOOM)['answer'], 'no')
         self.assertEqual(sorted(set(ran)), [('health/altmountPassRule', 'altMountReadsEpisode'),
-                                            ('health/altmountPassRule', 'whyPackLacksEpisode')])
+                                            ('health/altmountPassRule', 'whyReleaseLacksEpisode')])
         self.assertFalse(hasattr(clues, 'altmount_reads_episode') or hasattr(clues, 'altmount_episodes'))
 
 
