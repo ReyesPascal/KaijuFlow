@@ -10,8 +10,8 @@
  * (GLOSSARY): the list's own time, when this title's list was asked for before the press, plus press to video; the pause
  * between them is not counted.
  *
- * Setup's Try it is a showing too (#391): it opens its press itself (`by: 'try-it'`, from the start of its search) and
- * ends it when its video arrives or its hunt finds nothing.
+ * Setup's Try it is a showing too (#391): it opens its press itself (`by: 'try-it'`, from the start of its search, its
+ * time its own: no Player's list is counted) and ends it when its video arrives or its hunt ends without one.
  *
  * The plays are kept in config/plays.json (the newest MAX_KEPT), so Today survives a restart.
  */
@@ -106,7 +106,8 @@ export interface PressInfo {
   releases: string[];
   /** The press's first request: no redirect count and no list position. */
   fresh: boolean;
-  /** When the showing began, if before this request (Try it's: when it began its search, #391). */
+  /** When the showing began, if before this request (Try it's: when it began its search, #391). Its time then counts
+   *  from it alone, never a list's asked before. */
   startedAt?: number;
   /** Whose showing it is when not a Player's (PlayRecord.by). */
   by?: 'try-it';
@@ -150,7 +151,9 @@ export function pressOf(info: PressInfo): Press {
       const at = Date.now();
       const id = press.info.sessionKey ? stremioIdOf(press.info.sessionKey) : undefined;
       const list = id ? lists.get(id) : undefined;
-      const listMs = list && list.startedAt <= press.startedAt && press.startedAt - list.startedAt < LIST_COUNTS_MS ? list.ms : 0;
+      // A showing whose start is given (Try it's, from its own search) is timed from it alone: a Player's list is not its.
+      const ownStart = press.info.startedAt !== undefined;
+      const listMs = !ownStart && list && list.startedAt <= press.startedAt && press.startedAt - list.startedAt < LIST_COUNTS_MS ? list.ms : 0;
       const failed = failures.filter((f) => f.at >= press.startedAt && press.info.releases.includes(f.title));
       return record({
         at: new Date(press.startedAt).toISOString(), title: press.info.title, result: 'played',
