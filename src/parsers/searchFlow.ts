@@ -39,7 +39,8 @@ export interface FlowTitle {
   knownNames?: string[];
   /** An anime episode's numbers, each with the names it goes with (#384): its number counted straight through with the
    *  title's names, its own cour's with that cour's name. A release whose name is followed by its number is kept, and
-   *  sure (extra proof) unless the number was `counted` from the seasons before it rather than TVDB's own (r2-1). */
+   *  sure (extra proof) unless the number was `counted` from the seasons before it rather than TVDB's own (r2-1), or
+   *  the name is a subtitle name of the title (#535, `isSubtitleName`). */
   numbers?: FlowNumber[];
   /** Where each other name came from (the title lookup's Other names): Search memory keeps it with the name (#387). */
   origins?: Record<string, NameFrom>;
@@ -467,8 +468,34 @@ function fitsNumber(release: string, title: FlowTitle, against: boolean, numbers
   return undefined;
 }
 
-/** The title's numbers that prove a release is the episode: not one counted from the seasons before it (r2-1). */
-const proofNumbers = (title: FlowTitle): FlowNumber[] => (title.numbers ?? []).filter(n => !n.counted);
+/**
+ * Whether a name is a subtitle name of the title (#535, spec #530): an other name whose words begin with all the words
+ * of the main name, or of another of its names (`more` too), and go on past them ("Ah! My Goddess: Flights of Fancy"
+ * after "Ah! My Goddess"; "Aa! Megami-sama! Sorezore no Tsubasa" after "Aa! Megami-sama!"), the words compared as the
+ * strict rule compares names. TVDB gives a sequel it holds as a later season its names as the show's own, so a number
+ * after one says nothing about which season it is. The main name is never one.
+ */
+function isSubtitleName(name: string, title: FlowTitle, more: string[] = []): boolean {
+  const w = words(name);
+  const main = words(title.name);
+  if (w.length === main.length && w.every((x, k) => main[k] === x)) return false;
+  return [title.name, ...(title.otherNames ?? []), ...(title.knownNames ?? []), ...more].some(other => {
+    const o = words(other);
+    return o.length > 0 && o.length < w.length && o.every((x, k) => w[k] === x);
+  });
+}
+
+/**
+ * The title's numbers that prove a release is the episode: not one counted from the seasons before it (r2-1), each
+ * with the names it proves with, its subtitle names left out (#535: a number after one proves nothing). With
+ * `subtitles`, each with only the subtitle names left out, for the why of a maybe. A cour's own number keeps its cour's
+ * name: it is that cour's, not one of the title's names.
+ */
+function proofNumbers(title: FlowTitle, subtitles = false): FlowNumber[] {
+  return (title.numbers ?? []).filter(n => !n.counted).map(n => n.numbering === 'own'
+    ? (subtitles ? { ...n, names: [] } : n)
+    : { ...n, names: n.names.filter(name => isSubtitleName(name, title) === subtitles) });
+}
 
 /**
  * Whether a release's name says another season or episode than the title's, so that no proof makes it sure (#286): the
@@ -494,8 +521,26 @@ function memoryProves(source: FlowSource, title: FlowTitle, against: boolean): b
   const m = title.remembered;
   if (!m || against || !foundByMemory(source)) return false;
   if (m.numbering !== 'absolute' && m.numbering !== 'own') return true;
-  return m.episode !== undefined && !m.counted
-    && fitsNumber(source.title, title, false, [{ names: [m.name, title.name, ...(title.otherNames ?? [])], episode: m.episode }]) !== undefined;
+  return m.episode !== undefined && !m.counted && fitsNumber(source.title, title, false, memoryNumbers(title, false)) !== undefined;
+}
+
+/** The number Search memory's way by number asked (#387), with the names it proves with: the remembered name and the
+ *  title's, its subtitle names left out (#535), or with `subtitles` only those. None for another way, or a number
+ *  counted from the seasons before (r2-1). */
+function memoryNumbers(title: FlowTitle, subtitles: boolean): FlowNumber[] {
+  const m = title.remembered;
+  if (!m || (m.numbering !== 'absolute' && m.numbering !== 'own') || m.episode === undefined || m.counted) return [];
+  const names = [m.name, title.name, ...(title.otherNames ?? [])].filter(name => isSubtitleName(name, title, [m.name]) === subtitles);
+  return [{ names, episode: m.episode }];
+}
+
+/**
+ * The subtitle name a maybe's number follows, when a number after it would have been proof but for it (#535): one the
+ * title's numbers go with, or Search memory's way by number (`memoryNumbers`) when that way found it.
+ */
+function subtitleBefore(source: FlowSource, title: FlowTitle, against: boolean): string | undefined {
+  const numbers = [...proofNumbers(title, true), ...(foundByMemory(source) ? memoryNumbers(title, true) : [])];
+  return fitsNumber(source.title, title, against, numbers)?.name;
 }
 
 /**
@@ -521,7 +566,8 @@ function listProof(source: FlowSource, title: FlowTitle, loose: boolean, against
  * searchers dropped what Search Flow drops (`nameKeeps`), and a result found by ID, which no name rule drops, is marked
  * too; one neither rule fits by its name is a maybe that says so. A maybe with extra proof (#286) is sure, with the
  * proof (`proof`) and why, and its name's why after it, except one only a film's last search keeps (the yearless film
- * rule, #345): it stays a maybe. New objects; the list's order is kept.
+ * rule, #345): it stays a maybe. A maybe whose number follows only a subtitle name says so (#535). New objects; the
+ * list's order is kept.
  */
 export function markSources<T extends FlowSource>(sources: T[], title: FlowTitle): Marked<T>[] {
   const verdicts = sources.map(source => ({ source, v: searchFlow(source.title, title), against: saysAnother(source.title, title) }));
@@ -535,9 +581,9 @@ export function markSources<T extends FlowSource>(sources: T[], title: FlowTitle
       return { ...source, flow: 'maybe' as const, flowWhy: `a yearless film name only the last search keeps; ${why}` };
     }
     const proved = listProof(source, title, loose, against, sure);
-    return proved
-      ? { ...source, flow: 'sure' as const, flowWhy: `${proved.why}; by its name alone: ${why}`, proof: proved.proof }
-      : { ...source, flow: 'maybe' as const, flowWhy: why };
+    if (proved) return { ...source, flow: 'sure' as const, flowWhy: `${proved.why}; by its name alone: ${why}`, proof: proved.proof };
+    const subtitle = subtitleBefore(source, title, against);
+    return { ...source, flow: 'maybe' as const, flowWhy: subtitle ? `${why}; its number follows "${subtitle}", a subtitle name, which proves nothing` : why };
   });
 }
 
