@@ -16,7 +16,7 @@ import { getOrCreateStream, isPreparing, evictReadyByVideoPath, setPrepareFn, cl
 import { recall, keyOf, sourcesOf } from './sourceMemory.js';
 import { logPlayed, logPlayFailed } from '../utils/stepTiming.js';
 import { playedFrom, failedFor } from './searchMemory.js';
-import { pressOf, type Press } from '../status/plays.js';
+import { pressOf, type PlayRecord, type Press } from '../status/plays.js';
 import { getRegenerationGroup, addToRegenerationGroup } from './regeneration.js';
 import { backupsOf } from './backupAsk.js';
 import { getDeliveryLog, WebDav404Error, isPlayEntryActive } from './utils.js';
@@ -179,15 +179,30 @@ const PLAYED_LOG_TTL_MS = 15_000;
 /** The press's `played` step line (#242): this Source's video is served now, with (dev switch) the episode's numbers
  *  KaijuFlow asked it by, so the check's verdict can judge a release named by its number (spec #369). Search memory
  *  learns the way that found it (#387). */
-function logPlayedOnce(req: Request, source: { title: string; indexerName?: string; flow?: string; proof?: string; foundBy?: string[] }, videoPath: string | undefined, press: Press | undefined, play: PlayContext | undefined): void {
+function logPlayedOnce(req: Request, source: PlayedSource, videoPath: string | undefined, press: Press | undefined, play: PlayContext | undefined): void {
+  showingPlayed(source, videoPath, press, play, `${req.params.filename ?? '-'}::${typeof req.query.t === 'string' ? req.query.t : ''}::${source.title}`);
+}
+
+/** The Source a showing played, as its `played` line names it. */
+export type PlayedSource = { title: string; indexerName?: string; flow?: string; proof?: string; foundBy?: string[] };
+
+/**
+ * A showing played (#242, #329, #387): its press ends on the Status page as played, Search memory learns the way that
+ * found the Source, and the `played` step line goes out, naming the Source's flow, proof and (dev switch) numbers. The
+ * one maker of it: a Player's press, and setup's Try it (#391). `once`: the entry whose line went out in the last 15 s
+ * is not written again (a Range probe or a seek). Returns what the Status page recorded.
+ */
+export function showingPlayed(source: PlayedSource, videoPath: string | undefined, press: Press | undefined, play: PlayContext | undefined, once?: string): PlayRecord | undefined {
   // The Status page's play (#329): this press played now (a repeat of an ended press is ignored there).
-  press?.played(source.title, source.indexerName);
+  const recorded = press?.played(source.title, source.indexerName);
   playedFrom(play, source);
-  const entry = `${req.params.filename ?? '-'}::${typeof req.query.t === 'string' ? req.query.t : ''}::${source.title}`;
-  if (playedLogged.has(entry)) return;
-  playedLogged.add(entry);
-  setTimeout(() => playedLogged.delete(entry), PLAYED_LOG_TTL_MS).unref?.();
+  if (once !== undefined) {
+    if (playedLogged.has(once)) return recorded;
+    playedLogged.add(once);
+    setTimeout(() => playedLogged.delete(once), PLAYED_LOG_TTL_MS).unref?.();
+  }
   logPlayed(source.title, source.indexerName, { flow: source.flow, proof: source.proof, video: videoPath?.split('/').pop(), numbers: play?.flow?.numbers });
+  return recorded;
 }
 
 /** The lobby's line for a press of the Play entry it serves, once per video in LOBBY_LOG_THROTTLE_MS (range probes and seeks repeat it). */

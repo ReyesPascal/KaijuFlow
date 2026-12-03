@@ -16,9 +16,9 @@ import { config } from '../config/index.js';
 import { findSources } from '../addon/index.js';
 import { claimSession, getSessionHunt, getSessionPromise, playEntryFromCandidates, walkFoundNothing } from '../play/playEntry.js';
 import type { StreamData } from '../play/types.js';
-import { playedFrom } from '../play/searchMemory.js';
 import { pressOf } from '../status/plays.js';
-import { logPlayed, withStepMark } from '../utils/stepTiming.js';
+import { showingPlayed } from '../play/streamHandler.js';
+import { withStepMark } from '../utils/stepTiming.js';
 
 /** The title Try it shows (#391 answer 24): a family film with long lists on every general indexer. */
 export const TRY_TITLE = { type: 'movie' as const, imdbId: 'tt6718170', name: 'The Super Mario Bros. Movie', year: '2023' };
@@ -110,9 +110,7 @@ async function showing(): Promise<TryResult> {
   }
   const hunt = getSessionHunt(play.sessionKey);
   const source = hunt?.source ?? list.find(c => c.title === video.sourceTitle) ?? { title: video.sourceTitle ?? '', indexerName: undefined };
-  const recorded = press.played(source.title, source.indexerName);
-  playedFrom(play, source);
-  logPlayed(source.title, source.indexerName, { video: video.videoPath?.split('/').pop() });
+  const recorded = showingPlayed(source, video.videoPath, press, play);
   const at = list.findIndex(c => c.title === source.title);
   const place = at >= 0 ? at + 1 : undefined;
   const skipped = hunt?.skipped ?? 0;
