@@ -325,6 +325,7 @@ BLURANIUM = 'An.Officer.And.A.Spy.AKA.Jaccuse.2019.1080p.BluRay.REMUX.AVC.DTS-HD
 NTB = 'The.Closer.S04E04.Live.Wire.1080p.AMZN.WEB-DL.DDP2.0.x264-NTb'
 SCRAMBLED, PLAYED = b'46aed1c5829a3f4d26a5886f87cfe193', b'66a8ac9a93d97f399813e0ce2b8ec22d'  # ROCCaT's two posts
 STALLED, BLOCKED = b'7f1833fb4616e9f767272896e71b4277', b'X6Je8uRhcmGPatsLEItye7ma'  # NTb's two posts
+SCRAMBLED_KEY = '8c309b5d01b514b270d44039c4c60b4e69c26b035f31b6c385b0e06187086238'  # the stored answer of 46aed1c5…'s NZB
 
 
 class SavedFolderIO:
@@ -352,10 +353,11 @@ def captured_lines(folder, name):
         return f.read().splitlines()
 
 
-def save_again(case, name):
-    """The captured folder `name` saved again by today's evidence.save, from what it kept (its step lines as KaijuFlow's
-    log writes them, AltMount's log, the stand-in's lines and kept answers): the new folder's path."""
-    src = os.path.join(SAME_NAME, name)
+def save_again(case, name, src=None):
+    """The captured folder `name` (or the folder `src` made from it) saved again by today's evidence.save, from what it
+    kept (its step lines as KaijuFlow's log writes them, AltMount's log, the stand-in's lines and kept answers): the new
+    folder's path."""
+    src = src or os.path.join(SAME_NAME, name)
     with open(os.path.join(src, 'evidence.json')) as f:
         meta = json.load(f)
     with open(os.path.join(src, 'steps.jsonl')) as f:
@@ -367,6 +369,18 @@ def save_again(case, name):
             'until': br.iso(br.parse_ts(meta['t_end']) + datetime.timedelta(seconds=30))}
     run_dir = tempdir(case)
     return os.path.join(run_dir, evidence.save(run_dir, int(name[:2]), play, SavedFolderIO(src)))
+
+
+def folder_without_why(case):
+    """A copy of 07 whose step lines lose Unscramble's `why`: nothing in them names a file of either ROCCaT NZB, and
+    AltMount's log names none (its import of the name went fine)."""
+    folder = os.path.join(tempdir(case), '07')
+    shutil.copytree(os.path.join(SAME_NAME, '07-an-officer-and-a-spy'), folder)
+    with open(os.path.join(folder, 'steps.jsonl')) as f:
+        steps = [json.loads(line) for line in f if line.strip()]
+    with open(os.path.join(folder, 'steps.jsonl'), 'w') as f:
+        f.writelines(json.dumps({k: v for k, v in s.items() if k != 'why'}) + '\n' for s in steps)
+    return folder
 
 
 class SameNameNzbsTest(unittest.TestCase):
@@ -408,23 +422,13 @@ class SameNameNzbsTest(unittest.TestCase):
     def test_a_shared_name_whose_failed_post_nothing_names_gives_no_nzb(self):
         """Nothing in the step lines or AltMount's log tells which post of the name failed: a Clue gets no NZB (it says
         it can't tell) rather than maybe the one that played."""
-        folder = os.path.join(tempdir(self), '07')
-        shutil.copytree(os.path.join(SAME_NAME, '07-an-officer-and-a-spy'), folder)
-        with open(os.path.join(folder, 'steps.jsonl')) as f:
-            steps = [json.loads(line) for line in f if line.strip()]
-        with open(os.path.join(folder, 'steps.jsonl'), 'w') as f:
-            f.writelines(json.dumps({k: v for k, v in s.items() if k != 'why'}) + '\n' for s in steps)
+        folder = folder_without_why(self)
         self.assertTrue(evidence.read(folder).nzb(ROCCAT) is None)
 
     def test_a_shared_name_nothing_tells_apart_gives_altmounts_copy_of_its_failed_import(self):
         """AltMount's copy of a failed import named after the release is the post that failed, when the step lines and
         AltMount's log tell none of the name's NZBs apart."""
-        folder = os.path.join(tempdir(self), '07')
-        shutil.copytree(os.path.join(SAME_NAME, '07-an-officer-and-a-spy'), folder)
-        with open(os.path.join(folder, 'steps.jsonl')) as f:
-            steps = [json.loads(line) for line in f if line.strip()]
-        with open(os.path.join(folder, 'steps.jsonl'), 'w') as f:
-            f.writelines(json.dumps({k: v for k, v in s.items() if k != 'why'}) + '\n' for s in steps)
+        folder = folder_without_why(self)
         with open(os.path.join(folder, 'evidence.json')) as f:
             meta = json.load(f)
         meta['altmount_nzbs'] = [{'from': f'/config/.nzbs/failed/kaijuflow/{ROCCAT}.nzb', 'nzb': f'nzbs/altmount/{ROCCAT}.nzb'}]
@@ -435,6 +439,36 @@ class SameNameNzbsTest(unittest.TestCase):
             f.write(b'<nzb>AltMount copy of ' + SCRAMBLED + b'</nzb>')
         self.assertEqual(self.nzb(folder, ROCCAT), {SCRAMBLED.decode()})
 
+
+    def test_the_saver_keeps_no_nzb_of_a_shared_name_nothing_tells_apart(self):
+        """When nothing tells which NZB of a shared name failed, the saved folder's nzbs/ holds none of the name (and
+        its failed_sources entry says so), so nzbs/ and what a Clue reads agree."""
+        out = save_again(self, '07-an-officer-and-a-spy', folder_without_why(self))
+        self.assertFalse(os.path.exists(os.path.join(out, 'nzbs', ROCCAT + '.nzb')))
+        saved = evidence.read(out)
+        self.assertEqual([f['nzb'] for f in saved.meta['failed_sources'] if f['release'] == ROCCAT], [None])
+        self.assertTrue(saved.nzb(ROCCAT) is None)
+
+    def test_one_kept_nzb_of_a_name_checked_twice_is_not_taken_for_the_failed_one(self):
+        """The play checked two Sources of ROCCaT but the folder kept one NZB of it (the played one's), and nothing
+        names a file: that NZB may be the Source that played, so a Clue gets none (rule: the name's only NZB counts only
+        when the play checked one Source of the name)."""
+        folder = folder_without_why(self)
+        os.remove(os.path.join(folder, evidence.ANSWERS, 'ninjacentral', SCRAMBLED_KEY + '.body'))
+        self.assertTrue(evidence.read(folder).nzb(ROCCAT) is None)
+
+    def test_one_kept_nzb_of_a_name_every_check_blocked_is_the_failed_one(self):
+        """Every check of the name blocked its Source: whichever NZB was kept is one that failed (the rule's second
+        case), even with two checks."""
+        folder = folder_without_why(self)
+        os.remove(os.path.join(folder, evidence.ANSWERS, 'ninjacentral', SCRAMBLED_KEY + '.body'))
+        with open(os.path.join(folder, 'steps.jsonl')) as f:
+            steps = [json.loads(line) for line in f if line.strip()]
+        blocked = [dict(s, ok=False, status='blocked') if s.get('step') == 'play_check' and s.get('title') == ROCCAT
+                   else s for s in steps if not (s.get('title') == ROCCAT and s.get('step') != 'play_check')]
+        with open(os.path.join(folder, 'steps.jsonl'), 'w') as f:
+            f.writelines(json.dumps(s) + '\n' for s in blocked)
+        self.assertEqual(self.nzb(folder, ROCCAT), {PLAYED.decode()})
 
 if __name__ == '__main__':
     unittest.main()
