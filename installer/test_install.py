@@ -77,7 +77,8 @@ class FakeLaptop(kaijuflow.Laptop):
     def user(self, name):
         return (UID, GID, self.home) if name == USER else None
 
-    def chown(self, path, uid, gid):
+    def chown(self, fd, uid, gid):
+        path = os.readlink(f'/proc/self/fd/{fd}')  # the file or folder the change of owner really reaches
         inside = os.path.commonpath([path, self.home]) == self.home
         self.owners[os.path.relpath(path, self.home) if inside else '/' + os.path.relpath(path, self.root)] = (uid, gid)
 
@@ -845,6 +846,76 @@ class SecondInstall(DockerWorld):
         self.assertEqual(code, 0, out)
         self.assertIn('KaijuFlow keeps port 1337.', out)
         self.assertNotIn("The TV's link", out)
+
+
+class LinksInTheFolder(DockerWorld):
+    """The program runs as root, and KaijuFlow's and AltMount's containers can write config/ and altmount/ (KaijuFlow's
+    as root): a link planted in the folder never makes the install write, or give the user, a file outside it (story 37,
+    "a flaw in KaijuFlow cannot become control of my laptop")."""
+
+    def setUp(self):
+        super().setUp()
+        self.target = os.path.join(self.laptop.root, 'etc', 'shadow')  # a file of the laptop's own, root's
+        os.makedirs(os.path.dirname(self.target))
+        with open(self.target, 'w') as f:
+            f.write('root:secret:\n')
+
+    def plant(self, path):
+        path = os.path.join(self.folder, path)
+        if os.path.lexists(path):
+            os.remove(path)
+        os.symlink(self.target, path)
+
+    def assert_target_untouched(self, link):
+        with open(self.target) as f:
+            self.assertEqual(f.read(), 'root:secret:\n')
+        self.assertNotIn('/etc/shadow', self.laptop.owners)  # never given to the user
+        self.assertFalse(os.path.islink(os.path.join(self.folder, link)), link)  # the link itself is replaced
+
+    def test_a_link_at_the_helpers_file_is_never_written_through_on_a_put_back(self):
+        self.laptop.sleep_type, self.laptop.sleep_timeout = "'suspend'", '1200'
+        self.installed()
+        self.assertEqual(self.remove()[0], 0)
+        self.plant('config/helper.json')  # by KaijuFlow, root in its container, while it ran
+        self.laptop.owners.clear()
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        self.assert_target_untouched('config/helper.json')
+        with open(os.path.join(self.folder, 'config', 'helper.json')) as f:
+            self.assertEqual(json.load(f), {'desktopSleepsWhenPluggedIn': True})
+
+    def test_a_link_at_the_folders_values_or_compose_file_is_never_written_through(self):
+        for name in ('.env', 'docker-compose.yml'):
+            with self.subTest(name=name):
+                os.makedirs(self.folder, exist_ok=True)
+                self.plant(name)
+                self.laptop.owners.clear()
+                code, out = self.install()
+                self.assertEqual(code, 0, out)
+                self.assert_target_untouched(name)
+                self.assertEqual(self.remove()[0], 0)
+
+    def test_a_settings_folder_that_is_a_link_stops_the_install_and_nothing_is_written_through_it(self):
+        elsewhere = os.path.join(self.laptop.root, 'etc', 'cron.d')
+        os.makedirs(elsewhere)
+        os.makedirs(self.folder)
+        os.symlink(elsewhere, os.path.join(self.folder, 'config'))
+        code, out = self.install()
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"{os.path.join(self.folder, 'config')} is a link", out)
+        self.assertEqual(os.listdir(elsewhere), [])
+        self.assertNotIn('/etc/cron.d', self.laptop.owners)
+        self.assertFalse([a for a in self.laptop.ran if 'up' in a], 'compose was started')
+
+    def test_a_link_at_the_icon_is_never_written_through(self):
+        icons = os.path.join(self.home, '.local', 'share', 'icons')
+        os.makedirs(icons)
+        os.symlink(self.target, os.path.join(icons, 'kaijuflow.png'))
+        code, out = self.install()
+        self.assertEqual(code, 0, out)
+        with open(self.target) as f:
+            self.assertEqual(f.read(), 'root:secret:\n')
+        self.assertNotIn('/etc/shadow', self.laptop.owners)
 
 
 class Run(unittest.TestCase):
