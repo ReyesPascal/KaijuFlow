@@ -2623,10 +2623,11 @@ export const scrambledSetScenarios = [
     // The extra ask keeps the reader's slot (#463; ADR 0005, #411: the prepare of the Source being played goes first).
     // Five Sources are walked at once and the cap is 3: the four below are grabbed late (3 s), so their checks ask for
     // connections while Unscramble reads, and their STATs are held, so a check that gets a slot keeps it. Part .19's
-    // first article answers 430 on its first two asks, each 2.5 s late, so checks wait at the cap when the reader asks it
-    // once more on another connection. The reader closes its own connection and opens the new one in the same slot: no
-    // waiting check takes it, and the reader does not wait behind one. Before, the closed connection's slot went to the
-    // first check in line, and the reader waited for a slot until the checks gave theirs back.
+    // first article answers 430 on its first two asks, and its reads are held until two checks of the Sources below hold
+    // their slots and the cap is full (#585: an event, not a margin of seconds), so checks wait at the cap when the
+    // reader asks it once more on another connection. The reader closes its own connection and opens the new one in the
+    // same slot: no waiting check takes it, and the reader does not wait behind one. Before, the closed connection's slot
+    // went to the first check in line, and the reader waited for a slot until the checks gave theirs back.
     id: 'the-extra-ask-keeps-the-reader-s-slot-while-the-walk-s-checks-wait-at-the-cap',
     async run(w) {
       const { MISSING_ASK_AGAIN_PAUSE_MS: pause } = await w.load('archive/unscramble');
@@ -2635,15 +2636,25 @@ export const scrambledSetScenarios = [
       w.indexer.offer(top.id, [top.item, ...below]);
       const comesBack = top.firstIdOf('.19');
       w.news.body(comesBack, '430 no such article', 2);
-      w.news.slow(comesBack, 2500);
+      w.news.slow(comesBack, Infinity);
       w.backend.slowGrabs('pans-slot-below', 3000);
       w.news.slow('pans-slot-below', Infinity);
       const backstop = setTimeout(() => w.news.slow('pans-slot-below', 0), 40000);
       const saved = w.configData.healthChecks;
       w.configData.healthChecks = { ...saved, maxTotalConnections: 3 };
+      // The cap is full: the reader's ask of .19 waits on its connection, and two checks of the Sources below wait on
+      // theirs, each holding its slot. Only then is .19 answered.
+      const waitingOn = test => new Set(w.news.state.asks
+        .filter(a => a.answered === null && a.closed === undefined && test(a)).map(a => a.conn));
+      const capFull = () => waitingOn(a => a.kind === 'BODY' && a.id === comesBack).size >= 1
+        && waitingOn(a => a.id.startsWith('pans-slot-below')).size >= 2 && w.news.state.open >= 3;
       try {
         const { result: r, lines } = await withEnv({ PLAY_CANDIDATE_COUNT: 5 }, () => withLogs(async lines => {
-          const played = await play((await w.list('movie', top.id))[0].url);
+          const playing = play((await w.list('movie', top.id))[0].url);
+          playing.catch(() => {}); // awaited below; a wait that fails first leaves it unawaited
+          await until(capFull, 'The cap full with .19 asked and two checks of the Sources below holding their slots');
+          w.news.slow(comesBack, 0);
+          const played = await playing;
           w.news.slow('pans-slot-below', 0);
           await playEntryDone(lines, top.id);
           return played;
@@ -2654,12 +2665,14 @@ export const scrambledSetScenarios = [
         const asks = w.news.state.asks.filter(a => a.kind === 'BODY' && a.id === comesBack);
         assert.equal(asks.length, 3, `asked three times (${asks.length})`);
         assert.notEqual(asks[2].conn, asks[1].conn, 'the third ask is on another connection');
-        const at = asks[1].answered;
-        const open = w.news.state.connections.filter(c => c.opened <= at && (c.closed === undefined || c.closed > at)).length;
+        // Counted in the order the news server saw its events, not by their times: the reader closes its connection
+        // within a millisecond of that answer, and a tie left it out of the count (#585).
+        const at = asks[1].answeredSeq;
+        const open = w.news.state.connections.filter(c => c.openedSeq < at && (c.closedSeq === undefined || c.closedSeq > at)).length;
         assert.ok(open >= 3, `the cap was reached when .19 answered 430 the second time (${open} of 3 open)`);
         const checks = w.news.state.asks.filter(a => a.id.startsWith('pans-slot-below'));
-        assert.ok(checks.some(a => a.asked > at), 'a check of the Sources below waited for a slot past that answer');
-        const waited = asks[2].asked - at;
+        assert.ok(checks.some(a => a.seq > at), 'a check of the Sources below waited for a slot past that answer');
+        const waited = asks[2].asked - asks[1].answered;
         assert.ok(waited >= pause - CLOCK_SLACK_MS && waited < pause + 4000, `the third ask came after the pause and one connection's opening, not behind a check (${waited} ms)`);
       } finally {
         clearTimeout(backstop);
