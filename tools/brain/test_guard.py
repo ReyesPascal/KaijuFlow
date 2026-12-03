@@ -372,6 +372,22 @@ class PublishVersionTest(GuardCase):
                              'git tag -v v0.1.0 && git push', 'git tag snapshot-525 && git push', 'git tag -m v0.1.0 snap && git push',
                              'git push && git tag v0.1.0', 'git commit -m "git tag v0.1.0 && git push"'))
 
+    def test_publishing_a_release_is_refused(self):
+        """A release made or edited into a published one; a published pre-release is a Test Version, a Version too."""
+        self.assert_refused(('gh release create v0.1.0', 'gh release create v0.1.0 --title Beta --notes-file notes.md',
+                             'gh release create v0.1.0-test.1 --prerelease', 'gh release create v0.1.0 -p', 'gh release create v0.1.0 --draft=false',
+                             'gh release create v0.1.0 -d=false', 'gh release create v0.1.0 --draft --draft=False', 'cd x && gh release create v0.1.0 -R o/r',
+                             'gh release edit v0.1.0 --draft=false', 'gh release edit v0.1.0 --prerelease=false',
+                             'gh release edit v0.1.0 --draft=0 --prerelease', 'gh release edit v0.1.0 --prerelease=F'))
+
+    def test_release_calls_that_look_alike_pass(self):
+        self.assert_allowed(('gh release create v0.1.0 --draft --notes-file notes.md', 'gh release create v0.1.0 -d',
+                             'gh release create v0.1.0 --draft=true --prerelease', 'gh release create v0.1.0 -d=t',
+                             'gh release edit v0.1.0 --notes-file notes.md', 'gh release edit v0.1.0 --draft',
+                             'gh release edit v0.1.0 --prerelease', 'gh release edit v0.1.0 --draft=true --title Beta',
+                             'gh release view v0.1.0', 'gh release list', 'gh release download v0.1.0 -p "*.yaml"',
+                             'gh issue comment 525 --body "gh release create v0.1.0 then gh release edit v0.1.0 --draft=false"'))
+
     def test_pushes_that_look_alike_pass(self):
         self.assert_allowed(('git push', 'git push -u origin fix-525', 'git push origin voice-test-next',
                              'git push origin HEAD:refs/heads/v2-board', 'git push --no-tags origin b', 'git push --no-follow-tags',

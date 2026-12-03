@@ -248,6 +248,29 @@ def _makes_version_tag(words):
     return bool(names) and names[0].startswith('v')
 
 
+FALSE = {'0', 'f', 'F', 'false', 'FALSE', 'False'}  # what gh's `--flag=<value>` reads as false (Go's strconv.ParseBool)
+
+
+def _gh_bool(words, *names):
+    """A gh bool flag's value from `--draft`, `-d`, `--draft=<value>` (the last one wins), or None when not given."""
+    value = None
+    for word in words:
+        name, eq, given = word.partition('=')
+        if name in names:
+            value = given not in FALSE if eq else True
+    return value
+
+
+def _publishes_release(words):
+    """`gh release create` not as a draft (a release or a pre-release, a Test Version, both published), or `gh release
+    edit --draft=false|--prerelease=false` (a draft or a pre-release made a published release)."""
+    if words[:3] == ['gh', 'release', 'create']:
+        return not _gh_bool(words[3:], '--draft', '-d')
+    if words[:3] == ['gh', 'release', 'edit']:
+        return _gh_bool(words[3:], '--draft') is False or _gh_bool(words[3:], '--prerelease') is False
+    return False
+
+
 HEREDOC = re.compile(r'(?<!<)<<(-?)\s*([\'"]?)([\w.-]+)\2')
 SHELLS = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'ssh', 'eval', 'xargs', 'source', 'exec'}  # a heredoc they read runs
 DATA = {'cat', 'tee'}  # a heredoc they read is stored or printed
@@ -309,7 +332,7 @@ def check_command(command, cwd):
         if _force_push(words):
             return REFUSE_FORCE_PUSH
         git = _git(words)
-        if _pushes_version_tag(words) or (tagged and git and git[1] == 'push'):
+        if _pushes_version_tag(words) or (tagged and git and git[1] == 'push') or _publishes_release(words):
             return REFUSE_PUBLISH
         tagged = tagged or _makes_version_tag(words)
         if _ci_by_commit(words):
