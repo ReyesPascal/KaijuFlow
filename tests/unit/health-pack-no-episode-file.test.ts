@@ -99,3 +99,30 @@ test('what names no episode and is not marked an extra passes as before', async 
     assert.equal(result.status, 'verified', `${what}: ${result.message}`);
   }
 });
+
+// One archive's list is the whole release only when the NZB holds one archive set (#461 review, #346's "only on clear
+// evidence"): a season pack posted as one archive per episode, or with an Extras archive first, is checked on the
+// first archive only, so it passes as before.
+/** A season pack of one RAR5 set or one 7z per episode, E01 first; each holds Show.S01E01...mkv (make.sh). */
+const perEpisode = (kind: 'rar5' | '7z'): F[] => [1, 2, 3, 4, 5].flatMap(e => {
+  const base = `Show.S01E0${e}.1080p.WEB.H264-GRP`;
+  return kind === '7z'
+    ? [{ name: `${base}.7z`, segs: 2, data: archiveFixture('show-s01e01.7z') }]
+    : [1, 2].map(p => ({ name: `${base}.part${p}.rar`, segs: 2, data: archiveFixture(`show-s01e01.part${p}.rar`) }));
+});
+
+test('a season pack of one RAR5 set per episode, E01 first, passes for S01E04', async () => {
+  const result = await check('Show.S01.1080p.WEB.H264-GRP', perEpisode('rar5'), 1, 4);
+  assert.equal(result.status, 'verified_stored', result.message);
+});
+
+test('a season pack of one 7z per episode, E01 first, passes for S01E04', async () => {
+  const result = await check('Show.S01.1080p.WEB.H264-GRP', perEpisode('7z'), 1, 4);
+  assert.equal(result.status, 'verified_stored', result.message);
+});
+
+test('a season pack of 7z files with an Extras.7z listed first passes for S01E04', async () => {
+  const extras: F = { name: 'Show.S01.Extras.7z', segs: 3, data: archiveFixture('rent-a-girlfriend-extras.7z') };
+  const result = await check('Show.S01.1080p.WEB.H264-GRP', [extras, ...perEpisode('7z')], 1, 4);
+  assert.equal(result.status, 'verified_stored', result.message);
+});

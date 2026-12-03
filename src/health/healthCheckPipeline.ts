@@ -17,7 +17,7 @@ import type { UsenetProvider } from '../types.js';
 import type { HealthCheckResult, HealthCheckOptions } from './types.js';
 import { downloadAndParseNzb, CircuitChangedError } from './nzbParser.js';
 import { extractFilename, isVideoFile, isCompressedArchive, getVideoContainerType, getContainerFromArchiveFiles } from './fileClassifier.js';
-import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments } from './archiveGrouper.js';
+import { findFirstArchivePart, selectMultiPartSamples, collectAllArchiveSegments, archiveSetCount } from './archiveGrouper.js';
 import { NntpConnectionPool } from './nntpConnection.js';
 import { noteFirstArticle } from '../archive/unscramble.js';
 import { checkArticlesMultiProvider } from './articleChecker.js';
@@ -298,10 +298,11 @@ async function checkNzb(
           containerType,
         };
       }
-      // An archive whose files name other episodes of the season and not the asked one (#346): blocked for that
-      // episode only, before a segment is sampled.
+      // An archive whose files name other episodes of the season and not the asked one (#346), or are all extras
+      // (#461): blocked for that episode only, before a segment is sampled. Only when the NZB holds this one archive
+      // set: the header read is one archive's, not the release's when it holds several (one per episode, an Extras.7z).
       const asked = seasonEpisodeOf(options.episodePattern);
-      const lacks = asked && whyPackLacksEpisode(archiveVideoNames(archiveInfo), asked.season, asked.episode);
+      const lacks = asked && archiveSetCount(archiveFiles) === 1 && whyPackLacksEpisode(archiveVideoNames(archiveInfo), asked.season, asked.episode);
       if (lacks) {
         log(`→ Blocked: ${lacks}`);
         return { status: 'blocked', message: lacks, playable: false, password, containerType, episodeOnly: true };
