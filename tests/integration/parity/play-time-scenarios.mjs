@@ -736,6 +736,33 @@ export const playTimeScenarios = [
     },
   },
   {
+    // The list deadline (#301) asks the list's one rule (#449): the fast indexer's only sure Source carries a dead mark
+    // KaijuFlow saved, so the list would keep no sure Source of its answer. It waits for the slow indexer and lists its
+    // sure Source beside the fast one's maybe; Search Flow's marks alone would have sent it out with the dead one.
+    id: 'the-list-waits-for-the-slow-indexer-when-the-fast-ones-only-sure-source-is-dead',
+    async run(w) {
+      const { id, fast: [dead, maybe], slow: [sure] } = offerFastAndSlow(w, 'deadwait',
+        [{ tag: 'deadwait-dead' }, { tag: 'deadwait-CE' }], [{ tag: 'deadwait-sure' }]);
+      const { remember } = await w.load('play/sourceMemory');
+      remember({ source: { nzbUrl: dead.link, title: dead.title, indexerName: 'Parity' }, dead: Object.assign(new Error('Health check: blocked'), { isBadSource: true }) });
+      try {
+        await withIndexer(w, w.second.entry, async () => {
+          const from = w.second.searches.length;
+          const { result: streams, lines } = await withLogs(async () => {
+            const out = await w.list('movie', id);
+            await new Promise(r => setImmediate(r)); // the list's own step line is written one turn after the answer
+            return out;
+          });
+          assert.ok(answeredSince(w.second, from), 'the list waited for the slow indexer: it had answered when the list went out');
+          assert.deepEqual(stepsOf(lines).filter(x => x.step === 'list' && x.ref === id).map(x => 'not_waited_for' in x), [false], 'its list line names no indexer it did not wait for');
+          assert.deepEqual(streams.filter(s => !isPlayEntry(s)).map(entryTitle).sort(), [maybe.title, sure.title].sort(), 'the slow indexer\'s sure Source and the fast one\'s maybe; the dead one is out');
+        });
+      } finally {
+        w.second.slow(0);
+      }
+    },
+  },
+  {
     // Search Flow's extra proof (#286) while the list is still growing (#301; spec #298's review, Codex 3): the fast
     // indexer's sure Source is dead and its maybe's NZB video file fits the title, so the check makes the maybe sure.
     // The Walk hands it over at once, in its place: The Play entry plays it, not the slow indexer's sure Source that comes later.

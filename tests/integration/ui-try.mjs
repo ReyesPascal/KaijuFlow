@@ -45,7 +45,8 @@ const listen = async (handler) => {
   return 'http://127.0.0.1:' + s.address().port;
 };
 
-/** A Newznab indexer that answers caps, and every search with the releases offered (`offer`); `searches` lists each. */
+/** A Newznab indexer that answers caps, and every search with the releases offered (`offer`, read back as `offered`);
+ *  `searches` lists each. */
 async function createReleaseIndexer() {
   let items = [];
   const searches = [];
@@ -64,7 +65,7 @@ async function createReleaseIndexer() {
         + `<newznab:attr name="size" value="${i.size}"/><newznab:attr name="category" value="2040"/></item>`).join('')
       + '</channel></rss>');
   });
-  return { url: url + '/api', searches, offer(list) { items = list; } };
+  return { url: url + '/api', searches, offer(list) { items = list; }, get offered() { return items; } };
 }
 
 /** GET a path with a chosen Host header, as a browser that reached KaijuFlow at that address sends. */
@@ -188,6 +189,35 @@ try {
     assert.equal(r.json.top?.title, top.title, 'the top Source the list keeps is checked, not the dead one');
     const asked = [...news.state.reads, ...news.state.stats].slice(readsBefore);
     assert.ok(!asked.some((id) => id.startsWith('kfdead')), 'the dead Source is never checked: ' + JSON.stringify(asked));
+  });
+
+  await check('Try it asks the backup indexer when the others\' sure Sources are all dead or hidden, as the list does (#449, #448)', async () => {
+    // The release indexer offers two sure Sources the list keeps neither of: the one KaijuFlow remembers dead (the
+    // check before this one) and one in a resolution the viewer hides. The backup indexer offers a live sure Source.
+    const hidden = { title: 'The.Matrix.1999.720p.BluRay.x264-KFHID', size: 4 * GB };
+    hidden.link = backend.addMovie('kfhid', hidden.title, Buffer.from('synthetic try-it bytes kfhid'));
+    const dead = indexer.offered.find((i) => i.title.endsWith('-KFDEAD'));
+    indexer.offer([dead, hidden]);
+    const backupIndexer = await createReleaseIndexer();
+    backupIndexer.offer([top]);
+    const added = await post('/api/indexers/add', { name: 'Backup indexer', url: backupIndexer.url, apiKey: 'synthetic-backup-key' });
+    assert.equal(added.status, 200, JSON.stringify(added.json));
+    assert.equal((await post('/api/indexers/Backup%20indexer/backup', { on: true })).status, 200);
+    const filters = (await api('/api/config')).json.filters;
+    const hide720 = { ...filters, enabledPriorities: { ...filters.enabledPriorities, resolution: { ...filters.enabledPriorities?.resolution, '720p': false } } };
+    assert.equal((await api('/api/settings', { method: 'PUT', body: JSON.stringify({ filters: hide720 }) })).status, 200);
+    try {
+      const asked = backupIndexer.searches.length;
+      const r = await post('/api/setup/try', {});
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.ok(backupIndexer.searches.length > asked, 'the backup indexer was asked');
+      assert.equal(r.json.found, 1, 'only the backup\'s Source is kept: ' + JSON.stringify(r.json));
+      assert.equal(r.json.top?.title, top.title, 'the backup\'s sure Source is the top one: ' + JSON.stringify(r.json));
+    } finally {
+      await api('/api/settings', { method: 'PUT', body: JSON.stringify({ filters }) });
+      await post('/api/indexers/Backup%20indexer/remove', {});
+      indexer.offer([dead, top, second]);
+    }
   });
 
   await check('seam 2: the manifest link uses the address the viewer reached, never localhost', async () => {
