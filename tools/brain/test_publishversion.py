@@ -463,6 +463,48 @@ class PublishTest(PublishCase):
         self.assertEqual(github.calls, [])
 
 
+class OwnersTagLineTest(unittest.TestCase):
+    """DEVELOPING.md's line the owner pastes to tag a Version (#554 second review, r2max 10): run in bash with stand-ins
+    for `git` and `gh`, it tags and pushes only when GitHub has no Release of the number or only a draft, so it never
+    moves a published Version's tag."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, '..', '..', 'DEVELOPING.md')) as f:
+            text = f.read()
+        block = re.search(r'\*\*The owner tags it\.\*\*.*?```sh\n(.*?)\n\s*```', text, re.S)
+        self.assertIsNotNone(block)
+        self.line = block.group(1).strip()
+        self.assertEqual(len(self.line.splitlines()), 1, 'one line the owner can paste')
+        self.bin = tempfile.mkdtemp(prefix='tagline-')
+        self.addCleanup(shutil.rmtree, self.bin, True)
+        self.log = os.path.join(self.bin, 'calls')
+        for name in ('git', 'gh'):
+            with open(os.path.join(self.bin, name), 'w') as f:
+                f.write(f'#!/bin/sh\necho "{name} $*" >> "{self.log}"\n'
+                        + ('[ -n "$GH_ERR" ] && { echo "$GH_ERR" >&2; exit 1; }\n[ -n "$GH_OUT" ] && echo "$GH_OUT"\n'
+                           if name == 'gh' else '') + 'exit 0\n')
+            os.chmod(os.path.join(self.bin, name), 0o755)
+
+    def run_line(self, out='', err=''):
+        env = {'PATH': f"{self.bin}:{os.environ['PATH']}", 'GH_OUT': out, 'GH_ERR': err}
+        r = subprocess.run(['bash', '-c', self.line], capture_output=True, text=True, env=env)
+        with open(self.log) as f:
+            return [c for c in f.read().splitlines() if c.startswith('git ') and c != 'git fetch origin'], r.stdout + r.stderr
+
+    def test_no_release_or_a_draft_is_tagged_and_pushed(self):
+        for out, err in (('true', ''), ('', 'release not found')):
+            open(self.log, 'w').close()
+            calls, said = self.run_line(out, err)
+            self.assertEqual(calls, ['git tag -f v0.1.0 origin/main', 'git push -f origin refs/tags/v0.1.0'], (out, err, said))
+
+    def test_a_published_number_or_an_unknown_answer_tags_nothing(self):
+        for out, err in (('false', ''), ('', 'HTTP 401: Bad credentials'), ('', 'error connecting to api.github.com')):
+            open(self.log, 'w').close()
+            calls, said = self.run_line(out, err)
+            self.assertEqual(calls, [], (out, err))
+            self.assertIn('Not tagged', said)
+
+
 class WorkflowFileTest(unittest.TestCase):
     """`.github/workflows/publish-version.yml`: run only by a Version tag or a Release published, only checkout, build,
     push and this script, and only the permissions it needs (read as text: the brain tools use no YAML library)."""
@@ -478,8 +520,34 @@ class WorkflowFileTest(unittest.TestCase):
         return [re.sub(r'\s+#.*', '', line).rstrip() for line in m.group(1).splitlines() if line.strip()]
 
     def test_it_runs_on_a_version_tag_and_a_release_published_only(self):
-        self.assertEqual(self.block('on'), ['  push:', "    tags: ['v*']", '  release:', '    types: [published]'])
+        on = self.block('on')
+        self.assertEqual([on[0], on[2:]], ['  push:', ['  release:', '    types: [published]']])
         self.assertIn('\nname: Publish a Version\n', self.text)
+
+    def test_its_tag_filter_takes_the_two_version_tag_forms_only(self):
+        """GitHub's filter patterns (`[0-9]` a character of the range, `+` one or more of what is before it, `*` any run
+        but `/`, `?` one or none; the rest literal), read as GitHub reads them (#554 second review, r2max 12)."""
+        line = self.block('on')[1]
+        self.assertTrue(line.startswith('    tags: ['), line)
+        patterns = [p.strip().strip("'\"") for p in line.split('[', 1)[1].rsplit(']', 1)[0].split(',')]
+
+        def regex(pattern):
+            out, i = '', 0
+            while i < len(pattern):
+                c = pattern[i]
+                if c == '[':
+                    j = pattern.index(']', i)
+                    out, i = out + pattern[i:j + 1], j + 1
+                    continue
+                out += {'*': '[^/]*', '+': '+', '?': '?'}.get(c, re.escape(c))
+                i += 1
+            return re.compile(out + r'\Z')
+        runs = lambda tag: any(regex(p).match(tag) for p in patterns)  # noqa: E731
+        for tag in ('v0.1.0', 'v10.20.30', 'v0.1.0-test.1', 'v0.1.0-test.12'):
+            self.assertTrue(runs(tag), tag)
+        for tag in ('v0.1', 'vnext', 'v0.1.0-rc1', 'v0.1.0-test', 'v0.1.0-test.x', 'v0.1.0-candidate', 'v0.1.0-test.1-x',
+                    'voice-test-next', 'v1.2.3.4', '0.1.0'):
+            self.assertFalse(runs(tag), tag)
 
     def test_its_permissions_are_contents_and_packages_write_only(self):
         self.assertEqual(self.block('permissions'), ['  contents: write', '  packages: write'])

@@ -10,6 +10,7 @@ import copy
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -430,6 +431,12 @@ class PublishVersionTest(GuardCase):
                              'docker buildx imagetools inspect ghcr.io/reyespascal/kaijuflow:0.1.0',
                              'docker inspect ghcr.io/reyespascal/kaijuflow:0.1.0',
                              'git commit -m "never docker push ghcr.io/reyespascal/kaijuflow:0.1.0"'))
+
+    def test_the_owners_tag_line_in_developing_md_is_refused(self):
+        """The line the owner pastes to tag a Version (DEVELOPING.md, "The owner tags it") is the owner's alone."""
+        with open(os.path.join(HERE, '..', '..', 'DEVELOPING.md')) as f:
+            line = re.search(r'\*\*The owner tags it\.\*\*.*?```sh\n(.*?)\n\s*```', f.read(), re.S).group(1).strip()
+        self.assert_refused((line,))
 
     def test_moving_a_version_tag_is_refused(self):
         """A tag moved to the fixed commit is the owner's line (spec #554, point a): an agent's is refused, forced or not."""
